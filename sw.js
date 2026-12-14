@@ -1,5 +1,5 @@
 /* M-PACK SKLAD – service worker: cache-first pro offline provoz (jen vlastní soubory aplikace) */
-const CACHE = 'mpack-sklad-v2';
+const CACHE = 'mpack-sklad-v3';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './customers.json', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
