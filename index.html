@@ -251,6 +251,99 @@ async function authSignup(email,pw){
   if(d.access_token){setSession(d);return true;}
   return false; /* projekt může vyžadovat potvrzení e-mailu */
 }
+/* ================= OBNOVA ZAPOMENUTÉHO HESLA (Supabase Auth recover) ================= */
+let recoveryCtx=null; /* tokeny z odkazu v e-mailu, drží se jen v paměti do nastavení nového hesla */
+async function authRecover(email){
+  const redirectTo=location.origin+location.pathname;
+  const r=await sbFetch('/auth/v1/recover?redirect_to='+encodeURIComponent(redirectTo),{method:'POST',body:JSON.stringify({email:email,redirect_to:redirectTo})});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(d.error_description||d.msg||'Odeslání odkazu pro obnovu se nezdařilo.');
+  return true;
+}
+function showForgot(){
+  const em=((document.getElementById('auth_email')||{}).value||'').trim();
+  document.getElementById('mainNav').innerHTML='';document.getElementById('app').innerHTML='';
+  const a=document.getElementById('authScreen');a.style.display='flex';
+  a.innerHTML=`<div class="authCard">
+    <div class="authLogo"><img src="logo-mpack.png" alt="M-PACK s.r.o."></div>
+    <div class="logo">M-PACK <span>SKLAD</span></div>
+    <p class="sub">WMS AI PREMIUM · obnova zapomenutého hesla</p>
+    <div id="forgot_body">
+    <label>E-mail</label><input id="forgot_email" type="email" autocomplete="username" value="${esc(em)}" onkeydown="if(event.key==='Enter')doRecover()">
+    <div class="err" id="forgot_err"></div>
+    <div class="row"><button class="btn" onclick="doRecover()">Odeslat odkaz pro obnovu</button><button class="btn sec" onclick="showAuth()">Zpět na přihlášení</button></div>
+    <p style="color:var(--mut);font-size:13px">Na zadaný e-mail pošleme odkaz, přes který si nastavíte nové heslo.</p>
+    </div>
+  </div>`;
+}
+async function doRecover(){
+  const em=document.getElementById('forgot_email').value.trim();
+  const err=document.getElementById('forgot_err');err.textContent='';
+  if(!em){err.textContent='Vyplňte e-mail.';return;}
+  try{
+    await authRecover(em);
+    document.getElementById('forgot_body').innerHTML=`<div class="alert ok">Odkaz pro nastavení nového hesla jsme poslali na e-mail <b>${esc(em)}</b>. Zkontrolujte schránku (i spam).</div><div class="row"><button class="btn" onclick="showAuth()">Zpět na přihlášení</button></div>`;
+  }catch(e){err.textContent=e.message;}
+}
+function parseHashParams(){
+  const h=(location.hash||'').replace(/^#/,'');
+  if(!h)return null;
+  const p={};
+  h.split('&').forEach(kv=>{const i=kv.indexOf('=');if(i>0){try{p[decodeURIComponent(kv.slice(0,i))]=decodeURIComponent(kv.slice(i+1).replace(/\+/g,' '));}catch(e){}}});
+  return Object.keys(p).length?p:null;
+}
+/* Návrat z e-mailu pro obnovu hesla: Supabase přesměruje zpět s fragmentem
+   #access_token=…&refresh_token=…&type=recovery. Pak se NEPokračuje běžným
+   přihlášením, ale nejdřív se musí nastavit nové heslo. Vrací true, když
+   návrat převzalo (boot už nemá pokračovat). */
+function handleRecoveryReturn(){
+  const p=parseHashParams();if(!p)return false;
+  if(p.error||p.error_description){
+    history.replaceState(null,'',location.pathname+location.search);
+    showAuth('Odkaz pro obnovu hesla neplatí nebo vypršel ('+(p.error_description||p.error)+'). Vyžádejte si prosím nový přes „Zapomenuté heslo".');
+    return true;
+  }
+  if(p.type==='recovery'&&p.access_token){
+    recoveryCtx={access_token:p.access_token,refresh_token:p.refresh_token||'',expires_in:+(p.expires_in||3600)};
+    showNewPassword();
+    return true;
+  }
+  return false;
+}
+function showNewPassword(){
+  document.getElementById('mainNav').innerHTML='';document.getElementById('app').innerHTML='';
+  document.getElementById('userBox').innerHTML='';setSync('');
+  const a=document.getElementById('authScreen');a.style.display='flex';
+  a.innerHTML=`<div class="authCard">
+    <div class="authLogo"><img src="logo-mpack.png" alt="M-PACK s.r.o."></div>
+    <div class="logo">M-PACK <span>SKLAD</span></div>
+    <p class="sub">WMS AI PREMIUM · obnova zapomenutého hesla</p>
+    <h3>Nastav nové heslo</h3>
+    <div id="newpw_body">
+    <label>Nové heslo</label><input id="newpw1" type="password" autocomplete="new-password">
+    <label>Nové heslo znovu</label><input id="newpw2" type="password" autocomplete="new-password" onkeydown="if(event.key==='Enter')doSetNewPassword()">
+    <div class="err" id="newpw_err"></div>
+    <div class="row"><button class="btn" onclick="doSetNewPassword()">Uložit nové heslo</button></div>
+    </div>
+  </div>`;
+}
+async function doSetNewPassword(){
+  const err=document.getElementById('newpw_err');if(err)err.textContent='';
+  const p1=document.getElementById('newpw1').value,p2=document.getElementById('newpw2').value;
+  if(!recoveryCtx){if(err)err.textContent='Odkaz pro obnovu už není aktivní – vyžádejte si prosím nový.';return;}
+  if(p1.length<6){err.textContent='Heslo musí mít aspoň 6 znaků.';return;}
+  if(p1!==p2){err.textContent='Zadaná hesla se neshodují.';return;}
+  try{
+    const r=await fetch(SB_URL+'/auth/v1/user',{method:'PUT',cache:'no-store',headers:{'apikey':SB_KEY,'Content-Type':'application/json','Authorization':'Bearer '+recoveryCtx.access_token},body:JSON.stringify({password:p1})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(d.error_description||d.msg||'Změna hesla se nezdařila.');
+    /* Teprve teď se tokeny z odkazu uloží jako běžná session a fragment se z URL odstraní. */
+    setSession({access_token:recoveryCtx.access_token,refresh_token:recoveryCtx.refresh_token,expires_in:recoveryCtx.expires_in,user:d});
+    recoveryCtx=null;
+    history.replaceState(null,'',location.pathname+location.search);
+    document.getElementById('newpw_body').innerHTML=`<div class="alert ok">Heslo bylo změněno.</div><div class="row"><button class="btn" onclick="boot()">Pokračovat do aplikace</button></div>`;
+  }catch(e){if(err)err.textContent=e.message;}
+}
 function doLogout(){session=null;try{localStorage.removeItem(SES_KEY);}catch(e){}location.reload();}
 /* ================= SCHVALOVÁNÍ PŘÍSTUPŮ (schvaluje osobně ředitel) ================= */
 async function checkAccess(){
@@ -315,6 +408,7 @@ function showAuth(msg){
     <label>Heslo</label><input id="auth_pw" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
     <div class="err" id="auth_err"></div>
     <div class="row"><button class="btn" onclick="doLogin()">Přihlásit se</button><button class="btn sec" onclick="doSignup()">Registrovat nový účet</button></div>
+    <p style="text-align:center;margin:10px 0 2px"><a href="#" onclick="showForgot();return false;">Zapomenuté heslo</a></p>
     <p style="color:var(--mut);font-size:13px">Data skladu se ukládají do sdíleného cloudu. Přístup do skladu schvaluje osobně ředitel – po registraci proto účet nejdřív čeká na jeho schválení a žádná data se nezobrazí.</p>
   </div>`;
 }
@@ -368,6 +462,9 @@ async function reloadFromCloud(){
   render();
 }
 async function boot(){
+  /* Návrat z e-mailu pro obnovu hesla má přednost před běžným startem:
+     s type=recovery se rovnou nepřihlašuje, nejdřív se nastaví nové heslo. */
+  if(handleRecoveryReturn())return;
   try{const s=JSON.parse(localStorage.getItem(SES_KEY));if(s&&s.access_token)session=s;}catch(e){}
   if(session&&session.expires_at&&session.expires_at<Date.now()+30000){if(!await authRefresh())session=null;}
   if(!session){showAuth();return;}
