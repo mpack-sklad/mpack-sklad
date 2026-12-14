@@ -2623,9 +2623,26 @@ function caseRowHtml(r,mode){
   }
   const projJob=DB.jobs.find(j=>j.raynetId===r.raynet_id);
   const projHtml=r.project_code?((projJob?`<a href="#" onclick="event.stopPropagation();caseOpenJob('${projJob.id}');return false" title="Otevřít zakázku skladu ${esc(projJob.number)}"><b>${esc(r.project_code)}</b></a>`:`<b>${esc(r.project_code)}</b>`)+(r.project_name?`<br><span style="color:var(--mut)">${esc(r.project_name)}</span>`:'')):'—';
-  return `<tr class="clickable" onclick="if(!event.target.closest('button,a'))caseOpenDetail(${r.raynet_id})"><td>${phaseCellHtml(r)}<br>${caseStatusPill(r.status)}${caseLocalPills(r.raynet_id)}</td><td><b>${esc(r.code||'—')}</b></td><td>${projHtml}</td><td><b>${esc(r.name||'—')}</b>${r.company_name?`<br><span style="color:var(--mut)">${esc(r.company_name)}</span>`:''}</td><td class="num">${r.total_amount!=null?fmt(r.total_amount)+' '+esc(r.currency||''):''}</td><td>${r.scheduled_end||r.valid_till?esc(fmtDate(r.scheduled_end||r.valid_till)):'—'}</td><td>${r.valid_from?esc(fmtDate(r.valid_from)):'—'}</td><td>${esc(r.owner_name||'—')}</td><td style="white-space:nowrap">${act}</td><td style="color:var(--mut);font-size:18px">›</td></tr>`;
+  return `<tr class="clickable" onclick="if(!event.target.closest('button,a'))caseOpenDetail(${r.raynet_id})"><td>${phaseCellHtml(r)}<br>${caseStatusPill(r.status)}${caseLocalPills(r.raynet_id)}</td><td><b>${esc(r.code||'—')}</b></td><td>${projHtml}</td><td><b>${esc(r.name||'—')}</b>${r.company_name?`<br><span style="color:var(--mut)">${esc(r.company_name)}</span>`:''}</td><td class="num">${caseProbabilityHtml(r)}</td><td class="num">${r.total_amount!=null?fmt(r.total_amount)+' '+esc(r.currency||''):''}</td><td>${r.scheduled_end||r.valid_till?esc(fmtDate(r.scheduled_end||r.valid_till)):'—'}</td><td>${r.valid_from?esc(fmtDate(r.valid_from)):'—'}</td><td>${esc(r.owner_name||'—')}</td><td style="white-space:nowrap">${act}</td><td style="color:var(--mut);font-size:18px">›</td></tr>`;
 }
-const CASE_LIST_HEADS=['Stav','Kód','Projekt','Předmět','Konečná cena','Odhad uzavření','Otevřeno','Vlastník','',''];
+const CASE_LIST_HEADS=['Stav','Kód','Projekt','Předmět','Uzavřeno %','Konečná cena','Odhad uzavření','Otevřeno','Vlastník','',''];
+/* Číselné pole ze sloupce extra případu (jsonb z detailu případu v Raynetu –
+   plní ho část caseItems synchronizace v5: probability, totalAmountWithVat,
+   margin, totalDiscount, estimatedProfit). Chybí-li extra nebo pole, vrací null
+   a UI ukáže „—" (nic se nevymýšlí). */
+function caseExtraNum(r,key){
+  let e=r&&r.extra;
+  if(typeof e==='string'){try{e=JSON.parse(e);}catch(x){e=null;}}
+  if(!e||typeof e!=='object')return null;
+  const v=e[key];
+  if(v==null||v==='')return null;
+  const n=+v;
+  return isFinite(n)?n:null;
+}
+function caseProbabilityHtml(r){
+  const p=caseExtraNum(r,'probability');
+  return p==null?'—':(Math.round(p)+' %');
+}
 /* Patička seznamu případů se souhrny podle stavů – počítá se ze všech synchronizovaných
    případů (ne jen z filtrovaného výběru), částky se sčítají zvlášť po měnách. */
 function caseListFootHtml(rows){
@@ -2751,6 +2768,53 @@ async function raynetSyncRun(onProgress){
     break;
   }
   return {last:last,totals:totals,processed:processed,calls:calls};
+}
+/* Aktualizace produktů případů: samostatný cyklus části {part:'caseItems'}
+   synchronizační funkce v5. Funkce zpracuje dávku případů (jejich detaily
+   z Raynetu) a vrátí done:false + next – voláme dál s tělem next, dokud
+   done:true. Dávka je malá (řádově desítky případů), proto je bezpečnostní
+   limit volání vyšší než u aktivit (500); při chybě se cyklus zastaví
+   a poctivě ohlásí, kolik případů se stihlo (zbytek doběhne příště). */
+async function caseItemsSyncRun(onProgress){
+  let body={part:'caseItems'};
+  let calls=0,processed=0;
+  while(true){
+    calls++;
+    let r;
+    try{r=await sb('/functions/v1/raynet-sync',{method:'POST',body:JSON.stringify(body)});}
+    catch(e){const err=new Error('Synchronizační funkci se nepodařilo zavolat (chyba sítě, možná zatím není nasazená).');err.processed=processed;throw err;}
+    if(!r.ok){const err=new Error('Synchronizační funkce odpověděla chybou (HTTP '+r.status+').');err.processed=processed;throw err;}
+    const d=await r.json().catch(()=>({}));
+    if(d&&typeof d.processedTotal==='number')processed=d.processedTotal;
+    else if(d&&typeof d.processed==='number')processed+=d.processed;
+    if(onProgress)onProgress(processed,d);
+    if(d&&d.done===false&&d.next){
+      if(calls>=500){const err=new Error('Aktualizace produktů se zastavila na bezpečnostním limitu 500 volání.');err.processed=processed;throw err;}
+      body=Object.assign({},d.next,{processedSoFar:processed});
+      continue;
+    }
+    break;
+  }
+  return {processed:processed,calls:calls};
+}
+function caseItemsProgressText(processed,d){
+  if(d&&d.done===false&&d.next)return 'Aktualizuji produkty případů… zpracováno '+fmt(processed)+' případů (stahují se po dávkách, nech to prosím doběhnout).';
+  return 'Aktualizuji produkty případů… zpracováno '+fmt(processed)+' případů.';
+}
+async function salesCaseItemsSync(){
+  const st=document.getElementById('sn_items_status');
+  const btn=document.getElementById('sn_items_btn');
+  if(btn)btn.disabled=true;
+  if(st)st.textContent='Aktualizuji produkty případů…';
+  try{
+    const res=await caseItemsSyncRun((processed,d)=>{if(st)st.textContent=caseItemsProgressText(processed,d);});
+    if(st)st.textContent='Hotovo – produkty případů jsou aktualizované (zpracováno '+fmt(res.processed)+' případů). Data případů se znovu načetla, položky i procento uzavření uvidíte v seznamech a detailech případů.';
+    sCases=null;salesCasesLoad();
+    raynetRows=null;raynetLoad();
+  }catch(e){
+    if(st)st.textContent=((e&&e.message)||'Aktualizace produktů se nezdařila.')+((e&&e.processed)?(' Stihlo se zpracovat '+fmt(e.processed)+' případů – zbytek se dotáhne při příštím spuštění.'):'');
+  }
+  if(btn)btn.disabled=false;
 }
 function raynetProgressText(processed,d){
   if(d&&d.done===false&&d.next)return 'Synchronizuji aktivity z Raynetu… zpracováno '+fmt(processed)+' záznamů (stahují se po dávkách, nech to prosím doběhnout).';
@@ -4704,10 +4768,11 @@ function caseDlgRender(){
 function caseTabsHtml(tabs){
   return '<div class="rtabs">'+tabs.map(([k,l])=>`<button class="rtab ${caseDlgTab===k?'on':''}" onclick="caseDlgTabSet('${k}')">${l}</button>`).join('')+'</div>';
 }
-/* Položky případu: synchronizace zatím ukládá jen hlavičku případu (tabulka raynet_cases
-   nemá sloupec s položkami) – jakmile rozšířená synchronizace dotáhne položky do pole
-   items/products/productItems řádku případu, tato záložka je rovnou zobrazí ve struktuře
-   Raynetu včetně součtů; DPH se vyčíslí, jen když položky nesou sazbu daně. */
+/* Položky případu: část caseItems synchronizace (funkce v5) je dotahuje z detailu
+   případu v Raynetu do sloupce items řádku případu (spouští se tlačítkem
+   „Aktualizovat produkty případů" v Nastavení modulu Obchod). Záložka je zobrazí
+   ve struktuře Raynetu včetně součtů; DPH se vyčíslí, jen když položky nesou
+   sazbu daně. Dokud položky nejsou stažené, ukáže se soupiska navázané zakázky. */
 function caseItemsOf(c){
   if(!c)return null;
   const arr=c.items||c.products||c.productItems||null;
@@ -4743,7 +4808,7 @@ function caseItemsHtml(c){
 function caseProductsHtml(ref,caseRow){
   const itemsHtml=caseRow?caseItemsHtml(caseRow):'';
   if(itemsHtml)return itemsHtml;
-  let h='<p style="color:var(--mut)">Položky (produkty) obchodního případu se z Raynet API do aplikace zatím nenačítají – synchronizace přebírá jen hlavičku případu (název, zákazník, fáze, částka, termíny); tabulka případů položky neobsahuje. Jakmile je rozšířená synchronizace dotáhne, zobrazí se tady včetně součtů a DPH. Níže je proto soupiska navázané skladové zakázky, pokud existuje.</p>';
+  let h='<p style="color:var(--mut)">Položky (produkty) tohoto případu zatím nejsou stažené. Dotáhnete je tlačítkem <b>„Aktualizovat produkty případů"</b> v Nastavení modulu Obchod – pak se tady zobrazí včetně součtů a DPH. Níže je proto soupiska navázané skladové zakázky, pokud existuje.</p>';
   const jobs=caseJobs(ref);
   if(jobs.length){
     h+=jobs.map(j=>{const s=soupiska(j);return `<h4 style="margin:12px 0 6px">Soupiska zakázky ${esc(j.number)} – ${esc(prodName(j.productId))} · ${fmt(j.qty)} ks</h4>`+(s.bom?table(['Materiál','Norma (vč. ztrát) na zakázku','Dostupné','Stav'],s.lines.map(l=>{const m=mat(l.materialId);return `<tr><td>${esc(m?m.name:'?')}</td><td class="num">${fmt(l.need)} ${esc(m?m.unit:'')}</td><td class="num">${fmt(l.avail)}</td><td>${l.ok?'<span class="pill ok">🟢 OK</span>':`<span class="pill bad">🔴 chybí ${fmt(l.missing)}</span>`}</td></tr>`;}).join('')):'<p style="color:var(--mut)">Výrobek zakázky nemá kusovník – soupisku nelze vytvořit.</p>');}).join('');
@@ -4798,6 +4863,7 @@ function caseRnDlgRender(rid){
   <div><div class="mLab">Otevřeno od</div><div class="mVal">${c.valid_from?esc(fmtDate(c.valid_from)):'—'}</div></div>
   <div><div class="mLab">Vlastník</div><div class="mVal">${esc(c.owner_name||'—')}</div></div>
   <div><div class="mLab">Konečná cena</div><div class="mVal">${c.total_amount!=null?fmt(c.total_amount)+' '+esc(c.currency||''):'—'}</div></div>
+  ${caseExtraNum(c,'totalAmountWithVat')!=null?`<div><div class="mLab">Celkem s DPH</div><div class="mVal">${fmt(caseExtraNum(c,'totalAmountWithVat'))} ${esc(c.currency||'')}</div></div>`:''}
   <div><div class="mLab">Zákazník</div><div class="mVal">${c.company_name?esc(c.company_name):'—'}</div></div>
   </div>
   <div class="row" style="margin-top:10px"><button class="btn add" onclick="caseNewCalc(${rid})">＋ Založit kalkulaci z tohoto případu</button>
@@ -5125,7 +5191,10 @@ function vSNastaveni(el){
   <div class="card"><h3>Napojení na Raynet CRM</h3>
   <p style="color:var(--mut)">Strategie: <b>vlastní intranet je hlavní systém a zdroj pravdy</b>. Raynet slouží jen jako přechodová synchronizace (zákazníci, kontakty, obchodní případy) do doby, než bude celý obchod běžet ve vlastním systému. Vypnutím přepínače modul přestane Raynet data nabízet – vlastní zákazníci, poptávky i kalkulace fungují dál beze změny. Samotnou synchronizaci dat do databáze řídí modul Sklad (sekce Objednávky z Raynetu).</p>
   <label style="font-weight:400"><input type="checkbox" id="sn_raynet" ${s.settings.raynetSyncEnabled?'checked':''} onchange="salesToggleRaynet(this.checked)" style="width:auto;min-height:0"> Synchronizace s Raynetem zapnutá (nabízet zákazníky a obchodní případy z Raynetu)</label>
-  <p style="color:var(--mut)">Aktuální stav dat modulu: vlastní zákazníci ${s.customers.length} · poptávky ${s.inquiries.length} · kalkulace ${s.calculations.length} · sady sazeb ${s.rates.length} · dokumenty znalostní databáze ${s.knowledge.length}.</p></div>
+  <p style="color:var(--mut)">Aktuální stav dat modulu: vlastní zákazníci ${s.customers.length} · poptávky ${s.inquiries.length} · kalkulace ${s.calculations.length} · sady sazeb ${s.rates.length} · dokumenty znalostní databáze ${s.knowledge.length}.</p>
+  <div class="row" style="margin-top:10px"><div><label>&nbsp;</label><button class="btn" id="sn_items_btn" onclick="salesCaseItemsSync()">🔄 Aktualizovat produkty případů</button></div></div>
+  <p style="color:var(--mut)">Dotáhne produkty, množství a ceny z detailů případů v Raynetu. Běží déle (cca 3 138 případů po dávkách). Po dokončení se u případů zobrazí položky v záložce Produkty, sloupec „Uzavřeno %" a celková cena s DPH v detailu.</p>
+  <p style="color:var(--mut)" id="sn_items_status"></p></div>
   <div class="card"><h3>AI obchodník – denní plán</h3>
   <div class="row"><div><label>Nabídka bez odpovědi déle než (dní)</label><input id="sn_follow" type="number" step="1" value="${s.settings.followUpDays||7}"></div>
   <div><label>&nbsp;</label><button class="btn" onclick="salesSaveFollowUp()">Uložit nastavení</button></div></div>
