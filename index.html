@@ -66,6 +66,10 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 #authScreen{position:fixed;inset:0;background:var(--bg);z-index:50;align-items:center;justify-content:center;padding:20px 14px;overflow:auto}
 .authCard{background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--acc);border-radius:16px;padding:26px 22px;max-width:430px;width:100%;box-shadow:0 10px 34px rgba(0,0,0,.45)}
 .authCard .logo{font-weight:800;font-size:24px}.authCard .logo span{color:var(--acc)}
+.brandChip{background:#fff;border-radius:8px;padding:5px 9px;display:inline-flex;align-items:center}
+.brandChip img{height:30px;display:block}
+.authLogo{background:#fff;border-radius:10px;padding:14px 18px;text-align:center;margin-bottom:12px}
+.authLogo img{max-width:240px;width:100%;display:block;margin:0 auto}
 .authCard .sub{color:var(--mut);font-size:13px;margin:4px 0 10px}
 #printArea{display:none}
 @media print{body>*{display:none!important}#printArea{display:block!important;color:#000;background:#fff;font-size:13px}#printArea table th,#printArea table td{border-bottom:1px solid #999;color:#000}}
@@ -74,7 +78,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 </head>
 <body>
 <header>
-  <div><div class="logo">M-PACK <span>SKLAD</span></div><div class="sub">WMS AI PREMIUM · režim SKLAD · cloud</div></div>
+  <div style="display:flex;align-items:center;gap:12px"><span class="brandChip"><img src="logo-mpack.png" alt="M-PACK s.r.o."></span><div><div class="logo">SKLAD</div><div class="sub">WMS AI PREMIUM · režim SKLAD · cloud</div></div></div>
   <span id="syncState" title="Stav ukládání do sdíleného cloudu"></span>
   <button id="aiBtn" onclick="go('ai')">🤖 AI skladník <span id="aiCount"></span></button>
   <span id="userBox"></span>
@@ -206,6 +210,7 @@ function showAuth(msg){
   document.getElementById('mainNav').innerHTML='';document.getElementById('app').innerHTML='';
   const a=document.getElementById('authScreen');a.style.display='flex';
   a.innerHTML=`<div class="authCard">
+    <div class="authLogo"><img src="logo-mpack.png" alt="M-PACK s.r.o."></div>
     <div class="logo">M-PACK <span>SKLAD</span></div>
     <p class="sub">WMS AI PREMIUM · sdílený cloud – přihlášení</p>
     ${msg?`<div class="alert bad">${esc(msg)}</div>`:''}
