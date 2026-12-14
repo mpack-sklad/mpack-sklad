@@ -115,3 +115,145 @@ create policy "app_state_update_approved"
   to authenticated
   using (public.is_approved())
   with check (public.is_approved());
+
+-- ============================================================
+-- 4) Obchodní případy z Raynet CRM (objednávky obchodníků)
+-- ============================================================
+-- Plní je synchronizační Edge Function "raynet-sync" (service role klíč obchází RLS).
+-- Aplikace tabulku jen čte – a to pouze schválení uživatelé.
+create table if not exists public.raynet_cases (
+  raynet_id bigint primary key,
+  code text,
+  name text,
+  company_raynet_id bigint,
+  company_name text,
+  phase text,
+  case_type text,
+  status text,
+  owner_name text,
+  project_code text,
+  project_name text,
+  valid_from date,
+  valid_till date,
+  scheduled_end date,
+  total_amount numeric,
+  currency text,
+  raynet_updated_at timestamptz,
+  synced_at timestamptz not null default now()
+);
+
+alter table public.raynet_cases enable row level security;
+
+grant select on public.raynet_cases to authenticated;
+
+drop policy if exists "raynet_cases_select_approved" on public.raynet_cases;
+create policy "raynet_cases_select_approved"
+  on public.raynet_cases for select
+  to authenticated
+  using (public.is_approved());
+
+-- ============================================================
+-- 5) Role a individuální oprávnění uživatelů (access_list)
+-- ============================================================
+-- Role je jen předvolba (šablona); ředitel pak u každého uživatele zvlášť
+-- nastavuje jednotlivá práva v aplikaci (sekce Přístupy) – ukládají se do perms (jsonb).
+-- Hodnoty role: 'reditel', 'vedouci', 'skladnik', 'obchodnik', 'ucetni'.
+alter table public.access_list
+  add column if not exists role text not null default 'skladnik';
+
+alter table public.access_list
+  add column if not exists perms jsonb;
+
+-- Ředitel má roli 'reditel' (jeho práva aplikace nikdy nesnižuje).
+update public.access_list
+set role = 'reditel'
+where email = 'stycha@mpack.cz';
+
+-- ============================================================
+-- 6) Archiv originálů dodacích listů – soukromý Storage bucket
+-- ============================================================
+-- Příjemky ukládají originál dodacího listu dodavatele do bucketu "dodaci-listy"
+-- (cesta prijemky/<id příjemky>/<soubor>). Čtení/nahrávání jen schválení uživatelé;
+-- mazání databázově jen ředitel (aplikace maže soubor jen spolu se smazáním příjemky
+-- a jen s právem mazání – jemnější pravidla vynucuje aplikace, viz README).
+insert into storage.buckets (id, name, public)
+values ('dodaci-listy', 'dodaci-listy', false)
+on conflict (id) do nothing;
+
+drop policy if exists "dodaci_listy_select_approved" on storage.objects;
+create policy "dodaci_listy_select_approved"
+  on storage.objects for select
+  to authenticated
+  using (bucket_id = 'dodaci-listy' and public.is_approved());
+
+drop policy if exists "dodaci_listy_insert_approved" on storage.objects;
+create policy "dodaci_listy_insert_approved"
+  on storage.objects for insert
+  to authenticated
+  with check (bucket_id = 'dodaci-listy' and public.is_approved());
+
+drop policy if exists "dodaci_listy_update_approved" on storage.objects;
+create policy "dodaci_listy_update_approved"
+  on storage.objects for update
+  to authenticated
+  using (bucket_id = 'dodaci-listy' and public.is_approved())
+  with check (bucket_id = 'dodaci-listy' and public.is_approved());
+
+drop policy if exists "dodaci_listy_delete_director" on storage.objects;
+create policy "dodaci_listy_delete_director"
+  on storage.objects for delete
+  to authenticated
+  using (bucket_id = 'dodaci-listy' and (auth.jwt() ->> 'email') = 'stycha@mpack.cz');
+
+-- ============================================================
+-- 7) Kmenová data z Raynet CRM (firmy a produkty)
+-- ============================================================
+-- Plní je stejná synchronizační Edge Function "raynet-sync" (service role obchází RLS).
+-- Aplikace tabulky jen čte – a to pouze schválení uživatelé.
+create table if not exists public.raynet_companies (
+  raynet_id bigint primary key,
+  name text,
+  role text,
+  state text,
+  reg_number text,
+  tax_number text,
+  street text,
+  city text,
+  zip text,
+  country text,
+  email text,
+  phone text,
+  contacts jsonb not null default '[]'::jsonb,
+  synced_at timestamptz not null default now()
+);
+
+alter table public.raynet_companies enable row level security;
+
+grant select on public.raynet_companies to authenticated;
+
+drop policy if exists "raynet_companies_select_approved" on public.raynet_companies;
+create policy "raynet_companies_select_approved"
+  on public.raynet_companies for select
+  to authenticated
+  using (public.is_approved());
+
+create table if not exists public.raynet_products (
+  raynet_id bigint primary key,
+  code text,
+  name text,
+  unit text,
+  price numeric,
+  cost numeric,
+  category text,
+  synced_at timestamptz not null default now()
+);
+
+alter table public.raynet_products enable row level security;
+
+grant select on public.raynet_products to authenticated;
+
+drop policy if exists "raynet_products_select_approved" on public.raynet_products;
+create policy "raynet_products_select_approved"
+  on public.raynet_products for select
+  to authenticated
+  using (public.is_approved());
