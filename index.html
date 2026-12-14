@@ -179,6 +179,8 @@ tr.clickable:hover td{background:#e3f0fb!important}
 .pill.prog{background:#fdeeda;color:#9a5b00}
 .pill.wait{background:#eceff3;color:#55606e}
 .pill.info{background:#e1f0fd;color:#0b5fa5}
+.pill.done{background:#e4e7f7;color:#39448f}
+.pill.dark{background:#dfe3e8;color:#333c48}
 .modCard:hover{box-shadow:0 10px 26px rgba(15,122,195,.16)}
 #authScreen{background:linear-gradient(160deg,#e8f3fb,#f4f6f8 55%)}
 .step.cur{background:var(--acc);border-color:var(--acc)}
@@ -2430,13 +2432,46 @@ function mapRaynetCase(c,customers){
 }
 /* === RAYNET MAP END === */
 let raynetRows=null,raynetQuery='',raynetPhase='',raynetMsg='';
+/* Stavy obchodních případů v Raynet API v2 (pole status) a jejich zobrazení v CRM logice:
+   koncept a aktivní = otevřené případy (skupina active), vyhraný, prohraný,
+   uzavřený a stornovaný = uzavřené případy. Synchronizace stahuje případy ve VŠECH stavech. */
+const RAYNET_CASE_STATUS={
+  A_DRAFT:{label:'Koncept',cls:'wait',group:'active'},
+  B_ACTIVE:{label:'Aktivní',cls:'info',group:'active'},
+  E_WIN:{label:'Vyhraný',cls:'ok',group:'win'},
+  F_LOST:{label:'Prohraný',cls:'bad',group:'lost'},
+  D_DONE:{label:'Uzavřený',cls:'done',group:'closed'},
+  G_STORNO:{label:'Stornovaný',cls:'dark',group:'closed'}
+};
+function caseStatusMeta(st){return RAYNET_CASE_STATUS[st]||{label:st||'—',cls:'wait',group:'other'};}
+function caseStatusPill(st){const m=caseStatusMeta(st);return `<span class="pill ${m.cls}">${esc(m.label)}</span>`;}
+function caseStatusMatch(r,filter){if(!filter||filter==='all')return true;const g=caseStatusMeta(r.status).group;return filter==='other'?g==='other':g===filter;}
+let raynetStatusFilter='active';
+let raynetActivities=null,raynetTasks=null; /* aktivity a úkoly z Raynetu (tabulky raynet_activities / raynet_tasks); null = zatím nenačteno nebo tabulky v databázi nejsou */
+async function raynetActsLoad(){
+  try{const ra=await sb('/rest/v1/raynet_activities?select=*&order=scheduled_from.desc.nullslast');if(ra.ok)raynetActivities=await ra.json();}catch(e){/* tabulka zatím není – přehled aktivit se prostě nezobrazí */}
+  try{const rt=await sb('/rest/v1/raynet_tasks?select=*&order=deadline.asc.nullslast');if(rt.ok)raynetTasks=await rt.json();}catch(e){/* dtto */}
+}
+/* Přehled aktivit a úkolů z Raynetu k jedné firmě nebo jednomu obchodnímu případu (podle Raynet ID). */
+function raynetActsHtml(companyId,caseId){
+  if(raynetActivities===null)return '<p style="color:var(--mut)">Aktivity z Raynetu zatím nejsou načtené (tabulka raynet_activities v databázi není, nebo synchronizace verze 2 ještě neproběhla).</p>';
+  const hit=a=>(companyId!=null&&a.company_raynet_id!=null&&String(a.company_raynet_id)===String(companyId))||(caseId!=null&&a.business_case_raynet_id!=null&&String(a.business_case_raynet_id)===String(caseId));
+  const list=raynetActivities.filter(hit).slice(0,30);
+  const tasks=(raynetTasks||[]).filter(hit).slice(0,30);
+  if(!list.length&&!tasks.length)return '<p style="color:var(--mut)">Z Raynetu tu nejsou evidované žádné aktivity ani úkoly.</p>';
+  const typeLbl={task:'Úkol',meeting:'Schůzka',phoneCall:'Hovor',email:'E-mail',event:'Událost',letter:'Dopis'};
+  let h=list.map(a=>`<div style="border-bottom:1px solid var(--line);padding:7px 0"><span class="pill info">${esc(typeLbl[a.activity_type]||a.activity_type||'Aktivita')}</span> <b>${esc(a.title||'(bez předmětu)')}</b><br><span style="color:var(--mut)">${a.scheduled_from?esc(fmtDate(String(a.scheduled_from).slice(0,10))):''}${a.owner_name?' · '+esc(a.owner_name):''}${a.completed_at?' · ✓ hotovo':''}</span></div>`).join('');
+  h+=tasks.map(t=>`<div style="border-bottom:1px solid var(--line);padding:7px 0"><span class="pill ${t.completed_at?'ok':'prog'}">Úkol</span> <b>${esc(t.title||'(bez názvu)')}</b><br><span style="color:var(--mut)">${t.deadline?'termín '+esc(fmtDate(String(t.deadline).slice(0,10))):'bez termínu'}${t.owner_name?' · '+esc(t.owner_name):''}${t.completed_at?' · ✓ splněno':''}</span></div>`).join('');
+  return h;
+}
 function vRaynet(el){
   el.innerHTML=`<h2>Objednávky z Raynetu</h2><div class="card">
-  <p style="color:var(--mut)">Obchodní případy z Raynet CRM – čísla OP a navázané zakázky ZAK. Když obchodník založí objednávku v Raynetu, po synchronizaci se ukáže tady a sklad ji může převzít do zakázky. U převzaté zakázky se uloží číslo OP i ZAK a číslo OP se pak tiskne na dodací list jako obchodní případ.</p>
+  <p style="color:var(--mut)">Obchodní případy z Raynet CRM – čísla OP a navázané zakázky ZAK. Synchronizace stahuje případy <b>ve všech stavech</b> (aktivní, vyhrané, prohrané i uzavřené) – výchozí zobrazení jsou aktivní případy, jiný stav zvolíte filtrem níže. Když obchodník založí objednávku v Raynetu, po synchronizaci se ukáže tady a sklad ji může převzít do zakázky. U převzaté zakázky se uloží číslo OP i ZAK a číslo OP se pak tiskne na dodací list jako obchodní případ.</p>
   <div class="card" style="box-shadow:none;border:1px solid var(--line)"><h3 style="margin-top:0">Synchronizace z Raynetu – přehled</h3>
   <p style="color:var(--mut)">${raynetSyncOverview()}</p></div>
   <div class="row"><div><label>Hledat (OP, ZAK, produkt, zákazník)</label><input id="rn_q" value="${esc(raynetQuery)}" oninput="raynetFilter()" placeholder="Začněte psát…"></div>
   <div><label>Fáze případu</label><select id="rn_phase" onchange="raynetFilter()"><option value="">— všechny fáze —</option>${[...new Set((raynetRows||[]).map(r=>r.phase).filter(Boolean))].map(ph=>`<option ${raynetPhase===ph?'selected':''}>${esc(ph)}</option>`).join('')}</select></div>
+  <div><label>Stav případu</label><select id="rn_status" onchange="raynetFilter()"><option value="active" ${raynetStatusFilter==='active'?'selected':''}>Aktivní</option><option value="all" ${raynetStatusFilter==='all'?'selected':''}>Vše</option><option value="win" ${raynetStatusFilter==='win'?'selected':''}>Vyhrané</option><option value="lost" ${raynetStatusFilter==='lost'?'selected':''}>Prohrané</option><option value="closed" ${raynetStatusFilter==='closed'?'selected':''}>Uzavřené</option></select></div>
   <div><label>&nbsp;</label><button class="btn" onclick="raynetRefresh()">🔄 Aktualizovat</button></div></div>
   <p style="color:var(--mut)" id="rn_sync"></p>
   <div id="rnBox"><p style="color:var(--mut)">Načítám případy z databáze…</p></div></div>`;
@@ -2447,9 +2482,11 @@ function raynetSyncOverview(){
   parts.push('Obchodní případy: <b>'+(raynetRows?raynetRows.length:'—')+'</b>'+(raynetRows&&maxSynced(raynetRows)?' (sync '+new Date(maxSynced(raynetRows)).toLocaleString('cs-CZ')+')':''));
   parts.push('Firmy: <b>'+(raynetCompanies?raynetCompanies.length:'nedostupné')+'</b>'+(raynetCompanies&&maxSynced(raynetCompanies)?' (sync '+new Date(maxSynced(raynetCompanies)).toLocaleString('cs-CZ')+')':''));
   parts.push('Produkty: <b>'+(raynetProducts?raynetProducts.length:'nedostupné')+'</b>'+(raynetProducts&&maxSynced(raynetProducts)?' (sync '+new Date(maxSynced(raynetProducts)).toLocaleString('cs-CZ')+')':''));
+  parts.push('Aktivity: <b>'+(raynetActivities?raynetActivities.length:'nedostupné')+'</b>'+(raynetActivities&&maxSynced(raynetActivities)?' (sync '+new Date(maxSynced(raynetActivities)).toLocaleString('cs-CZ')+')':''));
+  parts.push('Úkoly: <b>'+(raynetTasks?raynetTasks.length:'nedostupné')+'</b>'+(raynetTasks&&maxSynced(raynetTasks)?' (sync '+new Date(maxSynced(raynetTasks)).toLocaleString('cs-CZ')+')':''));
   return parts.join(' · ')+'. Tlačítko Aktualizovat zavolá synchronizační funkci (je-li nasazená) a načte čerstvá data.';
 }
-function raynetFilter(){const q=document.getElementById('rn_q');const ph=document.getElementById('rn_phase');if(q)raynetQuery=q.value;if(ph)raynetPhase=ph.value;raynetRenderBox();}
+function raynetFilter(){const q=document.getElementById('rn_q');const ph=document.getElementById('rn_phase');const st=document.getElementById('rn_status');if(q)raynetQuery=q.value;if(ph)raynetPhase=ph.value;if(st)raynetStatusFilter=st.value;raynetRenderBox();}
 function raynetSyncInfo(){
   const elx=document.getElementById('rn_sync');if(!elx)return;
   const times=(raynetRows||[]).map(r=>r.synced_at).filter(Boolean).sort();
@@ -2470,21 +2507,58 @@ async function raynetLoad(){
 function raynetRenderBox(){
   const box=document.getElementById('rnBox');if(!box||raynetRows===null)return;
   const q=raynetQuery.trim().toLowerCase();
-  const list=raynetRows.filter(r=>(!raynetPhase||r.phase===raynetPhase)&&(!q||[r.code,r.project_code,r.name,r.company_name].some(v=>(v||'').toLowerCase().includes(q))));
+  const list=raynetRows.filter(r=>caseStatusMatch(r,raynetStatusFilter)&&(!raynetPhase||r.phase===raynetPhase)&&(!q||[r.code,r.project_code,r.name,r.company_name].some(v=>(v||'').toLowerCase().includes(q))));
   if(!list.length){box.innerHTML='<div class="empty">Žádné obchodní případy neodpovídají filtru (nebo zatím žádné nebyly z Raynetu synchronizovány).</div>';return;}
-  box.innerHTML=table(['OP číslo','ZAK číslo','Produkt / název','Zákazník','Fáze','Obchodník','Termín','Částka',''],list.map(r=>{
+  box.innerHTML=table(['OP číslo','ZAK číslo','Produkt / název','Zákazník','Stav','Fáze','Obchodník','Termín','Částka',''],list.map(r=>{
     const taken=DB.jobs.find(j=>j.raynetId===r.raynet_id);
     const term=r.scheduled_end||r.valid_till||'';
-    return `<tr><td><b>${esc(r.code||'—')}</b></td><td>${esc(r.project_code||'—')}</td><td>${esc(r.name||'')}</td><td>${esc(r.company_name||'')}</td><td>${r.phase?`<span class="pill info">${esc(r.phase)}</span>`:'—'}</td><td>${esc(r.owner_name||'—')}</td><td>${term?esc(fmtDate(term)):'—'}</td><td class="num">${r.total_amount!=null?fmt(r.total_amount)+' '+esc(r.currency||''):''}</td><td style="white-space:nowrap">${taken?`<span class="pill ok">✓ zakázka ${esc(taken.number)}</span>`:`<button class="btn small" onclick="raynetTake(${r.raynet_id})">Převzít do zakázky</button>`}</td></tr>`;}).join(''));
+    return `<tr><td><b>${esc(r.code||'—')}</b></td><td>${esc(r.project_code||'—')}</td><td>${esc(r.name||'')}</td><td>${esc(r.company_name||'')}</td><td>${caseStatusPill(r.status)}</td><td>${r.phase?`<span class="pill info">${esc(r.phase)}</span>`:'—'}</td><td>${esc(r.owner_name||'—')}</td><td>${term?esc(fmtDate(term)):'—'}</td><td class="num">${r.total_amount!=null?fmt(r.total_amount)+' '+esc(r.currency||''):''}</td><td style="white-space:nowrap">${taken?`<span class="pill ok">✓ zakázka ${esc(taken.number)}</span>`:`<button class="btn small" onclick="raynetTake(${r.raynet_id})">Převzít do zakázky</button>`}</td></tr>`;}).join(''));
+}
+/* Synchronizace z Raynetu v cyklu: funkce verze 4 dávkuje aktivity a v odpovědi
+   vrací next (stav navázání) + done:false – voláme dál s tělem next, dokud done:true.
+   Starší verze funkce odpovídají jednorázově (done:true / bez done) – cyklus proběhne jednou.
+   Bezpečnostní pojistka: max 50 volání; při chybě se cyklus zastaví a hlásí, kolik se stihlo. */
+async function raynetSyncRun(onProgress){
+  let body={part:'all'};
+  let calls=0,processed=0;
+  const totals={};
+  let last=null;
+  while(true){
+    calls++;
+    let r;
+    try{r=await sb('/functions/v1/raynet-sync',{method:'POST',body:JSON.stringify(body)});}
+    catch(e){const err=new Error('Synchronizační funkci se nepodařilo zavolat (chyba sítě, možná zatím není nasazená).');err.processed=processed;err.calls=calls;throw err;}
+    if(!r.ok){const err=new Error('Synchronizační funkce odpověděla chybou (HTTP '+r.status+').');err.processed=processed;err.calls=calls;throw err;}
+    const d=await r.json().catch(()=>({}));
+    last=d;
+    if(d&&d.counts){['cases','companies','persons','products','activities','tasks'].forEach(k=>{if(typeof d.counts[k]==='number')totals[k]=(totals[k]||0)+d.counts[k];});}
+    if(d&&typeof d.processedTotal==='number')processed=d.processedTotal;
+    else if(d&&typeof d.processed==='number')processed+=d.processed;
+    if(onProgress)onProgress(processed,d);
+    if(d&&d.done===false&&d.next){
+      if(calls>=50){const err=new Error('Synchronizace se zastavila na bezpečnostním limitu 50 volání.');err.processed=processed;err.calls=calls;throw err;}
+      body=Object.assign({},d.next,{processedSoFar:processed});
+      continue;
+    }
+    break;
+  }
+  return {last:last,totals:totals,processed:processed,calls:calls};
+}
+function raynetProgressText(processed,d){
+  if(d&&d.done===false&&d.next)return 'Synchronizuji aktivity z Raynetu… zpracováno '+fmt(processed)+' záznamů (stahují se po dávkách, nech to prosím doběhnout).';
+  return 'Synchronizuji z Raynetu… zpracováno '+fmt(processed)+' záznamů.';
 }
 async function raynetRefresh(){
   raynetMsg='';
   const info=document.getElementById('rn_sync');if(info)info.textContent='Aktualizuji…';
   try{
-    const r=await sb('/functions/v1/raynet-sync',{method:'POST'});
-    if(r.ok){const d=await r.json().catch(()=>({}));raynetMsg='Synchronizace z Raynetu právě proběhla'+(d&&d.counts?(' – případů '+d.counts.cases+', firem '+d.counts.companies+', produktů '+d.counts.products+'.'):(d&&d.count!=null?(' – v Raynetu je '+d.count+' aktivních případů.'):''));raynetMasterLoad();}
-    else raynetMsg='Synchronizační funkce odpověděla chybou (HTTP '+r.status+') – zobrazuji poslední uložená data.';
-  }catch(e){raynetMsg='Synchronizační funkci se nepodařilo zavolat (možná zatím není nasazená) – zobrazuji poslední uložená data.';}
+    const res=await raynetSyncRun((processed,d)=>{if(info)info.textContent=raynetProgressText(processed,d);});
+    const t=res.totals;
+    raynetMsg='Synchronizace z Raynetu právě proběhla'+((t.cases!=null||t.activities!=null)?(' – případů '+(t.cases||0)+', firem '+(t.companies||0)+', produktů '+(t.products||0)+(t.activities!=null?', aktivit '+t.activities:'')+(t.tasks!=null?', úkolů '+t.tasks:'')+'.'):(res.last&&res.last.count!=null?(' – v Raynetu je '+res.last.count+' obchodních případů.'):'.'));
+    raynetMasterLoad();raynetActsLoad();
+  }catch(e){
+    raynetMsg=((e&&e.message)||'Synchronizace se nezdařila.')+((e&&e.processed)?(' Stihlo se zpracovat '+fmt(e.processed)+' záznamů – zbytek se dosynchronizuje při příští aktualizaci.'):'')+' Zobrazuji poslední uložená data.';
+  }
   raynetRows=null;raynetLoad();
 }
 function raynetTake(rid){
@@ -2517,6 +2591,7 @@ async function raynetMasterLoad(){
     if(rc.ok)raynetCompanies=await rc.json();
     const rp=await sb('/rest/v1/raynet_products?select=*&order=name.asc');
     if(rp.ok)raynetProducts=await rp.json();
+    raynetActsLoad(); /* aktivity a úkoly z Raynetu – při nedostupnosti tabulek zůstane null a přehledy se nezobrazí */
   }catch(e){/* tabulky nejsou – zůstává lokální fallback */}
   custListCount=-1;
   if(accessState==='approved')render();
@@ -2576,7 +2651,9 @@ function vZakaznikDetail(el){
     <div style="flex:2">${k.email?`<a href="mailto:${esc(k.email)}">✉️ ${esc(k.email)}</a>`:'<span style="color:var(--mut)">bez e-mailu</span>'}</div>
     <div style="flex:2">${k.phone?`<a href="tel:${esc(String(k.phone).replace(/\s/g,''))}">📞 ${esc(k.phone)}</a>`:'<span style="color:var(--mut)">bez telefonu</span>'}</div></div>`).join('')
   :'<p style="color:var(--mut)">U této firmy nejsou evidované žádné kontaktní osoby.</p>'}
-  </div>`;
+  </div>
+  ${c.raynetId!=null?`<div class="card"><h3>Aktivity a úkoly z Raynetu</h3><div id="custActs">${raynetActivities===null?'<p style="color:var(--mut)">Načítám…</p>':raynetActsHtml(c.raynetId,null)}</div></div>`:''}`;
+  if(c.raynetId!=null&&raynetActivities===null)raynetActsLoad().then(()=>{const b=document.getElementById('custActs');if(b)b.innerHTML=raynetActsHtml(c.raynetId,null);});
 }
 function jobCustContactHtml(customerName){
   const c=custByName(customerName);
@@ -3904,6 +3981,7 @@ function emailDraft(id){
 
 /* ================= OBCHODNÍ PŘÍPADY (Raynet) ================= */
 let sCases=null;
+let sCaseStatusFilter='active';
 async function salesCasesLoad(){
   try{const r=await sb('/rest/v1/raynet_cases?select=*&order=raynet_updated_at.desc.nullslast');
     if(r.ok)sCases=await r.json();else sCases=[];
@@ -3914,22 +3992,31 @@ function salesCasesRender(){
   const box=document.getElementById('sbBox');if(!box)return;
   if(sCases===null){box.innerHTML='<p style="color:var(--mut)">Načítám případy…</p>';return;}
   if(!sCases.length){box.innerHTML='<div class="empty">Žádné obchodní případy nejsou načtené (synchronizace z Raynetu zatím neproběhla, nebo je tabulka prázdná).</div>';return;}
-  box.innerHTML=table(['OP číslo','ZAK číslo','Produkt / název','Zákazník','Fáze','Obchodník','Termín',''],sCases.map(r=>{
+  const list=sCases.filter(r=>caseStatusMatch(r,sCaseStatusFilter));
+  if(!list.length){box.innerHTML='<div class="empty">V tomto stavu nejsou žádné obchodní případy – zkuste jiný filtr stavu.</div>';return;}
+  box.innerHTML=table(['OP číslo','ZAK číslo','Produkt / název','Zákazník','Stav','Fáze','Obchodník','Termín',''],list.map(r=>{
     const used=S().calculations.find(x=>x.raynetCaseId===r.raynet_id);
-    return `<tr><td><b>${esc(r.code||'—')}</b></td><td>${esc(r.project_code||'—')}</td><td>${esc(r.name||'')}</td><td>${esc(r.company_name||'')}</td><td>${r.phase?`<span class="pill info">${esc(r.phase)}</span>`:'—'}</td><td>${esc(r.owner_name||'—')}</td><td>${r.scheduled_end||r.valid_till?esc(fmtDate(r.scheduled_end||r.valid_till)):'—'}</td>
+    return `<tr><td><b>${esc(r.code||'—')}</b></td><td>${esc(r.project_code||'—')}</td><td>${esc(r.name||'')}</td><td>${esc(r.company_name||'')}</td><td>${caseStatusPill(r.status)}</td><td>${r.phase?`<span class="pill info">${esc(r.phase)}</span>`:'—'}</td><td>${esc(r.owner_name||'—')}</td><td>${r.scheduled_end||r.valid_till?esc(fmtDate(r.scheduled_end||r.valid_till)):'—'}</td>
     <td style="white-space:nowrap">${used?`<span class="pill ok">kalkulace ${esc(used.number)}</span>`:`<button class="btn small" onclick="salesCaseToCalc(${r.raynet_id})">Založit kalkulaci</button>`}</td></tr>`;}).join(''));
 }
 function vSPripady(el){
   const on=S().settings.raynetSyncEnabled;
   el.innerHTML=`<h2>Obchodní případy</h2><div class="card">
   <p style="color:var(--mut)">Obchodní případy z Raynet CRM. Z případu jedním klikem založíte kalkulaci s předvyplněným zákazníkem, kontaktem a čísly OP/ZAK. Raynet je pro modul jen <b>přechodový zdroj</b> – vlastní systém je hlavní zdroj pravdy a synchronizaci lze v Nastavení modulu vypnout; kalkulace pak vznikají z vlastních zákazníků a poptávek.</p>
-  ${on?`<div class="row"><button class="btn" onclick="salesCasesRefresh()">🔄 Aktualizovat z Raynetu</button></div><div id="sbBox" style="margin-top:10px"></div>`
+  ${on?`<div class="row"><div><label>Stav případu</label><select id="sb_status" onchange="sCaseStatusFilter=this.value;salesCasesRender()"><option value="active" ${sCaseStatusFilter==='active'?'selected':''}>Aktivní</option><option value="all" ${sCaseStatusFilter==='all'?'selected':''}>Vše</option><option value="win" ${sCaseStatusFilter==='win'?'selected':''}>Vyhrané</option><option value="lost" ${sCaseStatusFilter==='lost'?'selected':''}>Prohrané</option><option value="closed" ${sCaseStatusFilter==='closed'?'selected':''}>Uzavřené</option></select></div><div><label>&nbsp;</label><button class="btn" onclick="salesCasesRefresh()">🔄 Aktualizovat z Raynetu</button></div></div><p style="color:var(--mut)" id="sb_sync"></p><div id="sbBox" style="margin-top:10px"></div>`
   :'<div class="alert warn">Synchronizace s Raynetem je v tomto modulu <b>vypnutá</b> (Nastavení modulu). Případy se nenabízejí – modul pracuje jen s vlastními daty.</div>'}
   </div>`;
   if(on){if(sCases===null)salesCasesLoad();else salesCasesRender();}
 }
 async function salesCasesRefresh(){
-  await raynetRefresh();
+  const elx=document.getElementById('sb_sync');if(elx)elx.textContent='Aktualizuji z Raynetu…';
+  try{
+    await raynetSyncRun((processed,d)=>{if(elx)elx.textContent=raynetProgressText(processed,d);});
+    if(elx)elx.textContent='Synchronizace z Raynetu právě proběhla.';
+    raynetMasterLoad();raynetActsLoad();
+  }catch(e){
+    if(elx)elx.textContent=((e&&e.message)||'Synchronizace se nezdařila.')+((e&&e.processed)?(' Stihlo se zpracovat '+fmt(e.processed)+' záznamů – zbytek se dosynchronizuje při příští aktualizaci.'):'');
+  }
   sCases=null;salesCasesLoad();
 }
 function salesCaseToCalc(rid){
