@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <style>
-:root{--bg:#f6f7f9;--bg2:#eef0f4;--panel:#ffffff;--panel2:#f1f3f6;--line:#e2e6ee;--line2:#d3dae4;--txt:#1c2330;--mut:#67707f;--acc:#a81067;--accD:#8d0d57;--accTint:#f9e8f2;--ok:#178a4c;--warn:#9a6a00;--bad:#cf2b1f;--radius:14px;--shadow:0 1px 3px rgba(16,24,40,.06),0 4px 14px rgba(16,24,40,.05)}
+:root{--bg:#f2f5f8;--bg2:#e9eef3;--panel:#ffffff;--panel2:#eef2f6;--line:#dde4ec;--line2:#c9d4e0;--txt:#1c2733;--mut:#66727f;--acc:#0f7ac3;--accD:#0a5f97;--accTint:#e8f3fb;--brand:#a81067;--ok:#178a4c;--warn:#9a6a00;--bad:#cf2b1f;--radius:12px;--shadow:0 1px 2px rgba(16,24,40,.05),0 6px 18px rgba(16,24,40,.05)}
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--txt)}
 a{color:var(--acc)}
@@ -153,13 +153,52 @@ header{padding:8px 10px;gap:8px}
 .dl .dlSign{display:flex;gap:60px;margin-top:34px}
 .dl .dlSign div{flex:1;border-top:1px solid #000;padding-top:5px;font-size:12px;color:#333;max-width:250px}
 .dl .dlFoot{margin-top:26px;border-top:2px solid #000;padding-top:7px;font-size:11px;color:#222;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.dl .qH{margin:10px 0 4px}.dl .qP{margin:2px 0}.dl .qP2{margin:8px 0 2px}.dl .qClose{margin:10px 0 2px;color:#333}
 .dlWrap{background:#fff;border-radius:10px;padding:6px;overflow:auto}
 @media print{.dl{padding:0;max-width:none}}
+/* ===== RAYNET THEME (fáze 2) – vzhled v duchu Raynet CRM =====
+   Světlé čisté rozhraní: šedé pozadí, bílé karty, modrá primární akce,
+   magenta M-Pack jen jako decentní brandový akcent (logo, drobné prvky). */
+header .logo span{color:var(--brand)}
+header{box-shadow:0 1px 4px rgba(16,24,40,.05)}
+nav button{border-radius:8px;font-weight:500;color:#3c4656}
+nav button:hover{background:#eef4fa;color:var(--accD)}
+nav button.active{background:#e3f0fb;color:var(--accD);font-weight:700;box-shadow:inset 3px 0 0 var(--acc)}
+.navHead{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);padding:8px 12px 4px}
+input:focus,select:focus,textarea:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(15,122,195,.18)}
+button:focus-visible,a:focus-visible{outline-color:var(--acc)}
+.card{box-shadow:0 1px 2px rgba(16,24,40,.05),0 6px 18px rgba(16,24,40,.05)}
+.stat{border-top:3px solid var(--acc)}
+.stat b{color:#132a40}
+table tr:not(:first-child):hover td{background:#eef5fc}
+tr.clickable{cursor:pointer}
+tr.clickable:hover td{background:#e3f0fb!important}
+/* Stavové pilulky – konzistentní barevná logika jako v CRM:
+   nový = modrá, rozpracovaný = oranžová, hotovo = zelená, problém = červená, čeká = šedá */
+.pill.new{background:#e1f0fd;color:#0b5fa5}
+.pill.prog{background:#fdeeda;color:#9a5b00}
+.pill.wait{background:#eceff3;color:#55606e}
+.pill.info{background:#e1f0fd;color:#0b5fa5}
+.modCard:hover{box-shadow:0 10px 26px rgba(15,122,195,.16)}
+#authScreen{background:linear-gradient(160deg,#e8f3fb,#f4f6f8 55%)}
+.step.cur{background:var(--acc);border-color:var(--acc)}
+/* Globální vyhledávání v horní liště (jako v Raynetu) */
+.gSearch{position:relative;flex:1 1 220px;max-width:460px;min-width:170px}
+.gSearch input{background:#f4f8fb;border-color:var(--line)}
+#gSearchRes{position:absolute;top:calc(100% + 6px);left:0;right:0;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 34px rgba(16,24,40,.16);z-index:45;overflow:hidden;display:none;max-height:70vh;overflow-y:auto}
+#gSearchRes button{display:block;width:100%;text-align:left;background:#fff;border:0;border-bottom:1px solid var(--line);padding:10px 12px;cursor:pointer;font-size:14px;color:var(--txt)}
+#gSearchRes button:last-child{border-bottom:0}
+#gSearchRes button:hover{background:#eef5fc}
+#gSearchRes .gsKind{display:block;color:var(--mut);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+#gSearchRes .gsEmpty{padding:12px;color:var(--mut);font-size:14px}
+@media(max-width:1023px){.navHead{display:none}.gSearch{order:6;flex-basis:100%;max-width:none}}
 </style>
 </head>
 <body>
 <header>
-  <div style="display:flex;align-items:center;gap:12px"><span class="brandChip"><img src="logo-mpack.png" alt="M-PACK s.r.o."></span><div><div class="logo">SKLAD</div><div class="sub">WMS AI PREMIUM · režim SKLAD · cloud</div></div></div>
+  <div style="display:flex;align-items:center;gap:12px"><span class="brandChip"><img src="logo-mpack.png" alt="M-PACK s.r.o."></span><div><div class="logo" id="hdrTitle">M-PACK <span>SKLAD</span></div><div class="sub" id="hdrSub">WMS AI PREMIUM · modul SKLAD · cloud</div></div></div>
+  <div class="gSearch"><input id="gSearch" type="search" placeholder="🔍 Hledat: materiál, zakázka, kalkulace, zákazník…" autocomplete="off" oninput="globalSearchInput(this)" onfocus="globalSearchInput(this)">
+  <div id="gSearchRes"></div></div>
   <span id="syncState" title="Stav ukládání do sdíleného cloudu"></span>
   <button id="aiBtn" onclick="go('ai')">🤖 AI skladník <span id="aiCount"></span></button>
   <button id="scanBtn" class="btn sec" onclick="openScanner()">📷 Skenovat</button>
@@ -1083,6 +1122,48 @@ const MODULES=[
 let currentModule='hub'; /* 'hub' = rozcestník modulů, 'sklad' = modul skladu */
 function showHub(){currentModule='hub';render();}
 function enterModule(id){const m=MODULES.find(x=>x.id===id);if(!m||!m.active)return;currentModule=id;render();}
+/* Hlavička v duchu Raynetu: název aktuální sekce/modulu v horní liště. */
+function updateChrome(){
+  const t=document.getElementById('hdrTitle'),s=document.getElementById('hdrSub');if(!t)return;
+  if(currentModule==='obchod'){t.innerHTML='AI KALKULANT <span>&amp;</span> SALES';if(s)s.textContent='M-PACK 360° · modul OBCHOD · cloud';}
+  else if(currentModule==='sklad'){t.innerHTML='M-PACK <span>SKLAD</span>';if(s)s.textContent='WMS AI PREMIUM · modul SKLAD · cloud';}
+  else{t.innerHTML='M-PACK <span>360°</span>';if(s)s.textContent='Firemní intranet · rozcestník modulů';}
+}
+/* Globální vyhledávání (jako v Raynetu): materiály, zakázky skladu, kalkulace,
+   poptávky a zákazníci napříč moduly. Jen hledá a naviguje – nic nemění. */
+function globalSearchInput(inp){
+  const box=document.getElementById('gSearchRes');if(!box)return;
+  const q=(inp.value||'').trim().toLowerCase();
+  if(q.length<2){box.style.display='none';box.innerHTML='';return;}
+  const out=[];
+  const push=(kind,label,sub,fn)=>out.push({kind:kind,label:label,sub:sub,fn:fn});
+  (DB.materials||[]).filter(m=>(m.name||'').toLowerCase().includes(q)||(m.sku||'').toLowerCase().includes(q)).slice(0,4)
+    .forEach(m=>push('Materiál',m.name||'',(m.sku||'')+' · skladem '+fmt(stockRaw(m.id))+' '+(m.unit||''),"gsGo('mat')"));
+  (DB.jobs||[]).filter(j=>(j.number||'').toLowerCase().includes(q)||(j.customer||'').toLowerCase().includes(q)).slice(0,4)
+    .forEach(j=>push('Zakázka skladu',j.number||'',(j.customer||'')+' · '+(j.status||''),"gsGo('job')"));
+  const s=DB.sales;
+  if(s){
+    (s.calculations||[]).filter(c=>(c.number||'').toLowerCase().includes(q)||(c.customerName||'').toLowerCase().includes(q)||(c.productName||'').toLowerCase().includes(q)).slice(0,5)
+      .forEach(c=>push('Kalkulace',c.number||'',(c.customerName||'')+' · '+(c.productName||''),"gsGo('calc','"+c.id+"')"));
+    (s.inquiries||[]).filter(i=>(i.number||'').toLowerCase().includes(q)||(i.customerName||'').toLowerCase().includes(q)||(i.productName||'').toLowerCase().includes(q)).slice(0,3)
+      .forEach(i=>push('Poptávka',i.number||'',(i.customerName||'')+' · '+(i.productName||''),"gsGo('inq','"+i.id+"')"));
+  }
+  custEffectiveList().filter(c=>(c.name||'').toLowerCase().includes(q)).slice(0,4)
+    .forEach(c=>push('Zákazník',c.name||'',(c.city||'')+(c.regNumber?' · IČO '+c.regNumber:''),"gsGo('cust','"+jsq(custKey(c))+"')"));
+  const list=out.slice(0,12);
+  box.innerHTML=list.length?list.map(r=>`<button type="button" onclick="${r.fn}"><span class="gsKind">${esc(r.kind)}</span>${esc(r.label)}${r.sub?` <span style="color:var(--mut)">· ${esc(r.sub)}</span>`:''}</button>`).join(''):'<div class="gsEmpty">Nic se nenašlo.</div>';
+  box.style.display='block';
+}
+function gsGo(kind,id){
+  const box=document.getElementById('gSearchRes');if(box)box.style.display='none';
+  const inp=document.getElementById('gSearch');if(inp)inp.value='';
+  if(kind==='calc'){enterModule('obchod');calcOpen(id);}
+  else if(kind==='inq'){enterModule('obchod');sview='poptavky';render();setTimeout(()=>inqEdit(id),80);}
+  else if(kind==='cust'){enterModule('sklad');custOpenDetail(id);}
+  else if(kind==='job'){enterModule('sklad');view='zakazky';render();}
+  else if(kind==='mat'){enterModule('sklad');view='materialy';render();}
+}
+document.addEventListener('click',e=>{if(!e.target.closest||!e.target.closest('.gSearch')){const b=document.getElementById('gSearchRes');if(b)b.style.display='none';}});
 function vHub(el){
   const email=session&&session.user?session.user.email:'';
   const roleLbl=isAdminUser()?'Ředitel':(ROLE_NAMES[myRole]||'Schválený uživatel');
@@ -1114,6 +1195,7 @@ function fillCustList(){
 function isAdminUser(){return !!(session&&session.user&&session.user.email===ADMIN_EMAIL&&accessState==='approved');}
 function render(){
   if(accessState&&accessState!=='approved'&&!offlineMode)return; /* neschválený uživatel – nic se nevykreslí (ani rozcestník) */
+  updateChrome();
   const scanB=document.getElementById('scanBtn'),aiB=document.getElementById('aiBtn');
   if(currentModule==='hub'){
     document.getElementById('mainNav').innerHTML='';
@@ -1131,7 +1213,7 @@ function render(){
   if(can('historie'))extraViews.push(['historie','🕘 Historie změn']);
   if(can('pristupy'))extraViews.push(['pristupy','🔐 Přístupy']);
   const navViews=[...VIEWS.slice(0,-1),...extraViews,VIEWS[VIEWS.length-1]];
-  document.getElementById('mainNav').innerHTML=navViews.map(([k,l])=>`<button data-k="${k}" class="${view===k?'active':''}" onclick="go('${k}')">${l}</button>`).join('')+'<button id="navMore" onclick="toggleNavMore()">☰ Více</button>';
+  document.getElementById('mainNav').innerHTML='<div class="navHead">Modul Sklad</div>'+navViews.map(([k,l])=>`<button data-k="${k}" class="${view===k?'active':''}" onclick="go('${k}')">${l}</button>`).join('')+'<button id="navMore" onclick="toggleNavMore()">☰ Více</button>';
   const n=computeAlerts().length;document.getElementById('aiCount').textContent=n?`(${n})`:'';
   const fn={prehled:vPrehled,materialy:vMaterialy,dodavatele:vDodavatele,zakaznici:vZakaznici,pozice:vPozice,strediska:vStrediska,zasoby:vZasoby,objednavky:vObjednavky,raynet:vRaynet,kusovniky:vKusovniky,zakazky:vZakazky,prijem:vPrijem,vydej:vVydej,spotreba:vSpotreba,expedice:vExpedice,dledit:vDlEdit,historie:vHistorie,zakaznikdetail:vZakaznikDetail,ukoly:vUkoly,ai:vAI,pristupy:vPristupy,nastaveni:vNastaveni}[view];
   document.getElementById('app').innerHTML='';fn(document.getElementById('app'));
@@ -1441,7 +1523,7 @@ function vZakazky(el){
   <div><label>Termín výroby</label><input id="j_date" type="date"></div></div>
   <div class="err" id="j_err"></div><button class="btn">Založit zakázku (soupiska se vytvoří sama)</button></form></div>
   ${DB.jobs.map(j=>{const s=soupiska(j);const shipped=DB.dispatches.filter(d=>d.jobId===j.id).reduce((a,d)=>a+d.qty,0);
-    return `<div class="card"><h3>${esc(j.number)} – ${esc(j.customer)} · ${esc(prodName(j.productId))} · ${fmt(j.qty)} ks${j.opCode?` · OP ${esc(j.opCode)}`:''}${j.zakCode?` · ${esc(j.zakCode)}`:''} <span class="pill ${j.status==='Uzavřená'?'ok':'info'}">${esc(j.status)}</span></h3>
+    return `<div class="card"><h3>${esc(j.number)} – ${esc(j.customer)} · ${esc(prodName(j.productId))} · ${fmt(j.qty)} ks${j.opCode?` · OP ${esc(j.opCode)}`:''}${j.zakCode?` · ${esc(j.zakCode)}`:''} <span class="pill ${j.status==='Uzavřená'?'ok':'prog'}">${esc(j.status)}</span></h3>
     ${jobCustContactHtml(j.customer)}
     ${s.bom?`<p style="color:var(--mut)">Kusovník: verze <b>${esc(s.bom.version)}</b> (platnost od ${esc(s.bom.validFrom||'—')}) – verze je u zakázky zafixovaná, novější verze kusovníku ji nemění.</p>`+table(['Materiál','Norma (vč. ztrát) na zakázku','Dostupné','Stav','Alternativa'],s.lines.map(l=>{const m=mat(l.materialId);return `<tr><td>${esc(m?m.name:'?')}</td><td class="num">${fmt(l.need)} ${esc(m?m.unit:'')}</td><td class="num">${fmt(l.avail)}</td><td>${l.ok?'<span class="pill ok">🟢 OK</span>':`<span class="pill bad">🔴 chybí ${fmt(l.missing)}</span>`}</td><td>${esc(l.alt||'')}</td></tr>`;}).join(''))
       +(s.lines.some(l=>!l.ok)?`<div class="alert bad">⚠️ Pro kompletní výrobu zakázky chybí materiál. Při současné zásobě a započtení plánované ztráty lze vyrobit maximálně <b>${fmt(s.max)}</b> výrobků z ${fmt(j.qty)}.</div>`:`<p class="okmsg">✅ Veškerý materiál je dostupný.</p>`)
@@ -2468,7 +2550,7 @@ function custRowsHTML(){
   const q=custQuery.trim().toLowerCase();
   const list=custEffectiveList().filter(c=>!q||(c.name||'').toLowerCase().includes(q)||(c.regNumber||'').includes(q)||(c.city||'').toLowerCase().includes(q)
     ||(c.contacts||[]).some(k=>(((k.firstName||'')+' '+(k.lastName||'')).toLowerCase().includes(q)||(k.email||'').toLowerCase().includes(q))));
-  const rows=list.slice(0,200).map(c=>`<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.regNumber||'—')}</td><td>${esc(c.taxNumber||'—')}</td><td>${esc(c.city||'—')}</td>
+  const rows=list.slice(0,200).map(c=>`<tr class="clickable" onclick="if(!event.target.closest('button'))custOpenDetail('${jsq(custKey(c))}')"><td><b>${esc(c.name)}</b></td><td>${esc(c.regNumber||'—')}</td><td>${esc(c.taxNumber||'—')}</td><td>${esc(c.city||'—')}</td>
     <td>${c.email?`<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`:'—'}</td>
     <td>${c.phone?`<a href="tel:${esc(String(c.phone).replace(/\s/g,''))}">${esc(c.phone)}</a>`:'—'}</td>
     <td>👥 ${fmt((c.contacts||[]).length)}</td>
@@ -2847,6 +2929,177 @@ function inqExtractText(text){
   if(!out.termDate)missing.push('požadovaný termín');
   return {fields:out,missing:missing};
 }
+/* ================= FÁZE 2 – ČISTÉ FUNKCE (DOYPACK, PLÁN VS. SKUTEČNOST, AI ŘEDITEL, DENNÍ PLÁN, ŠABLONY) ================= */
+function cr4(n){return Math.round((+n||0)*10000)/10000;}
+
+/* DOYPACK (kap. 14): odvozené výpočty z parametrů sáčku.
+   Model fólie: sáček má dvě stěny; plocha jedné stěny = šířka × (výška + spodní sklad).
+   Spotřeba fólie na kus = plocha obou stěn × plošná hmotnost, navýšená o technologický
+   odpad %. Ztráty rozjezdu se připočítávají na dávku (počet kusů fólie navíc).
+   Role: na pásu šíře role leží vedle sebe „dráhy" o šíři 2× šířka sáčku (obě stěny
+   vedle sebe před složením), krok pásu = výška + spodní sklad. */
+function doypackCompute(dp,qty){
+  dp=dp||{};qty=+qty||0;
+  const W=+dp.widthMm||0,H=+dp.heightMm||0,F=+dp.bottomFoldMm||0;
+  const sideAreaMm2=W*(H+F);
+  const filmAreaM2=2*sideAreaMm2/1e6;
+  const gPerPc=filmAreaM2*(+dp.basisWeight||0);
+  const waste=+dp.techWastePct||0;
+  const gPerPcWaste=gPerPc*(1+waste/100);
+  const startup=+dp.startupLossPcs||0;
+  const laneWidth=2*W;
+  const rollW=+dp.rollWidthMm||0;
+  const lanes=laneWidth>0&&rollW>0?Math.max(1,Math.floor(rollW/laneWidth)):0;
+  const rollUtilPct=lanes>0&&rollW>0?cr2(lanes*laneWidth/rollW*100):0;
+  const steps=lanes>0&&qty>0?Math.ceil(qty/lanes):0;
+  const webLengthMm=steps*(H+F);
+  const webAreaM2=rollW*webLengthMm/1e6;
+  const filmUtilPct=webAreaM2>0?cr2(qty*filmAreaM2/webAreaM2*100):0;
+  const totalFilmG=gPerPcWaste*(qty+startup);
+  return {sideAreaMm2:sideAreaMm2,filmAreaM2:cr4(filmAreaM2),gPerPc:cr4(gPerPc),gPerPcWaste:cr4(gPerPcWaste),
+    kgPerPcWaste:cr4(gPerPcWaste/1000),startupLossPcs:startup,lanes:lanes,rollUtilPct:rollUtilPct,
+    webLengthMm:webLengthMm,webAreaM2:cr3(webAreaM2),filmUtilPct:filmUtilPct,
+    totalFilmG:cr3(totalFilmG),totalFilmKg:cr4(totalFilmG/1000),
+    filmCostPerPc:cr4(gPerPcWaste/1000*(+dp.filmPricePerKg||0)),
+    startupCost:cr2(startup*gPerPcWaste/1000*(+dp.filmPricePerKg||0))};
+}
+
+/* DOYPACK ekonomika: rozpad fixních/variabilních nákladů z jádra (lineární interpolace
+   mezi dvěma množstvími), minimální ekonomická dávka a porovnání vlastní výroba vs. nákup.
+   Fixní náklady = celkové náklady − variabilní náklad/ks × množství (z přepočtů jádra). */
+function doypackEconomics(c,dp,qtys){
+  dp=dp||{};
+  const t1=calcCompute(c,1000),t2=calcCompute(c,2000);
+  const varPerUnit=cr4((t2.totalCosts-t1.totalCosts)/1000);
+  const fixed=cr2(Math.max(0,t1.totalCosts-varPerUnit*1000));
+  const main=calcCompute(c,+c.qty||0);
+  const pct=+dp.minFixedSharePct||10;
+  /* bod, kde fixní náklady na kus klesnou pod pct % jednotkové ceny: fixed/qty <= cena/ks × pct/100 */
+  const minBatch=(fixed>0&&main.unitPrice>0&&pct>0)?Math.ceil(fixed/(main.unitPrice*pct/100)):0;
+  const buy=+dp.buyPricePerPc||0;
+  const rows=(qtys&&qtys.length?qtys:[+c.qty||0]).filter(q=>q>0).map(q=>{
+    const r=calcCompute(c,q);
+    return {qty:q,ownUnit:r.unitCost,ownTotal:r.totalCosts,buyUnit:buy,buyTotal:cr2(buy*q),
+      diffPerPc:cr2(r.unitCost-buy),cheaper:buy<=0?'neuvedeno':(r.unitCost<buy?'vlastní výroba':(r.unitCost>buy?'nákup hotového sáčku':'shodné'))};
+  });
+  return {fixedCosts:fixed,varPerUnit:varPerUnit,minBatch:minBatch,minFixedSharePct:pct,rows:rows};
+}
+
+/* PLÁN VS. SKUTEČNOST (kap. 31): plán z kalkulace vs. skutečnost ze zakázky skladu.
+   Skutečná spotřeba = součet spotřeb (typ != vratka) dané zakázky; vyrobené množství =
+   job.produced; skutečný náklad materiálu = skutečná spotřeba × cena karty materiálu
+   (jinak nákupní cena z kalkulace). Pracovní/strojní hodiny sklad neeviduje – vrací se
+   proto jen plán a příznak hoursTracked=false (UI to poctivě napíše). */
+function planActualCompute(calc,job,db){
+  const plan=calcCompute(calc,+calc.qty||0);
+  const cons=(db.consumptions||[]).filter(x=>x.jobId===job.id&&x.type!=='vratka');
+  const iss=(db.issues||[]).filter(x=>x.jobId===job.id);
+  const rows=(calc.materials||[]).map(m=>{
+    const planned=calcMatCompute(m,+calc.qty||0).plannedNeed;
+    const actual=cr3(cons.filter(x=>x.materialId===m.materialId).reduce((s,x)=>s+(+x.qty||0),0));
+    const issued=cr3(iss.filter(x=>x.materialId===m.materialId).reduce((s,x)=>s+(+x.qty||0),0));
+    const card=(db.materials||[]).find(x=>x.id===m.materialId);
+    const unitPrice=card&&+card.price>0?+card.price:(+m.purchasePrice||0);
+    const devPct=planned>0?cr2((actual-planned)/planned*100):(actual>0?100:0);
+    return {name:m.name||(card?card.name:''),unit:m.unit||'ks',planned:planned,issued:issued,actual:actual,
+      devPct:devPct,planCost:cr2(planned*unitPrice),actualCost:cr2(actual*unitPrice)};
+  });
+  const actualQty=+job.produced||0;
+  const qtyDevPct=(+calc.qty||0)>0?cr2((actualQty-(+calc.qty||0))/(+calc.qty||0)*100):0;
+  const actualMatCost=cr2(rows.reduce((s,r)=>s+r.actualCost,0));
+  const issuedTotal=cr3(iss.reduce((s,x)=>s+(+x.qty||0),0));
+  const consumedTotal=cr3(cons.reduce((s,x)=>s+(+x.qty||0),0));
+  const hasActual=actualQty>0||cons.length>0||job.status==='Uzavřená';
+  return {planQty:+calc.qty||0,actualQty:actualQty,qtyDevPct:qtyDevPct,
+    planManHours:plan.manHours,planMachineHours:plan.machineHours,hoursTracked:false,
+    planTotalCosts:plan.totalCosts,planPrice:plan.price,planMargin:plan.realMargin,
+    planMatCost:plan.matsCost,actualMatCost:actualMatCost,
+    matCostDevPct:plan.matsCost>0?cr2((actualMatCost-plan.matsCost)/plan.matsCost*100):0,
+    jobStatus:job.status||'',jobNumber:job.number||'',issuedTotal:issuedTotal,consumedTotal:consumedTotal,
+    rows:rows,hasActual:hasActual};
+}
+
+/* AI ŘEDITEL (kap. 29): předdefinované otázky počítané z reálných dat modulu.
+   Žádné volné odpovědi – každá odpověď nese zdroj dat a období. */
+function directorCompute(sales,todayStr){
+  const calcs=(sales.calculations||[]).map(c=>{let r=null;try{r=calcComputeAll(c);}catch(e){}return {c:c,r:r};}).filter(x=>x.r&&x.r.price!=null);
+  const APPROVED=['schvalena','nabidka','odeslana','ceka','vyjednavani','prijata','zakazka'];
+  const OPEN=['poptavka','rozpracovana','uplnost','kontrola_ai','ke_schvaleni','schvalena','nabidka','odeslana','ceka','vyjednavani'];
+  const dates=calcs.map(x=>String(x.c.createdAt||'').slice(0,10)).filter(Boolean).sort();
+  const period=dates.length?('kalkulace vytvořené '+dates[0]+' až '+dates[dates.length-1]):'zatím žádná data';
+  const src='Zdroj: kalkulace modulu AI KALKULANT & SALES (výpočetní jádro, snapshoty sazeb). Období: '+period+'.';
+  const out={period:period,source:src};
+  /* nejziskovější zákazník */
+  const byCust={};
+  calcs.filter(x=>APPROVED.includes(x.c.status)).forEach(x=>{const k=x.c.customerName||'(bez zákazníka)';byCust[k]=byCust[k]||{name:k,profit:0,count:0,revenue:0};byCust[k].profit+=x.r.profit||0;byCust[k].revenue+=x.r.price||0;byCust[k].count++;});
+  const custList=Object.values(byCust).map(v=>({name:v.name,profit:cr2(v.profit),count:v.count,revenue:cr2(v.revenue)})).sort((a,b)=>b.profit-a.profit);
+  out.mostProfitableCustomer=custList[0]||null;out.customersByProfit=custList;
+  /* nejméně ziskové převedené zakázky (kalkulace se zakázkou skladu) */
+  out.leastProfitableJobs=calcs.filter(x=>x.c.jobId).map(x=>({number:x.c.number,customer:x.c.customerName||'',profit:x.r.profit,margin:x.r.realMargin,price:x.r.price})).sort((a,b)=>(a.profit||0)-(b.profit||0)).slice(0,5);
+  /* nabídky s největším potenciálem (čekají u zákazníka) */
+  out.biggestQuotes=calcs.filter(x=>['nabidka','odeslana','ceka','vyjednavani'].includes(x.c.status)).map(x=>({number:x.c.number,customer:x.c.customerName||'',price:x.r.price,status:x.c.status})).sort((a,b)=>b.price-a.price).slice(0,5);
+  /* očekávaný obrat z rozpracovaných případů */
+  const open=calcs.filter(x=>OPEN.includes(x.c.status));
+  out.expectedRevenue={total:cr2(open.reduce((s,x)=>s+(x.r.price||0),0)),count:open.length};
+  /* obchodník s nejvíc rozpracovanými kalkulacemi */
+  const bySp={};
+  open.forEach(x=>{const k=x.c.salesperson||'(neuveden)';bySp[k]=(bySp[k]||0)+1;});
+  const spList=Object.keys(bySp).map(k=>({name:k,count:bySp[k]})).sort((a,b)=>b.count-a.count);
+  out.topSalespersonOpen=spList[0]||null;out.salespersonsOpen=spList;
+  /* kalkulace pod minimální marží */
+  out.belowMinMargin=calcs.filter(x=>x.c.status!=='zamítnuta'&&x.c.rates&&x.c.rates.minMarginPct!=null&&x.r.realMargin<+x.c.rates.minMarginPct)
+    .map(x=>({number:x.c.number,customer:x.c.customerName||'',margin:x.r.realMargin,minMargin:+x.c.rates.minMarginPct,status:x.c.status}));
+  return out;
+}
+
+/* AI OBCHODNÍK – denní pracovní plán (kap. 28): jen přehled z reálných dat systému. */
+function daysBetweenStr(a,b){const da=new Date(String(a||'').slice(0,10)+'T00:00:00'),db=new Date(String(b||'').slice(0,10)+'T00:00:00');if(isNaN(da)||isNaN(db))return 0;return Math.round((db-da)/864e5);}
+function dailyPlanCompute(sales,todayStr,opts){
+  opts=opts||{};const followUpDays=+opts.followUpDays||7,expiringDays=opts.expiringDays!=null?+opts.expiringDays:7;
+  const calcs=sales.calculations||[],inqs=sales.inquiries||[];
+  const noReply=calcs.filter(c=>['odeslana','ceka'].includes(c.status)).map(c=>{
+    const since=c.sentAt||c.quoteDate||c.createdAt;const days=daysBetweenStr(since,todayStr);
+    return {id:c.id,number:c.number,customer:c.customerName||'',days:days,since:String(since||'').slice(0,10)};
+  }).filter(x=>x.days>followUpDays).sort((a,b)=>b.days-a.days);
+  const noCalcInquiries=inqs.filter(i=>(i.status==='nova'||i.status==='zpracovana')&&!i.calcId)
+    .map(i=>({id:i.id,number:i.number,customer:i.customerName||'',product:i.productName||'',days:daysBetweenStr(i.createdAt,todayStr)}));
+  const awaitingApproval=calcs.filter(c=>['uplnost','kontrola_ai','ke_schvaleni'].includes(c.status))
+    .map(c=>({id:c.id,number:c.number,customer:c.customerName||'',status:c.status}));
+  const expiring=calcs.filter(c=>['nabidka','odeslana','ceka','vyjednavani'].includes(c.status)).map(c=>{
+    const validUntil=datePlus(c.quoteDate||c.createdAt,c.validDays||30);const left=daysBetweenStr(todayStr,validUntil);
+    return {id:c.id,number:c.number,customer:c.customerName||'',validUntil:validUntil,daysLeft:left};
+  }).filter(x=>x.daysLeft<=expiringDays).sort((a,b)=>a.daysLeft-b.daysLeft);
+  return {noReply:noReply,noCalcInquiries:noCalcInquiries,awaitingApproval:awaitingApproval,expiring:expiring,followUpDays:followUpDays};
+}
+
+/* ZNALOSTNÍ DATABÁZE (kap. 32): kategorie a platnost dokumentu. */
+const KB_CATEGORIES=['Informace o M-Pack','Firemní prezentace','Nabízené služby','Výrobní technologie','Stroje','Technické parametry','Schválené výrobní výkony','Ceníky','Kalkulační pravidla','Obchodní podmínky','Firemní šablony','Historické nabídky','Historické kalkulace','Certifikace','Reference','Pracovní postupy','Často kladené otázky','Obchodní argumentace'];
+function kbDocStatus(d,todayStr){
+  if(!d.approved)return 'neschvaleny';
+  if(d.validTo&&d.validTo<todayStr)return 'prosly';
+  if(d.validFrom&&d.validFrom>todayStr)return 'platny_pozdeji';
+  return 'schvaleny';
+}
+
+/* E-MAILOVÉ ŠABLONY (kap. 21): výchozí CZ texty s proměnnými {{...}}.
+   Vyplnění je čistá náhrada – nic se samo neodesílá. */
+const EMAIL_TEMPLATES=[
+ {id:'nabidka',name:'E-mail s cenovou nabídkou',subject:'Cenová nabídka č. {{cislo_nabidky}} – {{produkt}}',
+  body:'Dobrý den{{osloveni}},\n\nna základě Vaší poptávky Vám zasíláme cenovou nabídku společnosti M-Pack s.r.o.\n\nPředmět: {{produkt}}\nMnožství: {{mnozstvi}}\nCelková cena bez DPH: {{castka}}\nPlatnost nabídky do: {{platnost_do}}.\n{{termin_radek}}\nPodrobná nabídka je v příloze tohoto e-mailu.\n\nS pozdravem\n{{obchodnik}}\nM-Pack s.r.o.'},
+ {id:'odpoved',name:'Odpověď na poptávku',subject:'Re: Vaše poptávka – {{produkt}}',
+  body:'Dobrý den{{osloveni}},\n\nděkujeme za Vaši poptávku ({{produkt}}). Přijali jsme ji do zpracování a připravujeme kalkulaci. Ozveme se Vám s cenovou nabídkou v nejbližším možném termínu.\n\nS pozdravem\n{{obchodnik}}\nM-Pack s.r.o.'},
+ {id:'doplneni',name:'Žádost o doplnění informací',subject:'Doplnění informací k poptávce – {{produkt}}',
+  body:'Dobrý den{{osloveni}},\n\nděkujeme za Vaši poptávku. Abychom mohli připravit přesnou kalkulaci, chybí nám prosím tyto údaje:\n{{chybi}}\nJakmile je od Vás obdržíme, kalkulaci obratem dokončíme.\n\nS pozdravem\n{{obchodnik}}\nM-Pack s.r.o.'},
+ {id:'followup',name:'Follow-up k nabídce',subject:'Připomenutí: cenová nabídka č. {{cislo_nabidky}} – {{produkt}}',
+  body:'Dobrý den{{osloveni}},\n\ndovolujeme si připomenout naši cenovou nabídku č. {{cislo_nabidky}} ({{produkt}}, celková cena bez DPH {{castka}}), jejíž platnost končí {{platnost_do}}. Rádi s Vámi projdeme případné dotazy nebo úpravy.\n\nS pozdravem\n{{obchodnik}}\nM-Pack s.r.o.'},
+ {id:'podekovani',name:'Poděkování za objednávku',subject:'Děkujeme za objednávku – {{produkt}}',
+  body:'Dobrý den{{osloveni}},\n\nděkujeme za Vaši objednávku ({{produkt}}, množství {{mnozstvi}}). Zakázku jsme zařadili do výroby a budeme Vás informovat o jejím průběhu.\n\nS pozdravem\n{{obchodnik}}\nM-Pack s.r.o.'},
+ {id:'reaktivace',name:'Opětovné oslovení neaktivního zákazníka',subject:'M-Pack s.r.o. – možnosti spolupráce pro {{zakaznik}}',
+  body:'Dobrý den{{osloveni}},\n\nrádi bychom navázali na naši dřívější spolupráci. M-Pack nabízí zakázkové balení, kompletaci, plnění a etiketování – pokud budete mít aktuální potřebu, rádi připravíme nezávaznou kalkulaci.\n\nS pozdravem\n{{obchodnik}}\nM-Pack s.r.o.'}
+];
+function emailTemplateFill(text,ctx){
+  return String(text||'').replace(/\{\{(\w+)\}\}/g,(m,k)=>ctx&&ctx[k]!=null?String(ctx[k]):m);
+}
 /* === CALC CORE END === */
 
 /* ================= DATA MODULU OBCHOD ================= */
@@ -2856,11 +3109,14 @@ function defaultRateSet(){
     palletPrice:350,palletizingPrice:150,overheadPct:39,defaultMarginPct:15,minMarginPct:15,scenarioPct:33,eurRate:23,
     createdAt:new Date().toISOString(),createdBy:''};
 }
-function defaultSales(){return {settings:{raynetSyncEnabled:true},customers:[],rates:[],inquiries:[],calculations:[],seq:{calc:0,inq:0}};}
+function defaultSales(){return {settings:{raynetSyncEnabled:true,followUpDays:7},customers:[],rates:[],inquiries:[],calculations:[],knowledge:[],emailTemplates:{},seq:{calc:0,inq:0}};}
 function S(){ /* líná inicializace – starší uložené stavy DB.sales nemají */
   if(!DB.sales||typeof DB.sales!=='object')DB.sales=defaultSales();
   const s=DB.sales;
-  if(!s.settings)s.settings={raynetSyncEnabled:true};
+  if(!s.settings)s.settings={raynetSyncEnabled:true,followUpDays:7};
+  if(s.settings.followUpDays==null)s.settings.followUpDays=7;
+  if(!Array.isArray(s.knowledge))s.knowledge=[];
+  if(!s.emailTemplates||typeof s.emailTemplates!=='object')s.emailTemplates={};
   if(!Array.isArray(s.customers))s.customers=[];
   if(!Array.isArray(s.rates))s.rates=[];
   if(!Array.isArray(s.inquiries))s.inquiries=[];
@@ -2882,6 +3138,11 @@ function rateSnapshot(rs){
     effMinutes:+rs.effMinutes||0,palletPrice:+rs.palletPrice||0,palletizingPrice:+rs.palletizingPrice||0,
     scenarioPct:+rs.scenarioPct||0,eurRate:+rs.eurRate||0,minMarginPct:+rs.minMarginPct||0};
 }
+/* Barevná logika stavových pilulek jako v CRM (Raynet):
+   nový = modrá (new), rozpracovaný = oranžová (prog), schválený/hotovo = zelená (ok),
+   problém = červená (bad), čeká = šedá (wait). */
+function calcPillClass(st){return {poptavka:'new',rozpracovana:'prog',uplnost:'prog',kontrola_ai:'prog',ke_schvaleni:'prog',schvalena:'ok',nabidka:'wait',odeslana:'wait',ceka:'wait',vyjednavani:'prog',prijata:'ok',zamítnuta:'bad',zakazka:'ok'}[st]||'info';}
+function inqPillClass(st){return {nova:'new',zpracovana:'prog',kalkulace:'ok',zamitnuta:'bad'}[st]||'info';}
 function calcById(id){return S().calculations.find(c=>c.id===id);}
 function calcStateLabel(st){const f=CALC_STATES.find(x=>x[0]===st);return f?f[1]:(st||'');}
 function salesCustByRef(ref){
@@ -2899,13 +3160,13 @@ function salespersonOptions(){
 }
 
 /* ================= NAVIGACE MODULU OBCHOD ================= */
-const S_VIEWS=[['sobehled','📊 Přehled obchodu'],['poptavky','📩 Poptávky'],['kalkulace','🧮 Kalkulace'],['pripady','📥 Obchodní případy'],['sazby','💰 Sazby a pravidla'],['snastaveni','⚙️ Nastavení modulu']];
+const S_VIEWS=[['sobehled','📊 Přehled obchodu'],['poptavky','📩 Poptávky'],['kalkulace','🧮 Kalkulace'],['pripady','📥 Obchodní případy'],['sazby','💰 Sazby a pravidla'],['sznalosti','📚 Znalostní databáze'],['sreditel','🎩 AI ředitel'],['semaily','✉️ E-mailové centrum'],['snastaveni','⚙️ Nastavení modulu']];
 let sview='sobehled';
 function sgo(v){sview=v;const nv=document.getElementById('mainNav');if(nv)nv.classList.remove('open');render();}
 function renderSales(appEl){
   S();
-  document.getElementById('mainNav').innerHTML=S_VIEWS.map(([k,l])=>`<button data-k="${k}" class="${sview===k?'active':''}" onclick="sgo('${k}')">${l}</button>`).join('')+'<button id="navMore" onclick="toggleNavMore()">☰ Více</button>';
-  const fn={sobehled:vSPrehled,poptavky:vSPoptavky,kalkulace:vSKalkulace,kalkedit:vSKalkEdit,pripady:vSPripady,sazby:vSSazby,snastaveni:vSNastaveni}[sview]||vSPrehled;
+  document.getElementById('mainNav').innerHTML='<div class="navHead">Modul Obchod</div>'+S_VIEWS.map(([k,l])=>`<button data-k="${k}" class="${sview===k?'active':''}" onclick="sgo('${k}')">${l}</button>`).join('')+'<button id="navMore" onclick="toggleNavMore()">☰ Více</button>';
+  const fn={sobehled:vSPrehled,poptavky:vSPoptavky,kalkulace:vSKalkulace,kalkedit:vSKalkEdit,pripady:vSPripady,sazby:vSSazby,sznalosti:vSZnalosti,sreditel:vSReditel,semaily:vSEmaily,snastaveni:vSNastaveni}[sview]||vSPrehled;
   appEl.innerHTML='';fn(appEl);
 }
 
@@ -2931,8 +3192,9 @@ function vSPrehled(el){
     <div class="stat"><b>${s.calculations.filter(c=>c.status==='zakazka').length}</b><span>kalkulací převedených na zakázky skladu</span></div>
   </div>
   ${!salesRateCurrent().approved?`<div class="alert warn">⚠️ Aktuální sada sazeb je <b>historická a nebyla schválena vedením</b>. Před ostrým použitím cen ji vedení musí potvrdit v sekci Sazby a pravidla.</div>`:''}
+  ${salesDailyPlanHtml()}
   <div class="card"><h3>Poslední kalkulace</h3>
-  ${s.calculations.length?table(['Číslo','Zákazník','Výrobek','Množství','Stav','Cena bez DPH',''],s.calculations.slice().reverse().slice(0,8).map(c=>{const r=salesCalcResult(c);return `<tr><td><b>${esc(c.number)}</b></td><td>${esc(c.customerName||'—')}</td><td>${esc(c.productName||'—')}</td><td class="num">${fmt(c.qty)} ${esc(c.unit||'ks')}</td><td><span class="pill info">${esc(calcStateLabel(c.status))}</span></td><td class="num">${r&&r.price!=null?fmt(r.price)+' Kč':'—'}</td><td><button class="btn small sec" onclick="calcOpen('${c.id}')">Otevřít</button></td></tr>`;}).join('')):'<p style="color:var(--mut)">Zatím žádná kalkulace. Založte ji z poptávky, z obchodního případu Raynetu, nebo ručně v sekci Kalkulace.</p>'}
+  ${s.calculations.length?table(['Číslo','Zákazník','Výrobek','Množství','Stav','Cena bez DPH',''],s.calculations.slice().reverse().slice(0,8).map(c=>{const r=salesCalcResult(c);return `<tr class="clickable" onclick="if(!event.target.closest('button'))calcOpen('${c.id}')"><td><b>${esc(c.number)}</b></td><td>${esc(c.customerName||'—')}</td><td>${esc(c.productName||'—')}</td><td class="num">${fmt(c.qty)} ${esc(c.unit||'ks')}</td><td><span class="pill ${calcPillClass(c.status)}">${esc(calcStateLabel(c.status))}</span></td><td class="num">${r&&r.price!=null?fmt(r.price)+' Kč':'—'}</td><td><button class="btn small sec" onclick="calcOpen('${c.id}')">Otevřít</button></td></tr>`;}).join('')):'<p style="color:var(--mut)">Zatím žádná kalkulace. Založte ji z poptávky, z obchodního případu Raynetu, nebo ručně v sekci Kalkulace.</p>'}
   </div>
   <div class="card"><h3>Rychlé akce</h3><div class="row">
   <button class="btn" onclick="inqNew()">+ Nová poptávka</button>
@@ -3002,7 +3264,7 @@ function vSPoptavky(el){
   <textarea id="iq_text" rows="6" style="width:100%" placeholder="Sem vložte text e-mailu…"></textarea>
   <div class="row" style="margin-top:8px"><button class="btn sec" onclick="inqFromText()">Vytáhnout údaje do formuláře</button><span id="iq_missing" style="color:var(--mut)"></span></div></div>
   <div class="card"><h3>Seznam poptávek (${s.inquiries.length})</h3>
-  ${s.inquiries.length?table(['Číslo','Datum','Zákazník','Výrobek','Množství','Termín','Stav',''],s.inquiries.slice().reverse().map(i=>`<tr><td><b>${esc(i.number)}</b></td><td>${esc(fmtDate(i.createdAt))}</td><td>${esc(i.customerName)}</td><td>${esc(i.productName||'—')}</td><td class="num">${i.qty?fmt(i.qty):'—'}</td><td>${i.termDate?esc(fmtDate(i.termDate)):'—'}</td><td><span class="pill ${i.status==='kalkulace'?'ok':'info'}">${esc(inqStatusLabel(i.status))}</span>${i.missing&&i.missing.length?`<br><span class="pill warn">chybí: ${esc(i.missing.join(', '))}</span>`:''}</td>
+  ${s.inquiries.length?table(['Číslo','Datum','Zákazník','Výrobek','Množství','Termín','Stav',''],s.inquiries.slice().reverse().map(i=>`<tr class="clickable" onclick="if(!event.target.closest('button'))inqEdit('${i.id}')"><td><b>${esc(i.number)}</b></td><td>${esc(fmtDate(i.createdAt))}</td><td>${esc(i.customerName)}</td><td>${esc(i.productName||'—')}</td><td class="num">${i.qty?fmt(i.qty):'—'}</td><td>${i.termDate?esc(fmtDate(i.termDate)):'—'}</td><td><span class="pill ${inqPillClass(i.status)}">${esc(inqStatusLabel(i.status))}</span>${i.missing&&i.missing.length?`<br><span class="pill warn">chybí: ${esc(i.missing.join(', '))}</span>`:''}</td>
   <td style="white-space:nowrap">${i.status!=='kalkulace'?`<button class="btn small" onclick="inqToCalc('${i.id}')">Vytvořit kalkulaci</button>`:''} <button class="btn small sec" onclick="inqEdit('${i.id}')">Upravit</button> <button class="btn small danger" onclick="inqDel('${i.id}')">Smazat</button></td></tr>`).join('')):'<div class="empty">Zatím žádná poptávka.</div>'}
   </div>`;
 }
@@ -3089,11 +3351,11 @@ function vSKalkulace(el){
   el.innerHTML=`<h2>Kalkulace</h2>
   <div class="card"><div class="row"><button class="btn" onclick="calcNew()">+ Nová kalkulace</button><button class="btn sec" onclick="salesCustDlg()">+ Vlastní zákazník</button><span style="color:var(--mut)">Kalkulace se počítají deterministickým jádrem ze snapshotu sazeb – změna sazeb zpětně nemění hotové kalkulace.</span></div></div>
   <div class="card"><h3>Seznam kalkulací (${s.calculations.length})</h3>
-  ${s.calculations.length?table(['Číslo','Nabídka č.','Zákazník','Výrobek','Množství','Stav','Cena bez DPH','Akce'],s.calculations.slice().reverse().map(c=>{const r=salesCalcResult(c);return `<tr>
-    <td><b>${esc(c.number)}</b><br><span style="color:var(--mut);font-size:12px">verze ${c.version||1}${c.preliminary?' · <span class="pill warn">TBD předběžná</span>':''}</span></td>
+  ${s.calculations.length?table(['Číslo','Nabídka č.','Zákazník','Výrobek','Množství','Stav','Cena bez DPH','Akce'],s.calculations.slice().reverse().map(c=>{const r=salesCalcResult(c);return `<tr class="clickable" onclick="if(!event.target.closest('button'))calcOpen('${c.id}')">
+    <td><b>${esc(c.number)}</b><br><span style="color:var(--mut);font-size:12px">verze ${c.version||1}${c.preliminary?' · <span class="pill warn">TBD předběžná</span>':''}${c.type==='doypack'?' · <span class="pill info">DOYPACK</span>':''}</span></td>
     <td>${esc(c.quoteNumber||'—')}</td><td>${esc(c.customerName||'—')}${c.opCode?'<br><span style="color:var(--mut);font-size:12px">'+esc(c.opCode)+(c.zakCode?' · '+esc(c.zakCode):'')+'</span>':''}</td>
     <td>${esc(c.productName||'—')}</td><td class="num">${fmt(c.qty)} ${esc(c.unit||'ks')}</td>
-    <td><span class="pill ${c.status==='prijata'?'ok':(c.status==='zamítnuta'?'bad':'info')}">${esc(calcStateLabel(c.status))}</span>${c.jobId?'<br><span class="pill ok">zakázka skladu ✓</span>':''}</td>
+    <td><span class="pill ${calcPillClass(c.status)}">${esc(calcStateLabel(c.status))}</span>${c.jobId?'<br><span class="pill ok">zakázka skladu ✓</span>':''}</td>
     <td class="num">${calcMoney(c,r)}</td>
     <td style="white-space:nowrap"><button class="btn small" onclick="calcOpen('${c.id}')">Otevřít</button> <button class="btn small sec" onclick="calcCopy('${c.id}')">Kopie</button> <button class="btn small danger" onclick="calcDel('${c.id}')">Smazat</button></td></tr>`;}).join('')):'<div class="empty">Zatím žádná kalkulace. Založte ji tlačítkem výše, z poptávky nebo z obchodního případu.</div>'}
   </div>`;
@@ -3123,7 +3385,7 @@ function calcSetStatus(id,st){
   const c=calcById(id);if(!c)return;
   if(st==='schvalena'){calcApprove(id);return;}
   if(st==='zakazka'){alert('Na zakázku se převádí tlačítkem „Převést na zakázku" u přijaté kalkulace.');return;}
-  const old=c.status;c.status=st;
+  const old=c.status;c.status=st;c.statusAt=new Date().toISOString();if(st==='odeslana'&&!c.sentAt)c.sentAt=c.statusAt;
   auditLog('Obchod – Kalkulace','upravil',c.number,'Stav kalkulace: '+calcStateLabel(old)+' → '+calcStateLabel(st)+'.',id);
   save();render();
 }
@@ -3137,7 +3399,7 @@ function calcApprove(id){
   const belowMin=r&&c.rates&&c.rates.minMarginPct!=null&&r.realMargin<+c.rates.minMarginPct;
   if(!confirm('Schválit kalkulaci '+c.number+' (verze '+(c.version||1)+')?\n'+(r&&r.price!=null?'Cena bez DPH: '+fmt(r.price)+' Kč, skutečná marže: '+fmt(r.realMargin)+' %.\n':'')+(belowMin?'⚠️ Marže je POD minimem '+c.rates.minMarginPct+' % – schvalujete jako oprávněná osoba.\n':'')+'Schválení se zapíše do evidence (kdo, kdy, verze).'))return;
   c.approvals=c.approvals||[];c.approvals.push({user:currentUserEmail(),at:new Date().toISOString(),version:c.version||1,margin:r?r.realMargin:null,belowMin:!!belowMin});
-  c.status='schvalena';
+  c.status='schvalena';c.statusAt=new Date().toISOString();
   auditLog('Obchod – Kalkulace','upravil',c.number,'Kalkulace SCHVÁLENA (verze '+(c.version||1)+', marže '+(r?fmt(r.realMargin)+' %':'—')+(belowMin?', pod minimem – schválila oprávněná osoba':'')+').',id);
   save();render();
 }
@@ -3167,6 +3429,7 @@ function calcBlank(prefill){
     salesperson:currentUserEmail(),salespersonEmail:currentUserEmail(),salespersonPhone:'',
     jobName:'',productName:'',productSku:'',internalMark:'',variantsCount:1,qty:0,unit:'ks',termDate:'',description:'',techSpec:'',attachments:'',
     currency:'CZK',language:'CZ',customerNote:'',internalNote:'',preliminary:false,
+    type:'standard',doypack:{bagType:'Doypack – stojací sáček se skládaným dnem',widthMm:0,heightMm:0,bottomFoldMm:0,filmThicknessUm:0,laminate:'',basisWeight:0,rollWidthMm:0,zipper:false,valve:false,printColors:0,techWastePct:5,startupLossPcs:0,machineSpeedPcsMin:0,filmPricePerKg:0,buyPricePerPc:0,minFixedSharePct:10,minBatchUser:0},
     rates:rateSnapshot(rs),overheadPct:rs?+rs.overheadPct||0:0,marginPct:rs?+rs.defaultMarginPct||0:0,priceMode:'marze',
     operations:[],materials:[],services:[],packaging:{pcsPerCarton:0,cartonsPerPallet:0,cartonPrice:0,stretchPrice:0,unitWeightKg:0,cartonWeightKg:0},
     variants:[],validDays:30,quoteDate:today(),deliveryTerms:'',paymentTerms:'Splatnost faktury 14 dní.',approvals:[],jobId:''};
@@ -3240,6 +3503,13 @@ function calcCollect(){
     c.preliminary=document.getElementById('ce_prelim').value==='1';
     c.salesperson=g('ce_sp');c.salespersonEmail=g('ce_spEmail');c.salespersonPhone=g('ce_spPhone');
     c.overheadPct=n('ce_overhead');c.marginPct=n('ce_margin');c.priceMode=v('ce_mode');
+    if(document.getElementById('ce_type'))c.type=v('ce_type');
+    if(document.getElementById('ce_dp_w')){
+      c.doypack={bagType:g('ce_dp_type'),widthMm:n('ce_dp_w'),heightMm:n('ce_dp_h'),bottomFoldMm:n('ce_dp_fold'),filmThicknessUm:n('ce_dp_thick'),laminate:g('ce_dp_lam'),
+        basisWeight:n('ce_dp_basis'),rollWidthMm:n('ce_dp_roll'),filmPricePerKg:n('ce_dp_filmprice'),zipper:v('ce_dp_zip')==='1',valve:v('ce_dp_valve')==='1',
+        printColors:n('ce_dp_colors'),techWastePct:n('ce_dp_waste'),startupLossPcs:n('ce_dp_startup'),machineSpeedPcsMin:n('ce_dp_speed'),
+        buyPricePerPc:n('ce_dp_buy'),minFixedSharePct:n('ce_dp_minshare'),minBatchUser:n('ce_dp_minuser')};
+    }
     c.validDays=n('ce_validDays')||30;c.quoteDate=v('ce_quoteDate')||today();c.deliveryTerms=g('ce_delTerms');c.paymentTerms=g('ce_payTerms');
     c.customerRef=v('ce_custRef');
     c.customer={name:g('ce_cu_name'),ico:g('ce_cu_ico'),dic:g('ce_cu_dic'),street:g('ce_cu_street'),zip:g('ce_cu_zip'),city:g('ce_cu_city'),country:g('ce_cu_country'),contactName:g('ce_cu_contact'),contactEmail:g('ce_cu_cemail'),contactPhone:g('ce_cu_cphone')};
@@ -3253,11 +3523,11 @@ function calcCollect(){
     const mats=[];
     (c.materials||[]).forEach((m,i)=>{if(!document.getElementById('ce_mt_name_'+i))return;
       mats.push({materialId:v('ce_mt_mid_'+i),name:g('ce_mt_name_'+i),sku:g('ce_mt_sku_'+i),category:v('ce_mt_cat_'+i),owner:v('ce_mt_owner_'+i),supplier:g('ce_mt_sup_'+i),unit:g('ce_mt_unit_'+i)||'ks',
-        perUnit:n('ce_mt_per_'+i),lossPct:n('ce_mt_loss_'+i),purchasePrice:n('ce_mt_price_'+i),minOrderQty:n('ce_mt_moq_'+i),leadTime:g('ce_mt_lead_'+i)});});
+        perUnit:n('ce_mt_per_'+i),lossPct:n('ce_mt_loss_'+i),purchasePrice:n('ce_mt_price_'+i),minOrderQty:n('ce_mt_moq_'+i),leadTime:g('ce_mt_lead_'+i),doypackFilm:!!m.doypackFilm});});
     c.materials=mats;
     const svcs=[];
     (c.services||[]).forEach((sv,i)=>{if(!document.getElementById('ce_sv_name_'+i))return;
-      svcs.push({name:g('ce_sv_name_'+i),rate:n('ce_sv_rate_'+i),basis:v('ce_sv_basis_'+i)});});
+      svcs.push({name:g('ce_sv_name_'+i),rate:n('ce_sv_rate_'+i),basis:v('ce_sv_basis_'+i),doypackStartup:!!sv.doypackStartup});});
     c.services=svcs;
     c.packaging={pcsPerCarton:n('ce_pk_ppc'),cartonsPerPallet:n('ce_pk_cpp'),cartonPrice:n('ce_pk_cprice'),stretchPrice:n('ce_pk_stretch'),unitWeightKg:n('ce_pk_uw'),cartonWeightKg:n('ce_pk_cw')};
     c.variants=g('ce_variants').split(/[,;\s]+/).map(x=>parseFloat(String(x).replace(/\s/g,'').replace(',','.'))).filter(x=>x>0);
@@ -3307,7 +3577,64 @@ function calcResultsHtml(c,res){
   ${res.variants&&res.variants.length?`<h4>Množstevní varianty</h4>${table(['Množství','Náklady celkem','Náklad / ks','Cena celkem bez DPH','Cena / ks'],res.variants.map(v=>`<tr><td class="num">${fmt(v.qty)} ${esc(c.unit||'ks')}</td><td class="num">${fmt(v.totalCosts)} Kč</td><td class="num">${fmt(v.unitCost)} Kč</td><td class="num">${v.price!=null?fmt(v.price)+' Kč':'—'}</td><td class="num">${fmt(v.unitPrice)} Kč</td></tr>`).join(''))}`:''}
   <h4>🤖 AI kontrola kalkulace (pravidla)</h4>
   ${checks.length?checks.map(x=>`<div class="alert ${x.level==='bad'?'bad':(x.level==='warn'?'warn':'')}">${x.level==='bad'?'🔴':(x.level==='warn'?'⚠️':'ℹ️')} ${esc(x.text)} <span style="color:var(--mut)">(${esc(x.ref)})</span></div>`).join(''):'<p class="okmsg">✅ AI kontrola nenašla žádný problém.</p>'}
-  <p style="color:var(--mut)">AI kontrola je pravidlový engine nad údaji kalkulace – jen upozorňuje, hodnoty nikdy sama nemění.</p>`;
+  <p style="color:var(--mut)">AI kontrola je pravidlový engine nad údaji kalkulace – jen upozorňuje, hodnoty nikdy sama nemění.</p>
+  ${(()=>{const kb=(S().knowledge||[]);const un=kb.filter(d=>kbDocStatus(d,today())!=='schvaleny');if(!kb.length)return '';return `<p style="color:var(--mut)">📚 Znalostní databáze: ${kb.length} dokumentů, z toho ${kb.length-un.length} schválených a platných${un.length?` · ⚠️ ${un.length} dokumentů je <b>neschválených nebo mimo platnost</b> – nejsou závazným podkladem pro kalkulace (sekce Znalostní databáze)`:''}.</p>`;})()}`;
+}
+
+/* ================= DOYPACK – KARTA V EDITORU ================= */
+function doypackCardHtml(c,res){
+  const dp=c.doypack||{};
+  const d=doypackCompute(dp,+c.qty||0);
+  const econ=doypackEconomics(c,dp,[...new Set([+c.qty||0].concat(c.variants||[]))]);
+  const userBatch=+dp.minBatchUser||0;
+  return `<div class="card"><h3>🛍️ DOYPACK – parametry sáčku a fólie</h3>
+  <div class="row"><div style="flex:2"><label>Typ sáčku</label><input id="ce_dp_type" value="${esc(dp.bagType||'')}" placeholder="Doypack – stojací sáček se skládaným dnem"></div>
+  <div><label>Šířka (mm)</label><input id="ce_dp_w" type="number" step="any" value="${dp.widthMm||0}"></div>
+  <div><label>Výška (mm)</label><input id="ce_dp_h" type="number" step="any" value="${dp.heightMm||0}"></div>
+  <div><label>Spodní sklad (mm)</label><input id="ce_dp_fold" type="number" step="any" value="${dp.bottomFoldMm||0}"></div>
+  <div><label>Tloušťka fólie (µm)</label><input id="ce_dp_thick" type="number" step="any" value="${dp.filmThicknessUm||0}"></div></div>
+  <div class="row"><div style="flex:2"><label>Struktura laminátu</label><input id="ce_dp_lam" value="${esc(dp.laminate||'')}" placeholder="např. PET/PE 12/60"></div>
+  <div><label>Plošná hmotnost (g/m²)</label><input id="ce_dp_basis" type="number" step="any" value="${dp.basisWeight||0}"></div>
+  <div><label>Šířka role (mm)</label><input id="ce_dp_roll" type="number" step="any" value="${dp.rollWidthMm||0}"></div>
+  <div><label>Cena fólie (Kč/kg)</label><input id="ce_dp_filmprice" type="number" step="any" value="${dp.filmPricePerKg||0}"></div></div>
+  <div class="row"><div><label>Zipper</label><select id="ce_dp_zip"><option value="0" ${!dp.zipper?'selected':''}>Ne</option><option value="1" ${dp.zipper?'selected':''}>Ano</option></select></div>
+  <div><label>Ventil</label><select id="ce_dp_valve"><option value="0" ${!dp.valve?'selected':''}>Ne</option><option value="1" ${dp.valve?'selected':''}>Ano</option></select></div>
+  <div><label>Potisk – počet barev</label><input id="ce_dp_colors" type="number" step="1" value="${dp.printColors||0}"></div>
+  <div><label>Technologický odpad (%)</label><input id="ce_dp_waste" type="number" step="any" value="${dp.techWastePct||0}"></div>
+  <div><label>Ztráty rozjezdu (ks/dávka)</label><input id="ce_dp_startup" type="number" step="any" value="${dp.startupLossPcs||0}"></div>
+  <div><label>Rychlost výroby (ks/min)</label><input id="ce_dp_speed" type="number" step="any" value="${dp.machineSpeedPcsMin||0}"></div></div>
+  <div class="row"><div><label>Nákup hotového sáčku (Kč/ks)</label><input id="ce_dp_buy" type="number" step="any" value="${dp.buyPricePerPc||0}"></div>
+  <div><label>Práh min. dávky – max. podíl fixních nákladů na ceně (%)</label><input id="ce_dp_minshare" type="number" step="any" value="${dp.minFixedSharePct||10}"></div>
+  <div><label>Minimální dávka dle vedení (ks)</label><input id="ce_dp_minuser" type="number" step="any" value="${dp.minBatchUser||0}"></div></div>
+  <h4>Odvozené výpočty (deterministické)</h4>
+  <p style="color:var(--mut)">Plocha jedné stěny: <b>${fmt(d.sideAreaMm2)} mm²</b> · plocha fólie na sáček (obě stěny): <b>${fmt(d.filmAreaM2)} m²</b> · spotřeba fólie: <b>${fmt(d.gPerPc)} g/ks</b>, vč. technologického odpadu <b>${fmt(d.gPerPcWaste)} g/ks</b> (${fmt(d.kgPerPcWaste)} kg/ks) · náklad fólie <b>${fmt(d.filmCostPerPc)} Kč/ks</b>.<br>
+  Role: <b>${fmt(d.lanes)} dráhy</b> na pásu, využití šířky role <b>${fmt(d.rollUtilPct)} %</b>, délka pásu na dávku <b>${fmt(d.webLengthMm/1000)} m</b>, využití plochy fólie <b>${fmt(d.filmUtilPct)} %</b>. Celková spotřeba fólie na dávku vč. rozjezdu: <b>${fmt(d.totalFilmKg)} kg</b> (rozjezd ${fmt(d.startupCost)} Kč/dávka).</p>
+  <p style="color:var(--mut)">Fixní náklady dávky (z jádra): <b>${fmt(econ.fixedCosts)} Kč</b> · variabilní náklad <b>${fmt(econ.varPerUnit)} Kč/ks</b> · vypočtená minimální ekonomická dávka (fixní náklad/ks ≤ ${fmt(econ.minFixedSharePct)} % ceny): <b>${econ.minBatch?fmt(econ.minBatch)+' ks':'—'}</b>${userBatch?` · práh vedení: <b>${fmt(userBatch)} ks</b> ${(+c.qty||0)>=userBatch?'✅ množství je nad prahem':'⚠️ množství je POD prahem vedení'}`:''}</p>
+  <div class="row"><button type="button" class="btn sec" onclick="doypackSyncFilm()">🎞️ Promítnout fólii a rozjezd do materiálů/služeb</button>
+  <button type="button" class="btn sec" onclick="doypackAddOp()">+ Operace výroby sáčků dle rychlosti stroje</button>
+  <button type="button" class="btn sec" onclick="calcRecalc()">🔄 Přepočítat</button></div>
+  <p style="color:var(--mut)">Promítnutí nastaví materiál „Fólie DOYPACK" (spotřeba v kg/ks vč. technologického odpadu, cena fólie Kč/kg) a službu „Ztráty při rozjezdu" na dávku – dál už počítá standardní jádro kalkulace včetně převodu na zakázku.</p>
+  ${econ.rows.length&&(+dp.buyPricePerPc||0)>0?`<h4>Vlastní výroba vs. nákup hotového sáčku</h4>${table(['Množství','Vlastní výroba – náklad/ks','Vlastní výroba celkem','Nákup – cena/ks','Nákup celkem','Rozdíl/ks','Výhodnější'],econ.rows.map(r=>`<tr><td class="num">${fmt(r.qty)} ks</td><td class="num">${fmt(r.ownUnit)} Kč</td><td class="num">${fmt(r.ownTotal)} Kč</td><td class="num">${fmt(r.buyUnit)} Kč</td><td class="num">${fmt(r.buyTotal)} Kč</td><td class="num">${fmt(r.diffPerPc)} Kč</td><td><b>${esc(r.cheaper)}</b></td></tr>`).join(''))}`:'<p style="color:var(--mut)">Pro porovnání vlastní výroby s nákupem vyplňte nákupní cenu hotového sáčku (Kč/ks).</p>'}
+  </div>`;
+}
+function doypackSyncFilm(){
+  calcCollect();const c=calcWork;if(!c||c.type!=='doypack')return;
+  const dp=c.doypack||{};const d=doypackCompute(dp,+c.qty||0);
+  let m=c.materials.find(x=>x.doypackFilm);
+  if(!m){m={materialId:'',name:'Fólie DOYPACK',sku:'',category:'Fólie',owner:'mpack',supplier:'',unit:'kg',perUnit:0,lossPct:0,purchasePrice:0,minOrderQty:0,leadTime:'',doypackFilm:true};c.materials.push(m);}
+  m.perUnit=d.kgPerPcWaste;m.lossPct=0;m.purchasePrice=+dp.filmPricePerKg||0;m.unit='kg';
+  if((+dp.startupLossPcs||0)>0){
+    let sv=c.services.find(x=>x.doypackStartup);
+    if(!sv){sv={name:'Ztráty při rozjezdu (DOYPACK)',rate:0,basis:'zakazka',doypackStartup:true};c.services.push(sv);}
+    sv.rate=d.startupCost;
+  }
+  render();
+}
+function doypackAddOp(){
+  calcCollect();const c=calcWork;if(!c||c.type!=='doypack')return;
+  const dp=c.doypack||{};
+  c.operations.push({name:'Výroba DOYPACK sáčků',workplace:'',machine:'',workers:1,machines:1,devices:0,deviceAlt:false,perfValue:+dp.machineSpeedPcsMin||0,perfUnit:'min',downtimePct:0,prepMin:0,setupMin:0,changeoverMin:0,cleanMin:0,auxWorkers:1,auxMachines:1,auxDevices:0,parallel:false,enabled:true});
+  render();
 }
 
 function vSKalkEdit(el){
@@ -3334,7 +3661,8 @@ function vSKalkEdit(el){
   <div><label>Měrná jednotka</label><input id="ce_unit" value="${esc(c.unit||'ks')}"></div>
   <div><label>Požadovaný termín</label><input id="ce_term" type="date" value="${c.termDate||''}"></div>
   <div><label>Měna nabídky</label><select id="ce_currency"><option value="CZK" ${c.currency!=='EUR'?'selected':''}>CZK</option><option value="EUR" ${c.currency==='EUR'?'selected':''}>EUR</option></select></div>
-  <div><label>Jazyk nabídky</label><select id="ce_lang"><option value="CZ" ${c.language!=='DE'&&c.language!=='EN'?'selected':''}>CZ</option><option value="DE" ${c.language==='DE'?'selected':''}>DE (šablona ve fázi 2)</option><option value="EN" ${c.language==='EN'?'selected':''}>EN (šablona ve fázi 2)</option></select></div></div>
+  <div><label>Jazyk nabídky</label><select id="ce_lang"><option value="CZ" ${c.language!=='DE'&&c.language!=='EN'?'selected':''}>CZ</option><option value="DE" ${c.language==='DE'?'selected':''}>DE</option><option value="EN" ${c.language==='EN'?'selected':''}>EN</option></select></div>
+  <div><label>Typ kalkulace</label><select id="ce_type" onchange="calcCollect();render()"><option value="standard" ${c.type!=='doypack'?'selected':''}>Standardní</option><option value="doypack" ${c.type==='doypack'?'selected':''}>DOYPACK – výroba sáčků</option></select></div></div>
   <div class="row"><div style="flex:2"><label>Popis zakázky</label><textarea id="ce_desc" rows="2" style="width:100%">${esc(c.description||'')}</textarea></div>
   <div style="flex:2"><label>Technická specifikace</label><textarea id="ce_spec" rows="2" style="width:100%">${esc(c.techSpec||'')}</textarea></div></div>
   <div class="row"><div><label>Přílohy (poznámka)</label><input id="ce_att" value="${esc(c.attachments||'')}"></div>
@@ -3380,6 +3708,7 @@ function vSKalkEdit(el){
   <div><label>Hmotnost 1 ks (kg)</label><input id="ce_pk_uw" type="number" step="any" value="${c.packaging.unitWeightKg||0}"></div>
   <div><label>Hmotnost kartonu (kg)</label><input id="ce_pk_cw" type="number" step="any" value="${c.packaging.cartonWeightKg||0}"></div></div>
   <p style="color:var(--mut)">Cena palety a paletování se berou ze sazeb (${showRates?fmt(c.rates?c.rates.palletPrice:0)+' Kč/ks a '+fmt(c.rates?c.rates.palletizingPrice:0)+' Kč/paleta':'skryto – právo Sazby zobrazit'}). Výsledek: ${fmt(res.pack.cartons)} kartonů (neúplný karton ${fmt(res.pack.loosePcs)} ks), ${fmt(res.pack.pallets)} palet (poslední paleta ${fmt(res.pack.lastPalletCartons)} kartonů), hmotnost ${fmt(res.pack.weightKg)} kg, náklady balení ${fmt(res.packCost)} Kč.</p></div>
+  ${c.type==='doypack'?doypackCardHtml(c,res):''}
   <div class="card"><h3>Cena, režie, marže</h3>
   <div class="row"><div><label>Režie (%)</label><input id="ce_overhead" type="number" step="any" value="${c.overheadPct||0}"></div>
   <div><label>Způsob ceny</label><select id="ce_mode"><option value="marze" ${c.priceMode!=='prirazka'?'selected':''}>z marže (cena = náklady / (1 − marže))</option><option value="prirazka" ${c.priceMode==='prirazka'?'selected':''}>z přirážky (cena = náklady × (1 + přirážka))</option></select></div>
@@ -3398,7 +3727,9 @@ function vSKalkEdit(el){
   ${stored?`<div class="card"><h3>Dokumenty a odeslání</h3><div class="row">
   <button type="button" class="btn" onclick="printQuote('${c.id}')">🖨 Cenová nabídka (pro zákazníka)</button>
   <button type="button" class="btn sec" onclick="printInternal('${c.id}')">📋 Interní kalkulační souhrn</button>
-  <button type="button" class="btn sec" onclick="emailDraft('${c.id}')">✉️ Koncept e-mailu zákazníkovi</button></div>
+  <button type="button" class="btn sec" onclick="emailDraft('${c.id}')">✉️ Koncept e-mailu zákazníkovi</button>
+  <button type="button" class="btn sec" onclick="emailCenterOpen('calc','${c.id}')">✉️ E-mailové centrum (šablony)</button>
+  ${c.jobId?`<button type="button" class="btn sec" onclick="planActualDlg('${c.id}')">📊 Plán vs. skutečnost</button>`:''}</div>
   <p style="color:var(--mut)">Cenová nabídka neobsahuje interní sazby, náklady ani marži. E-mail se nikdy neodesílá automaticky – koncept zkontroluje a odešle obchodník ze svého e-mailu.</p>
   ${(c.approvals&&c.approvals.length)?`<h4>Evidence schválení</h4>${c.approvals.map(a=>`<p style="color:var(--mut)">${esc(fmtDateTime(a.at))} · ${esc(a.user)} · verze ${a.version}${a.margin!=null?' · marže '+fmt(a.margin)+' %':''}${a.belowMin?' · ⚠️ pod minimální marží':''}</p>`).join('')}`:''}
   ${auditLineHtml(c.id)}</div>`:''}`;
@@ -3454,39 +3785,47 @@ function quoteFigures(c,res){
   if(cur==='EUR'&&res.eur)return {cur:'EUR',unit:res.eur.unitPrice,total:res.eur.price,variants:res.variants.map(v=>({qty:v.qty,unit:v.eur?v.eur.unitPrice:0,total:v.eur?v.eur.price:null}))};
   return {cur:'CZK',unit:res.unitPrice,total:res.price,variants:res.variants.map(v=>({qty:v.qty,unit:v.unitPrice,total:v.price}))};
 }
+/* Popisky cenové nabídky ve třech jazycích (kap. 22). Zákaznický dokument nikdy
+   neobsahuje interní údaje – žádné sazby, náklady ani marže v žádném jazyce. */
+const QUOTE_I18N={
+CZ:{supplier:'Dodavatel',customer:'Zákazník',quote:'CENOVÁ NABÍDKA',prelim:'PŘEDBĚŽNÁ ',prelimNote:'Předběžná nabídka – ceny budou upřesněny (TBD)',numPrefix:'č.',issued:'Vystaveno:',validUntil:'Platnost nabídky do:',salesperson:'Obchodník:',subject:'Předmět nabídky',techSpec:'Technická specifikace:',oneTime:'Cena zahrnuje i jednorázové položky:',desc:'Popis',qty:'Množství',unitPrice:'Jedn. cena bez DPH',total:'Celkem bez DPH',variants:'Množstevní varianty',pricesNote:'Ceny jsou uvedeny bez DPH v měně',term:'Předpokládaný termín realizace:',delivery:'Dodací podmínky:',payment:'Platební podmínky:',contact:'Kontaktní osoba:',ico:'IČO:',dic:'DIČ:',closing:'V případě dotazů se prosím obraťte na našeho obchodníka. Děkujeme za vaši poptávku.',issuedBy:'Vystavil:',sign:'podpis obchodníka M-Pack',receivedBy:'Za zákazníka převzal',addr:'Adresa',icoShort:'IČ:',phone:'Telefon:',page:'Stránka'},
+DE:{supplier:'Lieferant',customer:'Kunde',quote:'PREISANGEBOT',prelim:'VORLÄUFIGES ',prelimNote:'Vorläufiges Angebot – die Preise werden noch präzisiert (TBD)',numPrefix:'Nr.',issued:'Ausgestellt:',validUntil:'Angebot gültig bis:',salesperson:'Ansprechpartner:',subject:'Angebotsgegenstand',techSpec:'Technische Spezifikation:',oneTime:'Der Preis umfasst auch einmalige Positionen:',desc:'Beschreibung',qty:'Menge',unitPrice:'Stückpreis zzgl. USt.',total:'Gesamt zzgl. USt.',variants:'Mengenstaffel',pricesNote:'Alle Preise verstehen sich zzgl. USt. in der Währung',term:'Voraussichtlicher Realisierungstermin:',delivery:'Lieferbedingungen:',payment:'Zahlungsbedingungen:',contact:'Ansprechpartner:',ico:'Firmen-ID:',dic:'USt.-IdNr.:',closing:'Bei Fragen wenden Sie sich bitte an Ihren Ansprechpartner. Vielen Dank für Ihre Anfrage.',issuedBy:'Ausgestellt von:',sign:'Unterschrift des Vertriebsmitarbeiters von M-Pack',receivedBy:'Für den Kunden übernommen',addr:'Adresse',icoShort:'ID:',phone:'Telefon:',page:'Seite'},
+EN:{supplier:'Supplier',customer:'Customer',quote:'PRICE QUOTATION',prelim:'PRELIMINARY ',prelimNote:'Preliminary quotation – prices to be confirmed (TBD)',numPrefix:'No.',issued:'Issued:',validUntil:'Quotation valid until:',salesperson:'Sales contact:',subject:'Subject of the quotation',techSpec:'Technical specification:',oneTime:'The price also includes one-off items:',desc:'Description',qty:'Quantity',unitPrice:'Unit price excl. VAT',total:'Total excl. VAT',variants:'Quantity options',pricesNote:'Prices are stated excl. VAT in the currency',term:'Expected completion date:',delivery:'Delivery terms:',payment:'Payment terms:',contact:'Contact person:',ico:'Company ID:',dic:'VAT ID:',closing:'If you have any questions, please contact your sales contact. Thank you for your enquiry.',issuedBy:'Issued by:',sign:'signature of the M-Pack sales contact',receivedBy:'Received on behalf of the customer',addr:'Address',icoShort:'ID:',phone:'Phone:',page:'Page'}
+};
 function quoteDocHTML(c){
+  const L=QUOTE_I18N[c.language]||QUOTE_I18N.CZ;
   const res=calcComputeAll(c);const f=quoteFigures(c,res);const st=DB.settings;const b=c.customer||{};
   const addrLines=String(st.address||'').split(',').map(x=>x.trim()).filter(Boolean);
   const validUntil=datePlus(c.quoteDate||c.createdAt,c.validDays||30);
   const oneTime=(c.services||[]).filter(s=>s.basis==='zakazka'||s.basis==='davka').map(s=>s.name).filter(Boolean);
   return `<div class="dl">
   <div class="dlHead"><img class="dlLogo" src="logo-mpack.png" alt="${esc(st.company)}">
-    <div class="dlTitle"><h1>${c.preliminary?'PŘEDBĚŽNÁ ':''}CENOVÁ NABÍDKA</h1><div class="dlNum">č. ${esc(c.quoteNumber||c.number)}${c.quoteNumber?'/'+(c.quoteDate||today()).slice(0,4):''}</div><div class="dlCase">${c.preliminary?'Předběžná nabídka – ceny budou upřesněny (TBD)':''}</div></div></div>
+    <div class="dlTitle"><h1>${c.preliminary?L.prelim:''}${L.quote}</h1><div class="dlNum">${L.numPrefix} ${esc(c.quoteNumber||c.number)}${c.quoteNumber?'/'+(c.quoteDate||today()).slice(0,4):''}</div><div class="dlCase">${c.preliminary?L.prelimNote:''}</div></div></div>
   <div class="dlCols">
-    <div class="dlCol"><h4>Dodavatel</h4><p class="dlFirm">${esc(st.company)}</p>
+    <div class="dlCol"><h4>${L.supplier}</h4><p class="dlFirm">${esc(st.company)}</p>
       ${addrLines.map(l=>`<p>${esc(l)}</p>`).join('')}
-      <p>IČO: ${esc(st.ico||'')}</p><p>DIČ: ${esc(st.dic||'')}</p><p>${esc(st.phone||'')}</p><p>${esc(st.email||'')}</p><p>${esc(st.web||'')}</p></div>
-    <div class="dlCol"><h4>Zákazník</h4><p class="dlFirm">${esc(b.name||c.customerName||'')}</p>
+      <p>${L.ico} ${esc(st.ico||'')}</p><p>${L.dic} ${esc(st.dic||'')}</p><p>${esc(st.phone||'')}</p><p>${esc(st.email||'')}</p><p>${esc(st.web||'')}</p></div>
+    <div class="dlCol"><h4>${L.customer}</h4><p class="dlFirm">${esc(b.name||c.customerName||'')}</p>
       ${b.street?`<p>${esc(b.street)}</p>`:''}${(b.zip||b.city)?`<p>${esc([b.zip,b.city].filter(Boolean).join(' '))}</p>`:''}${b.country?`<p>${esc(b.country)}</p>`:''}
-      ${b.dic?`<p>DIČ: ${esc(b.dic)}</p>`:''}${b.contactName?`<p>Kontaktní osoba: ${esc(b.contactName)}</p>`:''}${b.contactPhone?`<p>${esc(b.contactPhone)}</p>`:''}${b.contactEmail?`<p>${esc(b.contactEmail)}</p>`:''}</div>
+      ${b.dic?`<p>${L.dic} ${esc(b.dic)}</p>`:''}${b.contactName?`<p>${L.contact} ${esc(b.contactName)}</p>`:''}${b.contactPhone?`<p>${esc(b.contactPhone)}</p>`:''}${b.contactEmail?`<p>${esc(b.contactEmail)}</p>`:''}</div>
   </div>
-  <div class="dlMeta"><span><b>Vystaveno:</b> ${esc(fmtDate(c.quoteDate||c.createdAt))}</span><span><b>Platnost nabídky do:</b> ${esc(fmtDate(validUntil))}</span><span><b>Obchodník:</b> ${esc(c.salesperson||'—')}</span></div>
-  <h4 style="margin:10px 0 4px">Předmět nabídky</h4>
-  <p style="margin:2px 0"><b>${esc(c.productName||c.jobName||'')}</b>${c.jobName&&c.productName?' – '+esc(c.jobName):''}</p>
-  ${c.description?`<p style="margin:2px 0">${esc(c.description).replace(/\n/g,'<br>')}</p>`:''}
-  ${c.techSpec?`<p style="margin:2px 0"><b>Technická specifikace:</b> ${esc(c.techSpec)}</p>`:''}
-  ${oneTime.length?`<p style="margin:2px 0">Cena zahrnuje i jednorázové položky: ${esc(oneTime.join(', '))}.</p>`:''}
-  <table class="dlItems"><tr><th>Popis</th><th class="q">Množství</th><th class="q">Jedn. cena bez DPH</th><th class="q">Celkem bez DPH</th></tr>
+  <div class="dlMeta"><span><b>${L.issued}</b> ${esc(fmtDate(c.quoteDate||c.createdAt))}</span><span><b>${L.validUntil}</b> ${esc(fmtDate(validUntil))}</span><span><b>${L.salesperson}</b> ${esc(c.salesperson||'—')}</span></div>
+  <h4 class="qH">${L.subject}</h4>
+  <p class="qP"><b>${esc(c.productName||c.jobName||'')}</b>${c.jobName&&c.productName?' – '+esc(c.jobName):''}</p>
+  ${c.description?`<p class="qP">${esc(c.description).replace(/\n/g,'<br>')}</p>`:''}
+  ${c.techSpec?`<p class="qP"><b>${L.techSpec}</b> ${esc(c.techSpec)}</p>`:''}
+  ${oneTime.length?`<p class="qP">${L.oneTime} ${esc(oneTime.join(', '))}.</p>`:''}
+  <table class="dlItems"><tr><th>${L.desc}</th><th class="q">${L.qty}</th><th class="q">${L.unitPrice}</th><th class="q">${L.total}</th></tr>
   <tr><td>${esc(c.productName||'')}</td><td class="q">${fmt(c.qty)} ${esc(c.unit||'ks')}</td><td class="q">${f.unit!=null?fmt(f.unit)+' '+f.cur:'—'}</td><td class="q"><b>${f.total!=null?fmt(f.total)+' '+f.cur:'—'}</b></td></tr></table>
-  ${f.variants.length?`<h4 style="margin:10px 0 4px">Množstevní varianty</h4><table class="dlItems"><tr><th>Množství</th><th class="q">Jedn. cena bez DPH</th><th class="q">Celkem bez DPH</th></tr>${f.variants.map(v=>`<tr><td>${fmt(v.qty)} ${esc(c.unit||'ks')}</td><td class="q">${fmt(v.unit)} ${f.cur}</td><td class="q">${v.total!=null?fmt(v.total)+' '+f.cur:'—'}</td></tr>`).join('')}</table>`:''}
-  <p style="margin:8px 0 2px">Ceny jsou uvedeny bez DPH v měně ${f.cur}.</p>
-  ${c.termDate?`<p style="margin:2px 0"><b>Předpokládaný termín realizace:</b> ${esc(fmtDate(c.termDate))}</p>`:''}
-  ${c.deliveryTerms?`<p style="margin:2px 0"><b>Dodací podmínky:</b> ${esc(c.deliveryTerms)}</p>`:''}
-  ${c.paymentTerms?`<p style="margin:2px 0"><b>Platební podmínky:</b> ${esc(c.paymentTerms)}</p>`:''}
-  ${c.customerNote?`<p style="margin:2px 0">${esc(c.customerNote)}</p>`:''}
-  <p style="margin:10px 0 2px;color:#333">V případě dotazů se prosím obraťte na našeho obchodníka. Děkujeme za vaši poptávku.</p>
-  <div class="dlSign"><div>Vystavil: ${esc(c.salesperson||'—')}<br>${esc(c.salespersonEmail||'')}${c.salespersonPhone?'<br>'+esc(c.salespersonPhone):''}<br><br>podpis obchodníka M-Pack</div><div>Za zákazníka převzal</div></div>
-  <div class="dlFoot"><span>Adresa ${esc(st.addressShort||'')} · IČ: ${esc(st.ico||'')} · DIČ: ${esc(st.dic||'')} · E-mail: ${esc(st.email||'')} · Telefon: ${esc(st.phone||'')} · ${esc(st.web||'')}</span><span>Stránka 1</span></div>
+  ${f.variants.length?`<h4 class="qH">${L.variants}</h4><table class="dlItems"><tr><th>${L.qty}</th><th class="q">${L.unitPrice}</th><th class="q">${L.total}</th></tr>${f.variants.map(v=>`<tr><td>${fmt(v.qty)} ${esc(c.unit||'ks')}</td><td class="q">${fmt(v.unit)} ${f.cur}</td><td class="q">${v.total!=null?fmt(v.total)+' '+f.cur:'—'}</td></tr>`).join('')}</table>`:''}
+  <p class="qP2">${L.pricesNote} ${f.cur}.</p>
+  ${c.termDate?`<p class="qP"><b>${L.term}</b> ${esc(fmtDate(c.termDate))}</p>`:''}
+  ${c.deliveryTerms?`<p class="qP"><b>${L.delivery}</b> ${esc(c.deliveryTerms)}</p>`:''}
+  ${c.paymentTerms?`<p class="qP"><b>${L.payment}</b> ${esc(c.paymentTerms)}</p>`:''}
+  ${c.customerNote?`<p class="qP">${esc(c.customerNote)}</p>`:''}
+  <p class="qClose">${L.closing}</p>
+  <div class="dlSign"><div>${L.issuedBy} ${esc(c.salesperson||'—')}<br>${esc(c.salespersonEmail||'')}${c.salespersonPhone?'<br>'+esc(c.salespersonPhone):''}<br><br>${L.sign}</div><div>${L.receivedBy}</div></div>
+  <div class="dlFoot"><span>${L.addr} ${esc(st.addressShort||'')} · ${L.icoShort} ${esc(st.ico||'')} · ${L.dic} ${esc(st.dic||'')} · E-mail: ${esc(st.email||'')} · ${L.phone} ${esc(st.phone||'')} · ${esc(st.web||'')}</span><span>${L.page} 1</span></div>
   </div>`;
 }
 function printQuote(id){
@@ -3496,7 +3835,7 @@ function printQuote(id){
   if(!c.salesperson){alert('Nejdřív v kalkulaci vyberte odpovědného obchodníka – jeho jméno a podpis patří do nabídky povinně.');return;}
   document.getElementById('printArea').innerHTML=quoteDocHTML(c);
   window.print();
-  if(c.status==='schvalena'){c.status='nabidka';auditLog('Obchod – Kalkulace','upravil',c.number,'Vytvořena cenová nabídka č. '+(c.quoteNumber||c.number)+' pro zákazníka (tisk).',id);save();render();}
+  if(c.status==='schvalena'){c.status='nabidka';c.statusAt=new Date().toISOString();auditLog('Obchod – Kalkulace','upravil',c.number,'Vytvořena cenová nabídka č. '+(c.quoteNumber||c.number)+' pro zákazníka (tisk).',id);save();render();}
 }
 function internalDocHTML(c){
   const res=calcComputeAll(c);const st=DB.settings;
@@ -3560,7 +3899,7 @@ function emailDraft(id){
   <label>Tělo e-mailu</label><textarea id="em_body" rows="14" style="width:100%">${esc(body)}</textarea>
   <div class="row" style="margin-top:10px"><button class="btn" onclick="navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('em_subject').value+'\\n\\n'+document.getElementById('em_body').value);alert('Koncept byl zkopírován do schránky.')">Kopírovat koncept</button>
   <a class="btn sec" style="text-decoration:none" href="${mailto}">Otevřít v e-mailu</a></div>`);
-  if(c.status==='nabidka'){c.status='odeslana';auditLog('Obchod – Kalkulace','upravil',c.number,'Připraven koncept e-mailu zákazníkovi (odeslání je na obchodníkovi z jeho e-mailu).',id);save();}
+  if(c.status==='nabidka'){c.status='odeslana';c.statusAt=new Date().toISOString();c.sentAt=c.statusAt;auditLog('Obchod – Kalkulace','upravil',c.number,'Připraven koncept e-mailu zákazníkovi (odeslání je na obchodníkovi z jeho e-mailu).',id);save();}
 }
 
 /* ================= OBCHODNÍ PŘÍPADY (Raynet) ================= */
@@ -3616,13 +3955,253 @@ function vSNastaveni(el){
   <div class="card"><h3>Napojení na Raynet CRM</h3>
   <p style="color:var(--mut)">Strategie: <b>vlastní intranet je hlavní systém a zdroj pravdy</b>. Raynet slouží jen jako přechodová synchronizace (zákazníci, kontakty, obchodní případy) do doby, než bude celý obchod běžet ve vlastním systému. Vypnutím přepínače modul přestane Raynet data nabízet – vlastní zákazníci, poptávky i kalkulace fungují dál beze změny. Samotnou synchronizaci dat do databáze řídí modul Sklad (sekce Objednávky z Raynetu).</p>
   <label style="font-weight:400"><input type="checkbox" id="sn_raynet" ${s.settings.raynetSyncEnabled?'checked':''} onchange="salesToggleRaynet(this.checked)" style="width:auto;min-height:0"> Synchronizace s Raynetem zapnutá (nabízet zákazníky a obchodní případy z Raynetu)</label>
-  <p style="color:var(--mut)">Aktuální stav dat modulu: vlastní zákazníci ${s.customers.length} · poptávky ${s.inquiries.length} · kalkulace ${s.calculations.length} · sady sazeb ${s.rates.length}.</p></div>
-  <div class="card"><h3>Co zatím není ve fázi 1</h3>
-  <p style="color:var(--mut)">Fáze 2 (dle specifikace): detailní kalkulace DOYPACK s porovnáním vlastní výroby vs. nákupu, napojení Gmailu jednotlivých obchodníků (OAuth) a AI obchodník/AI ředitel nad znalostní databází, německé a anglické šablony nabídek, plán vs. skutečnost po dokončení výroby. E-maily se ve fázi 1 zásadně neodesílají automaticky – aplikace jen připraví koncept.</p></div>`;
+  <p style="color:var(--mut)">Aktuální stav dat modulu: vlastní zákazníci ${s.customers.length} · poptávky ${s.inquiries.length} · kalkulace ${s.calculations.length} · sady sazeb ${s.rates.length} · dokumenty znalostní databáze ${s.knowledge.length}.</p></div>
+  <div class="card"><h3>AI obchodník – denní plán</h3>
+  <div class="row"><div><label>Nabídka bez odpovědi déle než (dní)</label><input id="sn_follow" type="number" step="1" value="${s.settings.followUpDays||7}"></div>
+  <div><label>&nbsp;</label><button class="btn" onclick="salesSaveFollowUp()">Uložit nastavení</button></div></div>
+  <p style="color:var(--mut)">Prahová hodnota pro karty denního plánu na Přehledu obchodu (nabídky ve stavu Odesláno / Čeká na odpověď).</p></div>
+  <div class="card"><h3>Fáze 2 – co už modul umí a co pořád ne</h3>
+  <p style="color:var(--mut)">Hotovo ve fázi 2: detailní kalkulace DOYPACK s porovnáním vlastní výroby vs. nákupu hotového sáčku, cenové nabídky v češtině, němčině a angličtině, znalostní databáze firemních dokumentů, denní pracovní plán obchodníka a stránka AI ředitel (obojí počítané z reálných dat systému – žádný jazykový model, žádné vymýšlení), plán vs. skutečnost u zakázek převedených do skladu a e-mailové centrum šablon (jen příprava textu). <b>Pořád není:</b> napojení na Gmail jednotlivých obchodníků (OAuth) – e-maily se zásadně neodesílají automaticky, aplikace jen připraví koncept ke kontrole a odeslání obchodníkem. Originální grafické šablony nabídek (Word/PDF podklady) zatím vedení nedodalo – dokumenty používají stávající firemní vzhled aplikace.</p></div>`;
+}
+function salesSaveFollowUp(){
+  const v=+document.getElementById('sn_follow').value||7;
+  S().settings.followUpDays=v;
+  auditLog('Obchod – Nastavení','upravil','Denní plán','Práh „nabídka bez odpovědi" nastaven na '+v+' dní.','');
+  save();render();
 }
 function salesToggleRaynet(on){
   S().settings.raynetSyncEnabled=!!on;
   auditLog('Obchod – Nastavení','upravil','Raynet synchronizace','Synchronizace s Raynetem v modulu Obchod '+(on?'ZAPNUTA':'VYPNUTA')+' (vlastní systém je hlavní zdroj pravdy).','');
+  save();render();
+}
+
+/* ================= FÁZE 2 – AI OBCHODNÍK: DENNÍ PRACOVNÍ PLÁN ================= */
+/* Karty se počítají z reálných dat modulu (žádné predikce): nabídky bez odpovědi,
+   poptávky bez kalkulace, kalkulace čekající na schválení, končící platnost nabídek
+   a zákazníci bez aktivity v modulu déle než 90 dní. */
+function salesDailyPlanHtml(){
+  const s=S();
+  const plan=dailyPlanCompute(s,today(),{followUpDays:s.settings.followUpDays});
+  const lastAct={};
+  s.calculations.forEach(c=>{const k=(c.customerName||'').trim().toLowerCase();if(k)lastAct[k]=String(c.createdAt||'')>String(lastAct[k]||'')?String(c.createdAt||''):lastAct[k];});
+  s.inquiries.forEach(i=>{const k=(i.customerName||'').trim().toLowerCase();if(k)lastAct[k]=String(i.createdAt||'')>String(lastAct[k]||'')?String(i.createdAt||''):lastAct[k];});
+  const names=new Map();
+  s.customers.forEach(c=>{if(c.name)names.set(c.name.trim().toLowerCase(),c.name);});
+  custEffectiveList().forEach(c=>{if(c.name)names.set(c.name.trim().toLowerCase(),c.name);});
+  const inactive=[...names.entries()].map(([k,label])=>({name:label,last:lastAct[k]||'',days:lastAct[k]?daysBetweenStr(lastAct[k],today()):null}))
+    .filter(x=>x.days===null||x.days>90).slice(0,10);
+  const row=(txt,btn)=>`<div class="row" style="border-bottom:1px solid var(--line);padding:7px 0;align-items:center"><div style="flex:3">${txt}</div><div>${btn}</div></div>`;
+  const empty='<p style="color:var(--mut)">Nic k řešení. ✅</p>';
+  return `<div class="card"><h3>🧑‍💼 AI obchodník – denní pracovní plán</h3>
+  <p style="color:var(--mut)">Přehled počítaný z dat systému (poptávky, kalkulace, nabídky) – nejedná se o predikce. Prahová hodnota pro nabídky bez odpovědi: ${fmt(plan.followUpDays)} dní (nastavitelné v Nastavení modulu).</p>
+  <h4>📭 Nabídky bez odpovědi déle než ${fmt(plan.followUpDays)} dní (${plan.noReply.length})</h4>
+  ${plan.noReply.length?plan.noReply.map(x=>row(`<b>${esc(x.number)}</b> · ${esc(x.customer)} · bez odpovědi <b>${fmt(x.days)} dní</b> (od ${esc(fmtDate(x.since))})`,`<button class="btn small" onclick="calcOpen('${x.id}')">Otevřít</button> <button class="btn small sec" onclick="emailCenterOpen('calc','${x.id}','followup')">Follow-up</button>`)).join(''):empty}
+  <h4>📩 Poptávky bez kalkulace (${plan.noCalcInquiries.length})</h4>
+  ${plan.noCalcInquiries.length?plan.noCalcInquiries.map(x=>row(`<b>${esc(x.number)}</b> · ${esc(x.customer)}${x.product?' · '+esc(x.product):''} · stará ${fmt(x.days)} dní`,`<button class="btn small" onclick="sgo('poptavky')">Otevřít poptávky</button>`)).join(''):empty}
+  <h4>⏳ Kalkulace čekající na schválení (${plan.awaitingApproval.length})</h4>
+  ${plan.awaitingApproval.length?plan.awaitingApproval.map(x=>row(`<b>${esc(x.number)}</b> · ${esc(x.customer)} · stav ${esc(calcStateLabel(x.status))}`,`<button class="btn small" onclick="calcOpen('${x.id}')">Otevřít</button>`)).join(''):empty}
+  <h4>⌛ Nabídky před koncem platnosti / po platnosti (${plan.expiring.length})</h4>
+  ${plan.expiring.length?plan.expiring.map(x=>row(`<b>${esc(x.number)}</b> · ${esc(x.customer)} · platnost do <b>${esc(fmtDate(x.validUntil))}</b> (${x.daysLeft<0?'po platnosti '+fmt(-x.daysLeft)+' dní':'zbývá '+fmt(x.daysLeft)+' dní'})`,`<button class="btn small" onclick="calcOpen('${x.id}')">Otevřít</button>`)).join(''):empty}
+  <h4>💤 Zákazníci bez aktivity v modulu déle než 90 dní (${inactive.length})</h4>
+  ${inactive.length?inactive.map(x=>row(`<b>${esc(x.name)}</b> · ${x.days===null?'žádná aktivita v modulu':('poslední aktivita před '+fmt(x.days)+' dny ('+esc(fmtDate(x.last))+')')}`,`<button class="btn small sec" onclick="emailCenterOpen('cust','','reaktivace','${esc(x.name).replace(/'/g,"\\'")}')">Oslovit</button>`)).join(''):empty}
+  </div>`;
+}
+
+/* ================= FÁZE 2 – PLÁN VS. SKUTEČNOST ================= */
+function planActualDlg(id){
+  const c=calcById(id);if(!c||!c.jobId)return;
+  const job=DB.jobs.find(j=>j.id===c.jobId);
+  if(!job){alert('Navázaná zakázka skladu se nenašla.');return;}
+  const r=planActualCompute(c,job,DB);
+  const dev=(v)=>Math.abs(v)>10?` <span class="pill bad">odchylka ${fmt(v)} %</span>`:` <span style="color:var(--mut)">(${fmt(v)} %)</span>`;
+  openDlg(`<h3>📊 Plán vs. skutečnost – ${esc(c.number)} → zakázka ${esc(r.jobNumber)}</h3>
+  ${!r.hasActual?'<div class="alert warn">Zakázka zatím nemá žádná skutečná data (nic se nevyrobilo ani nespotřebovalo) – skutečnost níže je proto prázdná, nejde o chybu.</div>':''}
+  <p style="color:var(--mut)">Stav zakázky ve skladu: <b>${esc(r.jobStatus)}</b> · bilance zakázky: vydáno ze skladu ${fmt(r.issuedTotal)} jednotek materiálu, spotřebováno ${fmt(r.consumedTotal)} jednotek. Pracovní a strojní hodiny sklad neeviduje – u nich je proto uveden jen plán.</p>
+  ${table(['Položka','Plán (kalkulace)','Skutečnost (sklad)','Odchylka'],
+   `<tr><td>Množství výrobků</td><td class="num">${fmt(r.planQty)} ks</td><td class="num">${fmt(r.actualQty)} ks</td><td>${dev(r.qtyDevPct)}</td></tr>
+    <tr><td>Člověkohodiny</td><td class="num">${fmt(r.planManHours)} h</td><td class="num">neeviduje se</td><td>—</td></tr>
+    <tr><td>Strojní hodiny</td><td class="num">${fmt(r.planMachineHours)} h</td><td class="num">neeviduje se</td><td>—</td></tr>
+    <tr><td>Náklady materiálu</td><td class="num">${fmt(r.planMatCost)} Kč</td><td class="num">${fmt(r.actualMatCost)} Kč</td><td>${dev(r.matCostDevPct)}</td></tr>
+    <tr><td>Celkové náklady (jen plán – skutečné celkové náklady sklad neeviduje)</td><td class="num">${fmt(r.planTotalCosts)} Kč</td><td class="num">—</td><td>—</td></tr>
+    <tr><td>Prodejní cena / plánovaná marže</td><td class="num">${r.planPrice!=null?fmt(r.planPrice)+' Kč':'—'} / ${fmt(r.planMargin)} %</td><td class="num">—</td><td>—</td></tr>`)}
+  <h4>Materiál po položkách</h4>
+  ${r.rows.length?table(['Materiál','Plánovaná spotřeba','Vydáno','Skutečná spotřeba','Odchylka spotřeby','Náklad plán / skutečnost'],r.rows.map(x=>`<tr><td>${esc(x.name)}</td><td class="num">${fmt(x.planned)} ${esc(x.unit)}</td><td class="num">${fmt(x.issued)} ${esc(x.unit)}</td><td class="num">${fmt(x.actual)} ${esc(x.unit)}</td><td>${dev(x.devPct)}</td><td class="num">${fmt(x.planCost)} / ${fmt(x.actualCost)} Kč</td></tr>`).join('')):'<p style="color:var(--mut)">Kalkulace nemá materiálové položky.</p>'}
+  <p style="color:var(--mut)">Odchylky nad 10 % jsou zvýrazněné. Skutečný náklad materiálu = skutečná spotřeba × cena karty materiálu ve skladu (jinak nákupní cena z kalkulace).</p>`);
+}
+
+/* ================= FÁZE 2 – ZNALOSTNÍ DATABÁZE ================= */
+let kbQuery='';
+function kbStatusPill(d){
+  const st=kbDocStatus(d,today());
+  if(st==='schvaleny')return '<span class="pill ok">schválený a platný</span>';
+  if(st==='prosly')return '<span class="pill bad">schválený, ale platnost skončila</span>';
+  if(st==='platny_pozdeji')return '<span class="pill warn">schválený, platnost ještě nezačala</span>';
+  return '<span class="pill warn">NESCHVÁLENÝ – není závazný podklad</span>';
+}
+function vSZnalosti(el){
+  const s=S();const q=kbQuery.trim().toLowerCase();
+  const list=s.knowledge.filter(d=>!q||(d.title||'').toLowerCase().includes(q)||(d.note||'').toLowerCase().includes(q)||(d.category||'').toLowerCase().includes(q));
+  el.innerHTML=`<h2>Znalostní databáze</h2>
+  <div class="card"><p style="color:var(--mut)">Centrální evidence firemních podkladů pro obchod a kalkulace. <b>Neschválené nebo prošlé dokumenty nejsou závazným firemním pravidlem</b> – AI kontrola kalkulací na ně smí odkazovat jen jako na neschválené. Vyhledávání je prostý fulltext nad názvem, kategorií a poznámkou (žádné „AI vyhledávání"). Soubor se ukládá do archivu aplikace (stejný soukromý bucket jako originály dodacích listů, složka znalosti/); když nahrání selže, uloží se jen metadata a aplikace to poctivě ohlásí.</p>
+  <div class="row"><div style="flex:2"><label>Hledat v databázi</label><input id="kb_q" value="${esc(kbQuery)}" oninput="kbQuery=this.value;vSZnalostiRefresh()" placeholder="název, kategorie, poznámka…"></div>
+  <div><label>Kategorie</label><select id="kb_fcat" onchange="kbQuery='§'+this.value;vSZnalostiRefresh()"><option value="">— všechny —</option>${KB_CATEGORIES.map(k=>`<option>${esc(k)}</option>`).join('')}</select></div></div>
+  <div id="kbList">${kbListHtml(list)}</div></div>
+  <div class="card"><h3>Nový dokument</h3>
+  <form onsubmit="return kbSave(event)">
+  <div class="row"><div style="flex:2"><label>Název dokumentu *</label><input id="kb_title" required></div>
+  <div><label>Kategorie</label><select id="kb_cat">${KB_CATEGORIES.map(k=>`<option>${esc(k)}</option>`).join('')}</select></div>
+  <div><label>Verze</label><input id="kb_ver" placeholder="např. 1.0"></div></div>
+  <div class="row"><div><label>Platnost od</label><input id="kb_from" type="date"></div><div><label>Platnost do</label><input id="kb_to" type="date"></div>
+  <div><label>Schváleno vedením</label><select id="kb_appr"><option value="0">Ne</option><option value="1">Ano</option></select></div>
+  <div style="flex:2"><label>Odkaz (URL)</label><input id="kb_url" placeholder="https://…"></div></div>
+  <div class="row"><div style="flex:3"><label>Poznámka / obsah ve zkratce</label><input id="kb_note"></div>
+  <div><label>Soubor (volitelné)</label><input id="kb_file" type="file"></div></div>
+  <br><button class="btn">Uložit dokument</button></form></div>`;
+}
+function kbListHtml(list){
+  if(!list||!list.length)return '<div class="empty">Žádné dokumenty neodpovídají hledání (nebo databáze zatím žádné nemá).</div>';
+  return table(['Dokument','Kategorie','Verze','Platnost','Stav','Soubor / odkaz',''],list.slice().reverse().map(d=>`<tr>
+    <td><b>${esc(d.title)}</b>${d.note?'<br><span style="color:var(--mut);font-size:12px">'+esc(d.note)+'</span>':''}<br><span style="color:var(--mut);font-size:12px">vložil ${esc(d.createdBy||'')} ${esc(fmtDate(d.createdAt||''))}</span></td>
+    <td>${esc(d.category||'')}</td><td>${esc(d.version||'—')}</td>
+    <td>${d.validFrom?esc(fmtDate(d.validFrom)):'—'} až ${d.validTo?esc(fmtDate(d.validTo)):'—'}</td>
+    <td>${kbStatusPill(d)}</td>
+    <td>${d.filePath?`<button class="btn small sec" onclick="kbViewFile('${d.id}')">📄 Soubor</button>`:''}${d.url?` <a href="${esc(d.url)}" target="_blank" rel="noopener">Odkaz</a>`:''}${!d.filePath&&!d.url?'—':''}</td>
+    <td style="white-space:nowrap"><button class="btn small sec" onclick="kbToggleApprove('${d.id}')">${d.approved?'Zrušit schválení':'Schválit'}</button> <button class="btn small danger" onclick="kbDel('${d.id}')">Smazat</button></td></tr>`).join(''));
+}
+function vSZnalostiRefresh(){
+  const s=S();let list=s.knowledge;
+  if(kbQuery.indexOf('§')===0){const cat=kbQuery.slice(1);list=cat?list.filter(d=>d.category===cat):list;}
+  else{const q=kbQuery.trim().toLowerCase();list=list.filter(d=>!q||(d.title||'').toLowerCase().includes(q)||(d.note||'').toLowerCase().includes(q)||(d.category||'').toLowerCase().includes(q));}
+  const box=document.getElementById('kbList');if(box)box.innerHTML=kbListHtml(list);
+}
+async function kbUploadToStorage(docId,file){
+  const safe=String(file.name||'dokument').replace(/[^\w.\-]+/g,'_').slice(0,120)||'dokument';
+  const path='znalosti/'+docId+'/'+safe;
+  const r=await fetch(SB_URL+'/storage/v1/object/dodaci-listy/'+path.split('/').map(encodeURIComponent).join('/'),{method:'POST',
+    headers:{'apikey':SB_KEY,'Authorization':'Bearer '+(session?session.access_token:''),'Content-Type':file.type||'application/octet-stream','x-upsert':'true'},body:file});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  return path;
+}
+async function kbViewFile(id){
+  const d=S().knowledge.find(x=>x.id===id);if(!d||!d.filePath)return;
+  try{
+    const req=dlSignRequest(d.filePath);
+    const resp=await sb(req.url,{method:req.method,body:JSON.stringify(req.body)});
+    if(!resp.ok)throw new Error('sign');
+    const j=await resp.json();
+    if(j.signedURL)window.open(SB_URL+j.signedURL,'_blank');else throw new Error('sign');
+  }catch(e){alert('Soubor se nepodařilo otevřít (archiv může být nedostupný, nebo chybí oprávnění).');}
+}
+async function kbSave(e){
+  e.preventDefault();if(!guard('kalkulace'))return false;
+  const g=id=>document.getElementById(id).value.trim();
+  const rec={id:uid(),title:g('kb_title'),category:document.getElementById('kb_cat').value,version:g('kb_ver'),
+    validFrom:document.getElementById('kb_from').value,validTo:document.getElementById('kb_to').value,
+    approved:document.getElementById('kb_appr').value==='1',note:g('kb_note'),url:g('kb_url'),
+    filePath:'',fileName:'',createdAt:today(),createdBy:currentUserEmail()};
+  const fileEl=document.getElementById('kb_file');const file=fileEl&&fileEl.files&&fileEl.files[0];
+  if(file){
+    try{rec.filePath=await kbUploadToStorage(rec.id,file);rec.fileName=file.name;}
+    catch(err){alert('Soubor se do archivu nahrát nepodařilo ('+err.message+'). Dokument uložím jen jako metadata bez souboru – soubor můžete dodat později přes odkaz.');}
+  }
+  S().knowledge.push(rec);
+  auditLog('Obchod – Znalostní databáze','vytvořil',rec.title,'Nový dokument znalostní databáze: '+rec.category+', verze '+(rec.version||'—')+', '+(rec.approved?'schválený':'NESCHVÁLENÝ')+(rec.filePath?', se souborem '+rec.fileName:'')+'.',rec.id);
+  save();render();return false;
+}
+function kbToggleApprove(id){
+  if(!guard('schvalovani'))return;
+  const d=S().knowledge.find(x=>x.id===id);if(!d)return;
+  d.approved=!d.approved;
+  auditLog('Obchod – Znalostní databáze','upravil',d.title,'Dokument '+(d.approved?'SCHVÁLEN':'schválení ZRUŠENO')+'.',id);
+  save();render();
+}
+function kbDel(id){
+  if(!guard('mazani'))return;
+  const d=S().knowledge.find(x=>x.id===id);if(!d)return;
+  if(!confirm('Smazat dokument „'+d.title+'“ ze znalostní databáze? Akce se zapíše do Historie změn.'))return;
+  const s=S();s.knowledge=s.knowledge.filter(x=>x.id!==id);
+  auditLog('Obchod – Znalostní databáze','smazal',d.title,'Smazán dokument znalostní databáze ('+d.category+').',id);
+  save();render();
+}
+
+/* ================= FÁZE 2 – AI ŘEDITEL ================= */
+function vSReditel(el){
+  const d=directorCompute(S(),today());
+  const card=(title,body)=>`<div class="card"><h3>${title}</h3>${body}<p style="color:var(--mut);font-size:12px">${esc(d.source)}</p></div>`;
+  const mp=d.mostProfitableCustomer;
+  el.innerHTML=`<h2>AI ředitel</h2>
+  <p style="color:var(--mut)">Odpovědi na předdefinované otázky vedení se <b>počítají z reálných dat</b> modulu Obchod a skladu – žádný volný text od jazykového modelu, žádné odhady. U každé odpovědi je uveden zdroj a období.</p>
+  ${card('💰 Který zákazník přináší největší zisk?',mp?`<p>Nejziskovější zákazník: <b>${esc(mp.name)}</b> – zisk <b>${fmt(mp.profit)} Kč</b> z ${fmt(mp.count)} schválených kalkulací (tržby ${fmt(mp.revenue)} Kč).</p>${d.customersByProfit.length>1?table(['Zákazník','Zisk','Tržby','Počet kalkulací'],d.customersByProfit.map(x=>`<tr><td>${esc(x.name)}</td><td class="num">${fmt(x.profit)} Kč</td><td class="num">${fmt(x.revenue)} Kč</td><td class="num">${fmt(x.count)}</td></tr>`).join('')):''}`:'<p style="color:var(--mut)">Zatím žádná schválená kalkulace – zisk zákazníků nelze spočítat.</p>')}
+  ${card('📉 Nejméně ziskové zakázky (převedené do skladu)',d.leastProfitableJobs.length?table(['Kalkulace','Zákazník','Cena bez DPH','Zisk','Marže'],d.leastProfitableJobs.map(x=>`<tr><td><b>${esc(x.number)}</b></td><td>${esc(x.customer)}</td><td class="num">${fmt(x.price)} Kč</td><td class="num">${fmt(x.profit)} Kč</td><td class="num">${fmt(x.margin)} %</td></tr>`).join('')):'<p style="color:var(--mut)">Zatím žádná kalkulace nebyla převedena na zakázku skladu.</p>')}
+  ${card('🎯 Nabídky s největším potenciálem (čekají u zákazníka)',d.biggestQuotes.length?table(['Kalkulace','Zákazník','Cena bez DPH','Stav'],d.biggestQuotes.map(x=>`<tr><td><b>${esc(x.number)}</b></td><td>${esc(x.customer)}</td><td class="num">${fmt(x.price)} Kč</td><td>${esc(calcStateLabel(x.status))}</td></tr>`).join('')):'<p style="color:var(--mut)">Žádné nabídky právě nečekají u zákazníků.</p>')}
+  ${card('🔮 Kolik očekáváme obratu z rozpracovaných případů?',`<p>Očekávaný obrat z ${fmt(d.expectedRevenue.count)} rozpracovaných kalkulací: <b>${fmt(d.expectedRevenue.total)} Kč</b> (součet cen nedokončených a neuzavřených kalkulací – orientační součet z dat, ne prognóza).</p>`)}
+  ${card('👤 Který obchodník má nejvíc rozpracované práce?',d.topSalespersonOpen?`<p><b>${esc(d.topSalespersonOpen.name)}</b> – ${fmt(d.topSalespersonOpen.count)} rozpracovaných kalkulací.</p>${d.salespersonsOpen.length>1?table(['Obchodník','Rozpracovaných kalkulací'],d.salespersonsOpen.map(x=>`<tr><td>${esc(x.name)}</td><td class="num">${fmt(x.count)}</td></tr>`).join('')):''}`:'<p style="color:var(--mut)">Žádné rozpracované kalkulace.</p>')}
+  ${card('⚠️ Které kalkulace jsou pod minimální marží?',d.belowMinMargin.length?table(['Kalkulace','Zákazník','Skutečná marže','Minimum','Stav'],d.belowMinMargin.map(x=>`<tr><td><b>${esc(x.number)}</b></td><td>${esc(x.customer)}</td><td class="num">${fmt(x.margin)} %</td><td class="num">${fmt(x.minMargin)} %</td><td>${esc(calcStateLabel(x.status))}</td></tr>`).join('')):'<p style="color:var(--mut)">Žádná kalkulace není pod minimální marží ze svých sazeb. ✅</p>')}`;
+}
+
+/* ================= FÁZE 2 – E-MAILOVÉ CENTRUM ================= */
+let emailCtx={type:'calc',id:'',tpl:'nabidka'};
+function emailTemplateById(id){
+  const base=EMAIL_TEMPLATES.find(t=>t.id===id)||EMAIL_TEMPLATES[0];
+  const over=(S().emailTemplates||{})[base.id];
+  return {id:base.id,name:base.name,subject:over&&over.subject!=null?over.subject:base.subject,body:over&&over.body!=null?over.body:base.body,custom:!!over};
+}
+function emailContextForCalc(c){
+  const res=salesCalcResult(c);const f=res?quoteFigures(c,res):{unit:null,total:null,cur:'CZK'};
+  const b=c.customer||{};
+  return {zakaznik:c.customerName||'',kontakt:b.contactName||'',osloveni:b.contactName?', vážený/á '+b.contactName:'',
+    cislo_nabidky:c.quoteNumber||c.number||'',produkt:c.productName||'',mnozstvi:(c.qty||0)+' '+(c.unit||'ks'),
+    castka:f.total!=null?fmt(f.total)+' '+f.cur:'—',termin:c.termDate?fmtDate(c.termDate):'',
+    termin_radek:c.termDate?'Předpokládaný termín realizace: '+fmtDate(c.termDate)+'.\n':'',
+    platnost_do:fmtDate(datePlus(c.quoteDate||c.createdAt,c.validDays||30)),obchodnik:c.salesperson||'',chybi:''};
+}
+function emailContextForInquiry(i){
+  return {zakaznik:i.customerName||'',kontakt:i.contactName||'',osloveni:i.contactName?', vážený/á '+i.contactName:'',
+    cislo_nabidky:'',produkt:i.productName||'',mnozstvi:i.qty?i.qty+' ks':'',castka:'',termin:i.termDate?fmtDate(i.termDate):'',termin_radek:'',
+    platnost_do:'',obchodnik:currentUserEmail(),chybi:(i.missing&&i.missing.length)?i.missing.map(m=>'– '+m).join('\n'):'– (doplňte podle poptávky)'};
+}
+function emailCenterOpen(type,id,tpl,custName){
+  emailCtx={type:type||'calc',id:id||'',tpl:tpl||'nabidka'};
+  if(custName)emailCtx.custName=custName;
+  sgo('semaily');
+}
+function vSEmaily(el){
+  const s=S();
+  const tpl=emailTemplateById(emailCtx.tpl);
+  let ctx={},ctxLabel='';
+  if(emailCtx.type==='calc'&&emailCtx.id){const c=calcById(emailCtx.id);if(c){ctx=emailContextForCalc(c);ctxLabel='kalkulace '+c.number+' ('+(c.customerName||'')+')';}}
+  else if(emailCtx.type==='inq'&&emailCtx.id){const i=s.inquiries.find(x=>x.id===emailCtx.id);if(i){ctx=emailContextForInquiry(i);ctxLabel='poptávka '+i.number+' ('+(i.customerName||'')+')';}}
+  else if(emailCtx.custName){ctx={zakaznik:emailCtx.custName,kontakt:'',osloveni:'',cislo_nabidky:'',produkt:'',mnozstvi:'',castka:'',termin:'',termin_radek:'',platnost_do:'',obchodnik:currentUserEmail(),chybi:''};ctxLabel='zákazník '+emailCtx.custName;}
+  const subject=emailTemplateFill(tpl.subject,ctx),body=emailTemplateFill(tpl.body,ctx);
+  const mailto='mailto:?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
+  el.innerHTML=`<h2>E-mailové centrum</h2>
+  <div class="card"><p style="color:var(--mut)">Šablony e-mailů v češtině s proměnnými ({{zakaznik}}, {{cislo_nabidky}}, {{castka}}, {{termin}}, {{platnost_do}}, {{produkt}}, {{obchodnik}}…). Aplikace text jen <b>připraví a dosadí údaje</b> – <b>nic se neodesílá automaticky</b> a není tu žádné napojení na Gmail. Hotový text zkopírujete, nebo otevřete ve svém e-mailu, a odeslání vždy potvrdí obchodník sám.</p>
+  <div class="row"><div><label>Šablona</label><select id="em_tpl" onchange="emailCtx.tpl=this.value;render()">${EMAIL_TEMPLATES.map(t=>`<option value="${t.id}" ${tpl.id===t.id?'selected':''}>${esc(t.name)}</option>`).join('')}</select></div>
+  <div><label>Kontext – kalkulace</label><select id="em_calc" onchange="if(this.value){emailCtx={type:'calc',id:this.value,tpl:emailCtx.tpl};render();}"><option value="">— vyberte —</option>${s.calculations.slice().reverse().map(c=>`<option value="${c.id}" ${emailCtx.type==='calc'&&emailCtx.id===c.id?'selected':''}>${esc(c.number)} · ${esc(c.customerName||'')}</option>`).join('')}</select></div>
+  <div><label>Kontext – poptávka</label><select id="em_inq" onchange="if(this.value){emailCtx={type:'inq',id:this.value,tpl:emailCtx.tpl};render();}"><option value="">— vyberte —</option>${s.inquiries.slice().reverse().map(i=>`<option value="${i.id}" ${emailCtx.type==='inq'&&emailCtx.id===i.id?'selected':''}>${esc(i.number)} · ${esc(i.customerName||'')}</option>`).join('')}</select></div></div>
+  <p style="color:var(--mut)">Náhled pro: <b>${esc(ctxLabel||'— bez kontextu (proměnné zůstanou nevyplněné) —')}</b></p>
+  <label>Předmět (náhled po dosazení)</label><input value="${esc(subject)}" readonly>
+  <label>Tělo e-mailu (náhled po dosazení)</label><textarea id="em_preview" rows="13" style="width:100%" readonly>${esc(body)}</textarea>
+  <div class="row" style="margin-top:8px"><button class="btn" onclick="navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('em_preview').value);alert('Text e-mailu byl zkopírován do schránky.')">Kopírovat text</button>
+  <a class="btn sec" style="text-decoration:none" href="${mailto}">Otevřít v e-mailu</a></div></div>
+  <div class="card"><h3>Úprava šablony „${esc(tpl.name)}"${tpl.custom?' (vlastní verze)':''}</h3>
+  <label>Předmět šablony</label><input id="em_t_subject" value="${esc(tpl.subject)}">
+  <label>Tělo šablony</label><textarea id="em_t_body" rows="12" style="width:100%">${esc(tpl.body)}</textarea>
+  <div class="row" style="margin-top:8px"><button class="btn" onclick="emailTemplateSave('${tpl.id}')">Uložit vlastní verzi šablony</button>
+  ${tpl.custom?`<button class="btn sec" onclick="emailTemplateReset('${tpl.id}')">Vrátit výchozí znění</button>`:''}</div>
+  <p style="color:var(--mut)">Proměnné: {{zakaznik}} {{kontakt}} {{osloveni}} {{cislo_nabidky}} {{produkt}} {{mnozstvi}} {{castka}} {{termin}} {{platnost_do}} {{obchodnik}} {{chybi}}</p></div>`;
+}
+function emailTemplateSave(id){
+  if(!guard('kalkulace'))return;
+  const s=S();
+  s.emailTemplates[id]={subject:document.getElementById('em_t_subject').value,body:document.getElementById('em_t_body').value};
+  auditLog('Obchod – E-mailové centrum','upravil',id,'Upravena vlastní verze e-mailové šablony „'+id+'“.',id);
+  save();render();
+}
+function emailTemplateReset(id){
+  if(!guard('kalkulace'))return;
+  const s=S();delete s.emailTemplates[id];
+  auditLog('Obchod – E-mailové centrum','upravil',id,'Šablona „'+id+'“ vrácena do výchozího znění.',id);
   save();render();
 }
 
