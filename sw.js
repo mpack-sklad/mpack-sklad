@@ -1,6 +1,6 @@
-/* M-PACK SKLAD – service worker: cache-first pro offline provoz */
-const CACHE = 'mpack-sklad-v1';
-const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
+/* M-PACK SKLAD – service worker: cache-first pro offline provoz (jen vlastní soubory aplikace) */
+const CACHE = 'mpack-sklad-v2';
+const ASSETS = ['./', './index.html', './manifest.webmanifest', './customers.json', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
@@ -16,6 +16,8 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
+  /* Cizí zdroje (hlavně Supabase API – přihlášení a cloudová data) jdou vždy přímo na síť, nikdy z cache. */
+  if (new URL(e.request.url).origin !== self.location.origin) return;
   e.respondWith(
     caches.match(e.request, { ignoreSearch: true }).then((hit) => {
       if (hit) return hit;

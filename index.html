@@ -52,6 +52,15 @@ label{font-size:13px;color:var(--mut);display:block;margin:8px 0 4px}
 video{width:100%;border-radius:12px;background:#000}
 dialog{background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:14px;max-width:640px;width:94%}
 dialog::backdrop{background:rgba(0,0,0,.6)}
+#aiBtn{margin-left:0}
+#syncState{margin-left:auto;color:var(--mut);font-size:13px;white-space:nowrap}
+#userBox{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:13px;white-space:nowrap}
+#userBox button{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:9px;padding:9px 12px;cursor:pointer;min-height:40px;font-size:13px}
+#offlineBar{background:#5b430a;color:#fcd34d;padding:10px 14px;font-size:14px;text-align:center}
+#authScreen{position:fixed;inset:0;background:var(--bg);z-index:50;align-items:flex-start;justify-content:center;padding:30px 14px;overflow:auto}
+.authCard{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px;max-width:430px;width:100%}
+.authCard .logo{font-weight:800;font-size:24px}.authCard .logo span{color:var(--acc)}
+.authCard .sub{color:var(--mut);font-size:13px;margin:4px 0 10px}
 #printArea{display:none}
 @media print{body>*{display:none!important}#printArea{display:block!important;color:#000;background:#fff;font-size:13px}#printArea table th,#printArea table td{border-bottom:1px solid #999;color:#000}}
 @media(max-width:640px){th,td{font-size:13px;padding:6px 4px}header .sub{display:none}}
@@ -59,9 +68,14 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 </head>
 <body>
 <header>
-  <div><div class="logo">M-PACK <span>SKLAD</span></div><div class="sub">WMS AI PREMIUM · režim SKLAD</div></div>
+  <div><div class="logo">M-PACK <span>SKLAD</span></div><div class="sub">WMS AI PREMIUM · režim SKLAD · cloud</div></div>
+  <span id="syncState" title="Stav ukládání do sdíleného cloudu"></span>
   <button id="aiBtn" onclick="go('ai')">🤖 AI skladník <span id="aiCount"></span></button>
+  <span id="userBox"></span>
 </header>
+<div id="offlineBar" style="display:none">📴 Offline režim – zobrazují se data z mezipaměti tohoto zařízení, jen pro čtení. Změny se neukládají.</div>
+<div id="authScreen" style="display:none"></div>
+<datalist id="custList"></datalist>
 <nav id="mainNav"></nav>
 <main id="app"></main>
 <div id="printArea"></div>
@@ -72,11 +86,170 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 /* ================= DATA ================= */
 const KEY='mpack-sklad-v1';
 const ORDER_STATES=['Rozpracovaná','Ke schválení','Objednáno','Potvrzeno','Na cestě','Částečně dodáno','Dodáno','Po termínu','Reklamace','Uzavřeno','Stornováno'];
-let DB=load();
 function emptyDB(){return {settings:{company:'M-Pack s.r.o.',address:'',ico:'',dic:'',tolerance:5,worker:''},
- materials:[],suppliers:[],positions:[],centers:[],products:[],boms:[],orders:[],jobs:[],lots:[],receipts:[],issues:[],consumptions:[],reservations:[],dispatches:[],seq:{order:0,job:0,receipt:0,issue:0,dispatch:0}};}
-function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.settings)return Object.assign(emptyDB(),d);}catch(e){}return emptyDB();}
-function save(){localStorage.setItem(KEY,JSON.stringify(DB));}
+ materials:[],suppliers:[],positions:[],centers:[],products:[],boms:[],orders:[],jobs:[],lots:[],receipts:[],issues:[],consumptions:[],reservations:[],dispatches:[],customers:[],seq:{order:0,job:0,receipt:0,issue:0,dispatch:0}};}
+function loadCache(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.settings)return Object.assign(emptyDB(),d);}catch(e){}return emptyDB();}
+let DB=emptyDB();
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){}
+  if(!cloudMode||offlineMode)return;
+  setSync('dirty');
+  clearTimeout(saveTimer);saveTimer=setTimeout(cloudSave,800);
+}
+
+/* ================= SUPABASE CLOUD + PŘIHLÁŠENÍ ================= */
+const SB_URL='https://wmbmulimbanqdxeemxut.supabase.co';
+const SB_KEY='sb_publishable_31bmX5qj25hIXHqSYSc27g_L07rvTAM';
+const SES_KEY='mpack-sklad-session-v1';
+let session=null,cloudMode=false,offlineMode=false,lastUpdatedAt=null,saveTimer=null,saveInFlight=false,savePending=false,custSeedTried=false;
+function setSync(st){
+  const el=document.getElementById('syncState');if(!el)return;
+  if(st==='saving')el.textContent='☁️ Ukládám…';
+  else if(st==='saved')el.textContent='☁️ Uloženo '+new Date().toLocaleTimeString('cs-CZ');
+  else if(st==='dirty')el.textContent='☁️ Neuložené změny…';
+  else if(st==='conflict')el.textContent='⚠️ Data změnil jiný uživatel';
+  else if(st==='error')el.textContent='⚠️ Uložení se nezdařilo';
+  else if(st==='offline')el.textContent='📴 Offline – jen pro čtení';
+  else el.textContent='';
+}
+async function sbFetch(path,opts){
+  opts=opts||{};
+  const h={'apikey':SB_KEY,'Content-Type':'application/json'};
+  if(session&&session.access_token)h['Authorization']='Bearer '+session.access_token;
+  return fetch(SB_URL+path,Object.assign({},opts,{cache:'no-store',headers:Object.assign(h,opts.headers||{})}));
+}
+async function sb(path,opts,retry){
+  const r=await sbFetch(path,opts);
+  if(r.status===401&&retry!==false&&session&&session.refresh_token){if(await authRefresh())return sb(path,opts,false);}
+  return r;
+}
+function setSession(d){
+  session={access_token:d.access_token,refresh_token:d.refresh_token,expires_at:Date.now()+((d.expires_in||3600)*1000),user:{email:(d.user&&d.user.email)||''}};
+  try{localStorage.setItem(SES_KEY,JSON.stringify(session));}catch(e){}
+}
+async function authRefresh(){
+  if(!session||!session.refresh_token)return false;
+  try{const r=await sbFetch('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:session.refresh_token})});
+    if(!r.ok)return false;setSession(await r.json());return true;}catch(e){return false;}
+}
+async function authLogin(email,pw){
+  const r=await sbFetch('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email:email,password:pw})});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(d.error_description||d.msg||'Přihlášení se nezdařilo – zkontrolujte e-mail a heslo.');
+  setSession(d);
+}
+async function authSignup(email,pw){
+  const r=await sbFetch('/auth/v1/signup',{method:'POST',body:JSON.stringify({email:email,password:pw})});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(d.error_description||d.msg||'Registrace se nezdařila.');
+  if(d.access_token){setSession(d);return true;}
+  return false; /* projekt může vyžadovat potvrzení e-mailu */
+}
+function doLogout(){session=null;try{localStorage.removeItem(SES_KEY);}catch(e){}location.reload();}
+async function doLogin(){
+  const em=document.getElementById('auth_email').value.trim(),pw=document.getElementById('auth_pw').value;
+  const err=document.getElementById('auth_err');err.textContent='';
+  if(!em||!pw){err.textContent='Vyplňte e-mail i heslo.';return;}
+  try{await authLogin(em,pw);location.reload();}catch(e){err.textContent=e.message;}
+}
+async function doSignup(){
+  const em=document.getElementById('auth_email').value.trim(),pw=document.getElementById('auth_pw').value;
+  const err=document.getElementById('auth_err');err.textContent='';
+  if(!em||!pw){err.textContent='Vyplňte e-mail i heslo.';return;}
+  if(pw.length<6){err.textContent='Heslo musí mít aspoň 6 znaků.';return;}
+  try{const logged=await authSignup(em,pw);
+    if(logged)location.reload();
+    else err.textContent='Účet byl vytvořen. Pokud dorazil potvrzovací e-mail, potvrďte ho a pak se přihlaste.';
+  }catch(e){err.textContent=e.message;}
+}
+function showAuth(msg){
+  document.getElementById('mainNav').innerHTML='';document.getElementById('app').innerHTML='';
+  const a=document.getElementById('authScreen');a.style.display='flex';
+  const hasCache=!!localStorage.getItem(KEY);
+  a.innerHTML=`<div class="authCard">
+    <div class="logo">M-PACK <span>SKLAD</span></div>
+    <p class="sub">WMS AI PREMIUM · sdílený cloud – přihlášení</p>
+    ${msg?`<div class="alert bad">${esc(msg)}</div>`:''}
+    <label>E-mail</label><input id="auth_email" type="email" autocomplete="username">
+    <label>Heslo</label><input id="auth_pw" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
+    <div class="err" id="auth_err"></div>
+    <div class="row"><button class="btn" onclick="doLogin()">Přihlásit se</button><button class="btn sec" onclick="doSignup()">Registrovat nový účet</button></div>
+    <p style="color:var(--mut);font-size:13px">Data skladu se ukládají do sdíleného cloudu a vidí je všichni přihlášení zaměstnanci. Nový zaměstnanec si účet založí tlačítkem Registrovat.</p>
+    ${hasCache?'<button class="btn sec" style="width:100%" onclick="enterOffline()">📴 Zobrazit data offline (jen pro čtení)</button>':''}
+  </div>`;
+}
+function enterOffline(){
+  DB=loadCache();offlineMode=true;cloudMode=false;
+  document.getElementById('authScreen').style.display='none';
+  document.getElementById('offlineBar').style.display='block';
+  document.getElementById('userBox').innerHTML='<span>Offline režim</span><button onclick="location.reload()">Přihlásit se</button>';
+  setSync('offline');render();
+}
+async function seedCustomers(){
+  if(custSeedTried)return false;custSeedTried=true;
+  if(DB.customers&&DB.customers.length)return false;
+  try{const r=await fetch('customers.json');if(r.ok){const arr=await r.json();if(Array.isArray(arr)&&arr.length){DB.customers=arr;return true;}}}catch(e){}
+  return false;
+}
+async function cloudLoadRow(){
+  const r=await sb('/rest/v1/app_state?id=eq.1&select=data,updated_at');
+  if(r.status===404)throw new Error('missing-table');
+  if(!r.ok)throw new Error('Načtení z cloudu se nezdařilo (HTTP '+r.status+').');
+  const rows=await r.json();
+  return rows.length?rows[0]:null;
+}
+async function cloudSave(){
+  if(!cloudMode||offlineMode)return;
+  if(saveInFlight){savePending=true;return;}
+  saveInFlight=true;setSync('saving');
+  try{
+    const chk=await sb('/rest/v1/app_state?id=eq.1&select=updated_at');
+    if(chk.ok){const rows=await chk.json();const srv=rows.length?rows[0].updated_at:null;
+      if(lastUpdatedAt&&srv&&srv!==lastUpdatedAt){
+        setSync('conflict');
+        if(confirm('Data skladu mezitím uložil jiný uživatel.\n\nOK = načíst aktuální data z cloudu (vaše neuložené změny se zahodí)\nStorno = pokračovat a přepsat cloud svými daty')){
+          saveInFlight=false;await reloadFromCloud();return;
+        }
+      }}
+    const now=new Date().toISOString();
+    const r=await sb('/rest/v1/app_state',{method:'POST',headers:{'Prefer':'resolution=merge-duplicates,return=representation'},body:JSON.stringify({id:1,data:DB,updated_at:now,updated_by:session&&session.user?session.user.email:''})});
+    if(!r.ok)throw new Error('save');
+    const rows=await r.json().catch(()=>[]);
+    lastUpdatedAt=rows.length?rows[0].updated_at:now;
+    setSync('saved');
+  }catch(e){setSync('error');}
+  saveInFlight=false;
+  if(savePending){savePending=false;cloudSave();}
+}
+async function reloadFromCloud(){
+  try{const row=await cloudLoadRow();
+    if(row&&row.data&&row.data.settings){DB=Object.assign(emptyDB(),row.data);lastUpdatedAt=row.updated_at;try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){}setSync('saved');}
+  }catch(e){setSync('error');}
+  render();
+}
+async function boot(){
+  try{const s=JSON.parse(localStorage.getItem(SES_KEY));if(s&&s.access_token)session=s;}catch(e){}
+  if(session&&session.expires_at&&session.expires_at<Date.now()+30000){if(!await authRefresh())session=null;}
+  if(!session){showAuth();return;}
+  let row;
+  try{row=await cloudLoadRow();}
+  catch(e){
+    if(e.message==='missing-table'){showAuth('Cloudová databáze zatím není nastavená – v Supabase je nejdřív potřeba spustit soubor supabase-setup.sql (SQL Editor). Pak se přihlaste znovu.');return;}
+    if(localStorage.getItem(KEY))enterOffline();
+    else showAuth('Nepodařilo se spojit s cloudovou databází a v zařízení nejsou žádná data. Zkontrolujte připojení k internetu.');
+    return;
+  }
+  cloudMode=true;
+  const fresh=!(row&&row.data&&row.data.settings);
+  if(!fresh){DB=Object.assign(emptyDB(),row.data);lastUpdatedAt=row.updated_at;}
+  else{DB=emptyDB();lastUpdatedAt=row?row.updated_at:null;}
+  const seeded=await seedCustomers();
+  try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){}
+  document.getElementById('userBox').innerHTML=`<span>${esc(session.user&&session.user.email||'')}</span><button onclick="doLogout()">Odhlásit</button>`;
+  setSync('saved');
+  render();
+  if(fresh||seeded)cloudSave(); /* první inicializace / doseedování zákazníků se uloží do cloudu */
+}
 function uid(){return 'id'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
 function today(){return new Date().toISOString().slice(0,10);}
 function fmt(n){return (Math.round((+n||0)*100)/100).toLocaleString('cs-CZ');}
@@ -144,14 +317,22 @@ function computeAlerts(){
   return A;
 }
 /* ================= NAVIGACE ================= */
-const VIEWS=[['prehled','📊 Přehled'],['materialy','🧱 Materiály'],['dodavatele','🚚 Dodavatelé'],['pozice','📍 Pozice'],['strediska','🏭 Střediska'],['zasoby','📦 Zásoby'],['objednavky','🧾 Objednávky'],['kusovniky','📐 Kusovníky'],['zakazky','🎯 Zakázky'],['prijem','📥 Příjem'],['vydej','📤 Výdej'],['spotreba','🔥 Spotřeba'],['expedice','🚛 Expedice'],['ukoly','✅ Úkoly'],['ai','🤖 AI skladník'],['nastaveni','⚙️ Nastavení']];
+const VIEWS=[['prehled','📊 Přehled'],['materialy','🧱 Materiály'],['dodavatele','🚚 Dodavatelé'],['zakaznici','👥 Zákazníci'],['pozice','📍 Pozice'],['strediska','🏭 Střediska'],['zasoby','📦 Zásoby'],['objednavky','🧾 Objednávky'],['kusovniky','📐 Kusovníky'],['zakazky','🎯 Zakázky'],['prijem','📥 Příjem'],['vydej','📤 Výdej'],['spotreba','🔥 Spotřeba'],['expedice','🚛 Expedice'],['ukoly','✅ Úkoly'],['ai','🤖 AI skladník'],['nastaveni','⚙️ Nastavení']];
 let view='prehled';
 function go(v){view=v;render();}
+let custListCount=-1;
+function fillCustList(){
+  const dl=document.getElementById('custList');if(!dl)return;
+  const n=(DB.customers||[]).length;if(n===custListCount)return;custListCount=n;
+  dl.innerHTML=(DB.customers||[]).map(c=>`<option value="${esc(c.name)}">`).join('');
+}
 function render(){
   document.getElementById('mainNav').innerHTML=VIEWS.map(([k,l])=>`<button class="${view===k?'active':''}" onclick="go('${k}')">${l}</button>`).join('');
   const n=computeAlerts().length;document.getElementById('aiCount').textContent=n?`(${n})`:'';
-  const fn={prehled:vPrehled,materialy:vMaterialy,dodavatele:vDodavatele,pozice:vPozice,strediska:vStrediska,zasoby:vZasoby,objednavky:vObjednavky,kusovniky:vKusovniky,zakazky:vZakazky,prijem:vPrijem,vydej:vVydej,spotreba:vSpotreba,expedice:vExpedice,ukoly:vUkoly,ai:vAI,nastaveni:vNastaveni}[view];
+  const fn={prehled:vPrehled,materialy:vMaterialy,dodavatele:vDodavatele,zakaznici:vZakaznici,pozice:vPozice,strediska:vStrediska,zasoby:vZasoby,objednavky:vObjednavky,kusovniky:vKusovniky,zakazky:vZakazky,prijem:vPrijem,vydej:vVydej,spotreba:vSpotreba,expedice:vExpedice,ukoly:vUkoly,ai:vAI,nastaveni:vNastaveni}[view];
   document.getElementById('app').innerHTML='';fn(document.getElementById('app'));
+  fillCustList();
+  if(offlineMode){document.querySelectorAll('#app input,#app select,#app textarea,#app button').forEach(x=>{if(x.id!=='cust_q')x.disabled=true;});}
 }
 function emptyMsg(el,txt,btn){el.innerHTML=`<div class="empty">${txt}${btn?`<br><br>${btn}`:''}</div>`;}
 function table(headers,rows){return `<div style="overflow-x:auto"><table><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr>${rows||`<tr><td colspan="${headers.length}" style="color:var(--mut)">Žádné záznamy.</td></tr>`}</table></div>`;}
@@ -203,7 +384,7 @@ function vMaterialy(el){
   el.innerHTML=`<h2>Materiály</h2><div class="card"><h3>Nový / úprava materiálu</h3>
   <form onsubmit="return saveMaterial(event)"><input type="hidden" id="m_id">
   <div class="row"><div><label>Název *</label><input id="m_name" required></div><div><label>Skladové číslo * (unikátní)</label><input id="m_sku" required></div><div><label>EAN</label><input id="m_ean"></div></div>
-  <div class="row"><div><label>Jednotka</label><input id="m_unit" value="ks"></div><div><label>Vlastník</label><select id="m_owner" onchange="document.getElementById('m_ownerName').disabled=this.value!=='zakaznik'"><option value="mpack">M-Pack</option><option value="zakaznik">Zákazník</option></select></div><div><label>Který zákazník</label><input id="m_ownerName" disabled></div></div>
+  <div class="row"><div><label>Jednotka</label><input id="m_unit" value="ks"></div><div><label>Vlastník</label><select id="m_owner" onchange="document.getElementById('m_ownerName').disabled=this.value!=='zakaznik'"><option value="mpack">M-Pack</option><option value="zakaznik">Zákazník</option></select></div><div><label>Který zákazník</label><input id="m_ownerName" list="custList" placeholder="Začněte psát název firmy…" disabled></div></div>
   <div class="row"><div><label>Min. zásoba</label><input id="m_min" type="number" step="any" value="0"></div><div><label>Nákupní cena (Kč)</label><input id="m_price" type="number" step="any" value="0"></div>
   <div><label>Sleduje se šarže</label><select id="m_batch"><option value="1">Ano</option><option value="0">Ne</option></select></div>
   <div><label>Sleduje se expirace</label><select id="m_exp"><option value="1">Ano</option><option value="0">Ne</option></select></div></div>
@@ -282,7 +463,7 @@ function vObjednavky(el){
   el.innerHTML=`<h2>Objednávky materiálu</h2>
   <div class="card"><h3>Nová objednávka</h3>
   <div class="row"><div><label>Dodavatel</label><select id="o_sup">${DB.suppliers.map(s=>`<option value="${s.id}" ${d.supplierId===s.id?'selected':''}>${esc(s.name)}</option>`).join('')||'<option value="">— nejdřív založte dodavatele —</option>'}</select></div>
-  <div><label>Zákazník (u zákaznického materiálu)</label><input id="o_cust" value="${esc(d.customer)}"></div>
+  <div><label>Zákazník (u zákaznického materiálu)</label><input id="o_cust" list="custList" placeholder="Začněte psát název firmy…" value="${esc(d.customer)}"></div>
   <div><label>Číslo zakázky</label><input id="o_job" value="${esc(d.jobNumber)}"></div>
   <div><label>Odpovědný zaměstnanec</label><input id="o_worker" value="${esc(d.worker)}"></div></div>
   <div class="row"><div><label>Datum objednání</label><input id="o_date" type="date" value="${d.orderDate}"></div>
@@ -355,7 +536,7 @@ function saveProduct(e){e.preventDefault();DB.products.push({id:uid(),name:docum
 function vZakazky(el){
   el.innerHTML=`<h2>Zakázky a soupisky materiálu</h2>
   <div class="card"><h3>Nová zakázka</h3><form onsubmit="return saveJob(event)">
-  <div class="row"><div><label>Zákazník *</label><input id="j_cust" required></div>
+  <div class="row"><div><label>Zákazník *</label><input id="j_cust" list="custList" placeholder="Začněte psát název firmy…" required></div>
   <div><label>Výrobek *</label><select id="j_prod">${DB.products.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')||'<option value="">— nejdřív založte výrobek s kusovníkem —</option>'}</select></div>
   <div><label>Počet výrobků *</label><input id="j_qty" type="number" step="1" required></div>
   <div><label>Termín výroby</label><input id="j_date" type="date"></div></div>
@@ -629,6 +810,19 @@ function printDispatch(id){const d=DB.dispatches.find(x=>x.id===id);if(!d)return
   <p>Přepravce: ${esc(d.carrier||'—')}</p><p style="margin-top:30px">Předal: ______________________ &nbsp;&nbsp; Převzal: ______________________</p>`;
   window.print();}
 
+/* ================= ZÁKAZNÍCI (z Raynet CRM, jen prohlížení) ================= */
+let custQuery='';
+function custRowsHTML(){
+  const q=custQuery.trim().toLowerCase();
+  const list=(DB.customers||[]).filter(c=>!q||(c.name||'').toLowerCase().includes(q)||(c.regNumber||'').includes(q)||(c.city||'').toLowerCase().includes(q));
+  const rows=list.slice(0,200).map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.regNumber||'—')}</td><td>${esc(c.taxNumber||'—')}</td><td>${esc([c.street,[c.zip,c.city].filter(Boolean).join(' ')].filter(Boolean).join(', ')||'—')}</td><td>${esc(c.email||'—')}</td><td>${esc(c.phone||'—')}</td><td>${(c.contacts||[]).map(k=>esc([k.firstName,k.lastName].filter(Boolean).join(' '))+(k.email?' ('+esc(k.email)+')':'')+(k.phone?' · '+esc(k.phone):'')).join('<br>')||'—'}</td></tr>`).join('');
+  return `<p style="color:var(--mut)">Nalezeno ${fmt(list.length)} firem, zobrazeno ${fmt(Math.min(list.length,200))}. Celkem je v seznamu ${fmt((DB.customers||[]).length)} firem z Raynet CRM. Seznam je jen k prohlížení – údaje se upravují v Raynetu.</p>`+(list.length?table(['Firma','IČO','DIČ','Adresa','E-mail','Telefon','Kontaktní osoby'],rows):'<div class="empty">Žádný zákazník neodpovídá hledání.</div>');
+}
+function custFilter(){custQuery=document.getElementById('cust_q').value;document.getElementById('custResults').innerHTML=custRowsHTML();}
+function vZakaznici(el){
+  el.innerHTML=`<h2>Zákazníci</h2><div class="card"><label>Hledat zákazníka (název, IČO, město)</label><input id="cust_q" value="${esc(custQuery)}" oninput="custFilter()" placeholder="Začněte psát…"><div id="custResults" style="margin-top:10px">${custRowsHTML()}</div></div>`;
+}
+
 /* ================= ÚKOLY + AI SKLADNÍK ================= */
 function computeTasks(){
   const T=[];const t=today();
@@ -656,7 +850,7 @@ function vNastaveni(el){const s=DB.settings;
   <div class="row"><div><label>Tolerance nadspotřeby (%)</label><input id="set_tol" type="number" step="any" value="${s.tolerance}"></div>
   <div><label>Moje jméno (předvyplní se jako pracovník)</label><input id="set_worker" value="${esc(s.worker||'')}"></div></div>
   <br><button class="btn" onclick="settingsSave()">Uložit nastavení</button> <span class="okmsg" id="set_msg"></span></div>
-  <div class="card"><h3>Záloha dat</h3><p style="color:var(--mut)">Data jsou uložená jen v tomto zařízení (localStorage prohlížeče). Pravidelně si stahujte zálohu.</p>
+  <div class="card"><h3>Záloha dat</h3><p style="color:var(--mut)">Data se průběžně ukládají do sdíleného cloudu (Supabase) a vidí je všichni přihlášení zaměstnanci. V zařízení zůstává offline kopie pro čtení bez připojení. Export níže slouží jako záloha navíc; import zálohy přepíše aktuální stav i v cloudu.</p>
   <div class="row"><button class="btn sec" onclick="exportData()">⬇️ Export dat (JSON)</button>
   <span><label>Import zálohy</label><input type="file" id="impFile" accept=".json" onchange="importData(event)"></span></div></div>
   <div class="card"><h3>Nebezpečná zóna</h3><button class="btn danger" onclick="wipeData()">Smazat všechna data aplikace</button></div>`;
@@ -664,11 +858,11 @@ function vNastaveni(el){const s=DB.settings;
 function settingsSave(){DB.settings.company=document.getElementById('set_company').value.trim()||'M-Pack s.r.o.';DB.settings.address=document.getElementById('set_address').value.trim();DB.settings.ico=document.getElementById('set_ico').value.trim();DB.settings.dic=document.getElementById('set_dic').value.trim();DB.settings.tolerance=+document.getElementById('set_tol').value||0;DB.settings.worker=document.getElementById('set_worker').value.trim();save();document.getElementById('set_msg').textContent='Uloženo.';}
 function exportData(){const blob=new Blob([JSON.stringify(DB,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='mpack-sklad-zaloha-'+today()+'.json';a.click();URL.revokeObjectURL(a.href);}
 function importData(ev){const f=ev.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const d=JSON.parse(rd.result);if(!d.settings)throw 0;DB=Object.assign(emptyDB(),d);save();render();alert('Záloha byla načtena.');}catch(e){alert('Soubor není platná záloha.');}};rd.readAsText(f);}
-function wipeData(){if(confirm('Opravdu smazat VŠECHNA data skladu v tomto zařízení? Zálohu už nepůjde obnovit, pokud ji nemáte staženou.')){DB=emptyDB();save();render();}}
+function wipeData(){if(confirm('Opravdu smazat VŠECHNA data skladu? Smažou se i ze sdíleného cloudu pro všechny uživatele. Bez stažené zálohy je nepůjde obnovit.')){DB=emptyDB();save();render();}}
 
 /* ================= START ================= */
 if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
-render();
+boot();
 </script>
 </body>
 </html>
