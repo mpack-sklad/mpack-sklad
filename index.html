@@ -222,6 +222,29 @@ dialog.wide{max-width:1080px}
 .rnMeta{display:flex;gap:38px;flex-wrap:wrap;margin:14px 0 4px}
 .rnMeta .mLab{font-size:11px;font-weight:700;letter-spacing:.6px;color:var(--mut);text-transform:uppercase;margin-bottom:3px}
 .rnMeta .mVal{font-size:14.5px;color:#232a35}
+/* Karta případu v16: hlavička s cenou/kurzem/kruhem pravděpodobnosti + pravý panel */
+.caseHead{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start;justify-content:space-between}
+.casePrice{text-align:right}
+.casePrice .pLab{font-size:11px;font-weight:700;letter-spacing:.6px;color:var(--mut);text-transform:uppercase}
+.casePrice .pVal{font-size:30px;font-weight:700;color:#232a35;line-height:1.15;font-variant-numeric:tabular-nums}
+.casePrice .pCur{font-size:13px;color:var(--mut)}
+.probWrap{display:flex;align-items:center;gap:10px}
+.probRing{transform:rotate(-90deg)}
+.probRing .prBg{fill:none;stroke:var(--line);stroke-width:5}
+.probRing .prFg{fill:none;stroke:#58a83c;stroke-width:5;stroke-linecap:round}
+.probTxt{font-size:19px;font-weight:700;color:#232a35}
+.caseGrid{display:grid;grid-template-columns:minmax(0,1fr) 305px;gap:18px;align-items:start;margin-top:6px}
+@media(max-width:980px){.caseGrid{grid-template-columns:1fr}}
+.sideCard{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:14px;background:#fbfcfd}
+.sideCard h4{margin:0 0 9px;font-size:12px;font-weight:700;letter-spacing:.6px;color:var(--mut);text-transform:uppercase}
+.sideCard .sLab{font-size:11px;font-weight:700;letter-spacing:.5px;color:var(--mut);text-transform:uppercase;margin-top:9px}
+.sideCard .sVal{font-size:14.5px;color:#232a35;margin-top:1px}
+.finRow{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line);font-size:14px}
+.finRow b{font-variant-numeric:tabular-nums}
+.marginBar{height:9px;border-radius:5px;background:var(--line);overflow:hidden;margin-top:8px}
+.marginBar>div{height:100%;background:#58a83c}
+.catDot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:baseline}
+select.rnPhaseSel{padding:7px 10px;border-radius:7px;font-size:13.5px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;width:auto;min-height:0}
 /* Záložky v detailech (Raynet) */
 .rtabs{display:flex;gap:2px;flex-wrap:wrap;border-bottom:2px solid var(--line);margin:16px 0 14px}
 .rtab{background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;padding:9px 14px;font-size:14.5px;color:#3c4656;cursor:pointer;font-weight:500}
@@ -346,7 +369,7 @@ const ORDER_STATES=['Rozpracovaná','Ke schválení','Objednáno','Potvrzeno','N
 const SUPPLIER_DEFAULTS={company:'M-pack, s. r. o.',address:'Jabloňová 784/26, 360 17 Karlovy Vary 17, Česká republika',addressShort:'Jabloňová 26/784, 360 17 Karlovy Vary',ico:'48364487',dic:'CZ48364487',phone:'+420 353 826 944',email:'info@mpack.cz',web:'www.mpack.cz'};
 function fixSettings(s){s=s||(typeof DB!=='undefined'&&DB.settings);if(!s)return;for(const k of Object.keys(SUPPLIER_DEFAULTS)){if(s[k]==null||String(s[k]).trim()==='')s[k]=SUPPLIER_DEFAULTS[k];}}
 function emptyDB(){return {settings:Object.assign({},SUPPLIER_DEFAULTS,{tolerance:5,worker:''}),
- materials:[],suppliers:[],positions:[],centers:[],products:[],boms:[],orders:[],jobs:[],lots:[],receipts:[],issues:[],consumptions:[],reservations:[],dispatches:[],customers:[],audit:[],documents:[],sales:null,seq:{order:0,job:0,receipt:0,issue:0,dispatch:0}};}
+ materials:[],suppliers:[],positions:[],centers:[],products:[],boms:[],orders:[],jobs:[],lots:[],receipts:[],issues:[],consumptions:[],reservations:[],dispatches:[],customers:[],audit:[],documents:[],sales:null,seedImport:null,seedWarehouses:null,warehouses:[],seq:{order:0,job:0,receipt:0,issue:0,dispatch:0}};}
 function loadCache(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.settings){const db=Object.assign(emptyDB(),d);fixSettings(db.settings);return db;}}catch(e){}return emptyDB();}
 let DB=emptyDB();
 function save(){
@@ -638,12 +661,14 @@ async function boot(){
   if(!fresh){DB=Object.assign(emptyDB(),row.data);fixSettings();lastUpdatedAt=row.updated_at;}
   else{DB=emptyDB();lastUpdatedAt=row?row.updated_at:null;}
   const seeded=await seedCustomers();
+  const seededMat=await seedMaterialsImport(); /* jednorázový počáteční import materiálů ze seedu (materials-seed.json) */
+  const seededWh=await seedWarehousesImport(); /* jednorázový import číselníku skladů (warehouses-seed.json) */
   try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){}
   document.getElementById('userBox').innerHTML=`<span>${esc(session.user&&session.user.email||'')}</span><button onclick="doLogout()">Odhlásit</button>`;
   setSync('saved');
   showHub(); /* po přihlášení a schválení nejdřív rozcestník modulů */
   raynetMasterLoad(); /* kmenová data z Raynetu (firmy/produkty) – při nedostupnosti zůstane lokální fallback */
-  if(fresh||seeded)cloudSave(); /* první inicializace / doseedování zákazníků se uloží do cloudu */
+  if(fresh||seeded||seededMat||seededWh)cloudSave(); /* první inicializace / doseedování zákazníků / počáteční import materiálů a skladů se uloží do cloudu */
 }
 function uid(){return 'id'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
 function today(){return new Date().toISOString().slice(0,10);}
@@ -1298,7 +1323,7 @@ function vHub(el){
   </div>
   <p style="color:var(--mut);text-align:center;margin-top:16px">Další moduly (výroba, kancelář) se sem přidají jako nové karty – sklad zůstane beze změny.</p></div>`;
 }
-const VIEWS=[['prehled','📊 Přehled'],['materialy','🧱 Materiály'],['dodavatele','🚚 Dodavatelé'],['zakaznici','👥 Zákazníci'],['pozice','📍 Pozice'],['strediska','🏭 Střediska'],['zasoby','📦 Zásoby'],['objednavky','🧾 Objednávky'],['raynet','📥 Objednávky z Raynetu'],['kusovniky','📐 Kusovníky'],['zakazky','🎯 Zakázky'],['prijem','📥 Příjem'],['vydej','📤 Výdej'],['spotreba','🔥 Spotřeba'],['expedice','🚛 Expedice'],['ukoly','✅ Úkoly'],['ai','🤖 AI skladník'],['nastaveni','⚙️ Nastavení']];
+const VIEWS=[['prehled','📊 Přehled'],['materialy','🧱 Materiály'],['sklady','🏬 Sklady'],['dodavatele','🚚 Dodavatelé'],['zakaznici','👥 Zákazníci'],['pozice','📍 Pozice'],['strediska','🏭 Střediska'],['zasoby','📦 Zásoby'],['objednavky','🧾 Objednávky'],['raynet','📥 Objednávky z Raynetu'],['kusovniky','📐 Kusovníky'],['zakazky','🎯 Zakázky'],['prijem','📥 Příjem'],['vydej','📤 Výdej'],['spotreba','🔥 Spotřeba'],['expedice','🚛 Expedice'],['ukoly','✅ Úkoly'],['ai','🤖 AI skladník'],['nastaveni','⚙️ Nastavení']];
 let view='prehled';
 function go(v){view=v;const nv=document.getElementById('mainNav');if(nv)nv.classList.remove('open');render();}
 function toggleNavMore(){const nv=document.getElementById('mainNav');if(nv)nv.classList.toggle('open');}
@@ -1334,7 +1359,7 @@ function render(){
   const navViews=[...VIEWS.slice(0,-1),...extraViews,VIEWS[VIEWS.length-1]];
   document.getElementById('mainNav').innerHTML='<div class="navHead">Modul Sklad</div>'+navViews.map(([k,l])=>`<button data-k="${k}" class="${view===k?'active':''}" onclick="go('${k}')">${l}</button>`).join('')+'<button id="navMore" onclick="toggleNavMore()">☰ Více</button>';
   const n=computeAlerts().length;document.getElementById('aiCount').textContent=n?`(${n})`:'';
-  const fn={prehled:vPrehled,materialy:vMaterialy,dodavatele:vDodavatele,zakaznici:vZakaznici,pozice:vPozice,strediska:vStrediska,zasoby:vZasoby,objednavky:vObjednavky,raynet:vRaynet,kusovniky:vKusovniky,zakazky:vZakazky,prijem:vPrijem,vydej:vVydej,spotreba:vSpotreba,expedice:vExpedice,dledit:vDlEdit,historie:vHistorie,zakaznikdetail:vZakaznikDetail,ukoly:vUkoly,ai:vAI,pristupy:vPristupy,nastaveni:vNastaveni}[view];
+  const fn={prehled:vPrehled,materialy:vMaterialy,sklady:vSklady,dodavatele:vDodavatele,zakaznici:vZakaznici,pozice:vPozice,strediska:vStrediska,zasoby:vZasoby,objednavky:vObjednavky,raynet:vRaynet,kusovniky:vKusovniky,zakazky:vZakazky,prijem:vPrijem,vydej:vVydej,spotreba:vSpotreba,expedice:vExpedice,dledit:vDlEdit,historie:vHistorie,zakaznikdetail:vZakaznikDetail,ukoly:vUkoly,ai:vAI,pristupy:vPristupy,nastaveni:vNastaveni}[view];
   document.getElementById('app').innerHTML='';fn(document.getElementById('app'));
   fillCustList();
   if(offlineMode){document.querySelectorAll('#app input,#app select,#app textarea,#app button').forEach(x=>{if(x.id!=='cust_q')x.disabled=true;});}
@@ -1420,23 +1445,241 @@ function vMaterialy(el){
   <div class="row"><div><label>Min. zásoba</label><input id="m_min" type="number" step="any" value="0"></div><div><label>Nákupní cena (Kč)</label><input id="m_price" type="number" step="any" value="0"></div>
   <div><label>Sleduje se šarže</label><select id="m_batch"><option value="1">Ano</option><option value="0">Ne</option></select></div>
   <div><label>Sleduje se expirace</label><select id="m_exp"><option value="1">Ano</option><option value="0">Ne</option></select></div></div>
+  <div class="row"><div><label>Číslo skladu (z importu)</label><input id="m_sklad" placeholder="např. 01"></div><div><label>Obor (z importu)</label><input id="m_obor" placeholder="např. 001"></div><div><label>Prodejní cena (Kč)</label><input id="m_salePrice" type="number" step="any" value="0"></div></div>
   <div class="err" id="m_err"></div><button class="btn">Uložit materiál</button></form></div>
-  <div class="card"><h3>Seznam materiálů (${DB.materials.length})</h3>
-  ${DB.materials.length?table(['Název','Skl. číslo','EAN','Jedn.','Vlastník','Skladem','Min.','Cena',''],DB.materials.map(m=>`<tr><td>${esc(m.name)}</td><td>${esc(m.sku)}</td><td>${esc(m.ean||'')}</td><td>${esc(m.unit)}</td><td>${m.ownerType==='zakaznik'?'Zákazník: '+esc(m.ownerName||''):esc('M-Pack')}</td><td>${fmt(stockRaw(m.id))}</td><td>${fmt(m.minStock)}</td><td>${fmt(m.price)} Kč</td><td style="white-space:nowrap"><button class="btn small sec" onclick="printMaterialLabel('${m.id}')">🏷 Štítek</button> <button class="btn small sec" onclick="editMaterial('${m.id}')">Upravit</button> <button class="btn small danger" onclick="delItem('materials','${m.id}','materiál')">Smazat</button></td></tr>`).join('')):''}
-  ${DB.materials.length===0?'<div class="empty">Zatím žádný materiál. Založte první materiál formulářem výše.</div>':''}</div>`;
+  <div class="card"><h3>Import materiálů z Excelu</h3>
+  <p style="color:var(--mut)">Nahrajte seznam materiálů (.xlsx) se sloupci <b>sklad, obor, cmat, nazev, ncena, pcena, mnoz</b> (ncena = celková hodnota zásoby materiálu, jednotková cena se dopočítá jako ncena / mnoz). Aplikace nejdřív ukáže náhled – nic se neuloží bez vašeho potvrzení. Kmenové záznamy se založí/aktualizují podle klíče sklad + obor + číslo materiálu a množství se nahraje jako počáteční stav (samostatná příjemka „Počáteční stav – import Excel" pro každý sklad). Opakovaný import téhož skladu počáteční stav nahradí – zásoby se nezdvojí.</p>
+  <input type="file" id="mi_file" accept=".xlsx,.xls" onchange="matImportFile(this)">
+  <div class="err" id="mi_err"></div></div>
+  <div class="card"><h3>Seznam materiálů (${matWhFilter?DB.materials.filter(m=>m.sklad===matWhFilter).length+' z ':''}${DB.materials.length})</h3>
+  <div class="row" style="margin-bottom:8px"><div><label>Filtr podle skladu</label><select id="mat_whf" onchange="matWhFilter=this.value;render()"><option value="">Všechny sklady</option>${(DB.warehouses||[]).slice().sort((a,b)=>String(a.code).localeCompare(String(b.code),'cs',{numeric:true})).map(w=>`<option value="${esc(w.code)}" ${matWhFilter===w.code?'selected':''}>${esc(whLabel(w.code))}</option>`).join('')}</select></div></div>
+  ${DB.materials.length?table(['Název','Skl. číslo','Sklad / Obor','EAN','Jedn.','Vlastník','Skladem','Min.','Cena',''],DB.materials.filter(m=>!matWhFilter||m.sklad===matWhFilter).map(m=>`<tr><td>${esc(m.name)}</td><td>${esc(m.sku)}</td><td>${m.sklad||m.obor?esc(whLabel(m.sklad)+(m.obor?' / '+m.obor:'')):'—'}</td><td>${esc(m.ean||'')}</td><td>${esc(m.unit)}</td><td>${m.ownerType==='zakaznik'?'Zákazník: '+esc(m.ownerName||''):esc('M-Pack')}</td><td>${fmt(stockRaw(m.id))}</td><td>${fmt(m.minStock)}</td><td>${fmt(m.price)} Kč${m.salePrice>0?'<br><span style="color:var(--mut)">prod. '+fmt(m.salePrice)+' Kč</span>':''}</td><td style="white-space:nowrap"><button class="btn small sec" onclick="printMaterialLabel('${m.id}')">🏷 Štítek</button> <button class="btn small sec" onclick="editMaterial('${m.id}')">Upravit</button> <button class="btn small danger" onclick="delItem('materials','${m.id}','materiál')">Smazat</button></td></tr>`).join('')):''}
+  ${DB.materials.length===0?'<div class="empty">Zatím žádný materiál. Založte první materiál formulářem výše, nebo nahrajte seznam materiálů z Excelu.</div>':''}</div>`;
 }
 function editMaterial(id){const m=mat(id);if(!m)return;const f=(k,v)=>document.getElementById(k).value=v;
   f('m_id',m.id);f('m_name',m.name);f('m_sku',m.sku);f('m_ean',m.ean||'');f('m_unit',m.unit);f('m_owner',m.ownerType);f('m_ownerName',m.ownerName||'');
-  document.getElementById('m_ownerName').disabled=m.ownerType!=='zakaznik';f('m_min',m.minStock);f('m_price',m.price);f('m_batch',m.trackBatch?'1':'0');f('m_exp',m.trackExpiry?'1':'0');window.scrollTo(0,0);}
+  document.getElementById('m_ownerName').disabled=m.ownerType!=='zakaznik';f('m_min',m.minStock);f('m_price',m.price);f('m_batch',m.trackBatch?'1':'0');f('m_exp',m.trackExpiry?'1':'0');
+  f('m_sklad',m.sklad||'');f('m_obor',m.obor||'');f('m_salePrice',m.salePrice||0);window.scrollTo(0,0);}
 function saveMaterial(e){e.preventDefault();if(!guard('kmenova'))return false;const g=id=>document.getElementById(id).value.trim();
   const sku=g('m_sku');const id=document.getElementById('m_id').value;
-  if(DB.materials.some(m=>m.sku===sku&&m.id!==id)){document.getElementById('m_err').textContent='Skladové číslo už existuje – musí být unikátní.';return false;}
-  const data={name:g('m_name'),sku,ean:g('m_ean'),unit:g('m_unit')||'ks',ownerType:document.getElementById('m_owner').value,ownerName:g('m_ownerName'),minStock:+document.getElementById('m_min').value||0,price:+document.getElementById('m_price').value||0,trackBatch:document.getElementById('m_batch').value==='1',trackExpiry:document.getElementById('m_exp').value==='1'};
+  const sklad=g('m_sklad'),obor=g('m_obor');
+  /* Skladové číslo musí být unikátní v rámci skladu a oboru – importované seznamy používají stejná čísla materiálů (cmat) v různých skladech/oborech, proto se jedinečnost hlídá na trojici číslo + sklad + obor. */
+  if(DB.materials.some(m=>m.sku===sku&&(m.sklad||'')===sklad&&(m.obor||'')===obor&&m.id!==id)){document.getElementById('m_err').textContent='Materiál s tímto skladovým číslem už ve skladu „'+(sklad||'—')+'“ a oboru „'+(obor||'—')+'“ existuje.';return false;}
+  const data={name:g('m_name'),sku,ean:g('m_ean'),unit:g('m_unit')||'ks',ownerType:document.getElementById('m_owner').value,ownerName:g('m_ownerName'),minStock:+document.getElementById('m_min').value||0,price:+document.getElementById('m_price').value||0,trackBatch:document.getElementById('m_batch').value==='1',trackExpiry:document.getElementById('m_exp').value==='1',sklad,obor,salePrice:+document.getElementById('m_salePrice').value||0,importKey:(sklad&&obor)?sklad+'|'+obor+'|'+sku:''};
   if(id){const old=Object.assign({},mat(id));Object.assign(mat(id),data);
     auditLog('Materiály','upravil',data.name+' ('+data.sku+')','Úprava materiálu: '+diffSummary(old,data,['name','sku','ean','unit','minStock','price'],['název','skl. číslo','EAN','jednotka','min. zásoba','cena']),id);}
   else{const rec=Object.assign({id:uid()},data);DB.materials.push(rec);
     auditLog('Materiály','vytvořil',rec.name+' ('+rec.sku+')','Nový materiál: '+recordSummary('materials',rec),rec.id);}
   save();render();return false;}
+
+/* ================= IMPORT MATERIÁLŮ Z EXCELU (ruční import + automatický počáteční seed) =================
+   Vstupní řádky (z XLSX i ze seed JSON) se agregují podle klíče sklad|obor|cmat – stejné číslo
+   materiálu (cmat) se v různých skladech/oborech vyskytuje víckrát, proto je klíčem celá trojice.
+   Kódy se NIJAK nedoplňují úvodními nulami: obor „17" a „017" jsou v podkladech různé materiály.
+   ncena = CELKOVÁ hodnota zásoby materiálu; jednotková nákupní cena = ncena / mnoz (4 des. místa),
+   při mnoz = 0 zůstává cena 0 a hodnota se nepřenáší. Počáteční zásoba se zapisuje jako dokončená
+   příjemka „Počáteční stav – import Excel" zvlášť pro každý sklad (importTag „xlsx-mat:<sklad>");
+   opakovaný import téhož skladu příjemku nahradí (storno šarží), takže se zásoby nikdy nezdvojí.
+   Pozice se nevyplňuje – zásoby jsou vedené „bez pozice" (posName vrací —). */
+let matImportPending=null,matSeedTried=false,matWhFilter='';
+function matImpNorm(v){return v==null?'':String(v).trim();}
+function matImpNum(v){if(typeof v==='number')return isFinite(v)?v:0;const n=parseFloat(matImpNorm(v).replace(/\s/g,'').replace(',','.'));return isFinite(n)?n:0;}
+function matImpUnitPrice(g){return g.qty>0?Math.round(Math.max(0,g.value)/g.qty*10000)/10000:0;}
+function matImportSheetToObjs(rows){ /* 2D pole z XLSX → objekty dle řádku hlavičky (cmat + nazev) */
+  for(let i=0;i<Math.min(rows.length,10);i++){
+    const names=(rows[i]||[]).map(c=>matImpNorm(c).toLowerCase());
+    if(names.indexOf('cmat')>=0&&names.indexOf('nazev')>=0){
+      const idx={};['sklad','obor','cmat','nazev','ncena','pcena','mnoz','poznamka','garance'].forEach(k=>{idx[k]=names.indexOf(k);});
+      const out=[];
+      for(let j=i+1;j<rows.length;j++){const r=rows[j]||[];const o={};Object.keys(idx).forEach(k=>{o[k]=idx[k]>=0?r[idx[k]]:'';});out.push(o);}
+      return out;
+    }
+  }
+  return null;
+}
+function matImportAggregate(objs){
+  const out={groups:[],byKey:{},rowsTotal:0,skippedEmpty:0,invalidNoKey:0,invalidNoName:0,dupGroups:0,dupExtraRows:0,zeroQtyValueRows:0,negValueRows:0,garanceRows:0,warehouses:{},totalQty:0,totalValue:0,stockValue:0,stockLines:0};
+  (objs||[]).forEach(o=>{
+    const sklad=matImpNorm(o.sklad),obor=matImpNorm(o.obor),cmat=matImpNorm(o.cmat),nazev=matImpNorm(o.nazev);
+    const mnoz=matImpNum(o.mnoz),ncena=matImpNum(o.ncena),pcena=matImpNum(o.pcena);
+    if(!sklad&&!obor&&!cmat&&!nazev){out.skippedEmpty++;return;}
+    out.rowsTotal++;
+    if(!cmat){out.invalidNoKey++;return;}
+    if(!nazev){out.invalidNoName++;return;}
+    if(matImpNorm(o.garance))out.garanceRows++;
+    if(mnoz===0&&ncena!==0)out.zeroQtyValueRows++;
+    if(ncena<0)out.negValueRows++;
+    const key=sklad+'|'+obor+'|'+cmat;
+    let g=out.byKey[key];
+    if(!g){g={key: key,sklad: sklad,obor: obor,cmat: cmat,name: nazev,qty:0,value:0,salePrice:0,note:'',rows:0};out.byKey[key]=g;out.groups.push(g);}
+    else out.dupExtraRows++;
+    g.rows++;g.qty=Math.round((g.qty+mnoz)*1000)/1000;g.value=Math.round((g.value+ncena)*100)/100;
+    if(pcena>0&&pcena>g.salePrice)g.salePrice=pcena;
+    const poz=matImpNorm(o.poznamka);if(poz&&g.note.indexOf(poz)<0)g.note=g.note?g.note+'; '+poz:poz;
+    if(!out.warehouses[sklad])out.warehouses[sklad]={lines:0,qty:0};
+  });
+  out.dupGroups=out.groups.filter(g=>g.rows>1).length;
+  out.groups.forEach(g=>{out.totalQty=Math.round((out.totalQty+g.qty)*1000)/1000;out.totalValue=Math.round((out.totalValue+g.value)*100)/100;
+    if(g.qty>0){out.stockLines++;out.stockValue=Math.round((out.stockValue+g.value)*100)/100;const w=out.warehouses[g.sklad];w.lines++;w.qty=Math.round((w.qty+g.qty)*1000)/1000;}});
+  return out;
+}
+function matImportApply(agg,sourceLabel){ /* společné jádro ručního importu i automatického seedu; vrací souhrn */
+  const byKey={};DB.materials.forEach(m=>{if(m.importKey)byKey[m.importKey]=m;});
+  let created=0,updated=0;const matIdByKey={};
+  agg.groups.forEach(g=>{
+    const price=matImpUnitPrice(g);const ex=byKey[g.key];
+    if(ex){ex.name=g.name;ex.sku=g.cmat;ex.sklad=g.sklad;ex.obor=g.obor;ex.price=price;if(g.salePrice>0)ex.salePrice=g.salePrice;if(g.note)ex.note=g.note;matIdByKey[g.key]=ex.id;updated++;}
+    else{const rec={id:uid(),name:g.name,sku:g.cmat,ean:'',unit:'ks',ownerType:'mpack',ownerName:'',minStock:0,price:price,salePrice:g.salePrice||0,trackBatch:true,trackExpiry:true,sklad:g.sklad,obor:g.obor,importKey:g.key,note:g.note||''};DB.materials.push(rec);byKey[g.key]=rec;matIdByKey[g.key]=rec.id;created++;}
+  });
+  const label='Počáteční stav – import Excel '+new Date().toLocaleDateString('cs-CZ');
+  let receiptsNew=0,receiptsReplaced=0;const blocked=[];
+  Object.keys(agg.warehouses).forEach(sklad=>{
+    const lines=agg.groups.filter(g=>g.sklad===sklad&&g.qty>0);
+    const olds=DB.receipts.filter(r=>r.importTag==='xlsx-mat:'+sklad);
+    if(!lines.length&&!olds.length)return;
+    let err='';
+    for(const r of olds){err=receiptDeleteCheck(r);if(err)break;}
+    if(err){blocked.push('sklad '+sklad+': '+err);return;} /* z importované šarže už se vydávalo – starý počáteční stav se nemění */
+    olds.forEach(r=>{receiptStornoApply(r);DB.receipts=DB.receipts.filter(x=>x.id!==r.id);receiptsReplaced++;});
+    if(!lines.length)return;
+    DB.seq.receipt++;
+    const r={id:uid(),number:'PRI-'+new Date().getFullYear()+'-'+String(DB.seq.receipt).padStart(5,'0'),status:'dokoncena',step:9,dlNumber:label,supplierId:'',orderId:'',photo:false,labels:false,items:lines.map(g=>({materialId:matIdByKey[g.key],qty:g.qty,batch:'',expiry:'',positionId:'',price:matImpUnitPrice(g)})),created:today(),finished:today(),dlFileName:'',dlFilePath:'',dlFileType:'',dlFilePending:false,dlMissing:false,dlMissingReason:'',importTag:'xlsx-mat:'+sklad,importFile:sourceLabel};
+    DB.receipts.push(r);receiptPostLots(r);receiptsNew++;
+    auditLog('Příjemky','vytvořil',r.number,label+' (sklad '+sklad+', zdroj: '+sourceLabel+'): '+r.items.length+' položek.',r.id);
+  });
+  auditLog('Materiály','importoval',sourceLabel,'Import materiálů z Excelu ('+sourceLabel+'): '+agg.groups.length+' materiálů ('+created+' nových, '+updated+' aktualizovaných), počáteční příjemky: '+receiptsNew+' nových, '+receiptsReplaced+' nahrazených, hodnota zásob '+fmt(agg.stockValue)+' Kč.'+(blocked.length?' NEPODAŘILO se nahradit: '+blocked.join(' | '):''),'');
+  return {created: created,updated: updated,receiptsNew: receiptsNew,receiptsReplaced: receiptsReplaced,blocked: blocked};
+}
+async function seedMaterialsImport(){ /* jednorázový automatický import seedu po přihlášení schváleného uživatele (vzor seedCustomers) */
+  if(matSeedTried)return false;matSeedTried=true;
+  if(DB.seedImport)return false;
+  let data;
+  try{const r=await fetch('materials-seed.json');if(!r.ok)return false;data=await r.json();}catch(e){return false;} /* seed na serveru není – tiše přeskočit */
+  if(!Array.isArray(data)||!data.length)return false;
+  const agg=matImportAggregate(data);
+  if(!agg.groups.length)return false;
+  matImportApply(agg,'Materialy_Alva.xlsx');
+  DB.seedImport={file:'Materialy_Alva.xlsx',at:new Date().toISOString(),count:agg.groups.length};
+  return true;
+}
+/* ================= ČÍSELNÍK SKLADŮ =================
+   Kmenová data: DB.warehouses[] = {code, name}; číslo skladu je klíč, název je
+   volitelný – kde v podkladech chyběl, zůstává prázdný (aplikace si název
+   nevymýšlí, ředitel ho může doplnit v sekci Sklady). Materiály se na sklad
+   vážou číslem (m.sklad). */
+function whByCode(code){return (DB.warehouses||[]).find(w=>w.code===code)||null;}
+function whName(code){const w=whByCode(code);return w?(w.name||''):'';}
+function whLabel(code){if(!code)return '—';const n=whName(code);return n?code+' – '+n:String(code);}
+let whSeedTried=false;
+async function seedWarehousesImport(){ /* jednorázový import číselníku skladů po přihlášení (vzor seedMaterialsImport) */
+  if(whSeedTried)return false;whSeedTried=true;
+  if(DB.seedWarehouses)return false;
+  let data;
+  try{const r=await fetch('warehouses-seed.json');if(!r.ok)return false;data=await r.json();}catch(e){return false;} /* seed na serveru není – tiše přeskočit */
+  if(!Array.isArray(data)||!data.length)return false;
+  if(!Array.isArray(DB.warehouses))DB.warehouses=[];
+  let added=0,named=0;
+  data.forEach(w=>{const code=matImpNorm(w&&w.code);if(!code)return;if(DB.warehouses.some(x=>x.code===code))return;const nm=matImpNorm(w.name);DB.warehouses.push({code:code,name:nm});added++;if(nm)named++;});
+  DB.seedWarehouses={file:'Seznam_skladu_ALVA_15122026.xlsx',at:new Date().toISOString(),count:added};
+  auditLog('Sklady','importoval','Seznam_skladu_ALVA_15122026.xlsx','Počáteční import číselníku skladů: '+added+' skladů ('+named+' s názvem, '+(added-named)+' jen s číslem – název se nedoplňoval).','');
+  return true;
+}
+function vSklady(el){
+  if(!Array.isArray(DB.warehouses))DB.warehouses=[];
+  const whs=DB.warehouses.slice().sort((a,b)=>String(a.code).localeCompare(String(b.code),'cs',{numeric:true}));
+  const rows=whs.map(w=>{
+    const mats=DB.materials.filter(m=>m.sklad===w.code);
+    let qty=0,val=0;mats.forEach(m=>{DB.lots.filter(l=>l.materialId===m.id&&l.qty>0).forEach(l=>{qty+=l.qty;const pr=lotUnitPrice(l);if(pr>0)val+=l.qty*pr;});});
+    return `<tr><td><b>${esc(w.code)}</b></td><td>${w.name?esc(w.name):'<span style="color:var(--mut)">(bez názvu)</span>'}</td><td class="num">${fmt(mats.length)}</td><td class="num">${fmt(qty)}</td><td class="num">${val>0?fmt(val)+' Kč':'—'}</td><td style="white-space:nowrap"><button class="btn small sec" onclick="whEdit('${jsq(w.code)}')">Upravit název</button> <button class="btn small danger" onclick="whDel('${jsq(w.code)}')">Smazat</button></td></tr>`;}).join('');
+  el.innerHTML=`<h2>Sklady – číselník</h2>
+  <div class="card"><h3>Nový sklad / úprava</h3>
+  <form onsubmit="return whSave(event)"><div class="row"><div><label>Číslo skladu * (klíč)</label><input id="wh_code" required></div><div style="flex:2"><label>Název skladu / zákazník (může zůstat prázdný)</label><input id="wh_name" placeholder="např. M-Pack"></div></div>
+  <div class="err" id="wh_err"></div><button class="btn">Uložit sklad</button></form>
+  <p style="color:var(--mut)">Číslo skladu je klíč, pod kterým se na sklad vážou materiály. Název lze kdykoli doplnit nebo upravit; kde název v podkladech chyběl, zůstal prázdný – aplikace si žádný nevymýšlí.</p></div>
+  <div class="card"><h3>Seznam skladů (${whs.length})</h3>
+  ${whs.length?table(['Číslo','Název skladu / zákazník','Materiálů','Zásoba (množství)','Hodnota zásob',''],rows):'<div class="empty">Zatím žádné sklady. Číselník se jednorázově nahraje ze souboru Seznam_skladu_ALVA_15122026.xlsx po přihlášení, nebo založte sklad formulářem výše.</div>'}</div>`;
+}
+function whEdit(code){
+  const w=whByCode(code);if(!w)return;
+  document.getElementById('wh_code').value=w.code;document.getElementById('wh_code').disabled=true;
+  document.getElementById('wh_name').value=w.name||'';window.scrollTo(0,0);
+}
+function whSave(e){
+  e.preventDefault();if(!guard('kmenova'))return false;
+  const code=document.getElementById('wh_code').value.trim();const name=document.getElementById('wh_name').value.trim();
+  if(!code){document.getElementById('wh_err').textContent='Vyplňte číslo skladu.';return false;}
+  if(!Array.isArray(DB.warehouses))DB.warehouses=[];
+  const ex=whByCode(code);
+  if(ex){const old=ex.name||'';ex.name=name;auditLog('Sklady','upravil',code,'Název skladu '+code+': „'+(old||'(prázdný)')+'“ → „'+(name||'(prázdný)')+'“.','');}
+  else{DB.warehouses.push({code:code,name:name});auditLog('Sklady','vytvořil',code,'Založen sklad '+code+(name?' – '+name:' (bez názvu)')+'.','');}
+  save();render();return false;
+}
+function whDel(code){
+  if(!guard('mazani'))return;
+  const w=whByCode(code);if(!w)return;
+  const n=DB.materials.filter(m=>m.sklad===code).length;
+  if(n){alert('Sklad '+code+' nelze smazat: váže se na něj '+fmt(n)+' materiálů.');return;}
+  if(!confirm('Smazat sklad '+code+(w.name?' – '+w.name:'')+' z číselníku?'))return;
+  DB.warehouses=DB.warehouses.filter(x=>x.code!==code);
+  auditLog('Sklady','smazal',code,'Smazán sklad '+code+' z číselníku.','');
+  save();render();
+}
+
+async function matImportFile(input){
+  const errEl=document.getElementById('mi_err');if(errEl)errEl.textContent='';
+  if(!guard('kmenova')){input.value='';return;}
+  const file=input.files&&input.files[0];if(!file)return;
+  try{
+    if(!window.XLSX)await ocrLoadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+    const ab=await file.arrayBuffer();
+    const wb=XLSX.read(ab,{type:'array'});
+    const ws=wb.Sheets[wb.SheetNames[0]];
+    const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''});
+    const objs=matImportSheetToObjs(rows);
+    if(!objs){if(errEl)errEl.textContent='V souboru se nenašla hlavička se sloupci „cmat" a „nazev" – zkontrolujte prosím soubor.';input.value='';return;}
+    matImportPending={agg:matImportAggregate(objs),fileName:file.name};
+    matImportShowPreview();
+  }catch(e){if(errEl)errEl.textContent='Soubor se nepodařilo načíst ('+(e&&e.message?e.message:e)+'). Čtení Excelu potřebuje připojení k internetu (knihovna se stahuje z CDN).';}
+  input.value='';
+}
+function matImportShowPreview(){
+  const p=matImportPending;if(!p)return;const agg=p.agg;
+  const keys=new Set(DB.materials.map(m=>m.importKey).filter(Boolean));
+  const newCount=agg.groups.filter(g=>!keys.has(g.key)).length;
+  const whRows=Object.keys(agg.warehouses).sort().filter(s=>agg.warehouses[s].lines>0||DB.receipts.some(r=>r.importTag==='xlsx-mat:'+s)).map(s=>{
+    const old=DB.receipts.find(r=>r.importTag==='xlsx-mat:'+s);
+    return '<tr><td>'+esc(whLabel(s))+'</td><td class="num">'+agg.warehouses[s].lines+'</td><td>'+(old?'nahradí příjemku '+esc(old.number):'nová příjemka')+'</td></tr>';}).join('');
+  const warns=[];
+  if(agg.dupGroups)warns.push(agg.dupGroups+' materiálů je v souboru na více řádcích ('+agg.dupExtraRows+' řádků navíc) – množství a celková hodnota se u nich sečetly.');
+  if(agg.zeroQtyValueRows)warns.push(agg.zeroQtyValueRows+' řádků má nulové množství, ale nenulovou hodnotu – u nulového množství se hodnota ani jednotková cena nepřenáší.');
+  if(agg.negValueRows)warns.push(agg.negValueRows+' řádků má zápornou hodnotu – započítá se do součtu, jednotková cena ale nikdy neklesne pod 0.');
+  if(agg.invalidNoKey||agg.invalidNoName)warns.push((agg.invalidNoKey+agg.invalidNoName)+' řádků nemá číslo materiálu nebo název – tyto řádky se přeskočí.');
+  if(agg.garanceRows)warns.push('Sloupec garance (šarže / MHD) má vyplněných '+agg.garanceRows+' řádků – do zásob se nepřenáší, jde o volný text bez spolehlivého formátu.');
+  warns.push('Pozice se u počátečního stavu nevyplňuje – zásoby budou vedené „bez pozice" (v přehledu zásob se pozice zobrazí jako —).');
+  const sample=agg.groups.slice(0,8).map(g=>'<tr><td>'+esc(whLabel(g.sklad))+'</td><td>'+esc(g.obor)+'</td><td>'+esc(g.cmat)+'</td><td>'+esc(g.name)+'</td><td class="num">'+fmt(g.qty)+'</td><td class="num">'+(g.qty>0?fmt(matImpUnitPrice(g))+' Kč':'—')+'</td><td class="num">'+(g.qty>0?fmt(g.value)+' Kč':'—')+'</td></tr>').join('');
+  const d=document.getElementById('dlg');d.classList.add('wide');
+  d.innerHTML='<h3>Náhled importu materiálů z Excelu</h3>'
+    +'<p>Soubor <b>'+esc(p.fileName)+'</b> · datových řádků: <b>'+agg.rowsTotal+'</b></p>'
+    +'<p>Materiálů (unikátní sklad + obor + číslo): <b>'+agg.groups.length+'</b> – z toho <b>'+newCount+'</b> nových a <b>'+(agg.groups.length-newCount)+'</b> aktualizovaných.<br>'
+    +'Položek s množstvím &gt; 0: <b>'+agg.stockLines+'</b> · celkové množství: <b>'+fmt(agg.totalQty)+'</b> · celková hodnota zásob: <b>'+fmt(agg.stockValue)+' Kč</b>.</p>'
+    +(warns.length?'<div class="alert">⚠️ '+warns.join('<br>')+'</div>':'')
+    +'<h4>Počáteční příjemky podle skladů</h4>'+table(['Sklad','Položek se zásobou','Akce'],whRows)
+    +'<h4>Ukázka prvních materiálů</h4>'+table(['Sklad','Obor','Číslo','Název','Množství','Jedn. cena','Hodnota'],sample)
+    +'<div class="row" style="margin-top:12px"><button class="btn" onclick="matImportConfirm()">Provést import</button><button class="btn sec" onclick="matImportCancel()">Zrušit</button></div>';
+  if(!d.open)d.showModal();
+}
+function matImportConfirm(){
+  if(!guard('kmenova'))return;
+  const p=matImportPending;if(!p)return;
+  const res=matImportApply(p.agg,p.fileName);
+  matImportPending=null;save();
+  const d=document.getElementById('dlg');d.classList.add('wide');
+  d.innerHTML='<h3>✅ Import dokončen</h3><p>Materiálů: <b>'+p.agg.groups.length+'</b> ('+res.created+' nových, '+res.updated+' aktualizovaných).<br>Počáteční příjemky: '+res.receiptsNew+' nových, '+res.receiptsReplaced+' nahrazených.<br>Celková hodnota zásob: '+fmt(p.agg.stockValue)+' Kč.</p>'
+    +(res.blocked.length?'<div class="alert">⚠️ Tyto sklady se nepodařilo nahradit (z dříve nahraného počátečního stavu už bylo vydáno):<br>'+res.blocked.map(x=>esc(x)).join('<br>')+'</div>':'')
+    +'<div class="row" style="margin-top:12px"><button class="btn sec" onclick="document.getElementById(\'dlg\').close()">Zavřít</button></div>';
+  render();
+}
+function matImportCancel(){matImportPending=null;const d=document.getElementById('dlg');if(d.open)d.close();}
 
 function vDodavatele(el){
   el.innerHTML=`<h2>Dodavatelé</h2><div class="card"><h3>Nový / úprava dodavatele</h3>
@@ -2192,21 +2435,28 @@ function scanCode(targetId){openScanner(targetId);}
 function vVydej(el){
   el.innerHTML=`<h2>Výdej materiálu</h2>
   <div class="card"><h3>Nový výdej – účel je povinný</h3>
-  <div class="row"><div><label>Účel výdeje *</label><select id="i_type" onchange="issueTypeChange()"><option value="">— vyberte účel —</option><option value="job">Na zakázku</option><option value="center">Na středisko</option></select></div>
+  <div class="row"><div><label>Účel výdeje *</label><select id="i_type" onchange="issueTypeChange()"><option value="">— vyberte účel —</option><option value="job">Na zakázku</option><option value="center">Na středisko</option><option value="free">Volný výdej (bez zakázky a střediska)</option></select></div>
   <div id="i_jobBox" style="display:none"><label>Zakázka *</label><select id="i_job">${DB.jobs.filter(j=>j.status!=='Uzavřená').map(j=>`<option value="${j.id}">${esc(j.number)} – ${esc(j.customer)}</option>`).join('')||'<option value="">— žádná otevřená zakázka —</option>'}</select></div>
   <div id="i_centerBox" style="display:none"><label>Středisko *</label><select id="i_center">${DB.centers.map(c=>`<option value="${c.id}">${esc(c.code)} – ${esc(c.name)}</option>`).join('')||'<option value="">— chybí střediska —</option>'}</select></div></div>
   <div class="row"><div><label>Materiál *</label><select id="i_mat" onchange="issueLotFill()">${DB.materials.map(m=>`<option value="${m.id}">${esc(m.name)} (skladem ${fmt(stockRaw(m.id))})</option>`).join('')||'<option value="">— chybí materiály —</option>'}</select></div>
   <div><label>Šarže (návrh FEFO – nejdřív expirace)</label><select id="i_lot"></select></div>
   <div><label>Množství *</label><input id="i_qty" type="number" step="any"></div></div>
   <div class="row"><div><label>Vydal</label><input id="i_by" value="${esc(DB.settings.worker||'')}"></div><div><label>Převzal</label><input id="i_to"></div>
+  <div style="flex:2"><label>Poznámka (u volného výdeje sem napište důvod)</label><input id="i_note" placeholder="nepovinné – důvod výdeje, komu, proč…"></div></div>
+  <div class="row">
   <div><label>Kód materiálu (EAN / skl. číslo)</label><input id="i_scan" placeholder="ručně nebo skenem" onchange="issueScanFind()"></div>
   <div><label>&nbsp;</label><button class="btn sec" onclick="scanCode('i_scan')">📷 Skenovat</button></div></div><div id="scanBox"></div>
   <div class="err" id="i_err"></div><button class="btn" onclick="issueSave()">Vydat materiál</button></div>
   <div class="card"><h3>Historie výdejů (${DB.issues.length})</h3>
-  ${DB.issues.length?table(['Doklad','Účel','Materiál','Šarže','Množství','Datum','Akce'],[...DB.issues].reverse().map(i=>`<tr><td>${esc(i.number)}${auditLineHtml(i.id)}</td><td>${i.jobId?esc((jobById(i.jobId)||{}).number||'zakázka'):esc((DB.centers.find(c=>c.id===i.centerId)||{}).name||'středisko')}</td><td>${esc((mat(i.materialId)||{}).name||'')}</td><td>${esc(i.batch||'—')}</td><td>${fmt(i.qty)}</td><td>${i.date}</td><td style="white-space:nowrap"><button class="btn small sec" onclick="editIssue('${i.id}')">Upravit</button> <button class="btn small danger" onclick="deleteIssue('${i.id}')">Smazat</button></td></tr>`).join('')):'<div class="empty">Zatím žádné výdeje. Výdej bez zakázky nebo střediska aplikace neuloží.</div>'}</div>`;
+  ${DB.issues.length?table(['Doklad','Účel','Materiál','Šarže','Množství','Datum','Akce'],[...DB.issues].reverse().map(i=>`<tr><td>${esc(i.number)}${auditLineHtml(i.id)}</td><td>${esc(issuePurposeLabel(i))}${i.note?`<br><span style="color:var(--mut)">${esc(i.note)}</span>`:''}</td><td>${esc((mat(i.materialId)||{}).name||'')}</td><td>${esc(i.batch||'—')}</td><td>${fmt(i.qty)}</td><td>${i.date}</td><td style="white-space:nowrap"><button class="btn small sec" onclick="editIssue('${i.id}')">Upravit</button> <button class="btn small danger" onclick="deleteIssue('${i.id}')">Smazat</button></td></tr>`).join('')):'<div class="empty">Zatím žádné výdeje.</div>'}</div>`;
   issueLotFill();
 }
 function issueTypeChange(){const t=document.getElementById('i_type').value;document.getElementById('i_jobBox').style.display=t==='job'?'':'none';document.getElementById('i_centerBox').style.display=t==='center'?'':'none';}
+function issuePurposeLabel(i){
+  if(i.jobId)return 'Zakázka '+((jobById(i.jobId)||{}).number||'');
+  if(i.centerId)return 'Středisko '+((DB.centers.find(c=>c.id===i.centerId)||{}).name||'');
+  return 'Volný';
+}
 function issueLotFill(){const sel=document.getElementById('i_lot');if(!sel)return;const mid=document.getElementById('i_mat').value;
   sel.innerHTML=fefoLots(mid).map(l=>`<option value="${l.id}">šarže ${esc(l.batch||'—')}, exp. ${l.expiry||'—'}, pozice ${esc(posName(l.positionId))}, k dispozici ${fmt(l.qty)}</option>`).join('')||'<option value="">— žádná zásoba —</option>';}
 function issueScanFind(){const code=document.getElementById('i_scan').value.trim();if(!code)return;
@@ -2215,8 +2465,8 @@ function issueSave(){
   if(!guard('vydej'))return;
   const err=m=>document.getElementById('i_err').textContent=m;
   const type=document.getElementById('i_type').value;
-  if(!type)return err('Zaměstnanec musí povinně zvolit účel výdeje – zakázku nebo středisko.');
-  const jobId=type==='job'?document.getElementById('i_job').value:'';const centerId=type==='center'?document.getElementById('i_center').value:'';
+  if(!type)return err('Zaměstnanec musí povinně zvolit účel výdeje – zakázku, středisko, nebo volný výdej.');
+  const jobId=type==='job'?document.getElementById('i_job').value:'';const centerId=type==='center'?document.getElementById('i_center').value:''; /* účel "free" = volný výdej bez zakázky i střediska */
   if(type==='job'&&!jobId)return err('Vyberte zakázku.');if(type==='center'&&!centerId)return err('Vyberte středisko.');
   const lotId=document.getElementById('i_lot').value;const lot=DB.lots.find(l=>l.id===lotId);
   const qty=+document.getElementById('i_qty').value||0;
@@ -2227,16 +2477,17 @@ function issueSave(){
     if(m&&m.ownerType==='zakaznik'&&m.ownerName&&j&&j.customer&&m.ownerName.trim().toLowerCase()!==j.customer.trim().toLowerCase())
       return err('Materiál patří jinému zákazníkovi ('+m.ownerName+'). Výdej na tuto zakázku nelze dokončit.');}
   lot.qty=Math.round((lot.qty-qty)*1000)/1000;
-  DB.seq.issue++;const irec={id:uid(),number:`VYD-${new Date().getFullYear()}-${String(DB.seq.issue).padStart(5,'0')}`,jobId,centerId,materialId:lot.materialId,lotId:lot.id,batch:lot.batch,positionId:lot.positionId,qty,by:document.getElementById('i_by').value.trim(),to:document.getElementById('i_to').value.trim(),date:today()};
+  const noteEl=document.getElementById('i_note');const note=noteEl?noteEl.value.trim():'';
+  DB.seq.issue++;const irec={id:uid(),number:`VYD-${new Date().getFullYear()}-${String(DB.seq.issue).padStart(5,'0')}`,purpose:type,jobId,centerId,materialId:lot.materialId,lotId:lot.id,batch:lot.batch,positionId:lot.positionId,qty,by:document.getElementById('i_by').value.trim(),to:document.getElementById('i_to').value.trim(),note:note,date:today()};
   DB.issues.push(irec);
-  auditLog('Výdejky','vytvořil',irec.number,'Výdej: '+recordSummary('issues',irec)+(jobId?' na zakázku '+(jobById(jobId)||{}).number:''),irec.id);
+  auditLog('Výdejky','vytvořil',irec.number,'Výdej: '+recordSummary('issues',irec)+(jobId?' na zakázku '+(jobById(jobId)||{}).number:(centerId?' na středisko '+((DB.centers.find(c=>c.id===centerId)||{}).name||''):' – VOLNÝ výdej (bez zakázky a střediska)'))+(note?' Poznámka: '+note:''),irec.id);
   if(jobId)DB.reservations.forEach(r=>{if(r.jobId===jobId&&r.materialId===lot.materialId)r.qty=Math.max(0,r.qty-qty);});
   save();render();alert('Výdej byl uložen.');}
 
 function editIssue(id){
   const i=DB.issues.find(x=>x.id===id);if(!i)return;const m=mat(i.materialId);
   openDlg(`<h3>Úprava výdejky ${esc(i.number)}</h3>
-  <p style="color:var(--mut)">${esc(m?m.name:'')} · šarže ${esc(i.batch||'—')} · ${i.jobId?'zakázka '+esc((jobById(i.jobId)||{}).number||''):esc('středisko')}. Změna množství přepočítá šarži i rezervaci.</p>
+  <p style="color:var(--mut)">${esc(m?m.name:'')} · šarže ${esc(i.batch||'—')} · ${esc(issuePurposeLabel(i))}${i.jobId?'':(i.centerId?'':' – volný výdej bez zakázky a střediska')}${i.note?' · poznámka: '+esc(i.note):''}. Změna množství přepočítá šarži${i.jobId?' i rezervaci':''}.</p>
   <div class="row"><div><label>Množství *</label><input id="ei_qty" type="number" step="any" value="${i.qty}"></div>
   <div><label>Vydal</label><input id="ei_by" value="${esc(i.by||'')}"></div>
   <div><label>Převzal</label><input id="ei_to" value="${esc(i.to||'')}"></div></div>
@@ -3561,7 +3812,8 @@ function defaultRateSet(){
     palletPrice:350,palletizingPrice:150,overheadPct:39,defaultMarginPct:15,minMarginPct:15,scenarioPct:33,eurRate:23,
     createdAt:new Date().toISOString(),createdBy:''};
 }
-function defaultSales(){return {settings:{raynetSyncEnabled:true,followUpDays:7},customers:[],rates:[],inquiries:[],calculations:[],knowledge:[],emailTemplates:{},caseLocal:{},ownCases:[],caseTasks:[],caseNotes:{},seq:{calc:0,inq:0,own:0}};}
+const CASE_CATEGORIES_DEFAULT=['Prodej','Poptávka','Nabídka','Zakázková výroba','Servis','Ostatní'];
+function defaultSales(){return {settings:{raynetSyncEnabled:true,followUpDays:7,caseCategories:CASE_CATEGORIES_DEFAULT.slice()},customers:[],rates:[],inquiries:[],calculations:[],knowledge:[],emailTemplates:{},caseLocal:{},ownCases:[],caseTasks:[],caseNotes:{},caseActivities:[],seq:{calc:0,inq:0,own:0}};}
 function S(){ /* líná inicializace – starší uložené stavy DB.sales nemají */
   if(!DB.sales||typeof DB.sales!=='object')DB.sales=defaultSales();
   const s=DB.sales;
@@ -3577,6 +3829,8 @@ function S(){ /* líná inicializace – starší uložené stavy DB.sales nemaj
   if(!Array.isArray(s.ownCases))s.ownCases=[];
   if(!Array.isArray(s.caseTasks))s.caseTasks=[];
   if(!s.caseNotes||typeof s.caseNotes!=='object'||Array.isArray(s.caseNotes))s.caseNotes={};
+  if(!Array.isArray(s.caseActivities))s.caseActivities=[];
+  if(!Array.isArray(s.settings.caseCategories))s.settings.caseCategories=CASE_CATEGORIES_DEFAULT.slice();
   if(!Array.isArray(s.companyFavs))s.companyFavs=[];
   if(!s.seq)s.seq={calc:0,inq:0,own:0};
   if(s.seq.own==null)s.seq.own=0;
@@ -4373,14 +4627,15 @@ function salesCasesRender(){
   const box=document.getElementById('sbBox');if(!box)return;
   if(sCases===null){box.innerHTML='<p style="color:var(--mut)">Načítám případy…</p>';return;}
   if(!sCases.length){box.innerHTML='<div class="empty">Žádné obchodní případy nejsou načtené (synchronizace z Raynetu zatím neproběhla, nebo je tabulka prázdná).</div>';return;}
-  const list=sCases.filter(r=>caseStatusMatch(r,sCaseStatusFilter));
-  if(!list.length){box.innerHTML='<div class="empty">V tomto stavu nejsou žádné obchodní případy – zkuste jiný filtr stavu.</div>';return;}
+  let list=sCases.filter(r=>caseStatusMatch(r,sCaseStatusFilter));
+  if(caseMineOnly){const names=myCaseNames();list=list.filter(r=>names.has(r.owner_name||''));}
+  if(!list.length){box.innerHTML='<div class="empty">'+(caseMineOnly?'Žádné vaše případy – filtr „Moje případy" skrývá případy ostatních vlastníků. Vypněte ho, nebo si v Raynetu ověřte vlastníka.':'V tomto stavu nejsou žádné obchodní případy – zkuste jiný filtr stavu.')+'</div>';return;}
   box.innerHTML=(sCaseView==='nastinka'?salesBoardHtml(list):table(CASE_LIST_HEADS,list.map(r=>caseRowHtml(r,'obchod')).join('')))+caseListFootHtml(sCases);
 }
 function vSPripady(el){
   const on=S().settings.raynetSyncEnabled;
   el.innerHTML=`<h2>Obchodní případy</h2>
-  <div class="row" style="margin-bottom:12px"><div style="flex:0 1 auto"><label>Zobrazení</label><div style="white-space:nowrap"><button class="btn small ${sCaseView==='seznam'?'':'sec'}" onclick="sCaseView='seznam';render()">☰ Seznam</button> <button class="btn small ${sCaseView==='nastinka'?'':'sec'}" onclick="sCaseView='nastinka';render()">▦ Nástěnka</button></div></div></div>
+  <div class="row" style="margin-bottom:12px"><div style="flex:0 1 auto"><label>Zobrazení</label><div style="white-space:nowrap"><button class="btn small ${sCaseView==='seznam'?'':'sec'}" onclick="sCaseView='seznam';render()">☰ Seznam</button> <button class="btn small ${sCaseView==='nastinka'?'':'sec'}" onclick="sCaseView='nastinka';render()">▦ Nástěnka</button> <button class="btn small ${caseMineOnly?'':'sec'}" title="Jen případy, jejichž vlastníkem jste vy (přihlášený uživatel) – platí pro vlastní i Raynet případy" onclick="caseMineToggle()">⭐ Moje případy</button></div></div></div>
   <div class="card"><h3 style="margin-top:0">Vlastní obchodní případy</h3>
   <p style="color:var(--mut)">Případy založené přímo ve vašem systému (čísla OPL-…). Jsou <b>plně upravitelné</b> a fungují nezávisle na Raynetu. Kliknutím na řádek otevřete detail případu.</p>
   <div class="row"><div><label>Stav vlastních případů</label><select id="sb_own_status" onchange="ownStatusFilter=this.value;ownCasesRender()"><option value="all" ${ownStatusFilter==='all'?'selected':''}>Vše</option><option value="active" ${ownStatusFilter==='active'?'selected':''}>Aktivní</option><option value="win" ${ownStatusFilter==='win'?'selected':''}>Vyhrané</option><option value="lost" ${ownStatusFilter==='lost'?'selected':''}>Prohrané</option><option value="closed" ${ownStatusFilter==='closed'?'selected':''}>Uzavřené</option></select></div>
@@ -4418,6 +4673,7 @@ function salesCaseToCalc(rid){
     pre.contactEmail=comp.contacts&&comp.contacts[0]?(comp.contacts[0].email||''):'';pre.contactPhone=comp.contacts&&comp.contacts[0]?(comp.contacts[0].phone||''):'';}
   calcWork=calcBlank(pre);
   if(comp)calcWork.customer={name:comp.name||'',ico:comp.regNumber||'',dic:comp.taxNumber||'',street:comp.street||'',zip:comp.zip||'',city:comp.city||'',country:comp.country||'',contactName:pre.contactName||'',contactEmail:pre.contactEmail||'',contactPhone:pre.contactPhone||''};
+  calcPrefillFromItems(calcWork,caseItemsOf(c)||[],'případ Raynet '+(c.code||rid));
   sview='kalkedit';render();
 }
 
@@ -4592,29 +4848,35 @@ function salesBoardHtml(list){
     +'</div>';}).join('')+'</div>';
 }
 function ownKbDragStart(ev,id){ev.dataTransfer.setData('text/plain',id);ev.dataTransfer.effectAllowed='move';}
-function ownKbDrop(ev,status){
+function ownKbDrop(ev,phase){
   ev.preventDefault();ev.currentTarget.classList.remove('dragOver');
   const id=ev.dataTransfer.getData('text/plain');if(!id)return;
-  ownKbSetStatus(id,status);
+  ownKbSetPhase(id,phase);
 }
-function ownKbSetStatus(id,status){
+function ownKbSetPhase(id,phase){
   if(!guard('kalkulace'))return;
-  const oc=ownCaseById(id);if(!oc||oc.status===status)return;
-  oc.status=status;oc.updatedAt=new Date().toISOString();oc.updatedBy=currentUserEmail();
-  auditLog('Obchod – Případy','upravil',oc.number,'Stav vlastního případu změněn přetažením na nástěnce na „'+ownCaseMeta(status)[1]+'“.',id);
+  const oc=ownCaseById(id);if(!oc||ownCasePhase(oc)===phase)return;
+  const old=ownCaseApplyPhase(oc,phase);
+  auditLog('Obchod – Případy','upravil',oc.number,'Fáze vlastního případu změněna přetažením na nástěnce z „'+old+'“ na „'+phase+'“.',id);
   save();ownCasesRender();
 }
 function ownBoardHtml(list){
-  return '<p style="color:var(--mut)">Vlastní případy jsou plně ve vašem systému – <b>karty přetáhnete</b> do jiného sloupce a tím změníte jejich stav. Klik na kartu otevře detail případu.</p><div class="kbWrap">'
-  +OWN_CASE_STATUS.map(([st,label])=>{
-    const items=list.filter(oc=>oc.status===st);
-    const sum=items.reduce((s,oc)=>s+(+oc.amount||0),0);
-    return `<div class="kbCol" ondragover="event.preventDefault();this.classList.add('dragOver')" ondragleave="this.classList.remove('dragOver')" ondrop="ownKbDrop(event,'${st}')">
-    <div class="kbHead"><span class="phName" style="color:#414c5c">${esc(label)}</span><span class="kbSum">${fmt(items.length)} případů${sum?' · '+fmt(sum)+' Kč':''}</span></div>
+  const phases=casePhaseList();
+  const extra=list.map(oc=>ownCasePhase(oc)).filter(p=>phases.indexOf(p)<0);
+  const cols=phases.concat(extra);
+  return '<p style="color:var(--mut)">Nástěnka podle fází – stejné fáze jako u případů z Raynetu. Vlastní případy jsou plně ve vašem systému – <b>karty přetáhnete</b> do jiného sloupce a tím změníte jejich fázi. Klik na kartu otevře detail případu.</p><div class="kbWrap">'
+  +cols.map(ph=>{
+    const items=list.filter(oc=>ownCasePhase(oc)===ph);
+    const g=phaseGroupOf(ph);
+    const col=phaseColor(ph,g==='win'?'E_WIN':(g==='lost'?'F_LOST':'B_ACTIVE'));
+    const byCur={};items.forEach(oc=>{if(oc.amount!=null){const c=oc.currency||'CZK';byCur[c]=(byCur[c]||0)+(+oc.amount||0);}});
+    const ks=Object.keys(byCur);
+    return `<div class="kbCol" ondragover="event.preventDefault();this.classList.add('dragOver')" ondragleave="this.classList.remove('dragOver')" ondrop="ownKbDrop(event,'${jsq(ph)}')">
+    <div class="kbHead"><span class="phBars" style="color:${col}">☰</span><span class="phName" style="color:${col}">${esc(ph)}${g==='win'?' 👍':''}</span><span class="kbSum">${fmt(items.length)} případů${ks.length?' · '+ks.map(c=>fmt(byCur[c])+' '+esc(c)).join(' + '):''}</span></div>
     ${items.map(oc=>`<div class="kbCard" draggable="true" ondragstart="ownKbDragStart(event,'${oc.id}')" onclick="if(!event.target.closest('button'))ownCaseDetail('${oc.id}')"><div class="kbName">${esc(oc.name||'—')}</div>
     <div class="kbMeta">${esc(oc.number)}${oc.customerName?' · '+esc(oc.customerName):''}</div>
     ${oc.amount!=null?`<div class="kbAmt">${fmt(+oc.amount)} ${esc(oc.currency||'CZK')}</div>`:''}
-    <div class="kbMeta">${oc.ownerName?'👤 '+esc(oc.ownerName):''}${oc.termDate?' · termín '+esc(fmtDate(oc.termDate)):''}</div></div>`).join('')||'<p style="color:var(--mut);font-size:13px">Sem přetáhněte kartu.</p>'}
+    <div class="kbMeta">${(oc.owner||oc.ownerName)?'👤 '+esc(oc.owner||oc.ownerName):''}${(oc.expectedClose||oc.termDate)?' · uzavření '+esc(fmtDate(oc.expectedClose||oc.termDate)):''}</div></div>`).join('')||'<p style="color:var(--mut);font-size:13px">Sem přetáhněte kartu.</p>'}
     </div>`;}).join('')+'</div>';
 }
 
@@ -4631,6 +4893,7 @@ const CAL_TYPES=[
   ['email','E-mail','#5d6d7e','✉️'],
   ['rtask','Úkol z Raynetu','#e67e22','✅'],
   ['ctask','Úkol k případu','#58a83c','📌'],
+  ['cact','Aktivita k případu','#7d3c98','💬'],
   ['order','Očekávaná dodávka','#d35400','🚚'],
   ['job','Termín zakázky','#a81067','🎯']
 ];
@@ -4652,6 +4915,10 @@ function calEvents(){
   S().caseTasks.forEach(t=>{
     if(!calIsDate(t.due))return;
     out.push({date:t.due,time:'',type:'ctask',title:t.title,sub:caseLabelForRef(t.caseRef),caseRef:t.caseRef,done:!!t.done,id:t.id});
+  });
+  S().caseActivities.forEach(a=>{
+    const d=String(a.datetime||'').slice(0,10);if(!calIsDate(d))return;
+    out.push({date:d,time:String(a.datetime||'').slice(11,16),type:'cact',title:caseActMeta(a.type)[2]+' '+caseActMeta(a.type)[1]+': '+(a.text||''),sub:caseLabelForRef(a.caseRef),caseRef:a.caseRef,done:!!a.done,id:a.id});
   });
   DB.orders.filter(o=>calIsDate(o.requiredDate)&&['Dodáno','Uzavřeno','Stornováno'].indexOf(o.status)<0).forEach(o=>out.push({date:o.requiredDate,time:'',type:'order',title:'Očekávaná dodávka '+o.number,sub:supName(o.supplierId),orderId:o.id}));
   DB.jobs.filter(j=>calIsDate(j.planDate)&&j.status!=='Uzavřená').forEach(j=>out.push({date:j.planDate,time:'',type:'job',title:'Termín zakázky '+j.number,sub:j.customer||'',jobId:j.id}));
@@ -4743,7 +5010,11 @@ function caseRefForJob(j){
   if(j.calcId){const c=S().calculations.find(x=>x.id===j.calcId);if(c){if(c.raynetCaseId!=null)return 'rn:'+c.raynetCaseId;if(c.ownCaseId)return 'own:'+c.ownCaseId;}}
   return '';
 }
-function caseJobs(ref){return DB.jobs.filter(j=>caseRefForJob(j)===ref);}
+function caseJobs(ref){
+  const list=DB.jobs.filter(j=>caseRefForJob(j)===ref);
+  if(ref.indexOf('own:')===0){const oc=ownCaseById(ref.slice(4));if(oc&&oc.jobId&&!list.some(j=>j.id===oc.jobId)){const j=jobById(oc.jobId);if(j)list.push(j);}}
+  return list;
+}
 function caseLabelForRef(ref){
   if(!ref)return '—';
   if(ref.indexOf('own:')===0){const oc=S().ownCases.find(x=>x.id===ref.slice(4));return oc?(oc.number+' – '+oc.name):'vlastní případ';}
@@ -4813,12 +5084,12 @@ function caseItemsHtml(c){
     const vat=num(it.vatRate!=null?it.vatRate:(it.taxRate!=null?it.taxRate:(it.vat!=null?it.vat:null)));
     before+=lineB;discSum+=lineB-fin;finalSum+=fin;
     if(vat!=null){vatKnown=true;const v=fin*vat/100;vatSum+=v;withVatSum+=fin+v;}
-    return `<tr><td>${esc(it.code||it.productCode||'—')}</td><td>${esc(it.name||it.productName||'—')}</td><td class="num">${std!=null?fmt(std):'—'}</td><td class="num">${price!=null?fmt(price):'—'}</td><td class="num">${fmt(qty)} ${esc(it.unit||'')}</td><td class="num">${fmt(fin)}</td><td class="num">${disc?fmt(disc)+' %':'—'}</td></tr>`;
+    return `<tr><td>${esc(it.code||it.productCode||'—')}</td><td>${esc(it.name||it.productName||'—')}</td><td class="num">${std!=null?fmt(std):'—'}</td><td class="num">${price!=null?fmt(price):'—'}</td><td class="num">${fmt(qty)} ${esc(it.unit||'')}</td><td class="num">${fmt(lineB)}</td><td class="num">${disc?fmt(disc)+' %':'—'}</td><td class="num">${fmt(fin)}</td></tr>`;
   }).join('');
-  return `<h4 style="margin:0 0 6px">Produkty případu (${items.length})</h4>`+table(['Kód','Název','Standardní cena','Prodejní cena','Množství','Mezisoučet','Sleva %'],rows)+
-  `<div style="max-width:430px;margin-left:auto">
+  return `<h4 style="margin:0 0 6px">Produkty případu (${items.length})</h4><p style="color:var(--mut)">Produkty ze synchronizace Raynetu – <b>jen ke čtení</b>; mění se v Raynetu a přijdou další synchronizací (tlačítko „Aktualizovat produkty případů" v Nastavení modulu).</p>`+table(['Kód','Název','Standardní cena','Prodejní cena','Množství','Mezisoučet','Sleva %','Cena celkem'],rows)+
+  `<div style="max-width:460px;margin-left:auto">
   <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line)"><span style="color:var(--mut)">CENA CELKEM PŘED SLEVOU</span><b>${fmt(before)} ${esc(cur)}</b></div>
-  <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line)"><span style="color:var(--mut)">CELKOVÁ SLEVA</span><b>${fmt(discSum)} ${esc(cur)}</b></div>
+  <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line)"><span style="color:var(--mut)">CELKOVÁ SLEVA</span><b>${fmt(discSum)} ${esc(cur)} (${before>0?fmt(Math.round(discSum/before*1000)/10):0} %)</b></div>
   <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line)"><span style="color:var(--mut)">KONEČNÁ CENA</span><b>${fmt(finalSum)} ${esc(cur)}</b></div>
   ${vatKnown?`<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line)"><span style="color:var(--mut)">Z TOHO DPH</span><b>${fmt(vatSum)} ${esc(cur)}</b></div>
   <div style="display:flex;justify-content:space-between;padding:5px 0"><span style="color:var(--mut)">CELKEM S DANÍ</span><b>${fmt(withVatSum)} ${esc(cur)}</b></div>`:'<p style="color:var(--mut)">DPH se nevyčísluje – položky v datech nenesou sazbu daně.</p>'}
@@ -4837,24 +5108,28 @@ function caseProductsHtml(ref,caseRow){
 function caseRnDlgRender(rid){
   const c=caseFindRaynet(rid);if(!c)return;
   const ref='rn:'+rid;
+  if(caseDlgTab==='kalkulace')caseDlgTab='nabidky';
+  if(caseDlgTab==='soubory')caseDlgTab='vazby';
   const l=caseLocalGet(rid)||{note:'',internalStatus:'',priority:'normalni',responsible:''};
   const comp=(raynetCompanies||[]).find(x=>x.raynet_id===c.company_raynet_id);
   const contact=comp&&comp.contacts&&comp.contacts[0]?comp.contacts[0]:null;
+  const contactName=contact?(((contact.firstName||'')+' '+(contact.lastName||'')).trim()):'';
   const calcs=S().calculations.filter(x=>x.raynetCaseId===rid);
   const jobs=caseJobs(ref);
   const taken=DB.jobs.find(j=>j.raynetId===rid);
   const notesN=(S().caseNotes[ref]||[]).length;
   const tasksN=S().caseTasks.filter(t=>t.caseRef===ref&&!t.done).length;
+  const actsN=S().caseActivities.filter(a=>a.caseRef===ref).length;
   const col=phaseColor(c.phase,c.status);
   const phaseName=c.phase||caseStatusMeta(c.status).label;
   const term=c.scheduled_end||c.valid_till||'';
   let body='';
   if(caseDlgTab==='produkty')body=caseProductsHtml(ref,c);
-  else if(caseDlgTab==='osa')body=timelineHtml(null,rid);
+  else if(caseDlgTab==='osa')body=caseActivitiesHtml(ref,true)+'<h4 style="margin:16px 0 6px">Aktivity z Raynetu (synchronizace – jen ke čtení)</h4>'+timelineHtml(null,rid);
   else if(caseDlgTab==='poznamky')body=caseNotesHtml(ref);
   else if(caseDlgTab==='ukoly')body=caseTasksHtml(ref)+'<p style="color:var(--mut)">Úkoly z Raynetu k tomuto případu najdete v záložce Časová osa.</p>';
-  else if(caseDlgTab==='soubory')body=caseDocsHtml(ref,'',true);
-  else if(caseDlgTab==='kalkulace')body=`<div class="row" style="margin-bottom:10px"><button class="btn add" onclick="caseNewCalc(${rid})">＋ Založit kalkulaci z tohoto případu</button></div>`+caseCalcsHtml(calcs);
+  else if(caseDlgTab==='nabidky')body=`<div class="row" style="margin-bottom:10px"><button class="btn add" onclick="caseNewCalc(${rid})">＋ Založit kalkulaci z tohoto případu</button></div>`+caseCalcsHtml(calcs);
+  else if(caseDlgTab==='vazby')body=caseLinksHtml(ref);
   else if(caseDlgTab==='pole')body=`<h4 style="margin:0 0 6px">Údaje z Raynetu <span style="color:var(--mut);font-weight:400">(jen ke čtení – mění se synchronizací)</span></h4>
   <div class="row">
   <div><label>Zákazník</label><br>${c.company_name?`<button class="btn small sec" onclick="caseOpenCustomer(${rid})">${esc(c.company_name)} →</button>`:'—'}</div>
@@ -4874,22 +5149,32 @@ function caseRnDlgRender(rid){
   <div><label>Odpovědná osoba</label><input id="cl_resp" value="${esc(l.responsible||'')}" list="caseRespList" placeholder="jméno nebo e-mail…"></div></div>
   <datalist id="caseRespList">${salespersonOptions().map(o=>`<option value="${esc(o.name)}">`).join('')}</datalist>
   <div class="row" style="margin-top:10px"><button class="btn" onclick="caseLocalSave(${rid})">Uložit lokální údaje</button></div>`;
+  const participantsHtml=`<div class="sLab">Vlastník (Raynet)</div><div class="sVal">👤 ${esc(c.owner_name||'—')}</div>
+  ${l.responsible?`<div class="sLab">Spolupracovník (lokální vrstva)</div><div class="sVal">👤 ${esc(l.responsible)}</div>`:''}
+  <p style="color:var(--mut);font-size:12.5px;margin:8px 0 0">Účastníky případu spravuje Raynet; odpovědnou osobu vaší lokální vrstvy nastavíte v záložce Vlastní pole.</p>`;
+  const projectHtml=c.project_code?esc(c.project_code)+(taken?` <button class="btn small sec" onclick="caseOpenJob('${taken.id}')">Otevřít zakázku ${esc(taken.number)}</button>`:''):'—';
   dlgSet(`<div class="rnCrumb">☆ Obchodní případ&nbsp;&nbsp;${esc(c.code||'')}${c.project_code?'&nbsp;&nbsp;·&nbsp;&nbsp;'+esc(c.project_code):''}</div>
+  <div class="caseHead"><div style="flex:2;min-width:260px">
   <div class="rnTitle">${esc(c.name||'(bez názvu)')}</div>
-  <button class="rnPhasePill" style="background:${col}26;color:${col};border:1px solid ${col}" title="Fáze z Raynetu. Interní stav vašeho systému (nezávislý na Raynetu) nastavíte v záložce Vlastní pole." onclick="caseDlgTabSet('pole')">${esc(phaseName)} ▾</button> ${caseStatusPill(c.status)}${caseLocalPills(rid)}
+  <button class="rnPhasePill" style="background:${col}26;color:${col};border:1px solid ${col}" title="Fáze z Raynetu – jen ke čtení. Interní stav vašeho systému (nezávislý na Raynetu) nastavíte v záložce Vlastní pole." onclick="caseDlgTabSet('pole')">${esc(phaseName)} ▾</button> ${caseStatusPill(c.status)}${caseLocalPills(rid)}
+  <span style="color:var(--mut);font-size:12.5px">Fázi a stav řídí Raynet – tlačítka VÝHRA / PROHRA tu proto nejsou; vlastní případy je mají.</span>
   <div class="rnMeta">
   <div><div class="mLab">Typ obchodu</div><div class="mVal">${esc(c.case_type||'—')}</div></div>
   <div><div class="mLab">Otevřeno od</div><div class="mVal">${c.valid_from?esc(fmtDate(c.valid_from)):'—'}</div></div>
+  <div><div class="mLab">Odhad uzavření</div><div class="mVal">${term?esc(fmtDate(term)):'—'}</div></div>
   <div><div class="mLab">Vlastník</div><div class="mVal">${esc(c.owner_name||'—')}</div></div>
-  <div><div class="mLab">Konečná cena</div><div class="mVal">${c.total_amount!=null?fmt(c.total_amount)+' '+esc(c.currency||''):'—'}</div></div>
+  <div><div class="mLab">Kategorie</div><div class="mVal">—</div></div>
   ${caseExtraNum(c,'totalAmountWithVat')!=null?`<div><div class="mLab">Celkem s DPH</div><div class="mVal">${fmt(caseExtraNum(c,'totalAmountWithVat'))} ${esc(c.currency||'')}</div></div>`:''}
-  <div><div class="mLab">Zákazník</div><div class="mVal">${c.company_name?esc(c.company_name):'—'}</div></div>
-  </div>
+  </div></div>
+  <div>${casePriceHtml(c.total_amount,c.currency||'CZK')}<div style="margin-top:10px">${caseProbRingHtml(caseExtraNum(c,'probability'))}</div></div></div>
   <div class="row" style="margin-top:10px"><button class="btn add" onclick="caseNewCalc(${rid})">＋ Založit kalkulaci z tohoto případu</button>
   ${taken?`<button class="btn sec" onclick="caseOpenJob('${taken.id}')">Zakázka skladu ${esc(taken.number)}</button>`:`<button class="btn sec" onclick="raynetTake(${rid})">Převzít do zakázky skladu</button>`}
-  ${jobs.length&&!taken?jobs.map(j=>`<button class="btn sec" onclick="caseOpenJob('${j.id}')">Zakázka ${esc(j.number)}</button>`).join(''):''}</div>
-  ${caseTabsHtml([['produkty','Produkty'+(caseItemsOf(c)?' <span class="cnt">('+caseItemsOf(c).length+')</span>':'')],['osa','Časová osa'],['poznamky','Poznámky'+(notesN?' <span class="cnt">('+notesN+')</span>':'')],['ukoly','Úkoly'+(tasksN?' <span class="cnt">('+tasksN+')</span>':'')],['soubory','Soubory'],['kalkulace','Kalkulace'+(calcs.length?' <span class="cnt">('+calcs.length+')</span>':'')],['pole','Vlastní pole']])}
-  ${body}`,true);
+  ${jobs.length&&!taken?jobs.map(j=>`<button class="btn sec" onclick="caseOpenJob('${j.id}')">Zakázka ${esc(j.number)}</button>`).join(''):''}
+  <button class="btn sec" onclick="caseDlgTabSet('osa')">💬 Diskuze</button></div>
+  <div class="caseGrid"><div>
+  ${caseTabsHtml([['produkty','Produkty'+(caseItemsOf(c)?' <span class="cnt">('+caseItemsOf(c).length+')</span>':'')],['pole','Vlastní pole'],['osa','Časová osa'+(actsN?' <span class="cnt">('+actsN+')</span>':'')],['nabidky','Nabídky / Objednávky'+(calcs.length?' <span class="cnt">('+calcs.length+')</span>':'')],['vazby','Navázané záznamy'],['poznamky','Poznámky'+(notesN?' <span class="cnt">('+notesN+')</span>':'')],['ukoly','Úkoly'+(tasksN?' <span class="cnt">('+tasksN+')</span>':'')]])}
+  ${body}</div>
+  <aside>${caseSideHtml(ref,{clientHtml:c.company_name?`<button class="btn small sec" onclick="caseOpenCustomer(${rid})">${esc(c.company_name)} →</button>`:'—',contactText:contactName,projectHtml:projectHtml,sourceText:'Raynet CRM – synchronizace (údaje jen ke čtení)',descText:l.note||'',typeName:c.case_type||'',categoryName:'',amount:c.total_amount,currency:c.currency||'CZK',participantsHtml:participantsHtml})}</aside></div>`,true);
 }
 function caseOpenDetail(rid){
   const c=caseFindRaynet(rid);if(!c){alert('Případ se nenašel v načtených datech. Zkuste seznam obnovit tlačítkem Aktualizovat.');return;}
@@ -4906,21 +5191,302 @@ function caseLocalSave(rid){
   save();caseListsRefresh();caseReopenDetail('rn:'+rid);
 }
 
+/* ================= JEDNOTNÉ FÁZE, TYPY A KATEGORIE PŘÍPADŮ (v16) =================
+   Vlastní případy používají STEJNÉ fáze jako případy z Raynetu: seznam fází se
+   odvozuje z fází skutečně synchronizovaných případů (sCases / raynetRows),
+   doplněný o fáze vlastních případů a koncové fáze Výhra / Prohraná. Skupina
+   (aktivní / výhra / prohraná / uzavřené) se odvozuje z názvu fáze stejně jako
+   u Raynet případů (phaseColor / caseStatusMeta), takže seznam, filtry, patička
+   součtů i Obchodní nástěnka zacházejí s oběma druhy případů stejně. Interní
+   klíč statusu vlastního případu se z fáze odvozuje (ownStatusForPhase), aby
+   dál fungovaly starší pohledy a data. */
+function phaseGroupOf(phase){
+  const p=(phase||'').toLowerCase();if(!p)return 'active';
+  if(p.indexOf('výhra')>=0||p.indexOf('vyhra')>=0||p.indexOf('vyhran')>=0)return 'win';
+  if(p.indexOf('prohr')>=0)return 'lost';
+  if(p.indexOf('uzavř')>=0||p.indexOf('uzavr')>=0||p.indexOf('storno')>=0||p.indexOf('dokonč')>=0||p.indexOf('dokonc')>=0)return 'closed';
+  return 'active';
+}
+function casePhaseList(){
+  const rows=(sCases&&sCases.length?sCases:(raynetRows||[]));
+  const cnt={};rows.forEach(r=>{if(r.phase)cnt[r.phase]=(cnt[r.phase]||0)+1;});
+  const list=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]);
+  S().ownCases.forEach(oc=>{const p=ownCasePhase(oc);if(p&&list.indexOf(p)<0)list.push(p);});
+  ['Výhra','Prohraná'].forEach(p=>{if(!list.some(x=>phaseGroupOf(x)===(p==='Výhra'?'win':'lost')))list.push(p);});
+  if(!list.length)list.push('Aktivní');
+  return list;
+}
+function caseTypeOptions(){
+  const rows=(sCases&&sCases.length?sCases:(raynetRows||[]));
+  const set=[];rows.forEach(r=>{if(r.case_type&&set.indexOf(r.case_type)<0)set.push(r.case_type);});
+  S().ownCases.forEach(oc=>{if(oc.type&&set.indexOf(oc.type)<0)set.push(oc.type);});
+  if(!set.length)return ['Přímý prodej','Zakázková výroba','Kompletace a balení','Servis','Ostatní'];
+  return set;
+}
+function caseCategories(){const c=S().settings.caseCategories;return Array.isArray(c)?c:[];}
+function ownCasePhase(oc){
+  if(oc.phase)return oc.phase;
+  return {nova:'Nová',aktivni:'Aktivní',vyhrana:'Výhra',prohrana:'Prohraná',uzavrena:'Uzavřená'}[oc.status]||'Aktivní';
+}
+function ownCaseGroup(oc){
+  const g=phaseGroupOf(ownCasePhase(oc));
+  if(g!=='active')return g;
+  return ownCaseMeta(oc.status)[3];
+}
+function ownStatusForPhase(phase,cur){
+  const g=phaseGroupOf(phase);
+  if(g==='win')return 'vyhrana';if(g==='lost')return 'prohrana';if(g==='closed')return 'uzavrena';
+  if(cur==='vyhrana'||cur==='prohrana'||cur==='uzavrena')return 'aktivni';
+  return cur||'aktivni';
+}
+function ownCasePhaseCell(oc){
+  const phase=ownCasePhase(oc);const g=ownCaseGroup(oc);
+  const col=phaseColor(phase,g==='win'?'E_WIN':(g==='lost'?'F_LOST':'B_ACTIVE'));
+  return `<span class="phBars" style="color:${col}">☰</span><span class="phName" style="color:${col}">${esc(phase)}${g==='win'?' 👍':''}</span><br>${ownCasePill(oc)}`;
+}
+/* „Moje případy": vlastník = přihlášený uživatel. U Raynet případů se porovnává
+   owner_name se jmény, pod kterými přihlášený uživatel v datech vystupuje
+   (jeho e-mail + jméno kontaktu se stejným e-mailem u vlastní firmy v Raynetu). */
+let caseMineOnly=false;
+function caseMineToggle(){caseMineOnly=!caseMineOnly;render();}
+function myCaseNames(){
+  const set=new Set();const me=currentUserEmail();if(me)set.add(me);
+  salespersonOptions().forEach(o=>{if(o.email&&o.email===me&&o.name)set.add(o.name);});
+  return set;
+}
+function ownCaseIsMine(oc){const set=myCaseNames();return set.has(oc.owner||'')||set.has(oc.ownerName||'');}
+function caseCompanyContacts(name){
+  if(!name)return [];
+  const out=[];
+  const cu=S().customers.find(x=>(x.name||'')===name);
+  if(cu&&cu.contactName)out.push(cu.contactName);
+  const comp=custEffectiveList().find(x=>(x.name||'')===name);
+  if(comp)(comp.contacts||[]).forEach(k=>{const nm=((k.firstName||'')+' '+(k.lastName||'')).trim();if(nm&&out.indexOf(nm)<0)out.push(nm);});
+  return out;
+}
+
+/* ================= AKTIVITY / DISKUZE K PŘÍPADU (v16) =================
+   S().caseActivities[] = {id, caseRef, type (schuzka|hovor|email|poznamka),
+   datetime, text, done, author, createdAt}. U vlastních případů nativní součást
+   případu; u Raynet případů jde o LOKÁLNÍ vrstvu – do Raynetu se nezapisuje
+   (v záložce Časová osa je to výslovně uvedeno). Naplánované aktivity (i hotové)
+   se zobrazují v Kalendáři. V kartě případu fungují jako diskuze případu. */
+const CASE_ACT_TYPES=[['schuzka','Schůzka','🤝'],['hovor','Hovor','📞'],['email','E-mail','✉️'],['poznamka','Poznámka','📝']];
+function caseActMeta(t){return CASE_ACT_TYPES.find(x=>x[0]===t)||CASE_ACT_TYPES[3];}
+function caseActivitiesHtml(ref,isRaynet){
+  const list=S().caseActivities.filter(a=>a.caseRef===ref).slice().sort((a,b)=>String(b.datetime||'').localeCompare(String(a.datetime||'')));
+  const rows=list.map(a=>{const m=caseActMeta(a.type);return `<div style="border-bottom:1px solid var(--line);padding:7px 0"><span style="font-size:16px">${m[2]}</span> <b>${esc(m[1])}</b> <span style="color:var(--mut)">${esc(fmtDateTime(a.datetime))} · ${esc(a.author||'')}</span> ${a.done?'<span class="pill ok">hotovo</span>':'<span class="pill wait">naplánováno</span>'} <button class="btn small sec" onclick="caseActivityToggle('${a.id}')">${a.done?'Vrátit mezi naplánované':'Označit jako hotové'}</button> <button class="btn small danger" title="Smazat záznam" onclick="caseActivityDel('${a.id}','${jsq(ref)}')">✕</button><br>${esc(a.text||'')}</div>`;}).join('');
+  return `<h4 style="margin:0 0 4px">💬 Diskuze a aktivity případu</h4>
+  <p style="color:var(--mut);margin-top:0">${isRaynet?'Aktivity a příspěvky zapsané zde se ukládají <b>jen ve vašem systému</b> (lokální vrstva) – do Raynetu se nezapisují. Pod nimi najdete i časovou osu aktivit synchronizovaných z Raynetu.':'Příspěvky diskuze a aktivity k tomuto případu s autorem a časem. Naplánované aktivity se zobrazí i v Kalendáři modulu.'}</p>
+  ${rows||'<p style="color:var(--mut)">Zatím žádné záznamy.</p>'}
+  <div class="row" style="margin-top:8px"><div><label>Typ</label><select id="ca_type">${CASE_ACT_TYPES.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('')}</select></div>
+  <div><label>Datum</label><input id="ca_date" type="date" value="${today()}"></div>
+  <div><label>Čas</label><input id="ca_time" type="time" value="09:00"></div>
+  <div style="flex:3"><label>Text aktivity / příspěvku</label><input id="ca_text" placeholder="např. Volat zákazníkovi ohledně vzorků…"></div>
+  <div><label>Stav</label><select id="ca_done"><option value="0">Naplánováno</option><option value="1">Hotovo</option></select></div>
+  <div><label>&nbsp;</label><button class="btn small" onclick="caseActivityAdd('${jsq(ref)}')">＋ Zapsat aktivitu</button></div></div>`;
+}
+function caseActivityAdd(ref){
+  if(!guard('kalkulace'))return;
+  const text=document.getElementById('ca_text').value.trim();
+  if(!text){alert('Napište text aktivity / příspěvku.');return;}
+  const date=document.getElementById('ca_date').value||today();
+  const time=document.getElementById('ca_time').value||'09:00';
+  const a={id:uid(),caseRef:ref,type:document.getElementById('ca_type').value,datetime:date+'T'+time,text:text,done:document.getElementById('ca_done').value==='1',author:currentUserEmail(),createdAt:new Date().toISOString()};
+  S().caseActivities.push(a);
+  auditLog('Obchod – Případy','vytvořil',caseLabelForRef(ref),'Zapsána aktivita k případu ('+caseActMeta(a.type)[1]+', '+(a.done?'hotovo':'naplánováno')+'): '+text,a.id);
+  save();caseDlgTab='osa';caseReopenDetail(ref);
+}
+function caseActivityToggle(id){
+  if(!guard('kalkulace'))return;
+  const a=S().caseActivities.find(x=>x.id===id);if(!a)return;
+  a.done=!a.done;
+  auditLog('Obchod – Případy','upravil',caseLabelForRef(a.caseRef),'Aktivita k případu označena jako '+(a.done?'hotová':'naplánovaná')+': '+a.text,id);
+  save();caseDlgTab='osa';caseReopenDetail(a.caseRef);
+}
+function caseActivityDel(id,ref){
+  if(!guard('kalkulace'))return;
+  const a=S().caseActivities.find(x=>x.id===id);if(!a)return;
+  if(!confirm('Smazat tento záznam aktivity / diskuze?'))return;
+  S().caseActivities=S().caseActivities.filter(x=>x.id!==id);
+  auditLog('Obchod – Případy','smazal',caseLabelForRef(ref),'Smazána aktivita k případu: '+a.text,id);
+  save();caseDlgTab='osa';caseReopenDetail(ref);
+}
+
+/* ================= PRODUKTY VLASTNÍHO PŘÍPADU (editovatelné, struktura Raynetu) =================
+   oc.items[] = {code, name, standardPrice, price, qty, discountPct, vatRate}.
+   Mezisoučet = prodejní cena × množství; Cena celkem = po slevě. Konečná cena
+   případu = součet Cen celkem (bez DPH) – přepočítá se při uložení produktů. */
+let ownItemsDraft=null;
+function ownItemsGet(oc){if(!ownItemsDraft||ownItemsDraft.caseId!==oc.id)ownItemsDraft={caseId:oc.id,items:JSON.parse(JSON.stringify(oc.items||[]))};return ownItemsDraft.items;}
+function ownItemsTotals(items){
+  let before=0,fin=0,dph=0;
+  (items||[]).forEach(it=>{const b=(+it.qty||0)*(+it.price||0);const f=b*(1-(+it.discountPct||0)/100);before+=b;fin+=f;dph+=f*(+it.vatRate||0)/100;});
+  before=Math.round(before*100)/100;fin=Math.round(fin*100)/100;dph=Math.round(dph*100)/100;
+  return {before:before,disc:Math.round((before-fin)*100)/100,discPct:before>0?Math.round((before-fin)/before*1000)/10:0,final:fin,vat:dph,withVat:Math.round((fin+dph)*100)/100};
+}
+function ownItemsCollect(caseId){
+  const oc=ownCaseById(caseId);if(!oc)return [];
+  const draft=ownItemsGet(oc);
+  const num=(id,d)=>{const el=document.getElementById(id);if(!el)return d;const n=parseFloat(String(el.value).replace(/\s/g,'').replace(',','.'));return isFinite(n)?n:d;};
+  const txt=id=>{const el=document.getElementById(id);return el?el.value.trim():'';};
+  return draft.map((it,i)=>({code:txt('oi2_code_'+i),name:txt('oi2_name_'+i),standardPrice:num('oi2_std_'+i,0),price:num('oi2_price_'+i,0),qty:num('oi2_qty_'+i,0),discountPct:num('oi2_disc_'+i,0),vatRate:num('oi2_vat_'+i,21)}));
+}
+function ownProductsHtml(oc){
+  const items=ownItemsGet(oc);const t=ownItemsTotals(items);const cur=oc.currency||'CZK';
+  const rows=items.map((it,i)=>`<tr>
+    <td><input id="oi2_code_${i}" value="${esc(it.code||'')}" style="min-width:80px"></td>
+    <td><input id="oi2_name_${i}" value="${esc(it.name||'')}" style="min-width:150px"></td>
+    <td><input id="oi2_std_${i}" type="number" step="any" value="${it.standardPrice!=null?it.standardPrice:''}" style="min-width:90px"></td>
+    <td><input id="oi2_price_${i}" type="number" step="any" value="${it.price!=null?it.price:''}" style="min-width:90px"></td>
+    <td><input id="oi2_qty_${i}" type="number" step="any" value="${it.qty!=null?it.qty:''}" style="min-width:80px"></td>
+    <td class="num">${fmt((+it.qty||0)*(+it.price||0))}</td>
+    <td><input id="oi2_disc_${i}" type="number" step="any" value="${it.discountPct!=null?it.discountPct:''}" style="min-width:70px"></td>
+    <td class="num">${fmt((+it.qty||0)*(+it.price||0)*(1-(+it.discountPct||0)/100))}</td>
+    <td><input id="oi2_vat_${i}" type="number" step="any" value="${it.vatRate!=null?it.vatRate:21}" title="Sazba DPH v %" style="min-width:60px"></td>
+    <td><button class="btn small danger" title="Odebrat řádek" onclick="ownItemsDel('${oc.id}',${i})">✕</button></td></tr>`).join('');
+  return `<h4 style="margin:0 0 6px">Produkty případu (${items.length})</h4>
+  <p style="color:var(--mut)">Produkty vlastního případu – upravují se přímo v tabulce (kód, název, ceny, množství, sleva, DPH). Součty v patičce se přepočítají po uložení; <b>Konečná cena případu</b> se při uložení nastaví na součet „Cena celkem" (bez DPH).</p>
+  ${table(['Kód','Název','Standardní cena','Prodejní cena','Množství','Mezisoučet','Sleva %','Cena celkem','DPH %',''],rows)}
+  <div style="max-width:460px;margin-left:auto">
+  <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line)"><span style="color:var(--mut)">CENA CELKEM PŘED SLEVOU</span><b>${fmt(t.before)} ${esc(cur)}</b></div>
+  <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line)"><span style="color:var(--mut)">CELKOVÁ SLEVA</span><b>${fmt(t.disc)} ${esc(cur)} (${fmt(t.discPct)} %)</b></div>
+  <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line)"><span style="color:var(--mut)">KONEČNÁ CENA</span><b>${fmt(t.final)} ${esc(cur)}</b></div>
+  <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line)"><span style="color:var(--mut)">Z TOHO DPH</span><b>${fmt(t.vat)} ${esc(cur)}</b></div>
+  <div style="display:flex;justify-content:space-between;padding:5px 0"><span style="color:var(--mut)">CELKEM S DANÍ</span><b>${fmt(t.withVat)} ${esc(cur)}</b></div>
+  </div>
+  <div class="row" style="margin-top:10px"><button class="btn add" onclick="ownItemsAdd('${oc.id}')">+ Přidat produkty</button> <button class="btn" onclick="ownItemsSave('${oc.id}')">💾 Uložit produkty</button></div>`;
+}
+function ownItemsAdd(caseId){ownItemsDraft.items=ownItemsCollect(caseId);ownItemsDraft.items.push({code:'',name:'',standardPrice:0,price:0,qty:1,discountPct:0,vatRate:21});caseDlgTab='produkty';ownCaseDlgRender(caseId);}
+function ownItemsDel(caseId,i){ownItemsDraft.items=ownItemsCollect(caseId);ownItemsDraft.items.splice(i,1);caseDlgTab='produkty';ownCaseDlgRender(caseId);}
+function ownItemsSave(caseId){
+  if(!guard('kalkulace'))return;
+  const oc=ownCaseById(caseId);if(!oc)return;
+  const items=ownItemsCollect(caseId).filter(it=>it.name||it.code||it.qty>0);
+  oc.items=items;
+  const t=ownItemsTotals(items);
+  oc.amount=t.final;oc.updatedAt=new Date().toISOString();oc.updatedBy=currentUserEmail();
+  ownItemsDraft=null;
+  auditLog('Obchod – Případy','upravil',oc.number,'Produkty vlastního případu uloženy ('+items.length+' řádků), konečná cena přepočítána na '+fmt(t.final)+' '+(oc.currency||'CZK')+' bez DPH.',caseId);
+  save();caseListsRefresh();caseDlgTab='produkty';ownCaseDlgRender(caseId);
+}
+
+/* ================= KARTA PŘÍPADU – HLAVIČKA A PRAVÝ PANEL (vzor Raynet) ================= */
+function catColor(name){let h=0;const s=String(name||'');for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return PHASE_PALETTE[h%PHASE_PALETTE.length];}
+function caseProbRingHtml(pct){
+  if(pct==null||pct===''||!isFinite(+pct))return '<div class="probWrap"><div><div style="font-size:11px;font-weight:700;letter-spacing:.6px;color:var(--mut);text-transform:uppercase">Pravděpodobnost výhry</div><div class="probTxt">—</div></div></div>';
+  const p=Math.max(0,Math.min(100,+pct));const C=2*Math.PI*18;const off=C*(1-p/100);
+  return `<div class="probWrap"><svg class="probRing" width="46" height="46" viewBox="0 0 46 46"><circle class="prBg" cx="23" cy="23" r="18"></circle><circle class="prFg" cx="23" cy="23" r="18" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"></circle></svg><div><div style="font-size:11px;font-weight:700;letter-spacing:.6px;color:var(--mut);text-transform:uppercase">Pravděpodobnost výhry</div><div class="probTxt">${Math.round(p)} %</div></div></div>`;
+}
+function casePriceHtml(amount,currency){
+  const cur=currency||'CZK';
+  let sub;
+  if(cur==='EUR'){const rs=salesRateCurrent();sub='měna €'+(rs&&+rs.eurRate>0?' · kurz '+(+rs.eurRate).toLocaleString('cs-CZ',{minimumFractionDigits:3,maximumFractionDigits:3})+' Kč/€ (aktivní sada sazeb'+(rs.name?' „'+esc(rs.name)+'"':'')+')':' · kurz není v sadě sazeb vyplněný');}
+  else sub='měna Kč (CZK)';
+  return `<div class="casePrice"><div class="pLab">Konečná cena</div><div class="pVal">${amount!=null&&amount!==''?fmt(amount):'—'}</div><div class="pCur">${sub}</div></div>`;
+}
+function caseCalcForRef(ref){return S().calculations.find(x=>ref.indexOf('own:')===0?x.ownCaseId===ref.slice(4):x.raynetCaseId===+ref.slice(3))||null;}
+function caseFinBoxHtml(ref,amount,currency){
+  const calc=caseCalcForRef(ref);
+  let costs=null,profit=null,margin=null,note='';
+  if(calc&&(calc.currency||'CZK')===(currency||'CZK')){
+    const res=salesCalcResult(calc);
+    if(res&&res.totalCosts!=null){costs=res.totalCosts;profit=(amount!=null&&amount!==''&&isFinite(+amount))?Math.round(((+amount)-costs)*100)/100:res.profit;note='Náklady a zisk se počítají z navázané kalkulace '+calc.number+'.';}
+  }
+  if(calc&&costs==null)note='K případu je navázaná kalkulace '+calc.number+', ale náklady z ní zatím nelze spočítat (jiná měna nebo neúplná data).';
+  if(!calc)note='Předpokládané náklady a zisk zatím nelze spočítat – k případu není navázaná žádná kalkulace.';
+  if(profit!=null&&amount>0)margin=Math.round(profit/amount*1000)/10;
+  return `<div class="sideCard"><h4>Finance případu</h4>
+  <div class="finRow"><span>KONEČNÁ CENA</span><b>${amount!=null&&amount!==''?fmt(amount)+' '+esc(currency||'CZK'):'—'}</b></div>
+  <div class="finRow"><span>PŘEDPOKLÁDANÉ NÁKLADY</span><b>${costs!=null?fmt(costs)+' '+esc(currency||'CZK'):'–'}</b></div>
+  <div class="finRow"><span>PŘEDPOKLÁDANÝ ZISK</span><b>${profit!=null?fmt(profit)+' '+esc(currency||'CZK'):'–'}</b></div>
+  ${margin!=null?`<div style="margin-top:6px;font-size:12.5px;color:var(--mut)">Marže ${fmt(margin)} %</div><div class="marginBar"><div style="width:${Math.max(0,Math.min(100,margin))}%"></div></div>`:''}
+  <p style="color:var(--mut);font-size:12.5px;margin:8px 0 0">${esc(note)}</p></div>`;
+}
+function caseSideHtml(ref,o){
+  return `<div class="sideCard"><h4>Čeho se to týká</h4>
+  <div class="sLab">Klient</div><div class="sVal">${o.clientHtml||'—'}</div>
+  <div class="sLab">Kontaktní osoba</div><div class="sVal">${o.contactText?esc(o.contactText):'—'}</div>
+  <div class="sLab">Projekt</div><div class="sVal">${o.projectHtml||'—'}</div></div>
+  <div class="sideCard"><h4>Přílohy (${caseDocsRows(ref,'',false).length})</h4>${caseDocsHtml(ref,'',true)}</div>
+  <div class="sideCard"><h4>Zdroj / Popis / Klasifikace</h4>
+  <div class="sLab">Zdroj</div><div class="sVal">${esc(o.sourceText||'')}</div>
+  ${o.typeName?`<div class="sLab">Typ obchodu</div><div class="sVal">${esc(o.typeName)}</div>`:''}
+  ${o.categoryName?`<div class="sLab">Kategorie</div><div class="sVal"><span class="catDot" style="background:${catColor(o.categoryName)}"></span>${esc(o.categoryName)}</div>`:''}
+  <div class="sLab">Popis</div><div class="sVal" style="white-space:pre-wrap">${o.descText?esc(o.descText):'—'}</div></div>
+  ${caseFinBoxHtml(ref,o.amount,o.currency)}
+  <div class="sideCard"><h4>Participanti obchodního případu</h4>${o.participantsHtml||''}</div>`;
+}
+function caseLinksHtml(ref){
+  const jobs=caseJobs(ref);
+  let h='<h4 style="margin:0 0 6px">Navázané záznamy</h4>';
+  if(jobs.length)h+=jobs.map(j=>`<div style="border-bottom:1px solid var(--line);padding:6px 0">🎯 <b>Zakázka skladu ${esc(j.number)}</b> · ${esc(j.customer||'')} · stav ${esc(j.status||'')} <button class="btn small sec" onclick="caseOpenJob('${j.id}')">Otevřít zakázku</button></div>`).join('');
+  else h+='<p style="color:var(--mut)">Žádné navázané zakázky. Zakázka se naváže převzetím případu do skladu, převodem kalkulace na zakázku, nebo výběrem projektu v úpravě vlastního případu.</p>';
+  const calc=caseCalcForRef(ref);
+  if(calc)h+=`<div style="border-bottom:1px solid var(--line);padding:6px 0">🧮 <b>Kalkulace ${esc(calc.number)}</b> · ${esc(calc.productName||'')} <button class="btn small sec" onclick="caseOpenCalc('${calc.id}')">Otevřít kalkulaci</button></div>`;
+  const docs=caseDocsRows(ref,'',false).length;
+  h+=`<p style="color:var(--mut)">Přílohy a soubory případu (${docs}) najdete v pravém panelu karty. Poznámky a diskuzi v záložkách Poznámky a Časová osa.</p>`;
+  return h;
+}
+function ownCaseApplyPhase(oc,phase){
+  const old=ownCasePhase(oc);
+  oc.phase=phase;oc.status=ownStatusForPhase(phase,oc.status);oc.updatedAt=new Date().toISOString();oc.updatedBy=currentUserEmail();
+  return old;
+}
+function ownCaseSetPhase(id,phase){
+  if(!guard('kalkulace'))return;
+  const oc=ownCaseById(id);if(!oc||ownCasePhase(oc)===phase)return;
+  const old=ownCaseApplyPhase(oc,phase);
+  auditLog('Obchod – Případy','upravil',oc.number,'Fáze vlastního případu změněna z „'+old+'“ na „'+phase+'“ (hlavička karty).',id);
+  save();caseListsRefresh();ownCaseDlgRender(id);
+}
+function ownCaseQuickWin(id,win){
+  if(!guard('kalkulace'))return;
+  const oc=ownCaseById(id);if(!oc)return;
+  const target=casePhaseList().find(p=>phaseGroupOf(p)===(win?'win':'lost'))||(win?'Výhra':'Prohraná');
+  if(ownCasePhase(oc)===target)return;
+  const old=ownCaseApplyPhase(oc,target);
+  auditLog('Obchod – Případy','upravil',oc.number,'Případ označen tlačítkem '+(win?'VÝHRA':'PROHRA')+' – fáze z „'+old+'“ na „'+target+'“.',id);
+  save();caseListsRefresh();ownCaseDlgRender(id);
+}
+function ownPartAdd(id){
+  if(!guard('kalkulace'))return;
+  const inp=document.getElementById('op_new');const v=inp?inp.value.trim():'';
+  if(!v){alert('Napište jméno nebo e-mail spolupracovníka.');return;}
+  const oc=ownCaseById(id);if(!oc)return;
+  if(!Array.isArray(oc.participants))oc.participants=[];
+  if(oc.participants.indexOf(v)<0)oc.participants.push(v);
+  auditLog('Obchod – Případy','upravil',oc.number,'Přidán participant případu: '+v+'.',id);
+  save();ownCaseDlgRender(id);
+}
+function ownPartDel(id,i){
+  if(!guard('kalkulace'))return;
+  const oc=ownCaseById(id);if(!oc||!Array.isArray(oc.participants))return;
+  const v=oc.participants[i];oc.participants.splice(i,1);
+  auditLog('Obchod – Případy','upravil',oc.number,'Odebrán participant případu: '+v+'.',id);
+  save();ownCaseDlgRender(id);
+}
+
 /* ================= VLASTNÍ OBCHODNÍ PŘÍPADY ================= */
 function ownCaseMeta(st){return OWN_CASE_STATUS.find(x=>x[0]===st)||OWN_CASE_STATUS[1];}
 function ownCasePill(oc){const m=ownCaseMeta(oc.status);return `<span class="pill ${m[2]}">${m[1]}</span>`;}
-function ownCaseMatchFilter(oc){if(!ownStatusFilter||ownStatusFilter==='all')return true;return ownCaseMeta(oc.status)[3]===ownStatusFilter;}
+function ownCaseMatchFilter(oc){
+  if(caseMineOnly&&!ownCaseIsMine(oc))return false;
+  if(!ownStatusFilter||ownStatusFilter==='all')return true;
+  return ownCaseGroup(oc)===ownStatusFilter;
+}
 function ownCaseById(id){return S().ownCases.find(x=>x.id===id);}
 function ownCasesRender(){
   const box=document.getElementById('sbOwnBox');if(!box)return;
   const s=S();
   if(!s.ownCases.length){box.innerHTML='<div class="empty">Zatím žádný vlastní obchodní případ. Založte ho tlačítkem výše – hodí se pro zakázky a poptávky mimo Raynet.</div>';return;}
   const list=s.ownCases.filter(ownCaseMatchFilter);
-  if(!list.length){box.innerHTML='<div class="empty">V tomto stavu nejsou žádné vlastní případy – zkuste jiný filtr.</div>';return;}
+  if(!list.length){box.innerHTML='<div class="empty">'+(caseMineOnly?'Žádné vaše vlastní případy – filtr „Moje případy" skrývá případy ostatních vlastníků.':'V tomto stavu nejsou žádné vlastní případy – zkuste jiný filtr.')+'</div>';return;}
   if(sCaseView==='nastinka'){box.innerHTML=ownBoardHtml(list);return;}
-  box.innerHTML=table(['Číslo','Název','Zákazník','Stav','Částka','Termín','',''],list.slice().reverse().map(oc=>{
+  box.innerHTML=table(['Číslo','Název','Zákazník','Fáze / Stav','Uzavřeno %','Částka','Odhad uzavření','Vlastník','',''],list.slice().reverse().map(oc=>{
     const used=s.calculations.find(x=>x.ownCaseId===oc.id);
-    return `<tr class="clickable" onclick="if(!event.target.closest('button,a'))ownCaseDetail('${oc.id}')"><td><b>${esc(oc.number)}</b> <span class="pill wait">vlastní</span></td><td>${esc(oc.name||'')}</td><td>${esc(oc.customerName||'—')}</td><td>${ownCasePill(oc)}</td><td class="num">${oc.amount?fmt(+oc.amount)+' '+esc(oc.currency||'CZK'):''}</td><td>${oc.termDate?esc(fmtDate(oc.termDate)):'—'}</td>
+    const exp=oc.expectedClose||oc.termDate||'';
+    return `<tr class="clickable" onclick="if(!event.target.closest('button,a'))ownCaseDetail('${oc.id}')"><td><b>${esc(oc.number)}</b> <span class="pill wait">vlastní</span></td><td>${esc(oc.name||'')}</td><td>${esc(oc.customerName||'—')}</td><td>${ownCasePhaseCell(oc)}</td><td class="num">${oc.probability!=null&&oc.probability!==''?Math.round(+oc.probability)+' %':'—'}</td><td class="num">${oc.amount?fmt(+oc.amount)+' '+esc(oc.currency||'CZK'):''}</td><td>${exp?esc(fmtDate(exp)):'—'}</td><td>${esc(oc.owner||oc.ownerName||'—')}</td>
     <td style="white-space:nowrap">${used?`<span class="pill ok">kalkulace ${esc(used.number)}</span>`:''} <button class="btn small sec" title="Založit kalkulaci z tohoto případu" onclick="ownCaseToCalc('${oc.id}')">🧮</button> <button class="btn small sec" title="Upravit případ" onclick="ownCaseEdit('${oc.id}')">✏️</button></td><td style="color:var(--mut);font-size:18px">›</td></tr>`;}).join(''));
 }
 function ownCaseCustOptions(selRef){
@@ -4929,51 +5495,84 @@ function ownCaseCustOptions(selRef){
   return `<option value="">— vyberte zákazníka, nebo níže napište nového —</option>${loc?`<optgroup label="Vlastní zákazníci">${loc}</optgroup>`:''}${rn?`<optgroup label="Zákazníci z Raynetu / seznamu">${rn}</optgroup>`:''}`;
 }
 function ownCaseFormHtml(oc){
-  oc=oc||{name:'',customerName:'',customerRef:'',contactName:'',amount:'',currency:'CZK',termDate:'',status:'aktivni',ownerName:'',note:''};
-  return `<h3 style="margin-top:0">${oc.id?('Úprava vlastního případu '+esc(oc.number)):'Nový vlastní obchodní případ'}</h3>
-  <label>Název případu *</label><input id="oc_name" value="${esc(oc.name||'')}" placeholder="např. Balení dárkových sad – jaro">
-  <div class="row"><div><label>Zákazník (ze seznamu)</label><select id="oc_custsel">${ownCaseCustOptions(oc.customerRef||'')}</select></div>
-  <div><label>…nebo nový zákazník (název)</label><input id="oc_custname" value="${esc(oc.customerRef?'':(oc.customerName||''))}" placeholder="název firmy"></div></div>
-  <div class="row"><div><label>Kontaktní osoba</label><input id="oc_contact" value="${esc(oc.contactName||'')}"></div>
-  <div><label>Obchodník / odpovědná osoba</label><input id="oc_owner" value="${esc(oc.ownerName||'')}" list="caseRespList" placeholder="jméno nebo e-mail…"></div></div>
+  const isNew=!oc||!oc.id;
+  oc=oc||{name:'',customerName:'',customerRef:'',contactName:'',contactPerson:'',amount:'',currency:'CZK',type:'',category:'',probability:10,phase:'',status:'aktivni',expectedClose:'',termDate:'',ownerName:'',owner:'',jobId:'',zakCode:'',note:'',items:[],participants:[]};
+  const phase=isNew?(casePhaseList()[0]||'Aktivní'):ownCasePhase(oc);
+  const prob=oc.probability!=null&&oc.probability!==''?+oc.probability:10;
+  const expClose=oc.expectedClose||oc.termDate||'';
+  const ownerVal=oc.owner||oc.ownerName||(isNew?currentUserEmail():'');
+  const contactVal=oc.contactPerson||oc.contactName||'';
+  const clientNames=[];const seenN=new Set();
+  S().customers.forEach(c=>{if(c.name&&!seenN.has(c.name)){seenN.add(c.name);clientNames.push(c.name);}});
+  custEffectiveList().forEach(c=>{if(c.name&&!seenN.has(c.name)){seenN.add(c.name);clientNames.push(c.name);}});
+  const contacts=caseCompanyContacts(oc.customerName||'');
+  const typeOpts=caseTypeOptions();if(oc.type&&typeOpts.indexOf(oc.type)<0)typeOpts.push(oc.type);
+  const catOpts=caseCategories();if(oc.category&&catOpts.indexOf(oc.category)<0)catOpts.push(oc.category);
+  return `<h3 style="margin-top:0">${isNew?'Nový obchodní případ':('Úprava vlastního případu '+esc(oc.number))}</h3>
+  <label>Název případu *</label><input id="oc_name" value="${esc(oc.name||'')}" placeholder="např. BIO Milk Protein Concentrate Sachets">
+  <div class="row"><div><label>Konečná cena</label><input id="oc_amount" type="number" step="any" value="${oc.amount!=null?oc.amount:''}"></div>
+  <div><label>Měna</label><select id="oc_currency"><option value="CZK" ${oc.currency!=='EUR'?'selected':''}>Kč (CZK)</option><option value="EUR" ${oc.currency==='EUR'?'selected':''}>€ (EUR)</option></select></div>
+  <div><label>Typ obchodu</label><select id="oc_type"><option value="">— nevybráno —</option>${typeOpts.map(t=>`<option ${oc.type===t?'selected':''}>${esc(t)}</option>`).join('')}</select></div>
+  <div><label>Kategorie</label><select id="oc_cat"><option value="">— bez kategorie —</option>${catOpts.map(t=>`<option ${oc.category===t?'selected':''}>${esc(t)}</option>`).join('')}</select></div></div>
+  <div class="row"><div style="flex:2"><label>Stav / fáze (stejné fáze jako v Raynetu)</label><select id="oc_phase">${casePhaseList().map(p=>`<option ${phase===p?'selected':''}>${esc(p)}</option>`).join('')}</select></div>
+  <div style="flex:2"><label>Pravděpodobnost výhry</label><input id="oc_prob" type="range" min="0" max="100" step="1" value="${prob}" oninput="document.getElementById('oc_prob_num').value=this.value"></div>
+  <div><label>%</label><input id="oc_prob_num" type="number" min="0" max="100" step="1" value="${prob}" oninput="document.getElementById('oc_prob').value=this.value"></div>
+  <div><label>Odhad uzavření</label><input id="oc_expclose" type="date" value="${expClose}"></div></div>
+  <h4 style="margin:14px 0 4px">Čeho se to týká</h4>
+  <div class="row"><div style="flex:2"><label>Klient</label><input id="oc_client" list="oc_clients" value="${esc(oc.customerName||'')}" placeholder="začněte psát název firmy…" onchange="ownCaseClientChange()" oninput="ownCaseClientChange()"></div>
+  <datalist id="oc_clients">${clientNames.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
+  <div><label>Vlastník (obchodník)</label><input id="oc_owner" value="${esc(ownerVal)}" list="caseRespList" placeholder="jméno nebo e-mail…"></div></div>
   <datalist id="caseRespList">${salespersonOptions().map(o=>`<option value="${esc(o.name)}">`).join('')}</datalist>
-  <div class="row"><div><label>Částka</label><input id="oc_amount" type="number" step="any" value="${oc.amount||''}"></div>
-  <div><label>Měna</label><select id="oc_currency">${['CZK','EUR'].map(m=>`<option ${oc.currency===m?'selected':''}>${m}</option>`).join('')}</select></div>
-  <div><label>Termín</label><input id="oc_term" type="date" value="${oc.termDate||''}"></div>
-  <div><label>Stav</label><select id="oc_status">${OWN_CASE_STATUS.map(x=>`<option value="${x[0]}" ${oc.status===x[0]?'selected':''}>${x[1]}</option>`).join('')}</select></div></div>
-  <label>Poznámka</label><textarea id="oc_note" rows="2" style="width:100%">${esc(oc.note||'')}</textarea>
+  <div class="row"><div><label>Kontaktní osoba (osoby klienta)</label><select id="oc_contact_sel"><option value="">— vyberte, nebo napište novou vpravo —</option>${contacts.map(n=>`<option ${contactVal===n?'selected':''}>${esc(n)}</option>`).join('')}</select></div>
+  <div><label>…nebo nová kontaktní osoba</label><input id="oc_contact" value="${esc(contacts.indexOf(contactVal)>=0?'':contactVal)}" placeholder="jméno a příjmení"></div>
+  <div><label>Projekt (zakázka skladu, nepovinné)</label><select id="oc_job"><option value="">— bez projektu —</option>${DB.jobs.map(j=>`<option value="${j.id}" ${oc.jobId===j.id?'selected':''}>${esc(j.number)} – ${esc(j.customer||'')}</option>`).join('')}</select></div></div>
+  <label>Poznámka / popis</label><textarea id="oc_note" rows="2" style="width:100%">${esc(oc.note||'')}</textarea>
   <div class="err" id="oc_err"></div>
-  <div class="row" style="margin-top:10px"><button class="btn" onclick="ownCaseSave('${oc.id||''}')">${oc.id?'Uložit úpravu':'Založit případ'}</button></div>`;
+  <div class="row" style="margin-top:10px">${isNew?`<button class="btn" onclick="ownCaseSave('',true)">Uložit & otevřít</button><button class="btn sec" onclick="ownCaseSave('',false)">Uložit</button>`:`<button class="btn" onclick="ownCaseSave('${oc.id}',false)">Uložit úpravu</button>`}</div>`;
 }
-function ownCaseNew(){if(!guard('kalkulace'))return;openDlg(ownCaseFormHtml(null));}
-function ownCaseEdit(id){if(!guard('kalkulace'))return;const oc=ownCaseById(id);if(!oc)return;openDlg(ownCaseFormHtml(oc));}
-function ownCaseSave(id){
+function ownCaseClientChange(){
+  const inp=document.getElementById('oc_client');const sel=document.getElementById('oc_contact_sel');if(!inp||!sel)return;
+  const contacts=caseCompanyContacts(inp.value.trim());
+  const cur=sel.value;
+  sel.innerHTML='<option value="">— vyberte, nebo napište novou vpravo —</option>'+contacts.map(n=>`<option ${cur===n?'selected':''}>${esc(n)}</option>`).join('');
+}
+function ownCaseNew(){if(!guard('kalkulace'))return;openDlg(ownCaseFormHtml(null),true);}
+function ownCaseEdit(id){if(!guard('kalkulace'))return;const oc=ownCaseById(id);if(!oc)return;openDlg(ownCaseFormHtml(oc),true);}
+function ownCaseSave(id,openAfter){
   if(!guard('kalkulace'))return;
   const g=x=>document.getElementById(x);
   const name=g('oc_name').value.trim();
   if(!name){g('oc_err').textContent='Vyplňte název případu.';return;}
-  let customerName=g('oc_custname').value.trim(),customerRef='';
-  const sel=g('oc_custsel').value;
-  if(!customerName&&sel){
-    customerRef=sel;
-    if(sel.indexOf('local:')===0){const cu=S().customers.find(x=>x.id===sel.slice(6));customerName=cu?cu.name||'':'';}
-    else if(sel.indexOf('rn:')===0){const cu=custEffectiveList().find(x=>x.raynetId!=null&&String(x.raynetId)===sel.slice(3));customerName=cu?cu.name||'':'';}
-    else if(sel.indexOf('nm:')===0){customerName=sel.slice(3);}
+  const oc=id?ownCaseById(id):null;
+  const customerName=g('oc_client').value.trim();
+  let customerRef='';
+  if(oc&&customerName===oc.customerName&&oc.customerRef)customerRef=oc.customerRef;
+  else if(customerName){
+    const cu=S().customers.find(x=>(x.name||'')===customerName);
+    if(cu)customerRef='local:'+cu.id;
+    else{const rn=custEffectiveList().find(x=>(x.name||'')===customerName&&x.raynetId!=null);if(rn)customerRef='rn:'+rn.raynetId;}
   }
-  const data={name,customerName,customerRef,contactName:g('oc_contact').value.trim(),ownerName:g('oc_owner').value.trim(),amount:g('oc_amount').value===''?null:+g('oc_amount').value,currency:g('oc_currency').value,termDate:g('oc_term').value,status:g('oc_status').value,note:g('oc_note').value.trim()};
+  const contactPerson=(g('oc_contact_sel').value||g('oc_contact').value.trim());
+  const jobId=g('oc_job').value;const job=jobId?jobById(jobId):null;
+  const phase=g('oc_phase').value;
+  const prob=Math.max(0,Math.min(100,+g('oc_prob_num').value||0));
+  const owner=g('oc_owner').value.trim()||currentUserEmail();
+  const expClose=g('oc_expclose').value||'';
+  const data={name,customerName,customerRef,contactName:contactPerson,contactPerson:contactPerson,type:g('oc_type').value,category:g('oc_cat').value,probability:prob,phase:phase,status:ownStatusForPhase(phase,oc?oc.status:'aktivni'),owner:owner,ownerName:owner,amount:g('oc_amount').value===''?null:+g('oc_amount').value,currency:g('oc_currency').value,expectedClose:expClose,termDate:expClose,jobId:jobId,zakCode:job?job.number:'',note:g('oc_note').value.trim()};
   const s=S();
   if(id){
-    const oc=ownCaseById(id);if(!oc)return;
+    if(!oc)return;
     Object.assign(oc,data,{updatedAt:new Date().toISOString(),updatedBy:currentUserEmail()});
-    auditLog('Obchod – Případy','upravil',oc.number,'Upraven vlastní obchodní případ: '+oc.name+' ('+oc.customerName+').',oc.id);
+    auditLog('Obchod – Případy','upravil',oc.number,'Upraven vlastní obchodní případ: '+oc.name+' ('+oc.customerName+'), fáze „'+phase+'“.',oc.id);
     save();caseListsRefresh();caseReopenDetail('own:'+id);
   }else{
     s.seq.own++;
-    const oc=Object.assign({id:uid(),number:'OPL-'+new Date().getFullYear()+'-'+String(s.seq.own).padStart(5,'0'),createdAt:new Date().toISOString(),createdBy:currentUserEmail()},data);
-    s.ownCases.push(oc);
-    auditLog('Obchod – Případy','vytvořil',oc.number,'Založen vlastní obchodní případ: '+oc.name+' ('+oc.customerName+').',oc.id);
-    save();caseCloseDlg();caseListsRefresh();
-    alert('Vlastní obchodní případ '+oc.number+' byl založen.');
+    const nc=Object.assign({id:uid(),number:'OPL-'+new Date().getFullYear()+'-'+String(s.seq.own).padStart(5,'0'),createdAt:new Date().toISOString(),createdBy:currentUserEmail(),items:[],participants:[]},data);
+    s.ownCases.push(nc);
+    auditLog('Obchod – Případy','vytvořil',nc.number,'Založen vlastní obchodní případ: '+nc.name+' ('+nc.customerName+'), fáze „'+phase+'“.',nc.id);
+    save();
+    if(openAfter){caseCloseDlg();ownCaseDetail(nc.id);}
+    else{caseCloseDlg();caseListsRefresh();}
   }
 }
 function ownCaseDel(id){
@@ -4983,6 +5582,7 @@ function ownCaseDel(id){
   const s=S();const ref='own:'+id;
   s.ownCases=s.ownCases.filter(x=>x.id!==id);
   s.caseTasks=s.caseTasks.filter(t=>t.caseRef!==ref);
+  s.caseActivities=s.caseActivities.filter(a=>a.caseRef!==ref);
   delete s.caseNotes[ref];
   DB.documents=docsReg().filter(d=>d.caseRef!==ref);
   auditLog('Obchod – Případy','smazal',oc.number,'Smazán vlastní obchodní případ: '+oc.name+' ('+oc.customerName+').',id);
@@ -4996,49 +5596,86 @@ function ownCaseDetail(id){
 function ownCaseDlgRender(id){
   const oc=ownCaseById(id);if(!oc)return;
   const ref='own:'+id;
+  if(caseDlgTab==='kalkulace')caseDlgTab='nabidky';
+  if(caseDlgTab==='soubory')caseDlgTab='vazby';
   const calcs=S().calculations.filter(x=>x.ownCaseId===id);
   const notesN=(S().caseNotes[ref]||[]).length;
   const tasksN=S().caseTasks.filter(t=>t.caseRef===ref&&!t.done).length;
-  const m=ownCaseMeta(oc.status);
+  const actsN=S().caseActivities.filter(a=>a.caseRef===ref).length;
+  const itemsN=(oc.items||[]).length;
+  const phase=ownCasePhase(oc);const grp=ownCaseGroup(oc);
+  const col=phaseColor(phase,grp==='win'?'E_WIN':(grp==='lost'?'F_LOST':'B_ACTIVE'));
+  const expClose=oc.expectedClose||oc.termDate||'';
   let body='';
-  if(caseDlgTab==='produkty')body=caseProductsHtml(ref,null);
+  if(caseDlgTab==='produkty')body=ownProductsHtml(oc);
+  else if(caseDlgTab==='osa')body=caseActivitiesHtml(ref,false);
   else if(caseDlgTab==='poznamky')body=caseNotesHtml(ref);
   else if(caseDlgTab==='ukoly')body=caseTasksHtml(ref);
-  else if(caseDlgTab==='soubory')body=caseDocsHtml(ref,'',true);
-  else if(caseDlgTab==='kalkulace')body=`<div class="row" style="margin-bottom:10px"><button class="btn add" onclick="ownCaseToCalc('${id}')">＋ Založit kalkulaci z tohoto případu</button></div>`+caseCalcsHtml(calcs);
+  else if(caseDlgTab==='nabidky')body=`<div class="row" style="margin-bottom:10px"><button class="btn add" onclick="ownCaseToCalc('${id}')">＋ Založit kalkulaci z tohoto případu</button></div>`+caseCalcsHtml(calcs);
+  else if(caseDlgTab==='vazby')body=caseLinksHtml(ref);
   else if(caseDlgTab==='pole')body=`<h4 style="margin:0 0 6px">Údaje případu</h4>
   <div class="row">
   <div><label>Zákazník</label><br>${esc(oc.customerName||'—')}</div>
-  <div><label>Kontaktní osoba</label><br>${esc(oc.contactName||'—')}</div>
-  <div><label>Obchodník / odpovědná osoba</label><br>${esc(oc.ownerName||'—')}</div>
-  <div><label>Částka</label><br>${oc.amount!=null?fmt(+oc.amount)+' '+esc(oc.currency||'CZK'):'—'}</div>
-  <div><label>Termín</label><br>${oc.termDate?esc(fmtDate(oc.termDate)):'—'}</div>
+  <div><label>Kontaktní osoba</label><br>${esc(oc.contactPerson||oc.contactName||'—')}</div>
+  <div><label>Typ obchodu</label><br>${esc(oc.type||'—')}</div>
+  <div><label>Kategorie</label><br>${oc.category?`<span class="catDot" style="background:${catColor(oc.category)}"></span>${esc(oc.category)}`:'—'}</div>
+  <div><label>Fáze</label><br>${esc(phase)}</div>
+  <div><label>Pravděpodobnost výhry</label><br>${oc.probability!=null&&oc.probability!==''?Math.round(+oc.probability)+' %':'—'}</div>
+  <div><label>Vlastník</label><br>${esc(oc.owner||oc.ownerName||'—')}</div>
+  <div><label>Konečná cena</label><br>${oc.amount!=null?fmt(+oc.amount)+' '+esc(oc.currency||'CZK'):'—'}</div>
+  <div><label>Odhad uzavření</label><br>${expClose?esc(fmtDate(expClose)):'—'}</div>
+  <div><label>Projekt</label><br>${oc.zakCode?esc(oc.zakCode):'—'}</div>
   <div><label>Založil</label><br>${esc(oc.createdBy||'—')}</div>
   </div>
-  ${oc.note?`<p style="margin:10px 0 0"><b>Poznámka:</b> ${esc(oc.note)}</p>`:''}
+  ${oc.note?`<p style="margin:10px 0 0"><b>Poznámka / popis:</b> ${esc(oc.note)}</p>`:''}
   <div class="row" style="margin-top:12px"><button class="btn sec" onclick="ownCaseEdit('${id}')">✏️ Upravit případ</button> <button class="btn danger" onclick="ownCaseDel('${id}')">Smazat případ</button></div>
   <p style="color:var(--mut)">Vlastní případ je plně ve vašem systému – všechny údaje jdou upravit, do Raynetu se nic nezapisuje.</p>`;
+  const participantsHtml=`<div class="sLab">Vlastník</div><div class="sVal">👤 ${esc(oc.owner||oc.ownerName||'—')}</div>
+  ${Array.isArray(oc.participants)&&oc.participants.length?'<div class="sLab">Spolupracovníci</div>'+oc.participants.map((p,i)=>`<div style="padding:3px 0">👤 ${esc(p)} <button class="btn small danger" title="Odebrat" onclick="ownPartDel('${id}',${i})">✕</button></div>`).join(''):''}
+  <div class="row" style="margin-top:8px"><div style="flex:2"><input id="op_new" placeholder="jméno nebo e-mail…"></div><div><button class="btn small" onclick="ownPartAdd('${id}')">＋ Přidat</button></div></div>`;
+  const projectHtml=oc.jobId?`<button class="btn small sec" onclick="caseOpenJob('${oc.jobId}')">${esc(oc.zakCode||'zakázka')} →</button>`:(oc.zakCode?esc(oc.zakCode):'—');
   dlgSet(`<div class="rnCrumb">☆ Vlastní obchodní případ&nbsp;&nbsp;${esc(oc.number)}</div>
+  <div class="caseHead"><div style="flex:2;min-width:260px">
   <div class="rnTitle">${esc(oc.name||'(bez názvu)')}</div>
-  <span class="rnPhasePill static pill ${m[2]}" style="font-size:13.5px;padding:7px 16px">${esc(m[1])}</span> <span class="pill wait">vlastní případ</span>
+  <select class="rnPhaseSel" style="background:${col}26;color:${col};border:1px solid ${col}" onchange="ownCaseSetPhase('${id}',this.value)" title="Fáze případu – stejné fáze jako u případů z Raynetu">${casePhaseList().map(p=>`<option value="${esc(p)}" ${p===phase?'selected':''}>${esc(p)}</option>`).join('')}</select>
+  <button class="btn small" style="background:#58a83c;border-color:#58a83c;color:#fff" onclick="ownCaseQuickWin('${id}',true)">VÝHRA 👍</button>
+  <button class="btn small danger" onclick="ownCaseQuickWin('${id}',false)">PROHRA 👎</button>
+  <span class="pill wait">vlastní případ</span>
   <div class="rnMeta">
-  <div><div class="mLab">Zákazník</div><div class="mVal">${esc(oc.customerName||'—')}</div></div>
+  <div><div class="mLab">Typ obchodu</div><div class="mVal">${esc(oc.type||'—')}</div></div>
   <div><div class="mLab">Otevřeno od</div><div class="mVal">${oc.createdAt?esc(fmtDate(oc.createdAt)):'—'}</div></div>
-  <div><div class="mLab">Vlastník</div><div class="mVal">${esc(oc.ownerName||'—')}</div></div>
-  <div><div class="mLab">Částka</div><div class="mVal">${oc.amount!=null?fmt(+oc.amount)+' '+esc(oc.currency||'CZK'):'—'}</div></div>
-  <div><div class="mLab">Termín</div><div class="mVal">${oc.termDate?esc(fmtDate(oc.termDate)):'—'}</div></div>
-  </div>
+  <div><div class="mLab">Odhad uzavření</div><div class="mVal">${expClose?esc(fmtDate(expClose)):'—'}</div></div>
+  <div><div class="mLab">Vlastník</div><div class="mVal">${esc(oc.owner||oc.ownerName||'—')}</div></div>
+  <div><div class="mLab">Kategorie</div><div class="mVal">${oc.category?`<span class="catDot" style="background:${catColor(oc.category)}"></span>${esc(oc.category)}`:'—'}</div></div>
+  </div></div>
+  <div>${casePriceHtml(oc.amount,oc.currency||'CZK')}<div style="margin-top:10px">${caseProbRingHtml(oc.probability)}</div></div></div>
   <div class="row" style="margin-top:10px"><button class="btn add" onclick="ownCaseToCalc('${id}')">＋ Založit kalkulaci z tohoto případu</button>
-  <button class="btn sec" onclick="ownCaseEdit('${id}')">✏️ Upravit případ</button></div>
-  ${caseTabsHtml([['produkty','Produkty'],['poznamky','Poznámky'+(notesN?' <span class="cnt">('+notesN+')</span>':'')],['ukoly','Úkoly'+(tasksN?' <span class="cnt">('+tasksN+')</span>':'')],['soubory','Soubory'],['kalkulace','Kalkulace'+(calcs.length?' <span class="cnt">('+calcs.length+')</span>':'')],['pole','Vlastní pole']])}
-  ${body}`,true);
+  <button class="btn sec" onclick="ownCaseEdit('${id}')">✏️ Upravit případ</button>
+  <button class="btn sec" onclick="caseDlgTabSet('osa')">💬 Diskuze</button></div>
+  <div class="caseGrid"><div>
+  ${caseTabsHtml([['produkty','Produkty'+(itemsN?' <span class="cnt">('+itemsN+')</span>':'')],['pole','Vlastní pole'],['osa','Časová osa'+(actsN?' <span class="cnt">('+actsN+')</span>':'')],['nabidky','Nabídky / Objednávky'+(calcs.length?' <span class="cnt">('+calcs.length+')</span>':'')],['vazby','Navázané záznamy'],['poznamky','Poznámky'+(notesN?' <span class="cnt">('+notesN+')</span>':'')],['ukoly','Úkoly'+(tasksN?' <span class="cnt">('+tasksN+')</span>':'')]])}
+  ${body}</div>
+  <aside>${caseSideHtml(ref,{clientHtml:esc(oc.customerName||'—'),contactText:oc.contactPerson||oc.contactName||'',projectHtml:projectHtml,sourceText:'Vlastní systém – ručně založený případ (OPL)',descText:oc.note||'',typeName:oc.type||'',categoryName:oc.category||'',amount:oc.amount,currency:oc.currency||'CZK',participantsHtml:participantsHtml})}</aside></div>`,true);
+}
+function calcPrefillFromItems(cw,items,srcLabel){
+  if(!cw||!Array.isArray(items)||!items.length)return 0;
+  const mats=items.filter(it=>it&&(it.name||it.productName)).map(it=>{
+    const price=it.price!=null?+it.price:(it.unitPrice!=null?+it.unitPrice:0);
+    const qty=it.qty!=null?+it.qty:(it.quantity!=null?+it.quantity:1);
+    return {materialId:'',name:it.name||it.productName||'',sku:it.code||it.productCode||'',category:'Ostatní materiál',owner:'mpack',unit:it.unit||'ks',perUnit:isFinite(qty)&&qty>0?qty:1,purchasePrice:isFinite(price)&&price>0?price:0,lossPct:0,note:''};
+  });
+  if(!mats.length)return 0;
+  cw.materials=mats;cw.qty=1;
+  cw.internalNote=((cw.internalNote||'')+' Předvyplněno z produktů případu ('+srcLabel+'): '+mats.length+' položek jako řádky materiálu/spotřeby na 1 ks – obchodník množství, ceny a zařazení zkontroluje a upraví.').trim();
+  return mats.length;
 }
 function ownCaseToCalc(id){
   if(!guard('kalkulace'))return;
   const oc=ownCaseById(id);if(!oc)return;
   caseCloseDlg();if(currentModule!=='obchod')currentModule='obchod';
-  const pre={ownCaseId:id,opCode:oc.number,customerName:oc.customerName||'',contactName:oc.contactName||'',termDate:oc.termDate||'',productName:oc.name||'',salesperson:oc.ownerName||currentUserEmail()};
+  const pre={ownCaseId:id,opCode:oc.number,customerName:oc.customerName||'',contactName:oc.contactPerson||oc.contactName||'',termDate:oc.expectedClose||oc.termDate||'',productName:oc.name||'',salesperson:oc.owner||oc.ownerName||currentUserEmail()};
   calcWork=calcBlank(pre);
+  calcPrefillFromItems(calcWork,oc.items||[],'vlastní případ '+oc.number);
   if(oc.customerRef){const cu=salesCustByRef(oc.customerRef);if(cu){calcWork.customerRef=oc.customerRef;calcWork.customer={name:cu.name||'',ico:cu.ico||'',dic:cu.dic||'',street:cu.street||'',zip:cu.zip||'',city:cu.city||'',country:cu.country||'',contactName:cu.contactName||pre.contactName||'',contactEmail:cu.contactEmail||'',contactPhone:cu.contactPhone||''};}}
   sview='kalkedit';render();
 }
@@ -5204,6 +5841,34 @@ function jobCaseSectionHtml(j){
 }
 
 /* ================= NASTAVENÍ MODULU ================= */
+function caseCatAdd(){
+  if(!guard('kalkulace'))return;
+  const inp=document.getElementById('sn_cat_new');const v=inp?inp.value.trim():'';
+  if(!v){alert('Napište název nové kategorie.');return;}
+  const s=S();if(!Array.isArray(s.settings.caseCategories))s.settings.caseCategories=CASE_CATEGORIES_DEFAULT.slice();
+  if(s.settings.caseCategories.indexOf(v)>=0){alert('Kategorie „'+v+'“ už v seznamu je.');return;}
+  s.settings.caseCategories.push(v);
+  auditLog('Obchod – Nastavení','vytvořil',v,'Přidána kategorie obchodních případů: '+v+'.','');
+  save();render();
+}
+function caseCatDel(i){
+  if(!guard('kalkulace'))return;
+  const s=S();const cats=caseCategories();const v=cats[i];if(v==null)return;
+  if(!confirm('Odebrat kategorii „'+v+'“ ze seznamu? Případy, které ji mají vyplněnou, ji v datech ponechají.'))return;
+  if(!Array.isArray(s.settings.caseCategories))s.settings.caseCategories=cats.slice();
+  s.settings.caseCategories.splice(i,1);
+  auditLog('Obchod – Nastavení','smazal',v,'Odebrána kategorie obchodních případů: '+v+'.','');
+  save();render();
+}
+function caseCatSeedFromRaynet(){
+  if(!guard('kalkulace'))return;
+  const s=S();if(!Array.isArray(s.settings.caseCategories))s.settings.caseCategories=CASE_CATEGORIES_DEFAULT.slice();
+  let added=0;
+  caseTypeOptions().forEach(t=>{if(t&&s.settings.caseCategories.indexOf(t)<0){s.settings.caseCategories.push(t);added++;}});
+  auditLog('Obchod – Nastavení','upravil','Kategorie případů','Doplněno '+added+' kategorií z typů obchodů v Raynet případech.','');
+  save();render();
+  alert(added?'Doplněno '+added+' nových kategorií z typů v Raynet případech.':'Žádné nové typy z Raynet případů k doplnění nejsou.');
+}
 function vSNastaveni(el){
   const s=S();
   el.innerHTML=`<h2>Nastavení modulu Obchod</h2>
@@ -5214,6 +5879,12 @@ function vSNastaveni(el){
   <div class="row" style="margin-top:10px"><div><label>&nbsp;</label><button class="btn" id="sn_items_btn" onclick="salesCaseItemsSync()">🔄 Aktualizovat produkty případů</button></div></div>
   <p style="color:var(--mut)">Dotáhne produkty, množství a ceny z detailů případů v Raynetu. Běží déle (cca 3 138 případů po dávkách). Po dokončení se u případů zobrazí položky v záložce Produkty, sloupec „Uzavřeno %" a celková cena s DPH v detailu.</p>
   <p style="color:var(--mut)" id="sn_items_status"></p></div>
+  <div class="card"><h3>Kategorie obchodních případů</h3>
+  <p style="color:var(--mut)">Spravovatelný seznam kategorií pro vlastní obchodní případy (výběr v dialogu „Nový obchodní případ" a v úpravě případu). Typy obchodu se naproti tomu berou z případů synchronizovaných z Raynetu – tlačítkem níže je můžete doplnit i mezi kategorie.</p>
+  ${caseCategories().length?caseCategories().map((c,i)=>`<span class="pill info" style="margin:0 6px 6px 0"><span class="catDot" style="background:${catColor(c)}"></span>${esc(c)} <a href="#" onclick="caseCatDel(${i});return false" title="Odebrat kategorii" style="color:inherit;text-decoration:none">✕</a></span>`).join(''):'<p style="color:var(--mut)">Zatím žádné kategorie.</p>'}
+  <div class="row" style="margin-top:8px"><div><label>Nová kategorie</label><input id="sn_cat_new" placeholder="název kategorie"></div>
+  <div><label>&nbsp;</label><button class="btn" onclick="caseCatAdd()">＋ Přidat kategorii</button></div>
+  <div><label>&nbsp;</label><button class="btn sec" onclick="caseCatSeedFromRaynet()">Doplnit typy z Raynet případů</button></div></div></div>
   <div class="card"><h3>AI obchodník – denní plán</h3>
   <div class="row"><div><label>Nabídka bez odpovědi déle než (dní)</label><input id="sn_follow" type="number" step="1" value="${s.settings.followUpDays||7}"></div>
   <div><label>&nbsp;</label><button class="btn" onclick="salesSaveFollowUp()">Uložit nastavení</button></div></div>
