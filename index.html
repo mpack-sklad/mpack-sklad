@@ -429,7 +429,7 @@ function fixSettings(s){s=s||(typeof DB!=='undefined'&&DB.settings);if(!s)return
   if(!Array.isArray(s.places)||!s.places.length)s.places=['M-Pack','Sklad ELKO']; /* fyzická místa skladu (v19) – seznam jde upravit v Nastavení */
   if(!Array.isArray(s.prodPhases)||!s.prodPhases.length)s.prodPhases=PROD_PHASES_DEFAULT.slice(); /* výrobní fáze (v20) – sdílený číselník plánu výroby, upravitelný v Nastavení */}
 function emptyDB(){return {settings:Object.assign({},SUPPLIER_DEFAULTS,{tolerance:5,worker:''}),
- materials:[],suppliers:[],positions:[],centers:[],products:[],boms:[],orders:[],jobs:[],lots:[],receipts:[],issues:[],consumptions:[],reservations:[],dispatches:[],customers:[],audit:[],documents:[],sales:null,seedImport:null,seedWarehouses:null,warehouses:[],rackPositions:[],rackStock:[],rackMoves:[],seedPositions:null,transfers:[],workplaces:[],machines:[],prodRecords:[],seq:{order:0,job:0,receipt:0,issue:0,dispatch:0,transfer:0}};}
+ materials:[],suppliers:[],positions:[],centers:[],products:[],boms:[],orders:[],jobs:[],lots:[],receipts:[],issues:[],consumptions:[],reservations:[],dispatches:[],customers:[],audit:[],documents:[],sales:null,seedImport:null,seedWarehouses:null,warehouses:[],rackPositions:[],rackStock:[],rackMoves:[],seedPositions:null,transfers:[],workplaces:[],machines:[],prodRecords:[],inventories:[],seq:{order:0,job:0,receipt:0,issue:0,dispatch:0,transfer:0,inv:0}};}
 function loadCache(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.settings){const db=Object.assign(emptyDB(),d);fixSettings(db.settings);return db;}}catch(e){}return emptyDB();}
 let DB=emptyDB();
 function save(){
@@ -1467,7 +1467,7 @@ function vHub(el){
   </div>
   <p style="color:var(--mut);text-align:center;margin-top:16px">Další modul (kancelář) se sem přidá jako nová karta – sklad a výroba zůstanou beze změny.</p></div>`;
 }
-const VIEWS=[['prehled','📊 Přehled'],['materialy','🧱 Materiály'],['sklady','🏬 Sklady'],['dodavatele','🚚 Dodavatelé'],['zakaznici','👥 Zákazníci'],['pozice','📍 Pozice'],['regaly','🗄️ Regály'],['prevody','🔀 Převody'],['strediska','🏭 Střediska'],['zasoby','📦 Zásoby'],['objednavky','🧾 Objednávky'],['raynet','📥 Objednávky z Raynetu'],['kusovniky','📐 Kusovníky'],['zakazky','🎯 Zakázky'],['prijem','📥 Příjem'],['vydej','📤 Výdej'],['spotreba','🔥 Spotřeba'],['expedice','🚛 Expedice'],['ukoly','✅ Úkoly'],['ai','🤖 AI skladník'],['nastaveni','⚙️ Nastavení']];
+const VIEWS=[['prehled','📊 Přehled'],['materialy','🧱 Materiály'],['sklady','🏬 Sklady'],['dodavatele','🚚 Dodavatelé'],['zakaznici','👥 Zákazníci'],['pozice','📍 Pozice'],['regaly','🗄️ Regály'],['prevody','🔀 Převody'],['strediska','🏭 Střediska'],['zasoby','📦 Zásoby'],['inventura','🧮 Inventura'],['objednavky','🧾 Objednávky'],['raynet','📥 Objednávky z Raynetu'],['kusovniky','📐 Kusovníky'],['zakazky','🎯 Zakázky'],['prijem','📥 Příjem'],['vydej','📤 Výdej'],['spotreba','🔥 Spotřeba'],['expedice','🚛 Expedice'],['ukoly','✅ Úkoly'],['ai','🤖 AI skladník'],['nastaveni','⚙️ Nastavení']];
 let view='prehled';
 function go(v){view=v;const nv=document.getElementById('mainNav');if(nv)nv.classList.remove('open');render();}
 function toggleNavMore(){const nv=document.getElementById('mainNav');if(nv)nv.classList.toggle('open');}
@@ -1508,7 +1508,7 @@ function render(){
   const navViews=[...VIEWS.slice(0,-1),...extraViews,VIEWS[VIEWS.length-1]];
   document.getElementById('mainNav').innerHTML='<div class="navHead">Modul Sklad</div>'+navViews.map(([k,l])=>`<button data-k="${k}" class="${view===k?'active':''}" onclick="go('${k}')">${l}</button>`).join('')+'<button id="navMore" onclick="toggleNavMore()">☰ Více</button>';
   const n=computeAlerts().length;document.getElementById('aiCount').textContent=n?`(${n})`:'';
-  const fn={prehled:vPrehled,materialy:vMaterialy,sklady:vSklady,dodavatele:vDodavatele,zakaznici:vZakaznici,pozice:vPozice,regaly:vRegaly,prevody:vPrevody,strediska:vStrediska,zasoby:vZasoby,objednavky:vObjednavky,raynet:vRaynet,kusovniky:vKusovniky,zakazky:vZakazky,prijem:vPrijem,vydej:vVydej,spotreba:vSpotreba,expedice:vExpedice,dledit:vDlEdit,historie:vHistorie,zakaznikdetail:vZakaznikDetail,ukoly:vUkoly,ai:vAI,pristupy:vPristupy,nastaveni:vNastaveni}[view];
+  const fn={prehled:vPrehled,materialy:vMaterialy,sklady:vSklady,dodavatele:vDodavatele,zakaznici:vZakaznici,pozice:vPozice,regaly:vRegaly,prevody:vPrevody,strediska:vStrediska,zasoby:vZasoby,inventura:vInventura,objednavky:vObjednavky,raynet:vRaynet,kusovniky:vKusovniky,zakazky:vZakazky,prijem:vPrijem,vydej:vVydej,spotreba:vSpotreba,expedice:vExpedice,dledit:vDlEdit,historie:vHistorie,zakaznikdetail:vZakaznikDetail,ukoly:vUkoly,ai:vAI,pristupy:vPristupy,nastaveni:vNastaveni}[view];
   document.getElementById('app').innerHTML='';fn(document.getElementById('app'));
   fillCustList();
   if(offlineMode){document.querySelectorAll('#app input,#app select,#app textarea,#app button').forEach(x=>{if(x.id!=='cust_q')x.disabled=true;});}
@@ -2976,17 +2976,21 @@ function exportDlgOpen(ctx,kind,format){
   <form onsubmit="return exportDlgConfirm(event)">
   <p style="color:var(--mut)">Nejdřív platí filtry aktuálního pohledu (${ctx==='stock'?esc(stockFilterDesc()||'celý sklad'):esc(matFilterDesc()||'všechny materiály')}); rozsah níže z nich vybere položky do exportu.</p>
   <div><label>Rozsah položek</label><select id="ex_scope" onchange="exportDlgCount()">${EXPORT_SCOPES.map(([k,l])=>`<option value="${k}" ${k===defScope?'selected':''}>${l}</option>`).join('')}</select></div>
-  <p style="margin-top:10px">Počet položek do exportu: <b id="ex_count">${exportScopeCount(ctx,defScope)}</b></p>
+  ${kind==='inventura'?`<div style="margin-top:10px"><label style="display:flex;gap:8px;align-items:flex-start;font-weight:400;cursor:pointer"><input type="checkbox" id="ex_zero" checked onchange="exportDlgCount()" style="width:auto;min-height:0;flex:0 0 auto;margin-top:3px"><span>Zahrnout i materiály se stavem 0 bez šarže (v soupisce s množstvím 0, aby šly fyzicky ověřit – „druhý list" postupu inventury). Výchozí: zahrnuty.</span></label></div>`:''}
+  <p style="margin-top:10px">Počet položek do exportu: <b id="ex_count">${kind==='inventura'?invExportRows(defScope,true).length:exportScopeCount(ctx,defScope)}</b></p>
   <div class="row" style="margin-top:12px"><button class="btn add" type="submit">Exportovat</button></div>
   </form>`);
 }
-function exportDlgCount(){const sel=document.getElementById('ex_scope');const c=document.getElementById('ex_count');if(sel&&c&&exportDlgCtx){exportDlgCtx.scope=sel.value;c.textContent=exportScopeCount(exportDlgCtx.ctx,sel.value);}}
+function exportDlgCount(){const sel=document.getElementById('ex_scope');const c=document.getElementById('ex_count');if(sel&&c&&exportDlgCtx){exportDlgCtx.scope=sel.value;
+  if(exportDlgCtx.kind==='inventura'){const z=document.getElementById('ex_zero');c.textContent=invExportRows(sel.value,!!(z&&z.checked)).length;}
+  else c.textContent=exportScopeCount(exportDlgCtx.ctx,sel.value);}}
 function exportDlgConfirm(e){
   e.preventDefault();if(!exportDlgCtx)return false;
   const sel=document.getElementById('ex_scope');const scope=sel?sel.value:exportDlgCtx.scope;
+  const zEl=document.getElementById('ex_zero');const opts={includeZero:!!(zEl&&zEl.checked)};
   const ctx=exportDlgCtx;exportDlgCtx=null;
   const d=document.getElementById('dlg');if(d&&d.open)d.close();
-  if(ctx.ctx==='stock'){if(ctx.format==='excel')exportStockExcel(ctx.kind,scope);else printStockList(ctx.kind,scope);}
+  if(ctx.ctx==='stock'){if(ctx.format==='excel')exportStockExcel(ctx.kind,scope,opts);else printStockList(ctx.kind,scope,opts);}
   else{if(ctx.format==='excel')exportMaterialsExcel(scope);else printMaterialsList(scope);}
   return false;
 }
@@ -3014,28 +3018,105 @@ function stockFilterDesc(){
   if(stockPlaceFilter)p.push(stockPlaceFilter==='__none'?'fyzické místo neurčeno':'fyzické místo '+stockPlaceFilter);
   return p.join(' · ');
 }
-function stockExportAoa(kind,scope){ /* scope (v20): all/stock/zero/noprice/withprice; bez scope = dosavadní chování (jen množství > 0) */
+/* ---------- Inventura: fyzické řazení soupisky a nulové materiály (v21) ----------
+   Postup inventury (Eliška Petrovská): počítá se po řadách palet od začátku
+   do konce, soupiska se proto řadí FYZICKY, aby se podle ní dalo chodit:
+   fyzické místo → oblast/zóna pozice → regál → pozice → materiál.
+   Záznamy bez pozice jdou na konec své skupiny (místa) a značí se „bez pozice".
+   U šarží je „oblastí" zóna její pozice (DB.positions.zone) – jiný údaj o oblasti
+   šarže nemají; regál se odvozuje z kódu pozice stejně jako v Regálech (regalOf). */
+function invPosOf(l){return DB.positions.find(p=>p.id===l.positionId)||null;}
+function invPlaceOf(l){return l.place||((invPosOf(l)||{}).place)||'';}
+function invAreaOf(l){const p=invPosOf(l);return p?(p.zone||''):'';}
+function invPosCode(l){const p=invPosOf(l);return p?p.code:'';}
+const INV_LAST='\uffff';
+function invLotSortKey(l){
+  const m=mat(l.materialId);const place=invPlaceOf(l);const pc=invPosCode(l);
+  let plIdx=place?placesList().indexOf(place):999;if(plIdx<0)plIdx=500;
+  /* pořadí: místo → (bez pozice až na konec skupiny místa) → oblast → regál → pozice → materiál */
+  return [plIdx,pc?0:1,invAreaOf(l),pc?regalOf(pc):INV_LAST,pc||INV_LAST,((m?m.name:'')+' '+(m?m.sku:'')).toLowerCase()];
+}
+function invCmpKey(a,b){for(let i=0;i<a.length;i++){const x=a[i],y=b[i];if(typeof x==='number'&&typeof y==='number'){if(x!==y)return x<y?-1:1;}else{const c=String(x).localeCompare(String(y),'cs',{numeric:true});if(c!==0)return c;}}return 0;} /* numeric:true → pozice A2 se řadí před A10 */
+function invSortLots(lots){return lots.slice().sort((x,y)=>invCmpKey(invLotSortKey(x),invLotSortKey(y))||String(x.batch||'').localeCompare(String(y.batch||''),'cs'));}
+function invGroupKeyOf(place,area,regal){return (place||'')+'|'+(area||'')+'|'+(regal||'');}
+function invGroupLabel(place,area,regal){return (place||'Fyzické místo neurčeno')+(area?' · oblast '+area:'')+(regal?' · regál '+regal:' · řada pozic');}
+/* Materiály se stavem 0 a úplně bez šarže – „druhý list" postupu inventury.
+   Bez nich by se materiál, který v seznamu chybí, nedal fyzicky ověřit.
+   Respektují stejné filtry pohledu jako šarže (sklad/vlastník/konkrétní materiál);
+   při filtru na konkrétní fyzické místo nebo pozici/šarži se nezahrnují (místo
+   ani pozici nemají), při filtru „bez určeného místa" ano. */
+function invZeroMaterials(){
+  if(stockPlaceFilter&&stockPlaceFilter!=='__none')return [];
+  if(stockFilter&&(stockFilter.positionId||stockFilter.batch))return [];
+  const inBase=new Set(stockBaseLots().map(l=>l.materialId));
+  return DB.materials.filter(m=>{
+    if(inBase.has(m.id))return false;
+    if(stockRaw(m.id)>0)return false;
+    if(stockFilter&&stockFilter.materialId&&stockFilter.materialId!==m.id)return false;
+    if(stockWhFilter&&m.sklad!==stockWhFilter)return false;
+    if(stockOwnerFilter==='mpack'&&m.ownerType==='zakaznik')return false;
+    if(stockOwnerFilter==='zakaznik'&&m.ownerType!=='zakaznik')return false;
+    return true;
+  }).slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'cs'));
+}
+/* Jednotné řádky inventurní soupisky pro exporty: šarže seřazené fyzicky
+   + (volitelně) nulové materiály na konci. Rozsah „Jen se zásobou" a „Jen
+   s nákupní cenou" nulové materiály nikdy nezahrnuje (nemají zásobu ani cenu). */
+function invExportRows(scope,includeZero){
+  const rows=invSortLots(stockScopeLots(scope)).map(l=>({zero:false,lot:l,mat:mat(l.materialId)}));
+  if(includeZero&&scope!=='stock'&&scope!=='withprice')invZeroMaterials().forEach(m=>rows.push({zero:true,lot:null,mat:m}));
+  return rows;
+}
+function stockExportAoa(kind,scope,opts){ /* scope (v20): all/stock/zero/noprice/withprice; bez scope = dosavadní chování (jen množství > 0). opts.includeZero (v21) jen pro inventuru. */
   const inv=kind==='inventura';
+  if(inv){ /* v21: soupiska řazená fyzicky (místo → oblast → regál → pozice), volitelně i nulové materiály, sloupce příznaků k ručnímu zápisu */
+    const head=['Kód materiálu','Název','Sklad','Fyzické místo','Oblast / zóna','Regál','Pozice','Šarže','Expirace','Množství','Jednotka','Nákupní cena (Kč)','Hodnota (Kč)','Vlastník','Skutečně napočítáno','Rozdíl','Spočítáno','Olepeno etiketou','K likvidaci','Poznámka'];
+    const aoa=[head];let totVal=0;
+    invExportRows(scope||'stock',!!(opts&&opts.includeZero)).forEach(r=>{
+      if(r.zero){const m=r.mat;aoa.push([m.sku,m.name,whLabel(m.sklad),'','','','bez pozice','','',0,m.unit,'','',m.ownerType==='zakaznik'?(m.ownerName||'Zákazník'):'M-Pack','','','','','','']);return;}
+      const l=r.lot,m=r.mat;if(!m)return;const pr=lotUnitPrice(l);const val=pr>0?Math.round(l.qty*pr*100)/100:null;if(val!=null)totVal+=val;const pc=invPosCode(l);
+      aoa.push([m.sku,m.name,whLabel(m.sklad),invPlaceOf(l),invAreaOf(l),pc?regalOf(pc):'',pc||'bez pozice',l.batch||'',expLabel(l),l.qty,m.unit,pr>0?pr:'',val==null?'':val,m.ownerType==='zakaznik'?(m.ownerName||'Zákazník'):'M-Pack','','','','','','']);
+    });
+    const t=['Celková hodnota oceněných zásob (Kč)'];while(t.length<12)t.push('');t.push(Math.round(totVal*100)/100);while(t.length<20)t.push('');
+    aoa.push([]);aoa.push(t);
+    return aoa;
+  }
   const head=['Kód materiálu','Název','Sklad','Fyzické místo','Pozice','Šarže','Expirace','Množství','Jednotka','Nákupní cena (Kč)','Hodnota (Kč)','Vlastník'];
-  if(inv)head.push('Skutečně napočítáno','Rozdíl');
   const aoa=[head];let totVal=0;
   stockScopeLots(scope||'stock').forEach(l=>{const m=mat(l.materialId);if(!m)return;const pr=lotUnitPrice(l);const val=pr>0?Math.round(l.qty*pr*100)/100:null;if(val!=null)totVal+=val;
     const row=[m.sku,m.name,whLabel(m.sklad),l.place||'',posName(l.positionId),l.batch||'',expLabel(l),l.qty,m.unit,pr>0?pr:'',val==null?'':val,m.ownerType==='zakaznik'?(m.ownerName||'Zákazník'):'M-Pack'];
-    if(inv)row.push('','');aoa.push(row);});
-  const t=['Celková hodnota oceněných zásob (Kč)'];while(t.length<10)t.push('');t.push(Math.round(totVal*100)/100);if(inv)t.push('','');
+    aoa.push(row);});
+  const t=['Celková hodnota oceněných zásob (Kč)'];while(t.length<10)t.push('');t.push(Math.round(totVal*100)/100);
   aoa.push([]);aoa.push(t);
   return aoa;
 }
-async function exportStockExcel(kind,scope){
+async function exportStockExcel(kind,scope,opts){
   scope=scope||'stock';
-  const aoa=stockExportAoa(kind,scope);
+  const aoa=stockExportAoa(kind,scope,opts);
   const f=await exportAoaToExcel((kind==='inventura'?'inventura-zasob':'stav-zasob')+exportScopeSuffix(scope)+'-'+today()+'.xlsx',kind==='inventura'?'Inventura':'Zásoby',aoa);
-  auditLog('Zásoby','exportoval',kind==='inventura'?'Inventura zásob':'Stav zásob','Export '+(kind==='inventura'?'inventurní soupisky':'stavu zásob')+' do '+(f==='xlsx'?'Excelu (.xlsx)':'CSV')+': '+(aoa.length-3)+' řádků šarží, rozsah: '+exportScopeLabel(scope)+(stockFilterDesc()?' (filtr: '+stockFilterDesc()+')':'')+'.','');
+  auditLog('Zásoby','exportoval',kind==='inventura'?'Inventura zásob':'Stav zásob','Export '+(kind==='inventura'?'inventurní soupisky':'stavu zásob')+' do '+(f==='xlsx'?'Excelu (.xlsx)':'CSV')+': '+(aoa.length-3)+' řádků, rozsah: '+exportScopeLabel(scope)+((kind==='inventura'&&opts&&opts.includeZero)?', vč. materiálů se stavem 0 bez šarže':'')+(stockFilterDesc()?' (filtr: '+stockFilterDesc()+')':'')+'.','');
   save();return f;
 }
-function printStockList(kind,scope){
+function printStockList(kind,scope,opts){
   const inv=kind==='inventura';
   scope=scope||'stock';
+  if(inv){ /* v21: tisková soupiska řazená fyzicky se záhlavími skupin (místo · oblast · regál), příznaky k odškrtnutí na papíře */
+    const erows=invExportRows(scope,!!(opts&&opts.includeZero));
+    let prevGroup=null,rowsHtml='',totVal=0;
+    erows.forEach(r=>{
+      if(r.zero){if(prevGroup!=='ZERO'){prevGroup='ZERO';rowsHtml+=`<tr><td colspan="16" style="background:#e8e8e8;font-weight:700">Materiály se stavem 0 bez šarže – fyzicky ověřit, zda opravdu nejsou skladem</td></tr>`;}
+        const m=r.mat;rowsHtml+=`<tr><td>${esc(m.sku)}</td><td>${esc(m.name)}</td><td>${esc(whLabel(m.sklad))}</td><td>—</td><td>bez pozice</td><td></td><td></td><td style="text-align:right">0 ${esc(m.unit)}</td><td></td><td></td><td></td><td></td><td style="text-align:center">☐</td><td style="text-align:center">☐</td><td></td><td></td></tr>`;return;}
+      const l=r.lot,m=r.mat;if(!m)return;const pr=lotUnitPrice(l);if(pr>0)totVal+=l.qty*pr;const pc=invPosCode(l);
+      const gk=invGroupKeyOf(invPlaceOf(l),invAreaOf(l),pc?regalOf(pc):'');
+      if(gk!==prevGroup){prevGroup=gk;rowsHtml+=`<tr><td colspan="16" style="background:#e8e8e8;font-weight:700">${esc(invGroupLabel(invPlaceOf(l),invAreaOf(l),pc?regalOf(pc):''))}</td></tr>`;}
+      rowsHtml+=`<tr><td>${esc(m.sku)}</td><td>${esc(m.name)}</td><td>${esc(whLabel(m.sklad))}</td><td>${esc(invPlaceOf(l)||'neurčeno')}</td><td>${esc(pc||'bez pozice')}</td><td>${esc(l.batch||'')}</td><td>${esc(expLabel(l))}</td><td style="text-align:right">${fmt(l.qty)} ${esc(m.unit)}</td><td style="text-align:right">${pr>0?fmt(pr):''}</td><td style="text-align:right">${pr>0?fmt(l.qty*pr):''}</td><td></td><td></td><td style="text-align:center">☐</td><td style="text-align:center">☐</td><td></td><td></td></tr>`;});
+    printReportHtml('Inventurní soupiska zásob',
+      `<p style="font-size:12.5px">Filtr: ${esc(stockFilterDesc()||'celý sklad')} · rozsah: <b>${esc(exportScopeLabel(scope))}</b>${opts&&opts.includeZero?' · vč. materiálů se stavem 0 bez šarže':''} · řádků: ${erows.length} · soupiska je seřazená fyzicky podle umístění (místo → oblast → regál → pozice), aby se podle ní dalo chodit skladem · celková hodnota oceněných zásob: <b>${fmt(totVal)} Kč</b>.</p>`,
+      printTableHtml(['Kód','Název','Sklad','Fyzické místo','Pozice','Šarže','Expirace','Množství','Nák. cena','Hodnota','Skutečně napočítáno','Rozdíl','Spočítáno','Olepeno','K likvidaci','Poznámka'],rowsHtml),
+      `<div style="display:flex;gap:50px;margin-top:36px"><div style="flex:1;border-top:1px solid #000;padding-top:5px;font-size:12px;max-width:240px">Inventuru provedl (jméno, podpis)</div><div style="flex:1;border-top:1px solid #000;padding-top:5px;font-size:12px;max-width:240px">Kontroloval (jméno, podpis)</div></div>`);
+    auditLog('Zásoby','exportoval','Inventura zásob','Tisk/PDF inventurní soupisky: '+erows.length+' řádků (fyzické řazení podle umístění), rozsah: '+exportScopeLabel(scope)+((opts&&opts.includeZero)?', vč. materiálů se stavem 0 bez šarže':'')+(stockFilterDesc()?' (filtr: '+stockFilterDesc()+')':'')+'.','');
+    save();return;
+  }
   const lots=stockScopeLots(scope);
   const rows=lots.map(l=>{const m=mat(l.materialId);if(!m)return '';const pr=lotUnitPrice(l);return `<tr><td>${esc(m.sku)}</td><td>${esc(m.name)}</td><td>${esc(whLabel(m.sklad))}</td><td>${esc(l.place||'neurčeno')}</td><td>${esc(posName(l.positionId))}</td><td>${esc(l.batch||'')}</td><td>${esc(expLabel(l))}</td><td style="text-align:right">${fmt(l.qty)} ${esc(m.unit)}</td><td style="text-align:right">${pr>0?fmt(pr):''}</td><td style="text-align:right">${pr>0?fmt(l.qty*pr):''}</td>${inv?'<td></td><td></td>':''}</tr>`;}).join('');
   const heads=['Kód','Název','Sklad','Fyzické místo','Pozice','Šarže','Expirace','Množství','Nák. cena','Hodnota'].concat(inv?['Skutečně napočítáno','Rozdíl']:[]);
@@ -3071,6 +3152,167 @@ function printMaterialsList(scope){
     `<div style="margin-top:30px;border-top:1px solid #000;padding-top:5px;font-size:12px;max-width:240px">Vytiskl / podpis</div>`);
   auditLog('Materiály','exportoval','Seznam materiálů','Tisk/PDF seznamu materiálů: '+list.length+' materiálů, rozsah: '+exportScopeLabel(scope)+((matWhFilter||matQ||matPlaceFilter)?' (po filtru: '+matFilterDesc()+')':'')+'.','');
   save();
+}
+
+/* ================= INVENTURA ZÁSOB (v21) =================
+   Příprava skladu na inventuru podle postupu Elišky Petrovské:
+   - soupiska běhu je snímek šarží seřazený FYZICKY (místo → oblast → regál →
+     pozice → materiál), aby se podle ní dalo chodit; záznamy bez pozice jsou
+     na konci své skupiny a označené „bez pozice",
+   - v soupisce jsou i materiály se stavem 0 bez šarže („druhý list" postupu),
+     aby šly fyzicky ověřit a případně dopočítat,
+   - u každého řádku se zapisuje přímo v tabulce: Skutečně napočítáno
+     (+ dopočítaný Rozdíl), příznaky Spočítáno / Olepeno etiketou /
+     K likvidaci (+ poznámka k likvidaci – stačí počet palet/kartonů)
+     a Poznámka řádku (postup chce např. u Katjes psát šarži do poznámky),
+   - skupina (místo/oblast/regál) se označí jako spočítaná jedním kliknutím,
+   - seznam „k likvidaci" jde exportovat samostatně (podklad pro předání
+     do ALVY podle postupu),
+   - POCTIVĚ: rozdíly inventury zásoby SAMY NEPŘEPISUJÍ – jen se evidují
+     a zvýrazní; korekce zásob se dělá běžným dokladem s důvodem (příjemka,
+     výdejka, oprava šarže), jak je v systému zavedeno. */
+function invRuns(){if(!Array.isArray(DB.inventories))DB.inventories=[];return DB.inventories;}
+function invRunById(id){return invRuns().find(r=>r.id===id);}
+function nextInvNumber(){if(!DB.seq)DB.seq={};DB.seq.inv=(DB.seq.inv||0)+1;return 'INV-'+new Date().getFullYear()+'-'+String(DB.seq.inv).padStart(5,'0');}
+function invCanEdit(){return can('prijem')||can('vydej')||can('spotreba');}
+function invGuard(){if(invCanEdit())return true;alert('Na práci s inventurou nemáte oprávnění – je potřeba právo Příjem, Výdej nebo Spotřeba a odpisy. Práva nastavuje ředitel v sekci Přístupy.');return false;}
+function invRowFromLot(l){const m=mat(l.materialId);const pc=invPosCode(l);return {key:'lot:'+l.id,lotId:l.id,materialId:l.materialId,sku:m?m.sku:'',name:m?m.name:'',sklad:m?m.sklad:'',place:invPlaceOf(l),area:invAreaOf(l),regal:pc?regalOf(pc):'',position:pc,batch:l.batch||'',expiry:l.expiry?expLabel(l):'',qty:l.qty,unit:m?m.unit:'',price:lotUnitPrice(l),countedQty:null,counted:false,labeled:false,disposal:false,disposalNote:'',note:''};}
+function invRowFromMat(m){return {key:'mat:'+m.id,lotId:null,materialId:m.id,sku:m.sku,name:m.name,sklad:m.sklad,place:'',area:'',regal:'',position:'',batch:'',expiry:'',qty:0,unit:m.unit,price:0,countedQty:null,counted:false,labeled:false,disposal:false,disposalNote:'',note:''};}
+function invBuildRows(){const rows=invSortLots(stockBaseLots()).map(invRowFromLot);invZeroMaterials().forEach(m=>rows.push(invRowFromMat(m)));return rows;}
+function invRowGroupKey(r){return r.lotId?invGroupKeyOf(r.place,r.area,r.regal):'ZERO';}
+function invRowGroupLabel(r){return r.lotId?invGroupLabel(r.place,r.area,r.regal):'Materiály se stavem 0 bez šarže – fyzicky ověřit, zda opravdu nejsou skladem';}
+function invProgressText(run){const c=run.rows.filter(r=>r.counted).length;const d=run.rows.filter(r=>r.disposal).length;const df=run.rows.filter(r=>r.countedQty!=null&&Math.round((r.countedQty-r.qty)*100)/100!==0).length;return 'Spočítáno '+c+' z '+run.rows.length+' řádků · k likvidaci '+d+' · řádků s rozdílem '+df;}
+function invProgressUpdate(run){const e=document.getElementById('invprog_'+run.id);if(e)e.textContent=invProgressText(run);}
+function invDiffHtml(r){if(r.countedQty==null)return '<span style="color:var(--mut)">—</span>';const d=Math.round((r.countedQty-r.qty)*100)/100;if(d===0)return '<span class="pill ok">0</span>';return '<span class="pill '+(d>0?'warn':'bad')+'">'+(d>0?'+':'')+fmt(d)+'</span>';}
+function invDomId(key){return String(key).replace(/[^a-zA-Z0-9]/g,'_');}
+let invOpenId=null;
+function invCreateRun(){
+  if(!invGuard())return;
+  const dateEl=document.getElementById('inv_date');const cntEl=document.getElementById('inv_counter');
+  const rows=invBuildRows();
+  if(!rows.length){alert('Soupiska je prázdná – v aktuálním rozsahu nejsou žádné zásoby ani materiály k inventuře.');return;}
+  const run={id:uid(),code:nextInvNumber(),date:(dateEl&&dateEl.value)||today(),createdAt:new Date().toISOString(),createdBy:currentUserEmail(),counter:(cntEl&&cntEl.value)||userDisplayName(currentUserEmail()),status:'otevřená',filterDesc:stockFilterDesc()||'celý sklad',rows:rows};
+  invRuns().push(run);invOpenId=run.id;
+  auditLog('Inventura','vytvořil',run.code,'Založena inventura '+run.code+' k '+run.date+': '+rows.length+' řádků soupisky (z toho '+rows.filter(r=>!r.lotId).length+' materiálů se stavem 0 bez šarže), počítá: '+run.counter+', rozsah: '+run.filterDesc+'.',run.id);
+  save();render();
+}
+function invSetQty(id,key,v){
+  const run=invRunById(id);if(!run||run.status!=='otevřená'||!invCanEdit())return;const r=run.rows.find(x=>x.key===key);if(!r)return;
+  const nv=v===''?null:+v;r.countedQty=(nv==null||isNaN(nv))?null:nv;
+  if(r.countedQty!=null)r.counted=true;
+  const d=document.getElementById('invdiff_'+invDomId(key));if(d)d.innerHTML=invDiffHtml(r);
+  const cb=document.getElementById('invchk_'+invDomId(key));if(cb&&r.counted)cb.checked=true;
+  invProgressUpdate(run);save();
+}
+function invSetFlag(id,key,flag,checked){
+  const run=invRunById(id);if(!run||run.status!=='otevřená'||!invCanEdit())return;const r=run.rows.find(x=>x.key===key);if(!r)return;
+  r[flag]=!!checked;invProgressUpdate(run);save();
+}
+function invSetNote(id,key,field,v){
+  const run=invRunById(id);if(!run||run.status!=='otevřená'||!invCanEdit())return;const r=run.rows.find(x=>x.key===key);if(!r)return;
+  r[field]=v;save();
+}
+function invMarkGroup(id,firstKey){
+  if(!invGuard())return;
+  const run=invRunById(id);if(!run||run.status!=='otevřená')return;const first=run.rows.find(x=>x.key===firstKey);if(!first)return;
+  const gk=invRowGroupKey(first);let n=0;
+  run.rows.forEach(r=>{if(invRowGroupKey(r)===gk&&!r.counted){r.counted=true;n++;}});
+  auditLog('Inventura','upravil',run.code,'Skupina „'+invRowGroupLabel(first)+'" označena jako spočítaná ('+n+' řádků) v inventuře '+run.code+'.',run.id);
+  save();render();
+}
+function invSetStatus(id){
+  if(!invGuard())return;
+  const run=invRunById(id);if(!run)return;
+  run.status=run.status==='otevřená'?'uzavřená':'otevřená';
+  auditLog('Inventura',run.status==='uzavřená'?'uzavřel':'otevřel',run.code,'Inventura '+run.code+' byla '+(run.status==='uzavřená'?'uzavřena':'znovu otevřena')+'. '+invProgressText(run)+'.',run.id);
+  save();render();
+}
+function invDeleteRun(id){
+  if(!guard('mazani'))return;
+  const run=invRunById(id);if(!run)return;
+  if(!confirm('Opravdu smazat inventuru '+run.code+'? Smaže se celá soupiska s napočítanými hodnotami a příznaky. Akce se zapíše do Historie změn.'))return;
+  DB.inventories=invRuns().filter(r=>r.id!==id);if(invOpenId===id)invOpenId=null;
+  auditLog('Inventura','smazal',run.code,'Smazána inventura '+run.code+' ('+run.rows.length+' řádků).',id);
+  save();render();
+}
+function invRunAoa(run){
+  const head=['Kód materiálu','Název','Sklad','Fyzické místo','Oblast / zóna','Regál','Pozice','Šarže','Expirace','Množství (systém)','Jednotka','Skutečně napočítáno','Rozdíl','Spočítáno','Olepeno etiketou','K likvidaci','Poznámka','Poznámka k likvidaci'];
+  const aoa=[['Inventura '+run.code+' · datum '+run.date+' · počítá: '+run.counter+' · rozsah: '+run.filterDesc+' · stav: '+run.status],head];
+  run.rows.forEach(r=>{aoa.push([r.sku,r.name,whLabel(r.sklad),r.place||'',r.area||'',r.regal||'',r.position||'bez pozice',r.batch||'',r.expiry||'',r.qty,r.unit,r.countedQty==null?'':r.countedQty,r.countedQty==null?'':Math.round((r.countedQty-r.qty)*100)/100,r.counted?'ano':'ne',r.labeled?'ano':'ne',r.disposal?'ano':'ne',r.note||'',r.disposalNote||'']);});
+  aoa.push([]);aoa.push(['Řádků soupisky: '+run.rows.length+' · '+invProgressText(run)]);
+  return aoa;
+}
+async function invRunExcel(id){const run=invRunById(id);if(!run)return;const aoa=invRunAoa(run);const f=await exportAoaToExcel('inventura-'+run.code+'-'+run.date+'.xlsx','Inventura',aoa);auditLog('Inventura','exportoval',run.code,'Export inventury '+run.code+' do '+(f==='xlsx'?'Excelu (.xlsx)':'CSV')+': '+run.rows.length+' řádků vč. napočítaných množství, rozdílů a příznaků.','');save();return f;}
+function invRunPrint(id){
+  const run=invRunById(id);if(!run)return;
+  let prevGroup=null,rowsHtml='';
+  run.rows.forEach(r=>{const gk=invRowGroupKey(r);
+    if(gk!==prevGroup){prevGroup=gk;rowsHtml+=`<tr><td colspan="13" style="background:#e8e8e8;font-weight:700">${esc(invRowGroupLabel(r))}</td></tr>`;}
+    rowsHtml+=`<tr><td>${esc(r.sku)}</td><td>${esc(r.name)}</td><td>${esc(r.position||'bez pozice')}</td><td>${esc(r.batch||'')}</td><td>${esc(r.expiry||'')}</td><td style="text-align:right">${fmt(r.qty)} ${esc(r.unit)}</td><td style="text-align:right">${r.countedQty==null?'':fmt(r.countedQty)}</td><td style="text-align:right">${r.countedQty==null?'':fmt(r.countedQty-r.qty)}</td><td style="text-align:center">${r.counted?'✓':'—'}</td><td style="text-align:center">${r.labeled?'✓':'—'}</td><td style="text-align:center">${r.disposal?'✓':''}</td><td>${esc(r.note||'')}</td><td>${esc(r.disposalNote||'')}</td></tr>`;});
+  printReportHtml('Inventurní soupiska '+run.code,
+    `<p style="font-size:12.5px">Datum: ${esc(run.date)} · počítá: <b>${esc(run.counter)}</b> · rozsah: ${esc(run.filterDesc)} · stav: ${esc(run.status)} · ${esc(invProgressText(run))} · soupiska je seřazená fyzicky podle umístění (místo → oblast → regál → pozice).</p>`,
+    printTableHtml(['Kód','Název','Pozice','Šarže','Expirace','Množství (systém)','Skutečně napočítáno','Rozdíl','Spočítáno','Olepeno','K likvidaci','Poznámka','Poznámka k likvidaci'],rowsHtml),
+    `<div style="display:flex;gap:50px;margin-top:36px"><div style="flex:1;border-top:1px solid #000;padding-top:5px;font-size:12px;max-width:240px">Inventuru provedl: ${esc(run.counter)} (podpis)</div><div style="flex:1;border-top:1px solid #000;padding-top:5px;font-size:12px;max-width:240px">Kontroloval (jméno, podpis)</div></div>`);
+  auditLog('Inventura','exportoval',run.code,'Tisk/PDF inventury '+run.code+': '+run.rows.length+' řádků vč. příznaků.','');save();
+}
+function invDisposalAoa(run){
+  const head=['Kód materiálu','Název','Sklad','Fyzické místo','Pozice','Šarže','Množství','Jednotka','Poznámka k likvidaci','Poznámka'];
+  const aoa=[['Materiál k likvidaci – inventura '+run.code+' · datum '+run.date+' · podklad pro předání do ALVY'],head];
+  run.rows.filter(r=>r.disposal).forEach(r=>aoa.push([r.sku,r.name,whLabel(r.sklad),r.place||'',r.position||'bez pozice',r.batch||'',r.qty,r.unit,r.disposalNote||'',r.note||'']));
+  return aoa;
+}
+async function invDisposalExcel(id){const run=invRunById(id);if(!run)return;const n=run.rows.filter(r=>r.disposal).length;const aoa=invDisposalAoa(run);const f=await exportAoaToExcel('k-likvidaci-'+run.code+'-'+run.date+'.xlsx','K likvidaci',aoa);auditLog('Inventura','exportoval',run.code,'Export seznamu k likvidaci z inventury '+run.code+' do '+(f==='xlsx'?'Excelu (.xlsx)':'CSV')+': '+n+' řádků (podklad pro předání do ALVY).','');save();return f;}
+function invDisposalPrint(id){
+  const run=invRunById(id);if(!run)return;const rows=run.rows.filter(r=>r.disposal);
+  const rowsHtml=rows.map(r=>`<tr><td>${esc(r.sku)}</td><td>${esc(r.name)}</td><td>${esc(whLabel(r.sklad))}</td><td>${esc(r.place||'')}</td><td>${esc(r.position||'bez pozice')}</td><td>${esc(r.batch||'')}</td><td style="text-align:right">${fmt(r.qty)} ${esc(r.unit)}</td><td>${esc(r.disposalNote||'')}</td><td>${esc(r.note||'')}</td></tr>`).join('');
+  printReportHtml('Materiál k likvidaci – inventura '+run.code,
+    `<p style="font-size:12.5px">Datum inventury: ${esc(run.date)} · počítá: <b>${esc(run.counter)}</b> · řádků k likvidaci: ${rows.length} · podklad pro předání do ALVY podle postupu inventury (u materiálu k likvidaci stačí počet palet/kartonů v poznámce).</p>`,
+    printTableHtml(['Kód','Název','Sklad','Fyzické místo','Pozice','Šarže','Množství','Poznámka k likvidaci','Poznámka'],rowsHtml),
+    `<div style="display:flex;gap:50px;margin-top:36px"><div style="flex:1;border-top:1px solid #000;padding-top:5px;font-size:12px;max-width:240px">Inventuru provedl: ${esc(run.counter)} (podpis)</div><div style="flex:1;border-top:1px solid #000;padding-top:5px;font-size:12px;max-width:240px">Převzal (jméno, podpis)</div></div>`);
+  auditLog('Inventura','exportoval',run.code,'Tisk/PDF seznamu k likvidaci z inventury '+run.code+': '+rows.length+' řádků.','');save();
+}
+function invRunDetailHtml(run){
+  const dis=run.status!=='otevřená'||!invCanEdit();
+  const groupBlocks=[];let cur=null;
+  run.rows.forEach(r=>{const gk=invRowGroupKey(r);if(!cur||cur.key!==gk){cur={key:gk,label:invRowGroupLabel(r),firstKey:r.key,rows:[]};groupBlocks.push(cur);}cur.rows.push(r);});
+  const groupsHtml=groupBlocks.map(g=>`<div class="card"><h3>📍 ${esc(g.label)} <span style="color:var(--mut);font-weight:400">(${g.rows.length} řádků)</span>${run.status==='otevřená'&&invCanEdit()?` <button class="btn small sec" onclick="invMarkGroup('${run.id}','${g.firstKey}')">✔ Označit skupinu jako spočítanou</button>`:''}</h3>
+  ${table(['Pozice','Materiál','Šarže','Expirace','Systém','Skutečně napočítáno','Rozdíl','Spočítáno','Olepeno','K likvidaci','Poznámky'],g.rows.map(r=>`<tr>
+    <td>${r.position?esc(r.position):'<span class="pill warn">bez pozice</span>'}</td>
+    <td>${esc(r.name)}<br><span style="color:var(--mut)">${esc(r.sku)} · sklad ${esc(whLabel(r.sklad))}</span></td>
+    <td>${esc(r.batch||'—')}</td><td>${esc(r.expiry||'—')}</td>
+    <td class="num">${fmt(r.qty)} ${esc(r.unit)}</td>
+    <td><input type="number" step="any" style="min-width:96px" value="${r.countedQty==null?'':r.countedQty}" ${dis?'disabled':''} onchange="invSetQty('${run.id}','${r.key}',this.value)"></td>
+    <td id="invdiff_${invDomId(r.key)}">${invDiffHtml(r)}</td>
+    <td style="text-align:center"><input type="checkbox" id="invchk_${invDomId(r.key)}" style="width:auto;min-height:0" ${r.counted?'checked':''} ${dis?'disabled':''} onchange="invSetFlag('${run.id}','${r.key}','counted',this.checked)"></td>
+    <td style="text-align:center"><input type="checkbox" style="width:auto;min-height:0" ${r.labeled?'checked':''} ${dis?'disabled':''} onchange="invSetFlag('${run.id}','${r.key}','labeled',this.checked)"></td>
+    <td style="text-align:center"><input type="checkbox" style="width:auto;min-height:0" ${r.disposal?'checked':''} ${dis?'disabled':''} onchange="invSetFlag('${run.id}','${r.key}','disposal',this.checked)"></td>
+    <td><input value="${esc(r.note||'')}" placeholder="poznámka (u Katjes šarže)" ${dis?'disabled':''} onchange="invSetNote('${run.id}','${r.key}','note',this.value)">
+    <input value="${esc(r.disposalNote||'')}" placeholder="k likvidaci: počet palet/kartonů" ${dis?'disabled':''} onchange="invSetNote('${run.id}','${r.key}','disposalNote',this.value)"></td></tr>`).join(''))}
+  </div>`).join('');
+  return `<div class="card"><h3>Soupiska ${esc(run.code)} – ${esc(run.date)} · počítá ${esc(run.counter)} · stav: ${esc(run.status)}</h3>
+  <p id="invprog_${run.id}" style="color:var(--mut)">${esc(invProgressText(run))}</p>
+  <p><button class="btn sec" onclick="invRunExcel('${run.id}')">⬇️ Excel</button> <button class="btn sec" onclick="invRunPrint('${run.id}')">🖨 PDF / tisk</button> <button class="btn sec" onclick="invDisposalExcel('${run.id}')">⬇️ K likvidaci – Excel</button> <button class="btn sec" onclick="invDisposalPrint('${run.id}')">🖨 K likvidaci – tisk</button> <button class="btn sec" onclick="invSetStatus('${run.id}')">${run.status==='otevřená'?'Uzavřít inventuru':'Znovu otevřít'}</button></p>
+  <p style="color:var(--mut)">Zapisujte přímo do řádků – ukládá se průběžně. Po zadání napočítaného množství se řádek sám označí jako spočítaný a rozdíl se dopočítá. Rozdíly zásoby samy nepřepisují; korekce se dělá běžným dokladem s důvodem.</p></div>
+  ${groupsHtml}`;
+}
+function vInventura(el){
+  prodUsersLoad();
+  const runs=invRuns().slice().reverse();
+  const open=invOpenId?invRunById(invOpenId):null;
+  const meName=userDisplayName(currentUserEmail());
+  const names=[...new Set((prodUsers&&prodUsers.length?prodUsers.map(u=>u.name):[]).concat([meName]).filter(Boolean))];
+  el.innerHTML=`<h2>🧮 Inventura zásob</h2>
+  <div class="card"><h3>Nová inventura</h3>
+  <p style="color:var(--mut)">Soupiska se postaví z aktuálních zásob podle filtrů v Zásobách (<b>${esc(stockFilterDesc()||'celý sklad')}</b>) – šarže se seřadí fyzicky podle umístění (místo → oblast → regál → pozice), aby se podle ní dalo chodit skladem, a přidají se i materiály se stavem 0 bez šarže. Počítá se po řadách od začátku do konce, spočítané palety se olepí etiketou „inventura" a řádek se označí příznakem Olepeno.</p>
+  <div class="row"><div><label>Datum inventury</label><input id="inv_date" type="date" value="${today()}"></div>
+  <div><label>Kdo počítá (schválení uživatelé systému)</label><select id="inv_counter">${names.map(n=>`<option ${n===meName?'selected':''}>${esc(n)}</option>`).join('')}</select></div>
+  <div><label>&nbsp;</label><button class="btn add" onclick="invCreateRun()">＋ Založit inventuru</button></div></div>
+  <p style="color:var(--mut)">⚠️ Rozdíly z inventury <b>zásoby samy nepřepisují</b> – jen se evidují a zvýrazní. Korekce zásob se dělá běžným dokladem s důvodem (příjemka, výdejka, oprava šarže), jak je v systému zavedeno.</p></div>
+  <div class="card"><h3>Běhy inventur (${runs.length})</h3>
+  ${runs.length?table(['Číslo','Datum','Počítá','Rozsah','Řádků','Průběh','Stav',''],runs.map(r=>`<tr><td><b>${esc(r.code)}</b></td><td>${esc(r.date)}</td><td>${esc(r.counter)}</td><td>${esc(r.filterDesc)}</td><td>${r.rows.length}</td><td>${esc(invProgressText(r))}</td><td><span class="pill ${r.status==='otevřená'?'prog':'ok'}">${esc(r.status)}</span></td>
+  <td style="white-space:nowrap"><button class="btn small" onclick="invOpenId=invOpenId==='${r.id}'?null:'${r.id}';render()">${invOpenId===r.id?'Skrýt soupisku':'Otevřít soupisku'}</button> <button class="btn small sec" onclick="invRunExcel('${r.id}')">⬇️ Excel</button> <button class="btn small sec" onclick="invDisposalExcel('${r.id}')">K likvidaci</button> <button class="btn small danger" onclick="invDeleteRun('${r.id}')">Smazat</button></td></tr>`).join('')):'<div class="empty">Zatím žádná inventura. Založte první tlačítkem výše – soupiska se sama seřadí podle umístění ve skladu.</div>'}
+  </div>
+  ${open?invRunDetailHtml(open):''}`;
 }
 
 /* ================= KUSOVNÍKY ================= */
@@ -4795,7 +5037,7 @@ async function prodUsersLoad(){
     list=Object.keys(seen).sort().map(e=>({email:e,name:userDisplayName(e)}));
   }
   prodUsers=list;prodUsersLoading=false;
-  if(currentModule==='vyroba'){const d=document.getElementById('dlg');if(!(d&&d.open))render();}
+  if(currentModule==='vyroba'||view==='inventura'){const d=document.getElementById('dlg');if(!(d&&d.open))render();}
 }
 function prodUserOptions(sel){
   const list=prodUsers||[];const cur=sel||'';
