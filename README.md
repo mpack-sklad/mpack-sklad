@@ -8,11 +8,53 @@ Rozhodnutím ředitele (15. 12. 2026) je prioritou **dodělat modul SKLAD**; ost
 
 Statická PWA aplikace skladu podle zadání WMS AI PREMIUM (body 24–37). Celá aplikace je v jednom souboru `index.html` (vanilla JS, bez externích závislostí). Od této verze běží v **cloudovém režimu**: data se ukládají do sdílené databáze **Supabase** a vidí je všichni přihlášení zaměstnanci. Aplikace startuje **prázdná** – žádná ukázková data (kromě seznamu zákazníků z Raynetu, viz níže).
 
+## Opravy z auditu skladu (v23)
+Verze 23 zapracovává **kompletní audit skladu z 15. 12. 2026** (dokument `audit-skladu-2026-12-15.md` v dokumentech cíle M-PACK 360°) – část „Co dodělat", v pořadí důležitosti. Nařízení ředitele: opravit vše, bez chyb. Testy: nový harness `test-v23` (85 kontrol) + plná regrese harnessů v22 (56 kontrol) a v22b – vše prochází, `node --check` OK. Cache service workeru: `mpack-sklad-v23`. Žádné nové migrace ani seedy – nová pole dat se doplňují automaticky (`fixSettings()`, `emptyDB()`).
+
+**A1 – Auditní historie se už neztrácí.** Odstraněn ořez `AUDIT_MAX = 2000` (nejstarší záznamy se tiše zahazovaly). Nově: aktivní historie drží posledních **5 000** záznamů (`AUDIT_ACTIVE_MAX`) a starší se **přesouvají do archivu** `DB.auditArchive` – nikdy se nemažou. Historie změn i `auditTrail` (stopa dokladu) hledají v aktivní historii i v archivu; v pohledu Historie je vidět počet záznamů v archivu. Proč archiv a ne neomezený seznam: celý stav aplikace je jeden JSON dokument v Supabase – neomezená historie by dokument neomezeně zvětšovala a zpomalovala každé uložení i načtení. Archiv drží vše, jen mimo „horkou" část seznamu.
+
+**A2 – Blokované a prošlé šarže nejsou dostupné.** Nové pomocné funkce `lotBlocked/lotExpired/lotUsable`. `stockOf()` počítá jen použitelné šarže (fyzický součet dál ukazuje `stockRaw()`), `fefoLots()` blokované a prošlé nenabízí a výdej je odmítne i při přímém zadání (chyba s důvodem). V Zásobách jde šarži **zablokovat i odblokovat** (dialog s povinným důvodem, právo „Výdej", vše v historii); prošlé šarže mají pilulku PROŠLÁ EXPIRACE, blokované ⛔ BLOKOVÁNO. AI skladník u prošlé šarže navrhuje blokaci (ne výdej FEFO). MRP počítá jen s použitelnou zásobou a ukazuje sloupec „blokováno/prošlé – nepočítá se". Převod blokované šarže ji neslije do neblokované.
+
+**A3 – Schvalování nadspotřeby.** Nové právo **„Schvalování ve skladu (nadspotřeba, kusovníky)"** (`schvalovaniSkladu`). Spotřeba nad toleranci od uživatele bez tohoto práva vzniká se stavem **„čeká na schválení"** a vedoucí/ředitel ji v sekci Spotřeba schválí nebo zamítne jedním kliknutím (rozhodnutí i rozhodující jsou v historii). Přidáno **hromadné vyúčtování** zůstatků ve výrobě (tlačítko „Vyúčtovat zakázku" ve Spotřebě).
+
+**A4 – Úkoly podle rolí + eskalace.** Každý úkol má roli (skladník / vedoucí / obchodník / ředitel). Opožděná objednávka: po lhůtě v Nastavení (výchozí 3 dny) eskaluje na vedoucího, po dvojnásobku na ředitele; úkoly k případům ukazují pilulku ESCALACE. Nové úkoly: čekající schválení nadspotřeby a blokované šarže. Pohled Úkoly je seskupený podle rolí s filtrem včetně „Jen moje".
+
+**A5 – Offline dokončení operací.** Offline režim už není jen ke čtení: operace lze dokončit, změny se ukládají v zařízení a příznak se značí (`OFFLINE_DIRTY_KEY`). Po přihlášení aplikace změny **ověří proti cloudovým zásobám** (`offlineVerify` – výdeje, které už v cloudu nejde provést, jsou konflikty) a teprve po potvrzení uživatele je odešle; při konfliktu se offline změny zahodí s vysvětlením. Dokončené offline příjmy se hlásí jako upozornění ke kontrole zdvojení.
+
+**A6 – Objednávky.** Stav **„Po termínu" se nastavuje automaticky** (`ordersAutoLate`, jednou, se záznamem v historii). U objednávky je tlačítko ✉ pro e-mail dodavateli. Příjem kontroluje **odchylku ceny** proti objednávce (tolerance v Nastavení, výchozí 5 % – nad ní je povinný důvod odchylky) a varuje u objednávky po termínu. Tisk objednávky používá její měnu (dřív natvrdo CZK).
+
+**A7 – Hotové výrobky jako šarže.** Na kartě zakázky je tlačítko **„🏁 Naskladnit hotové výrobky"**: založí kartu materiálu výrobku (HOT-…) a skutečnou šarži s číslem šarže, pozicí a místem. Expedice z ní FEFO ubírá (spotřebované šarže výrobku se ukládají do DL záznamu), storno expedice množství vrací. V bilanci zakázky je **Dohledatelnost**: šarže výrobku → šarže spotřebovaných materiálů.
+
+**A8 – Doklady a e-podpis.** Dodací list má typy **Dodací list / Balicí list / Paletový list / Protokol o předání** (nadpis i editor), pole **hmotnost zásilky** a řádek prostého elektronického podpisu (jméno + datum) – poctivě označený, že **nejde o kvalifikovaný elektronický podpis**. U expedice je tlačítko ✉ (mailto návrh dodavateli dopravy/zákazníkovi; PDF si uživatel přiloží z tisku).
+
+**A9 – Kusovníky.** **Víceúrovňové kusovníky**: položka může být polotovar (jiný výrobek) a soupiska ho rekurzivně rozbalí (ochrana proti cyklu). Položka má **převod jednotek** (`conv`), **balení** (potřeba se zaokrouhlí nahoru na celé balení) a **alternativní materiál** – soupiska u něj ukazuje dostupnost a tlačítko „Vydat alternativu". Verze kusovníku mají **schvalování** (právo `schvalovaniSkladu`; aktivní verze přednostně schválená, staré verze bez příznaku platí jako schválené), **kopírování verze** a **import z Excelu** (A = skl. číslo nebo název, B = norma, C = základ, D = ztráta %). Soupiska má tlačítko **požadavku zákazníkovi** (mailto s chybějícími zákaznickými materiály) a **vychystávání** (picking příznak na zakázce).
+
+**A10 – AI skladník rozšířen.** MRP ukazuje **„Objednat nejpozději"** (termín výroby − dodací lhůta materiálu; lhůta se zadává na kartě materiálu) a **prognózu dojití zásoby** (průměrná spotřeba za 90 dní). Nová karta **Obrátkovost** (zásoba, pohyby za 90 dní, na kolik dní vystačí, „ležák" bez pohybu). Nový export **Podklady pro EKO-KOM a Intrastat** za měsíc (příjmy + expedice) – výslovně podklad, kódy nomenklatury aplikace nevymýšlí. OCR jazyky jsou nastavitelné (čeština + angličtina, volitelně němčina).
+
+**A11 – Střediska s náklady.** Sekce Střediska ukazuje náklady výdejů v Kč (celkem + aktuální měsíc, oceněno cenou šarže / cenou materiálu; neoceněné výdeje jsou v řádku přiznané).
+
+**A12 – Průvodce výdejem.** Ve formuláři výdeje je **živý kontrolní seznam** (účel ✓ / šarže FEFO ✓ / množství v rámci zásoby ✓) – záměrně ne vícekrokový průvodce, podle pravidla ředitele o jednoduchosti.
+
+**A13 – Příjem.** Povinnost fotodokumentace a QR etiket v průvodci příjmu jde v Nastavení vypnout (výchozí zapnuto) – krok se pak nekontroluje. Porovnání vlastník materiálu × zákazník zakázky je nově bez diakritiky a velikosti písmen.
+
+**B – Datové opravy (jen vratné).** V Nastavení je karta **„🧩 Chybí doplnit"** – přehledný seznam mezer (šarže bez místa/pozice, materiály se zásobou bez ceny a bez minima, nerozdělené garance, regálové záznamy bez šarže/MHD/množství, sklad ELKO bez pozic, skupiny názvů zákazníků) s odkazy do příslušných sekcí. **Sjednocení názvů zákazníků** v regálové evidenci je **mapování v nastavení** (`settings.rackCustMap`): původní záznamy se nikdy nepřepisují, zobrazení, hledání i hlídač používají sjednocený název a mapování jde kdykoli smazat (návrat k původnímu stavu). Fyzická umístění a pozice ELKO aplikace **nevymýšlí** – doplní je inventura; aplikace jen ukazuje, co chybí.
+
+**C5 – Připomínka zálohy.** Nastavení ukazuje datum poslední stažené zálohy (ukládá se při exportu) a varuje, když je starší 14 dní nebo žádná nebyla.
+
+**Z auditu vědomě neřešeno v kódu (provozní kroky / mimo aplikaci):**
+- **Schválení zaměstnanců a nastavení práv** (část B bod 3) – dělá ředitel v sekci Přístupy; aplikace je na to připravená. Stejně tak **nastavení minim, cen a dodacích lhůt** u materiálů a **doplnění fyzických umístění / pozic ELKO** (práce inventury).
+- **Hlasové zadávání a push notifikace** (bod 34) – nejsou implementovány: rozpoznávání řeči není v PWA spolehlivě dostupné na všech zařízeních a push vyžaduje serverovou službu mimo tuto statickou aplikaci. Úkoly a upozornění jsou vidět v aplikaci (odznak u AI skladníka, sekce Úkoly).
+- **Vlastní šablony DL pro zákazníky** (bod 33) – editor DL umožňuje ruční úpravu každého pole před tiskem; samostatný systém šablon by porušil pravidlo jednoduchosti.
+- **OCR pole EAN / hmotnost / země původu** (bod 31) – OCR je dál jen návrh ke kontrole; tato pole se z dodacích listů spolehlivě nečtou, zadávají se ručně u příjmu. **Podpis na skle** (bod 33) – aplikace používá prostý e-podpis jménem; kvalifikovaný podpis ani podpis na skle statická PWA neposkytne.
+- **E-mail přímo z aplikace** (body 31/33) – všude se používá `mailto:` návrh v poštovním programu uživatele, aplikace sama e-maily neodesílá (bezpečnostní pravidlo projektu).
+- **Účetnictví** (bod 36) – mimo aplikaci; sklad poskytuje exporty a podklady.
+- **Mazání mimo regály** (bod 37) – doklady se při smazání fakticky stornují (vracejí zásoby) a vše se zapisuje do historie; kmenová data s vazbami smazat nejdou (kontroly existují). Plný storno-only režim by byl změna procesu, ne oprava – ponecháno na rozhodnutí ředitele.
+
 ## Cloud režim a přihlášení
 - Backend: Supabase projekt `https://wmbmulimbanqdxeemxut.supabase.co`. Celý stav aplikace se ukládá jako jeden JSON dokument do tabulky `public.app_state` (řádek `id = 1`); v prohlížeči je jen veřejný publishable klíč, přístup řídí RLS – data čtou a zapisují **pouze přihlášení uživatelé** (role `authenticated`), anonymní přístup je zakázán.
 - **Bez přihlášení se aplikace neotevře.** Přihlašovací obrazovka nabízí přihlášení e-mailem a heslem (Supabase Auth) a registraci nového účtu – nový zaměstnanec si účet založí sám tlačítkem „Registrovat nový účet" (pokud projekt vyžaduje potvrzení e-mailu, musí ho nejdřív potvrdit). V hlavičce je vidět přihlášený e-mail a tlačítko Odhlásit.
 - Ukládání probíhá automaticky po každé změně (prodleva cca 800 ms); v hlavičce je indikátor „☁️ Ukládám… / ☁️ Uloženo + čas". Když mezitím data uložil jiný uživatel, aplikace před přepsáním varuje a nabídne načtení aktuálních dat z cloudu.
-- **Offline**: localStorage slouží jako mezipaměť. Bez připojení (nebo bez platné relace) lze data z mezipaměti zobrazit **jen pro čtení** – formuláře jsou zablokované a viditelně je zobrazen pruh „Offline režim – změny se neukládají".
+- **Offline**: localStorage slouží jako mezipaměť. Bez připojení lze s daty z mezipaměti dál pracovat a operace dokončit (v23, viz sekce „Opravy z auditu" A5) – změny se ukládají jen v zařízení a po přihlášení se před odesláním do cloudu ověří proti aktuálním zásobám. Viditelně je zobrazen pruh „Offline režim".
 
 ## Nasazení databáze (jednorázově, před prvním přihlášením)
 1. Otevřít Supabase Dashboard projektu → **SQL Editor** → New query.
