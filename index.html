@@ -516,6 +516,74 @@ td.acts .actsBtn{display:none}
  .authCard::before{content:"";position:absolute;top:0;left:0;right:0;height:5px;background:linear-gradient(90deg,var(--brand),var(--acc))}
  .authLogo{border-radius:14px;box-shadow:0 1px 3px rgba(13,27,43,.08)}
 }
+/* ===== v26: HORNÍ NAVIGACE NA PC – grafika a ikony nahoru, ne po straně, a větší =====
+   Rozhodnutí ředitele (16. 12. 2026): na PC se ruší levý postranní panel (v14–v25)
+   a navigace se přesouvá NAHORU. Hlavička je teď výrazná lišta přes celou šířku
+   (větší logo, název modulu, hledání, akce, uživatel vpravo) a pod ní dvoutierová
+   navigace: hlavní řada = „Denní práce" jako velké dlaždice s většími ikonami
+   nad popiskem, druhá řada = ostatní skupiny jako kompaktní pilulky s titulky
+   skupin – vše je vidět najednou, nic důležitého se neschovává do „Více".
+   Obsah využije celou šířku (max. 1760 px). Mobil se nemění: obal skupiny
+   .navGrp má na mobilu display:contents, takže spodní lišta, tlačítko Skenovat
+   i rozbalovací „Více" fungují přesně jako ve v24/v25. Funkční logika, data,
+   práva ani texty se nemění – mění se jen rozložení a velikosti na desktopu.
+   Paleta i kontrasty zůstávají z v20/v25 (naměřeno v testech v26 ≥ 4,5:1),
+   tištěné dokumenty beze změny. */
+/* Mobil: obal skupiny se „rozpustí" – tlačítka jsou pak přímými položkami
+   spodní lišty stejně jako před v26. */
+@media(max-width:1023px){
+ .navGrp{display:contents}
+}
+@media(min-width:1024px){
+ /* --- kostra stránky: jeden sloupec, hlavička a navigace nahoře --- */
+ body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto auto minmax(0,1fr)}
+ /* --- horní lišta (hlavička) přes celou šířku --- */
+ header{grid-column:1;grid-row:1;position:static;display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:16px;padding:12px 22px;border-right:0}
+ header>*{grid-column:auto}
+ .brandRow{flex-direction:row;align-items:center;gap:14px;flex:none}
+ .brandChip{padding:7px 12px}
+ .brandChip img{height:46px}
+ header .logo{font-size:24px}
+ header .sub{font-size:12.5px}
+ header .gSearch{flex:1 1 auto;width:auto;min-width:200px;max-width:620px}
+ #syncState{flex:none;max-width:190px}
+ #aiBtn{width:auto;flex:none;padding:12px 18px;font-size:15px}
+ #scanBtn,#hubBtn{grid-column:auto;width:auto;flex:none}
+ #userBox{flex:none;margin-left:auto;flex-wrap:nowrap}
+ #userBox span{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ /* pruhy offline / neuložených změn: vlastní řádky pod navigací, přes celou šířku */
+ #offlineBar{grid-column:1;grid-row:3}
+ #unsyncedBar{grid-column:1;grid-row:4}
+ /* --- horní navigace: dvě řady pod hlavičkou --- */
+ nav{grid-column:1;grid-row:2;position:static;display:flex;flex-direction:row;flex-wrap:wrap;align-items:stretch;align-content:start;gap:8px 10px;padding:10px 22px 12px;overflow:visible;border-right:0;border-bottom:1px solid var(--line);box-shadow:0 10px 24px rgba(13,27,43,.06)}
+ nav:empty{display:none}
+ nav .navHead{display:none}
+ nav>button{width:auto;align-self:center}
+ .navGrp{display:flex;flex-wrap:wrap;align-items:center;gap:7px;flex:0 1 auto}
+ .navGroup{padding:0 2px 0 8px;margin:0;font-size:11px;letter-spacing:.7px;color:#44586a}
+ /* hlavní řada: velké dlaždice „Denní práce" – ikony nahoře, větší */
+ .navGrpMain{flex:1 1 100%;gap:10px}
+ .navGrpMain .navGroup{display:none}
+ .navGrpMain button{flex:1 1 0;min-width:118px;min-height:78px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:10px 12px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(180deg,#f8fbfd,#e9f0f7);box-shadow:0 1px 3px rgba(13,27,43,.08);font-size:13.5px;transition:background .14s,color .14s,transform .14s,box-shadow .14s}
+ .navGrpMain button:hover{transform:translateY(-2px);background:linear-gradient(180deg,#fbfdfe,#eef4fa);box-shadow:0 4px 10px rgba(13,27,43,.10)}
+ .navGrpMain button .nvIco{font-size:27px;line-height:1}
+ .navGrpMain button .nvLbl{font-weight:700;color:var(--txt)}
+ .navGrpMain button.active{background:linear-gradient(180deg,#dceefc,#cde4fa);color:var(--accD);border-color:var(--acc);box-shadow:inset 0 -4px 0 var(--acc),0 4px 12px rgba(11,108,180,.18)}
+ .navGrpMain button.active .nvLbl{color:var(--accD)}
+ /* druhá řada: ostatní skupiny jako kompaktní pilulky vedle sebe */
+ .navGrp:not(.navGrpMain) button{display:inline-flex;flex-direction:row;align-items:center;gap:7px;width:auto;min-height:40px;padding:8px 13px;border:1px solid var(--line);border-radius:999px;background:linear-gradient(180deg,#f8fbfd,#eef3f9);font-size:14px;font-weight:600;color:#2e4152;box-shadow:0 1px 2px rgba(13,27,43,.06);transition:background .14s,color .14s,transform .14s,box-shadow .14s,border-color .14s}
+ .navGrp:not(.navGrpMain) button:hover{transform:translateY(-1px);border-color:var(--acc);color:var(--accD)}
+ .navGrp:not(.navGrpMain) button .nvIco{font-size:17px;line-height:1}
+ .navGrp:not(.navGrpMain) button.active{background:var(--accTint);color:var(--accD);border-color:var(--acc);font-weight:700;box-shadow:inset 0 0 0 1px var(--acc)}
+ /* --- obsah pod lištou na celou šířku --- */
+ main{grid-column:1;grid-row:5;max-width:1760px;padding:26px 34px}
+}
+/* Užší PC (1024–1400 px): hledání v hlavičce klesne na druhý řádek přes celou
+   šířku lišty, ať se horní lišta nikdy nemačká ani nepřetéká. */
+@media(min-width:1024px) and (max-width:1400px){
+ header{flex-wrap:wrap}
+ header .gSearch{order:5;flex:1 1 100%;max-width:none}
+}
 </style>
 </head>
 <body>
@@ -1931,13 +1999,19 @@ function render(){
   const NAV_RIGHT={prijem:'prijem',vydej:'vydej',spotreba:'spotreba',expedice:'expedice',objednavky:'objednavky'};
   const navLabel=k=>(navViews.find(v=>v[0]===k)||[])[1]||k;
   let navHtml='<div class="navHead">Modul Sklad</div>';
-  NAV_GROUPS.forEach(([gname,keys])=>{
+  NAV_GROUPS.forEach(([gname,keys],gi)=>{
     const items=keys.filter(k=>navViews.some(v=>v[0]===k)&&(!NAV_RIGHT[k]||!myPerms||can(NAV_RIGHT[k])));
     if(!items.length)return;
-    navHtml+=`<div class="navGroup">${gname}</div>`+items.map(k=>{
-      let b=`<button data-k="${k}" class="${view===k?'active':''}" onclick="go('${k}')">${navLabel(k)}</button>`;
+    /* v26: skupina je zabalená do .navGrp – na PC tvoří horní lištu (1. skupina = velké
+       dlaždice .navGrpMain, ostatní = kompaktní pilulky), na mobilu má .navGrp
+       display:contents, takže spodní lišta funguje stejně jako dřív. Ikona a popisek
+       jsou zvlášť ve spanech .nvIco/.nvLbl, ať jdou na PC ikony zvětšit a dát nad
+       popisek. Chování (data-k, onclick, třída active, filtrování právy) se nemění. */
+    navHtml+=`<div class="navGrp${gi===0?' navGrpMain':''}"><div class="navGroup">${gname}</div>`+items.map(k=>{
+      const lbl=navLabel(k);const sp=lbl.indexOf(' ');const ico=sp>0?lbl.slice(0,sp):'';const txt=sp>0?lbl.slice(sp+1):lbl;
+      let b=`<button data-k="${k}" class="${view===k?'active':''}" onclick="go('${k}')"><span class="nvIco">${ico}</span><span class="nvLbl">${txt}</span></button>`;
       if(k==='prehled')b+=`<button data-k="__scan" onclick="openScanner()">📷 Skenovat</button>`;
-      return b;}).join('');
+      return b;}).join('')+'</div>';
   });
   document.getElementById('mainNav').innerHTML=navHtml+'<button id="navMore" onclick="toggleNavMore()">☰ Více</button>';
   const n=computeAlerts().length;document.getElementById('aiCount').textContent=n?`(${n})`:'';
