@@ -1,5 +1,23 @@
 # M-PACK SKLAD – WMS AI PREMIUM (vlastní kód, mimo Lovable)
 
+## Výrobní terminály a digitální výrobní dokumentace (v32) – zbytek etapy 03 PRODUCTION
+
+### Výrobní terminál (nová karta na rozcestníku „🖥️ VÝROBNÍ TERMINÁL")
+- Omezená dotyková obrazovka pro obsluhu u stroje – **není to modul Výroba**: ředitelské pohledy z terminálu dostupné nejsou. Přístup má schválený účet s právem „Výroba – zobrazit plán výroby" nebo „Výdej" (a ředitel); hlídá `termCanUse()` a `moduleAvailable('terminal')`.
+- Postup: výběr stroje → výběr obsluhy (jen zaměstnanci s kvalifikací pro daný stroj; má-li zaměstnanec PIN, terminál ho ověří) → obrazovka stroje. Tlačítka mají min. výšku 64 px.
+- **PIN zaměstnance** se nastavuje na kartě zaměstnance (jen ředitel) a ukládá se **jen jako hash** – `termPinHash()` = SHA-256 (čisté JS, ověřeno proti Node crypto), sůl = id zaměstnance, 2 000 iterací. Čitelný PIN se nikam nezapisuje (ani do auditu).
+- Akce terminálu píšou do **stávajících struktur** (žádná paralelní evidence): Zahájit/Přerušit (důvod z číselníku prostojů)/Pokračovat/Ukončit výrobu → `DB.workLogs`; Zapsat vyrobené kusy → `DB.prodRecords` + `job.produced`; Zapsat zmetky (počet + důvod z číselníku) → `po.scraps`; gramáž → stávající `poWeightAdd`; průběžné kontroly → stávající `qcRecordTask` (vč. měřidel a blokace při kritickém NOK).
+- Zaměstnanec nemůže mít dvě otevřené činnosti najednou – terminál nabídne ukončit předchozí (`termStartWork` vrací `err:'open'`).
+- **Nahlásit poruchu** nastaví stav stroje na „Porucha", přidá záznam do `machine.faults` a porucha svítí v Přehledu výroby. **Přivolat kvalitu / skladníka / údržbu** zakládá záznam v `DB.termCalls`; otevřená volání ukazuje Přehled výroby (Command Center) a jdou označit za vyřízená (`termCallDone`).
+- Obrazovka stroje: aktuální zakázka (jen zakázky „Ve výrobě" přiřazené ke stroji plánem zakázky nebo nástěnkou), výrobek, plánované množství, vyrobeno, % dokončení, výkon za poslední hodinu z výrobních záznamů.
+
+### Digitální výrobní dokumentace zakázky (sekce na kartě výrobní zakázky)
+Generuje se z dat zakázky podle vzorů `vzor-vyrobni-dokumentace-*.xlsx` (struktura DOK-008 Příloha 4 a QSK-041 příloha 8), ne jako prázdné formuláře; tisk/PDF přes stávající `#printArea`:
+- **Výrobní předpis** (DOK-008 Příloha 4): hlavička (zákazník, č. VP, objednávka, ZAK, termín, množství, vedoucí výroby), strojní výroba (výrobek, gramáž, tolerance, alergeny), operace technologie a stroje, materiály ze soupisky vč. vydaných šarží, kontrolní body a tolerance, uzavírací bloky. Dokument má **stav** (návrh / schválený – schvaluje jen ředitel) a **verze**: změní-li se technologie nebo soupiska (`poDocBasis` – hash techOps + qcPlan + verze kusovníku), předpis se označí jako zastaralý a jde vytvořit nová verze; předchozí zůstává v historii verzí dokumentu.
+- **Výrobní záznam**: skutečné časy operací a směnové záznamy (`prodRecords`), činnosti a prostoje (`workLogs`), zmetky (`po.scraps`), souhrny (vyrobeno, čas stroje, člověkohodiny, prostoje); jde doplnit poznámku a uzavřít podpisem odpovědné osoby (jméno + čas).
+- **Kontrola při výrobě** (QSK-041 příloha 8): checklist uvolnění linky, průběžné kontroly (značky x/+/-), gramáž a výstupní kontrola v jednom přehledu.
+- **Archivace**: při přechodu zakázky do „Hotová" nebo „Expedice" se u zakázky archivuje snímek všech tří dokumentů (`po.docs.archiv`, hook v `prodOrderSetStatus`); archiv jde z karty zakázky zobrazit i vytisknout.
+
 ## Souběžná práce více uživatelů: optimistické zamykání revizí (v31)
 Verze 31 dokončuje **zbytek etapy 01 (Stabilizace a bezpečnost)** podle přijatého pořadí vývoje a pokynu ředitele z 24. 12. 2026 „Pokračuj komplet všechny body“. Dosud se celý stav aplikace (jeden JSON dokument v Supabase tabulce `public.app_state`, řádek `id=1`) ukládal prostým přepsáním – dva uživatelé ukládající současně si mohli vzájemně přepsat práci a v24 konflikt jen zpětně hlásila. Nově platí: **k tichému přepsání cizí práce nesmí dojít nikdy.** Žádná změna schématu Supabase nebyla potřeba – vše běží nad stávající tabulkou. Testy: `qa-v31/test-v31.mjs` (**278 kontrol** – statika vč. bajtové shody CSS v30 jako prefixu, kontrasty ≥ 4,5:1, runtime regrese v22–v30 a scénáře dvou simulovaných klientů nad mock REST vrstvou) – vše prochází, `node --check` OK. Cache service workeru: `mpack-sklad-v31`. Pozn.: starší sady hlásí jen dříve zdokumentovaná záměrně překonaná tvrzení (qa-v30 1× cache, qa-v29 1× cache, qa-v28 1× cache, qa-v27 7×, qa-v26 5×, qa-v25 8×) – žádná nová regrese; testy synchronizace Raynetu 34/34, 33/33, 41/41.
 
