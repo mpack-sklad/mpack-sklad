@@ -1,5 +1,76 @@
 # M-PACK SKLAD – WMS AI PREMIUM (vlastní kód, mimo Lovable)
 
+## 🎯 M-PACK AI SALES HUNTER 360° (v37) – virtuální akviziční obchodník (samostatný modul, jen pro ředitele)
+
+Verze 37 přidává samostatný modul **M-PACK AI SALES HUNTER 360°** podle závazné specifikace ředitele z 25. 12. 2026 (`specifikace-sales-hunter-360.md`). Modul je **zatím jen pro ředitele** (stejný model jako Výroba v27: globálně vypnutý + `moduleDirectorOnly.akvizice` – ředitel ho vidí a připravuje, ostatní uživatelé ho nevidí a pohled jim vykreslí jen oznámení). Kalkulant zůstává vypnutý, brány a toky v22–v36 nejsou dotčené, žádná změna Supabase nebyla potřeba (veškerá data Huntera žijí v `app_state`: `DB.prospects`, `DB.prospectBatches`, `DB.competitors`, `DB.fairs`, nastavení v `DB.settings.akvizice`). Adresář je na startu **prázdný** – žádné vymyšlené firmy; plní se jen importem denních dávek a ručními zápisy. Testy: `qa-v37/test-v37.mjs` (**126 kontrol** – statika vč. bajtové shody CSS v36 jako prefixu, naměřené kontrasty nových prvků ≥ 4,5:1, runtime níže) – vše prochází. Cache service workeru: `mpack-sklad-v37`. Regrese: qa-v36 až qa-v28 hlásí jen záměrně překonaný název cache (vždy 1), qa-v27/v26/v25 jen dříve zdokumentovaná překonaná tvrzení z v27/v28 – žádná nová regrese.
+
+### Co dělá aplikace a co dělá externí výzkumný agent (poctivé rozdělení)
+- **Výzkumný agent (mimo aplikaci)** každý den vyhledá a ověří minimálně 50 firem po celé Evropě (důraz na Německo, lokální jazyky) – podle produktů, druhů obalů, technologií a příležitostí, ne jen podle názvů – a dodá je jako **denní dávku ve formátu JSON**. Aplikace sama firmy nevyhledává.
+- **Aplikace** dávku naimportuje (s kontrolou duplicit a opt-out seznamu), spočítá skóre, připraví nabídky, hlídá obě brány oslovení, vede pipeline, komunikaci, signály a statistiky a z odpovědi umí jedním kliknutím založit interní obchodní případ.
+- **Aplikace sama e-maily NEODESÍLÁ** – nemá poštovní kanál. Pro schválené firmy nabídne stažení balíčku (CSV adresátů + texty nabídek); nabídky odešle ředitel svou firemní poštou a v aplikaci je označí jako odeslané. Nic v UI ani v textech automatické odeslání z aplikace nepředstírá.
+
+### Ředitelský dashboard Huntera (úvodní obrazovka modulu)
+- Šest velkých KPI dlaždic (ikona + velké číslo + popisek, klikací): **Nalezené firmy dnes / Perspektivní zákazníci / Příležitosti k oslovení / Nové reakce / Aktivní příležitosti / Návrhy ke schválení** – vše z reálných dat adresáře.
+- Jedna hlavní akce podle stavu: čeká-li dávka, vede na schvalování; jinak na import dávky. Z dashboardu jsou všechny funkce dostupné do 2 kliknutí.
+- **Nejperspektivnější segmenty:** průměrné skóre podle oborů jako sloupcové ukazatele z dat (bez dat text „zatím chybí data“).
+- **Doporučení AI obchodníka:** pravidlově generovaná doporučení z dat (nejsilnější segment; země s nejvíc perspektivních firem bez oslovení; dnešní signály; prošlé termíny dalšího kontaktu; silné firmy blokované nevyřešeným oprávněním) – každé s uvedeným datovým podkladem, jinak „zatím chybí data“.
+- **Top 10 firem** podle skóre s pruhy potenciálu; prázdný adresář má srozumitelný uvítací text, který vysvětluje, co se stane po první dávce.
+
+### Adresář firem a rozšířený profil
+- Profil: název, IČO, sídlo, země, obor, web, veřejný obchodní e-mail a telefon, hlavní kontakt, **produkty a značky, používané druhy obalů, předpokládaná potřeba externího balení, příležitosti ke spolupráci, konkurence/rizika**, velikost/typ, **strukturované kontakty na oddělení** (nákup/výroba/obchod), zdroj + datum ověření u údajů, doporučený další krok, odpovědný obchodník, termín dalšího kontaktu, historie komunikace a historie změn profilu.
+- **Stav firmy** (nový / aktivní / neaktivní / dříve odmítnutý) je oddělený od **fáze v pipeline**. Shoda s firmou z Raynetu (podle IČO/názvu z `raynet_companies`) se na kartě označuje; do Raynetu se nic nezapisuje (integrace je jen pro čtení – na kartě je to výslovně napsané).
+- Ruční přidání i úprava; **duplicity podle IČO a názvu se hlásí a druhá karta téže firmy nevznikne**.
+
+### Skóre potenciálu 0–100 (5 složek, vždy se zdůvodněním)
+- **Shoda s technologiemi 0–30** (shoda druhů obalů s technologiemi M-Packu: doypack, sáčky, míchání, kompletace, balení, plnění, přebalování, etiketování… 2× 10 b. + 10 b. za známé produkty), **Vhodnost výrobků a obalů 0–25** (shoda oboru s cílovými obory v nastavení 15 b., produkty 5 b., obaly 5 b.), **Potenciální objem 0–20** (z textu velikosti/typu firmy), **Signál příležitosti 0–15** (5 b. za každý signál, strop 15), **Geografie a logistika 0–10** (Česko 10, sousední země 8, ostatní EU 5, ostatní 2).
+- Pásma: **Velmi vysoký potenciál (80+), Perspektivní zákazník (60–79), K dalšímu prověření (40–59), Nízká priorita (<40)** – na kartách i v seznamech jako pruh + číslo + text pásma, v detailu i jako kruh a rozpad všech složek s důvody.
+- Import dávky může složky nést (`scoreParts`) – pak se použijí (oříznuté na maxima složek) s poznámkou „složka z denní dávky (výzkumný agent)“ a pozdější signály/úpravy je nepřepisují; bez nich se skóre počítá z vyplněných polí pravidly výše a přepočítává se při každé změně (nový signál skóre skutečně zvýší).
+
+### Signály příležitostí
+- Číselník dle specifikace: nový produkt, rozšíření sortimentu, nová značka, nový trh, poptávka po balení, hledá kapacity, změna obalů, privátní značka, výběrové řízení, startup, veletrh, jiný. U firmy seznam signálů (typ, popis, zdroj, datum) + formulář pro ruční přidání.
+- Samostatný pohled **📡 Signály**: časová osa nejnovějších signálů napříč firmami. **Pravidlo: každý signál zvyšuje složku „Signál příležitosti“ o 5 bodů, nejvýše na 15.**
+
+### Pipeline (kanban nástěnka)
+- Fáze přesně dle specifikace: **Nalezený zákazník → Prověřený potenciál → Připravená nabídka → Schválené oslovení → Reakce zákazníka → Konkrétní poptávka → Kalkulace a jednání → Získaná zakázka**.
+- Přesun velkými šipkami (dotykové, min. 44 px) i přetažením myší. Přesun do fáze „Schválené oslovení“ prochází schvalovací bránou (viz níže); opt-out firmou se v pipeline nehýbe.
+
+### Dvě brány oslovení + absolutní opt-out (zákonnost)
+- **Oprávnění k oslovení** je povinný údaj firmy: zákaznická výjimka / souhlas / veřejný obchodní kontakt – k prověření / bez oprávnění. Zveřejněný firemní e-mail sám o sobě souhlas s obchodní nabídkou neznamená (zákon č. 480/2004 Sb.) – proto firma „bez oprávnění“ nebo jen „k prověření“ **nemůže být schválena k odeslání**; aplikace schválení odmítne a důvod ukáže u firmy i ve výsledku hromadného schválení.
+- **Schválení ředitele:** fronta „Ke schválení“ ukazuje firmy čekajících dávek s náhledy nabídek; schválit lze vše jedním tlačítkem, jednotlivě, nebo firmy vyřadit (karta v adresáři zůstává).
+- **Opt-out je absolutní a trvalý:** firma, která odmítla oslovení (záznam komunikace „požadavek na ukončení“, nebo ruční označení na kartě), se už nikdy nedostane do dávky (import ji přeskočí a nahlásí), do nabídky ani do schválení; ruční znovuzaložení aplikace odmítne. Registr opt-out je v Nastavení Huntera.
+
+### Nabídky vícejazyčně (CZ/DE/EN)
+- Jazyk firmy určuje šablonu (CZ/DE/EN, všechny upravitelné v nastavení; proměnné {firma} {obor} {duvod} {sluzby} {certifikaty} {otazky} {identifikace}).
+- **Doporučené služby** se odvozují z oboru/produktů/obalů firmy podle **mapovací tabulky** v nastavení (výchozí řádky dle specifikace: snacky → balení/přebalování/doypacky; koření → míchání a balení směsí; distributor → přebalování/kompletace; privátní značka → zakázkové balení; e-commerce → menší série; zahraniční výrobce → externí balicí kapacity; + káva/čaj, doplňky stravy). Bez shody se použije obecný seznam služeb z nastavení.
+- Součástí nabídky jsou **otázky pro získání přesné poptávky** (upravitelný seznam CZ/DE/EN) a identifikace M-Packu ze nastavení firmy.
+- **Certifikáty se nikdy nevymýšlejí:** do nabídky se vloží jen certifikáty ze seznamu v nastavení (z doložených dokumentů M-Packu); prázdný seznam = nabídka certifikáty vůbec nezmiňuje. Věta o možnosti odmítnutí dalších nabídek (NEZASÍLAT / ABMELDEN / UNSUBSCRIBE) se doplní automaticky, pokud v šabloně chybí.
+- Stejně se generují **návrhy odpovědí** na reakce (šablony CZ/DE/EN) – vždy jen text ke schválení člověkem.
+
+### Komunikace a propojení na obchod
+- Záznamy komunikace u firmy (oslovění, pozitivní/negativní reakce, konkrétní poptávka, zájem o cenu, požadavek na ukončení, následný kontakt, poznámka). Reakce posouvají fázi pipeline (poptávka → Konkrétní poptávka; pozitivní/zájem o cenu → Reakce zákazníka), ukončení nastaví opt-out.
+- Jedním kliknutím vznikne **interní obchodní případ OPL-…** + **poptávka POP-…** v evidenci poptávek a úkol pro obchodníka v úkolech případů (stejný mechanismus jako u případů). Kalkulant zůstává vypnutý – případ je jen datový záznam v přehledu případů. **Do Raynetu se nezapisuje** (integrace je dnes jen pro čtení; zápis by vyžadoval její schválené rozšíření).
+- Karta Huntera je i v **Ředitelském centru (v36)**: počty firem, čekajících na schválení, schválených a míra odpovědí.
+
+### Prémiové pohledy (jen z reálných dat)
+- **Reaktivace:** firmy z Raynetu s vyhranými případy (E_WIN), které nemají aktivní případ déle než práh v nastavení (výchozí 12 měsíců) – s posledním případem a hodnotou; jedním tlačítkem do adresáře (oprávnění se nastaví na „k prověření“).
+- **Konkurence:** prostý registr konkurenčních balicích firem (ruční zápis / JSON import, web, zaměření, poznámky). Aplikace o konkurenci nic sama netvrdí ani nevyhledává.
+- **Veletrhy:** registr veletrhů; vystavovatelé se importují stejným mechanismem jako denní dávka, se zdrojem „Veletrh: …“.
+- **Podobní zákazníci:** z nejlepších stávajících zákazníků (vyhrané případy a jejich hodnota) aplikace sestaví kritéria a uloží **hledací zadání** pro výzkumného agenta (upravitelný text). Aplikace sama nevyhledává.
+- **Investiční příležitosti:** technologie/služby z poptávek a položek případů, které nejsou v registru zařízení ani v technologiích výrobků – jen názvy a počty z dat.
+- **Konverze:** dokud není dost historie, aplikace ukazuje jen **skutečně naměřené konverze** mezi fázemi (počty „dosáhlo alespoň fáze“ a %), výslovně označené jako naměřené, ne predikce.
+- **Statistiky:** počty firem/příležitostí/nabídek/získaných zakázek podle země (název státu + kód, vlajka jen jako doplněk textu), oboru a odpovědného obchodníka; **denní souhrn Huntera** pro ranní report (nalezeno dnes, reakce dnes, čeká na schválení, top 10).
+- **Hlavní metrika úspěchu** dle specifikace: počet ziskových zakázek a dlouhodobých zákazníků – ne počet nalezených firem ani odeslaných e-mailů. Ilustrativní čísla ze specifikace se v aplikaci nezobrazují; vše se počítá z dat.
+
+### Import denní dávky (rozšířená pole)
+- Vložení JSON textu **nebo** soubor. Pole řádku: name (povinné), ico, address, country, language, industry, web, email, phone, contact, sizeNote, products, packaging, need, opportunities (whyFit), risks, contacts [{dept, name, email, phone}], signals [{type, text, source, date}], scoreParts {tech, fit, volume, signal, geo} (volitelně), permission (vyjimka/souhlas/verejny/bez), owner, nextStep, nextContactDate, source, verifiedAt. Základní pole z původního zadání fungují dál (zpětná kompatibilita).
+- Import nejdřív ukáže **náhled** (nové / duplicity / opt-out / neplatné řádky) a zapíše se až po potvrzení; dávky mají číslo **DÁVKA-rok-pořadí** a historii.
+
+### Web + Android APK kompatibilita
+- Modul je plně použitelný **na webu i v Android APK** (wrapper nad živou PWA): žádná funkce nezávisí na API dostupném jen v desktopovém prohlížeči. **Import dávky funguje vložením JSON textu** do velkého pole (výběr souboru je jen doplněk – ve WebView může být omezený). Dashboard, pipeline i karty firem jsou ovladatelné dotykem: hlavní tlačítka min. 48 px, tlačítka přesunu v pipeline min. 44 px, na mobilní šířce se KPI dlaždice skládají do 2 sloupců a sloupce pipeline se posouvají vodorovně. Test qa-v37 ověřuje i cestu importu vloženým textem.
+
+### Funkce závislé na budoucích datech (poctivě)
+- Doporučení, segmenty a statistiky dávají smysl až po prvních dávkách; reaktivace a podobní zákazníci potřebují synchronizované případy z Raynetu; naměřené konverze rostou s historií pipeline; hodnocení obchodníků potřebuje vyplněné odpovědné obchodníky u firem. Dokud data nejsou, pohledy to přiznávají textem místo vymyšlených čísel.
+
 ## EXECUTIVE (v36) – ředitelské centrum, živé nástěnky a periodické reporty (etapa 08)
 
 Verze 36 staví **etapu 08 EXECUTIVE** podle přijatého pořadí vývoje a pokynu ředitele z 24. 12. 2026 „komplet všechny body“. Tím jsou stavební etapy 01–08 kompletní; etapa 09 je ověření a postupné nasazení u lidí (pilot, školení, zpřístupnění), ne kód. Ředitelské centrum i periodické reporty jsou **jen pro ředitele**, živé nástěnky smí spustit ředitel nebo účet s právem „Výdej“ / „Výroba – zobrazit plán výroby“ (jen zobrazení). Vše se počítá **jen z reálných dat aplikace** – žádné číslo bez datového základu, kde data chybí, píše se „chybí data“, ne nuly. Tvrdá brána skladu (v28), brána výstupní kontroly (v30), optimistické zamykání (v31) ani toky v32–v35 nejsou dotčené; žádná změna Supabase nebyla potřeba. Testy: `qa-v36/test-v36.mjs` (**96 kontrol** – statika vč. bajtové shody CSS v35 jako prefixu, kontrasty aplikace ≥ 4,5:1 a TV nástěnek ≥ 7:1, runtime: agregace centra, TV nástěnky a rotace, práva, ručně spočítaný report) – vše prochází, `node --check` OK. Cache service workeru: `mpack-sklad-v36`. Regrese: qa-v35 až qa-v28 hlásí jen záměrně překonaný název cache (vždy 1), qa-v27/v26/v25 jen dříve zdokumentovaná překonaná tvrzení z v27/v28 – žádná nová regrese.
