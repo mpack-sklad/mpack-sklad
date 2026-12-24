@@ -660,6 +660,12 @@ td.acts .actsBtn{display:none}
 .poChk{display:inline-flex;align-items:center;gap:6px;margin:2px 10px 2px 0;font-size:14px}
 .trStep{border-left:4px solid var(--acc);background:var(--accTint);border-radius:8px;padding:10px 12px;margin:10px 0}
 .qcRecur td{background:#dceefc}
+
+/* ===== v31: souběžná práce více uživatelů (optimistické zamykání revizí stavu) ===== */
+#lastChange{color:var(--mut);font-size:12.5px;overflow-wrap:anywhere}
+#noticeToast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0c1826;color:#fff;padding:12px 18px;border-radius:12px;box-shadow:0 14px 34px rgba(13,27,43,.35);font-size:14px;z-index:90;max-width:min(92vw,560px);text-align:center}
+@media(max-width:1023px){#noticeToast{bottom:86px}}
+.cfBox p{margin:6px 0;line-height:1.45}
 </style>
 </head>
 <body>
@@ -668,6 +674,7 @@ td.acts .actsBtn{display:none}
   <div class="gSearch"><input id="gSearch" type="search" placeholder="🔍 Hledat: materiál, zakázka, kalkulace, zákazník…" autocomplete="off" oninput="globalSearchInput(this)" onfocus="globalSearchInput(this)">
   <div id="gSearchRes"></div></div>
   <span id="syncState" title="Stav ukládání do sdíleného cloudu"></span>
+  <span id="lastChange" title="Kdo a kdy naposledy uložil data do sdíleného cloudu"></span>
   <button id="aiBtn" onclick="go('ai')">🤖 AI skladník <span id="aiCount"></span></button>
   <button id="scanBtn" class="btn sec" onclick="openScanner()">📷 Skenovat</button>
   <button id="hubBtn" class="btn sec" onclick="showHub()">🏠 Moduly</button>
@@ -675,6 +682,7 @@ td.acts .actsBtn{display:none}
 </header>
 <div id="offlineBar" style="display:none">📴 Offline režim – pracujete s daty z tohoto zařízení. Operace (příjem, výdej, spotřeba…) můžete dokončit; změny se ukládají jen v zařízení a po přihlášení se před odesláním do cloudu ověří proti aktuálním zásobám.</div>
 <div id="unsyncedBar" style="display:none">⚠️ <b>Změny se nepodařilo uložit do cloudu</b> – jsou uložené jen v tomto zařízení. Nic se samo nepřepíše: po obnovení spojení a přihlášení se vám nabídne jejich ověření a odeslání, případně rozhodnutí o konfliktu.</div>
+<div id="noticeToast" style="display:none" role="status"></div>
 <datalist id="matDatalist"></datalist>
 <div id="authScreen" style="display:none"></div>
 <datalist id="custList"></datalist>
@@ -757,6 +765,7 @@ function save(){
     return;
   }
   if(!cloudMode)return;
+  localDirty=true; /* v31: mám rozpracované změny – cizí data mi je nikdy sama nepřepíšou */
   setSync('dirty');
   clearTimeout(saveTimer);saveTimer=setTimeout(cloudSave,800);
 }
@@ -789,6 +798,11 @@ const SB_KEY='sb_publishable_31bmX5qj25hIXHqSYSc27g_L07rvTAM';
 const SES_KEY='mpack-sklad-session-v1';
 const ADMIN_EMAIL='stycha@mpack.cz'; /* ředitel – jediný schvaluje přístupy do skladu */
 let session=null,cloudMode=false,offlineMode=false,lastUpdatedAt=null,saveTimer=null,saveInFlight=false,savePending=false,custSeedTried=false,accessState=null,myPerms=null,myRole='',mySalesperson='';
+/* v31: optimistické zamykání – baseRev = revize stavu, kterou tento klient načetl ze serveru;
+   serverRowExists = řádek app_state id=1 na serveru existuje; localDirty = mám neuložené změny;
+   pendingConflict = neuzavřený konflikt verzí (uložení je do jeho vyřešení zablokované);
+   remoteNewer = kolega mezitím uložil novější data; casJsonFilterOk = primární CAS filtr nad JSONB. */
+let baseRev=null,serverRowExists=false,localDirty=false,pendingConflict=null,remoteNewer=false,revCheckStarted=false,casJsonFilterOk=true,lastConflictBackup='';
 function setSync(st){
   const el=document.getElementById('syncState');if(!el)return;
   if(st==='saving')el.textContent='☁️ Ukládám…';
@@ -798,6 +812,7 @@ function setSync(st){
   else if(st==='error')el.textContent='⚠️ Uložení se nezdařilo';
   else if(st==='offline')el.textContent='📴 Offline – změny jen v zařízení';
   else el.textContent='';
+  updateLastChange();
 }
 async function sbFetch(path,opts){
   opts=opts||{};
@@ -1013,32 +1028,208 @@ async function cloudLoadRow(){
   const rows=await r.json();
   return rows.length?rows[0]:null;
 }
+/* ================= v31: SOUBĚŽNÁ PRÁCE – OPTIMISTICKÉ ZAMYKÁNÍ (revize stavu) =================
+   Celý stav aplikace je jeden JSON dokument v tabulce app_state (řádek id=1). Každý
+   uložený stav nese v kořenu metadata _rev (číslo revize, +1 při každém uložení),
+   _lastBy (e-mail autora) a _lastAt (čas uložení). Uložení je podmíněné
+   (compare-and-swap): PATCH projde jen tehdy, když revize na serveru pořád odpovídá
+   revizi, kterou tento klient načetl (baseRev). Když mezitím uložil někdo jiný,
+   podmíněný update nezasáhne žádný řádek → uložení se NEprovede, otevře se dialog
+   konfliktu a cizí práce se NIKDY tiše nepřepíše.
+   Primární podmínka je filtr nad JSONB (data->_rev / data->>_rev). Kdyby ho
+   PostgREST odmítl (HTTP 400), klient jednou automaticky přejde na záložní podmínku
+   přes skutečný sloupec updated_at (token z posledního načtení) a dál používá ji. */
+function stateRevOf(db){return db&&typeof db._rev==='number'&&isFinite(db._rev)?db._rev:null;}
+function updateLastChange(){
+  const el=document.getElementById('lastChange');if(!el)return;
+  el.textContent=lastUpdatedAt?('Poslední změna: '+(lastUpdatedBy?userDisplayName(lastUpdatedBy):'—')+' · '+fmtDateTime(lastUpdatedAt)):'';
+}
+function showNotice(msg){
+  const t=document.getElementById('noticeToast');if(!t)return;
+  t.textContent=msg;t.style.display='block';
+  clearTimeout(showNotice._tm);showNotice._tm=setTimeout(()=>{t.style.display='none';},7000);
+}
+const UNSYNCED_BAR_DEFAULT='⚠️ <b>Změny se nepodařilo uložit do cloudu</b> – jsou uložené jen v tomto zařízení. Nic se samo nepřepíše: po obnovení spojení a přihlášení se vám nabídne jejich ověření a odeslání, případně rozhodnutí o konfliktu.';
+function showRemoteBar(){
+  const b=document.getElementById('unsyncedBar');if(!b)return;
+  b.dataset.mode='remote';
+  b.innerHTML='⚠️ <b>Kolega mezitím změnil data v cloudu.</b> Vaše rozpracované změny zůstávají nedotčené v tomto zařízení – při uložení budete vyzváni k rozhodnutí, co s nimi.';
+  b.style.display='block';
+}
+function hideRemoteBar(){
+  const b=document.getElementById('unsyncedBar');if(!b||b.dataset.mode!=='remote')return;
+  delete b.dataset.mode;b.innerHTML=UNSYNCED_BAR_DEFAULT;
+  if(!offlineChangesPending())b.style.display='none';
+}
 async function cloudSave(){
   if(!cloudMode||offlineMode)return;
+  if(pendingConflict){setSync('conflict');return;} /* konflikt se musí nejdřív vyřešit – jinak by se přepsala cizí práce */
   if(saveInFlight){savePending=true;return;}
   saveInFlight=true;setSync('saving');
+  let conflict=false;
   try{
-    const chk=await sb('/rest/v1/app_state?id=eq.1&select=updated_at');
-    if(chk.ok){const rows=await chk.json();const srv=rows.length?rows[0].updated_at:null;
-      if(lastUpdatedAt&&srv&&srv!==lastUpdatedAt){
-        setSync('conflict');
-        if(confirm('Data skladu mezitím uložil jiný uživatel.\n\nOK = načíst aktuální data z cloudu (vaše neuložené změny se zahodí)\nStorno = pokračovat a přepsat cloud svými daty')){
-          saveInFlight=false;await reloadFromCloud();return;
-        }
-      }}
+    const email=session&&session.user?session.user.email:'';
     const now=new Date().toISOString();
-    const r=await sb('/rest/v1/app_state',{method:'POST',headers:{'Prefer':'resolution=merge-duplicates,return=representation'},body:JSON.stringify({id:1,data:DB,updated_at:now,updated_by:session&&session.user?session.user.email:''})});
-    if(!r.ok)throw new Error('save');
-    const rows=await r.json().catch(()=>[]);
-    lastUpdatedAt=rows.length?rows[0].updated_at:now;
-    setSync('saved');clearUnsynced();
+    const newRev=(baseRev==null?0:baseRev)+1;
+    DB._rev=newRev;DB._lastBy=email;DB._lastAt=now; /* metadata revize v kořenu stavu */
+    let rows=null;
+    if(!serverRowExists){
+      /* první uložení vůbec: řádek zakládáme prostým INSERT – když ho mezitím založil někdo jiný, je to konflikt */
+      const r=await sb('/rest/v1/app_state',{method:'POST',headers:{'Prefer':'return=representation'},body:JSON.stringify({id:1,data:DB,updated_at:now,updated_by:email})});
+      if(r.status===409)conflict=true;
+      else if(!r.ok)throw new Error('save');
+      else{rows=await r.json().catch(()=>[]);serverRowExists=true;}
+    }else{
+      const hdr={'Prefer':'return=representation'};
+      const body=JSON.stringify({data:DB,updated_at:now,updated_by:email});
+      let filter;
+      if(casJsonFilterOk)filter=baseRev==null?'&data->_rev=is.null':'&data->>_rev=eq.'+baseRev; /* staré stavy bez _rev: podmínka „revize zatím není" */
+      else filter='&updated_at=eq.'+encodeURIComponent(lastUpdatedAt||'');
+      let r=await sb('/rest/v1/app_state?id=eq.1'+filter,{method:'PATCH',headers:hdr,body:body});
+      if(r.status===400&&casJsonFilterOk){
+        casJsonFilterOk=false; /* PostgREST filtr nad JSONB odmítl → záložní podmínka přes sloupec updated_at */
+        r=await sb('/rest/v1/app_state?id=eq.1&updated_at=eq.'+encodeURIComponent(lastUpdatedAt||''),{method:'PATCH',headers:hdr,body:body});
+      }
+      if(!r.ok)throw new Error('save');
+      rows=await r.json().catch(()=>[]);
+      if(!rows||!rows.length)conflict=true; /* podmínka neseděla: mezitím uložil někdo jiný */
+    }
+    if(!conflict){
+      baseRev=newRev;
+      lastUpdatedAt=rows&&rows.length?rows[0].updated_at:now;
+      lastUpdatedBy=email;
+      localDirty=false;remoteNewer=false;hideRemoteBar();
+      setSync('saved');clearUnsynced();
+    }
   }catch(e){setSync('error');markUnsynced();}
   saveInFlight=false;
+  if(conflict){await onSaveConflict();return;}
   if(savePending){savePending=false;cloudSave();}
+}
+async function onSaveConflict(){
+  setSync('conflict');
+  try{
+    const row=await cloudLoadRow();
+    if(row&&row.data)pendingConflict={serverRev:stateRevOf(row.data),serverBy:row.updated_by||'',serverAt:row.updated_at||'',serverData:row.data};
+  }catch(e){}
+  if(!pendingConflict)pendingConflict={serverRev:baseRev,serverBy:'',serverAt:'',serverData:null};
+  showConflictDialog();
+}
+function conflictWhoHtml(){
+  const pc=pendingConflict||{};
+  const who=pc.serverBy?userDisplayName(pc.serverBy):'jiný uživatel';
+  return 'Data mezitím změnil(a) <b>'+esc(who)+'</b>'+(pc.serverAt?' v čase <b>'+esc(fmtDateTime(pc.serverAt))+'</b>':'')+'.';
+}
+function showConflictDialog(){
+  const d=document.getElementById('dlg');if(!d||!pendingConflict)return;
+  const isDir=isDirectorUser();
+  d.innerHTML=`<div class="cfBox">
+    <h3 style="margin-top:0">⚠️ Data mezitím změnil někdo jiný</h3>
+    <p>${conflictWhoHtml()}</p>
+    <p>Vaše změny <b>nejsou uložené</b> – a nic se neztratilo. Zůstávají v tomto zařízení, dokud se nerozhodnete. Data kolegy v cloudu se sama nepřepíšou.</p>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" onclick="conflictBackup()">⬇ Stáhnout moje změny jako zálohu</button>
+      <button class="btn sec" onclick="conflictAskDiscard()">Načíst novou verzi z cloudu</button>
+    </div>
+    ${isDir?`<div style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px">
+      <p style="color:var(--mut);font-size:13px">Jen pro ředitele: data kolegy v cloudu můžete přepsat svojí verzí. Přepis se zapíše do historie změn i k uloženým datům.</p>
+      <label>Důvod přepisu (povinný)</label><input id="cf_reason" placeholder="Proč se cloud přepisuje mojí verzí">
+      <div class="row" style="margin-top:8px"><button class="btn danger" onclick="conflictOverwrite()">Přepsat mou verzí</button></div>
+    </div>`:''}
+    <div class="row" style="margin-top:12px"><button class="btn sec" onclick="document.getElementById('dlg').close()">Zavřít – rozhodnu později</button></div>
+  </div>`;
+  if(!d.open)d.showModal();
+}
+function conflictAskDiscard(){
+  const d=document.getElementById('dlg');if(!d||!pendingConflict)return;
+  d.innerHTML=`<div class="cfBox">
+    <h3 style="margin-top:0">Načíst novou verzi z cloudu?</h3>
+    <p>${conflictWhoHtml()}</p>
+    <p><b>Vaše neuložené změny se tím zahodí.</b> Chcete-li si je ponechat, nejdřív si je stáhněte jako zálohu.</p>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" onclick="conflictBackup()">⬇ Stáhnout moje změny jako zálohu</button>
+      <button class="btn danger" onclick="conflictLoadNew()">Ano, zahodit moje změny a načíst novou verzi</button>
+    </div>
+    <div class="row" style="margin-top:12px"><button class="btn sec" onclick="showConflictDialog()">Zpět</button></div>
+  </div>`;
+  if(!d.open)d.showModal();
+}
+function conflictBackupJson(){return JSON.stringify(DB,null,2);}
+function conflictBackup(){
+  lastConflictBackup=conflictBackupJson();
+  try{
+    const blob=new Blob([lastConflictBackup],{type:'application/json'});
+    if(window.URL&&URL.createObjectURL){
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(blob);
+      a.download='mpack-sklad-moje-zmeny-'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.json';
+      document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>{try{URL.revokeObjectURL(a.href);}catch(e){}},4000);
+    }
+  }catch(e){}
+  showNotice('Záloha vašich změn byla stažena. Teď můžete bezpečně načíst novou verzi z cloudu.');
+}
+async function conflictLoadNew(){
+  const pc=pendingConflict;
+  const d=document.getElementById('dlg');if(d&&d.open)d.close();
+  pendingConflict=null;
+  if(pc&&pc.serverData&&pc.serverData.settings){
+    DB=Object.assign(emptyDB(),pc.serverData);fixSettings();
+    baseRev=pc.serverRev;serverRowExists=true;
+    lastUpdatedAt=pc.serverAt;lastUpdatedBy=pc.serverBy;
+    localDirty=false;remoteNewer=false;hideRemoteBar();
+    try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){}
+    setSync('saved');render();
+  }else{
+    await reloadFromCloud();
+  }
+}
+async function conflictOverwrite(){
+  if(!isDirectorUser()){alert('Přepsat cloud svojí verzí smí jen ředitel.');return false;}
+  const inp=document.getElementById('cf_reason');
+  const reason=inp?inp.value.trim():'';
+  if(!reason){alert('Vyplňte prosím důvod přepisu – zapisuje se do historie změn.');return false;}
+  const pc=pendingConflict||{};
+  auditLog('Systém','přepsal','Konflikt verzí dat','Ředitel přepsal cloudová data (poslední změna: '+(pc.serverBy?userDisplayName(pc.serverBy):'kolega')+(pc.serverAt?', '+fmtDateTime(pc.serverAt):'')+') svojí verzí. Důvod: '+reason,'');
+  baseRev=pc.serverRev!=null?pc.serverRev:baseRev; /* pokračujeme od serverové revize – další uložení zapíše serverRev+1 */
+  serverRowExists=true;
+  pendingConflict=null;
+  const d=document.getElementById('dlg');if(d&&d.open)d.close();
+  localDirty=true;
+  await cloudSave();
+  return true;
+}
+function userBusy(){
+  const d=document.getElementById('dlg');if(d&&d.open)return true;
+  const ae=document.activeElement;
+  if(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName||''))return true;
+  return false;
+}
+async function checkRemoteRev(){
+  if(!cloudMode||offlineMode||!session||saveInFlight||pendingConflict)return;
+  try{
+    const r=await sb('/rest/v1/app_state?id=eq.1&select=updated_at,updated_by'); /* lehký dotaz jen na metadata řádku */
+    if(!r.ok)return;
+    const rows=await r.json();
+    if(!rows.length)return;
+    const srvAt=rows[0].updated_at,srvBy=rows[0].updated_by||'';
+    if(!srvAt||!lastUpdatedAt||srvAt===lastUpdatedAt)return;
+    if(!localDirty&&!userBusy()){
+      await reloadFromCloud();
+      showNotice('🔄 Data aktualizoval(a) '+(srvBy?userDisplayName(srvBy):'kolega')+' – zobrazuji aktuální verzi.');
+    }else{
+      remoteNewer=true;showRemoteBar(); /* rozpracovanou práci nikdy sama nepřepisuji */
+    }
+  }catch(e){}
+}
+function startRevWatch(){
+  if(revCheckStarted)return;revCheckStarted=true;
+  setInterval(()=>{checkRemoteRev();},60000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkRemoteRev();});
 }
 async function reloadFromCloud(){
   try{const row=await cloudLoadRow();
-    if(row&&row.data&&row.data.settings){DB=Object.assign(emptyDB(),row.data);fixSettings();lastUpdatedAt=row.updated_at;lastUpdatedBy=row.updated_by||'';try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){}setSync('saved');}
+    if(row&&row.data&&row.data.settings){DB=Object.assign(emptyDB(),row.data);fixSettings();lastUpdatedAt=row.updated_at;lastUpdatedBy=row.updated_by||'';baseRev=stateRevOf(row.data);serverRowExists=true;localDirty=false;remoteNewer=false;pendingConflict=null;hideRemoteBar();try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){}setSync('saved');}
   }catch(e){setSync('error');}
   render();
 }
@@ -1061,6 +1252,8 @@ async function boot(){
     return;
   }
   cloudMode=true;
+  serverRowExists=!!row; /* v31: revize, od které tento klient vychází (stará data bez _rev → null) */
+  baseRev=row&&row.data?stateRevOf(row.data):null;
   /* v23 (audit A5/bod 34): offline dokončené operace – po přihlášení se ověří proti cloudovým zásobám a teprve pak odešlou */
   const offWhen=offlineChangesPending();
   if(offWhen&&row&&row.data&&row.data.settings){
@@ -1083,6 +1276,7 @@ async function boot(){
         document.getElementById('userBox').innerHTML=`<span>${esc(session.user&&session.user.email||'')}</span><button onclick="doLogout()">Odhlásit</button>`;
         setSync('saved');showHub();raynetMasterLoad();
         cloudSave();
+        startRevWatch(); /* v31 */
         return;
       }else clearOfflineDirty();
     }else clearOfflineDirty();
@@ -1105,6 +1299,7 @@ async function boot(){
   else showHub(); /* jinak po přihlášení a schválení nejdřív rozcestník modulů */
   raynetMasterLoad(); /* kmenová data z Raynetu (firmy/produkty) – při nedostupnosti zůstane lokální fallback */
   if(fresh||seeded||seededMat||seededWh||seededPos||seededGar||rackMig)cloudSave(); /* první inicializace / doseedování zákazníků / počáteční import materiálů, skladů a pozic se uloží do cloudu */
+  startRevWatch(); /* v31: průběžná kontrola cizích změn (60 s + návrat do popředí) */
 }
 function uid(){return 'id'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
 function today(){return new Date().toISOString().slice(0,10);}
