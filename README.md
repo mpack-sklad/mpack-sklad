@@ -1,5 +1,49 @@
 # M-PACK SKLAD – WMS AI PREMIUM (vlastní kód, mimo Lovable)
 
+## Docházka a plánování směn (v33) – etapa 04 PEOPLE celá
+
+Verze 33 dokončuje **celou etapu 04 PEOPLE** podle přijatého pořadí vývoje a pokynu ředitele z 24. 12. 2026 „Pokračuj komplet všechny body“. Vše jen v modulu VÝROBA (**jen pro ředitel**), jen nad reálnými daty aplikace a nad stávajícími kartami zaměstnanců (v27). Aplikace **nic nedohaduje**: nárok dovolené je ruční pole na kartě zaměstnance (prázdné = nenastaveno), směnové vzory jsou jen číselník. Nový pohled **„🕐 Docházka a směny“**. Testy: `qa-v33/test-v33.mjs` (**116 kontrol** – statika vč. bajtové shody CSS v32 jako prefixu, kontrasty ≥ 4,5:1, runtime regrese v22–v32 a všechny nové toky vč. ručně ověřených příkladů níže) – vše prochází, `node --check` OK. Cache service workeru: `mpack-sklad-v33`. Pozn.: starší sady hlásí jen dříve zdokumentovaná záměrně překonaná tvrzení (qa-v32/v31/v30/v29/v28 vždy 1× název cache) – žádná nová regrese.
+
+### Datový model (jen doplnění stávajícího JSON stavu, žádná změna Supabase)
+- **`DB.attendance`** – jeden záznam na zaměstnance a den: `empId, date, type` (typ dne z číselníku `settings.attTypes`: práce / dovolená / nemoc / náhradní volno / služební cesta / neplacené volno / svátek / OČR – číselník jde upravit v Nastavení výroby), `in, out` (HH:MM, jen u typu „práce“), `breaks: [{from,to}]` (více přestávek), `note`, `requestId` (vazba na schválenou žádost), `source`, autor a časy vytvoření/úpravy, `editReason`.
+- **`DB.shiftPatterns`** – směnové vzory `{name, from, to, breakMin}` (číselník; výchozí Ranní 6:00–14:00, Odpolední 14:00–22:00, Noční 22:00–6:00, přestávka 30 min – jsou to jen vzory, žádná docházková data). Vzor používaný v plánu nejde smazat.
+- **`DB.shiftPlan`** – přiřazení vzoru zaměstnanci na den `{empId, date, patternId, machineId}`; `machineId` je nepovinný plánovaný stroj pro kvalifikační kontrolu.
+- **`DB.leaveRequests`** – žádosti o dovolenou/absence `{empId, from, to, type, note, status: ceka/schvalena/zamitnuta, decidedBy/At/Note}`.
+- **`DB.attClosings`** – měsíční uzávěrky `{month, closedBy, closedAt}`.
+- Karta zaměstnance má nové ruční pole **Nárok dovolené (dnů/rok)** (`vacationDays`, prázdné = nenastaveno).
+
+### Výpočtová pravidla (deterministická, `attCompute`)
+- **Odpracováno** = odchod − příchod − přestávky; vše na minuty. Záznam jen s příchodem je otevřený („v práci“) – hodiny se dopočítají po zápisu odchodu.
+- **Noční směna přes půlnoc**: odchod před příchodem se bere jako směna přes půlnoc, jen když směna začíná večer (od 18:00); jinak se záznam **odmítne s důvodem** (stejně jako nulová směna, směna přes 16 h, přestávka mimo směnu nebo překrývající se přestávky).
+- **Noční hodiny** = průnik čisté práce (směna − přestávky) s okny 22:00–6:00. **Víkendové hodiny** = průnik čisté práce s víkendem (So 00:00 – Po 00:00), takže z páteční noční směny se do víkendu počítá jen sobotní část.
+- **Přesčas** = odpracováno − plánovaná práce vzoru, jen je-li na den naplánovaná směna (jinak se přesčas nepočítá).
+- Ověřené příklady (test): 6:00–14:30 s přestávkou 30 min = **8,0 h**; plán 8 h a skutečnost 9,5 h = **přesčas 1,5 h**; noční 22:00–6:00 = **8 h, z toho noční 8 h**; sobota 8:00–12:00 = **4 h víkendových**; pátek 22:00–2:00 = noční 4 h, víkendové jen 2 h.
+
+### Docházka – zápis, rychlý zápis, ochrana změn
+- Ruční zápis i úprava v denním přehledu pohledu Docházka a směny (zaměstnanec × den, typ dne, časy, přestávky po řádcích `HH:MM-HH:MM`, poznámka).
+- **Rychlý zápis „dnes“**: u zaměstnance jedním kliknutím **Příchod teď / Odchod teď** (odchod bez příchodu aplikace odmítne).
+- **Žádná tichá změna**: každé vytvoření/úprava/smazání se zapisuje do auditu (starý → nový stav). Úprava už **uzavřeného denního záznamu** (má příchod i odchod) vyžaduje **povinný důvod úpravy**; smazání záznamu vyžaduje důvod vždy.
+- Docházka se **nepřepisuje z činností (workLogs) ani naopak** – jsou to dvě různé evidence; aplikace jen ukazuje nesoulady (viz propojení níže).
+
+### Plánování směn
+- **Týdenní mřížka** zaměstnanci × dny (Po–Ne): select vzoru přímo v buňce (prázdné = volno), předvyplnění ze vzoru, **kopírování celého týdne na další týden** jedním tlačítkem. Schválená absence se v buňce ukáže jako typ dne místo selectů.
+- **Kvalifikační upozornění (neblokuje)**: má-li přiřazení plánovaný stroj a zaměstnanec na něj nemá plné oprávnění dle kvalifikační matice, plán se uloží, ale týden ukáže výrazné upozornění se jménem, strojem a úrovní kvalifikace.
+- **Kapacita proti plánu výroby**: pod mřížkou je pro každý den počet naplánovaných lidí vs. potřeba = součet obsluhy (`workers`) operací naplánovaných na nástěnce výroby (v29) pro daný den – jen součty a jen kde jsou operace naplánované; při nedostatku lidí svítí „málo lidí“.
+
+### Dovolené a absence
+- Žádost: zaměstnanec, období od–do, typ (absence z číselníku mimo „práce“/„svátek“), poznámka; stavy **čeká / schválená / zamítnutá**. Schvaluje a zamítá **jen ředitel**; rozhodnutou žádost znovu rozhodnout nejde.
+- **Schválená** absence se sama zapíše do docházky na **pracovní dny (Po–Pá)** období. Existující vlastní záznam dne se **nikdy nepřepíše** – den se přeskočí a aplikace ho nahlásí (v auditu i upozorněním po schválení). Uzavřený měsíc se přeskočí stejně.
+- **Zůstatek dovolené** (tabulka za vybraný rok): nárok z karty zaměstnance (ruční údaj) − čerpáno (pracovní dny schválených žádostí typu „dovolená“ v roce) = zbývá. Zamítnuté a čekající žádosti se nepočítají. **Překročení nároku se při schválení hlásí varováním, ale neblokuje** (rozhodnutí ředitele). Kde nárok není nastavený, aplikace zůstatek nedohaduje.
+
+### Měsíční uzávěrka a podklady pro mzdy
+- Souhrn za měsíc a zaměstnance: odpracované hodiny, přesčasy, noční, víkendové, dny dovolené / nemoci / ostatních absencí, počet neuzavřených záznamů.
+- **Uzávěrka**: měsíc lze „uzavřít“ (zapíše se kdo a kdy). Po uzavření jdou záznamy toho měsíce měnit **jen s uvedeným důvodem** – tvrdé pravidlo vynucené v `attSave` i pro smazání (důvod je vždy povinný); důvod se zapisuje do historie změn.
+- **Export CSV podkladů pro mzdy** ke stažení: jeden řádek na zaměstnance (jméno, osobní číslo, odpracované hodiny, přesčasy, noční, víkendové, dny dovolené/nemoci/ostatních absencí), český formát (středník, desetinná čárka, BOM pro Excel). **Hodinové sazby a náklady se do exportu nikdy nedostanou** – mzdy v aplikaci nejsou; hodinové náklady dál vidí a nastavuje jen ředitel na kartě zaměstnance a do auditu se nezapisují (pravidlo z v27, test hlídá nepřítomnost sazby v CSV).
+
+### Propojení s výrobou
+- Karta **„👥 Kdo je dnes v práci“** je na Přehledu výroby i v pohledu Docházka a směny: kdo má dnes příchod (a zda byl v plánu), kdo je v plánu směn, ale zatím bez příchodu, a **nesoulady** – zaměstnanec s otevřenou činností z terminálu (v32) / záznamů činností, ale bez zapsaného příchodu, se zvýrazní varováním. Jde jen o upozornění – evidence se vzájemně nepřepisují.
+- Brány a toky v28 (potvrzení skladu), v30 (výstupní kontrola) a v31 (souběžná práce) ani terminály v32 nejsou docházkou dotčené; docházka běží nad stejným sdíleným stavem a jeho revizním ukládáním.
+
 ## Výrobní terminály a digitální výrobní dokumentace (v32) – zbytek etapy 03 PRODUCTION
 
 ### Výrobní terminál (nová karta na rozcestníku „🖥️ VÝROBNÍ TERMINÁL")
