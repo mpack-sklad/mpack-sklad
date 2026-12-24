@@ -1977,7 +1977,7 @@ function vModuleOff(el){
   <p style="color:var(--mut)">Tento modul se zatím nepoužívá – prioritou je teď dodělat sklad. Modul je vypnutý rozhodnutím ředitele (15. 12. 2026); jeho data se nemažou, jen se nepoužívají. Znovu ho zapne ředitel v Nastavení skladu (karta „Moduly aplikace“).</p>
   <div class="row" style="justify-content:center;margin-top:14px"><button class="btn" onclick="enterModule('sklad')">Otevřít modul Sklad</button><button class="btn sec" onclick="showHub()">Zpět na rozcestník</button></div></div></div>`;
 }
-const VIEWS=[['prehled','📊 Přehled'],['materialy','🧱 Materiály'],['sklady','🏬 Sklady'],['dodavatele','🚚 Dodavatelé'],['zakaznici','👥 Zákazníci'],['pozice','📍 Pozice'],['regaly','🗄️ Regály'],['prevody','🔀 Převody'],['strediska','🏢 Střediska'],['zasoby','📦 Zásoby'],['inventura','🧮 Inventura'],['objednavky','🧾 Objednávky'],['raynet','🗂️ Obchodní případy (Raynet)'],['kusovniky','📐 Kusovníky'],['zakazky','🎯 Zakázky'],['prijem','📥 Příjem'],['vydej','📤 Výdej'],['spotreba','🔥 Spotřeba'],['expedice','🚛 Expedice'],['ukoly','✅ Úkoly'],['ai','🤖 AI skladník'],['nastaveni','⚙️ Nastavení']];
+const VIEWS=[['prehled','📊 Přehled'],['materialy','🧱 Materiály'],['sklady','🏬 Sklady'],['dodavatele','🚚 Dodavatelé'],['zakaznici','👥 Zákazníci'],['pozice','📍 Pozice'],['regaly','🗄️ Regály'],['prevody','🔀 Převody'],['strediska','🏢 Střediska'],['zasoby','📦 Zásoby'],['inventura','🧮 Inventura'],['objednavky','🧾 Objednávky'],['raynet','🗂️ Obchodní případy (Raynet)'],['kusovniky','📐 Kusovníky'],['zakazky','🎯 Zakázky'],['prijem','📥 Příjem'],['vydej','📤 Výdej'],['spotreba','🔥 Spotřeba'],['expedice','🚛 Expedice'],['potvrzeni','✅ Potvrzení pro výrobu'],['ukoly','✅ Úkoly'],['ai','🤖 AI skladník'],['nastaveni','⚙️ Nastavení']];
 let view='prehled';
 function go(v){view=v;const nv=document.getElementById('mainNav');if(nv)nv.classList.remove('open');render();}
 function toggleNavMore(){const nv=document.getElementById('mainNav');if(nv)nv.classList.toggle('open');}
@@ -1996,6 +1996,7 @@ function isAdminUser(){return !!(session&&session.user&&session.user.email===ADM
 function render(){
   if(accessState&&accessState!=='approved'&&!offlineMode)return; /* neschválený uživatel – nic se nevykreslí (ani rozcestník) */
   updateChrome();
+  try{poWhSyncAll();}catch(e){} /* v28: tvrdá brána sklad → výroba – pozbytí platnosti potvrzení skladu se vyhodnocuje při každém vykreslení (živá bilance) */
   const scanB=document.getElementById('scanBtn'),aiB=document.getElementById('aiBtn');
   if(currentModule==='hub'){
     document.getElementById('mainNav').innerHTML='';
@@ -2028,7 +2029,7 @@ function render(){
      (Příjem/Výdej/Spotřeba/Expedice/Objednávky) se bez příslušného práva vůbec nenabízejí – jen když
      jsou práva načtená (myPerms), aby prázdná práva neschovala menu omylem; na mobilu je v liště
      rovnou tlačítko Skenovat (data-k __scan, na PC skryté přes CSS). */
-  const NAV_GROUPS=[['Denní práce',['prehled','prijem','vydej','spotreba','expedice','ukoly']],['Evidence a číselníky',['materialy','sklady','dodavatele','zakaznici','pozice','regaly','strediska','kusovniky']],['Doklady a přehledy',['zasoby','inventura','objednavky','raynet','zakazky','prevody','ai','historie']],['Nastavení',['pristupy','nastaveni']]];
+  const NAV_GROUPS=[['Denní práce',['prehled','prijem','vydej','spotreba','expedice','potvrzeni','ukoly']],['Evidence a číselníky',['materialy','sklady','dodavatele','zakaznici','pozice','regaly','strediska','kusovniky']],['Doklady a přehledy',['zasoby','inventura','objednavky','raynet','zakazky','prevody','ai','historie']],['Nastavení',['pristupy','nastaveni']]];
   const NAV_RIGHT={prijem:'prijem',vydej:'vydej',spotreba:'spotreba',expedice:'expedice',objednavky:'objednavky'};
   const navLabel=k=>(navViews.find(v=>v[0]===k)||[])[1]||k;
   let navHtml='<div class="navHead">Modul Sklad</div>';
@@ -2048,7 +2049,7 @@ function render(){
   });
   document.getElementById('mainNav').innerHTML=navHtml+'<button id="navMore" onclick="toggleNavMore()">☰ Více</button>';
   const n=computeAlerts().length;document.getElementById('aiCount').textContent=n?`(${n})`:'';
-  const fn={prehled:vPrehled,materialy:vMaterialy,sklady:vSklady,dodavatele:vDodavatele,zakaznici:vZakaznici,pozice:vPozice,regaly:vRegaly,prevody:vPrevody,strediska:vStrediska,zasoby:vZasoby,inventura:vInventura,objednavky:vObjednavky,raynet:vRaynet,kusovniky:vKusovniky,zakazky:vZakazky,prijem:vPrijem,vydej:vVydej,spotreba:vSpotreba,expedice:vExpedice,dledit:vDlEdit,historie:vHistorie,zakaznikdetail:vZakaznikDetail,ukoly:vUkoly,ai:vAI,pristupy:vPristupy,nastaveni:vNastaveni}[view];
+  const fn={prehled:vPrehled,materialy:vMaterialy,sklady:vSklady,dodavatele:vDodavatele,zakaznici:vZakaznici,pozice:vPozice,regaly:vRegaly,prevody:vPrevody,strediska:vStrediska,zasoby:vZasoby,inventura:vInventura,objednavky:vObjednavky,raynet:vRaynet,kusovniky:vKusovniky,zakazky:vZakazky,prijem:vPrijem,vydej:vVydej,spotreba:vSpotreba,expedice:vExpedice,potvrzeni:vPotvrzeni,dledit:vDlEdit,historie:vHistorie,zakaznikdetail:vZakaznikDetail,ukoly:vUkoly,ai:vAI,pristupy:vPristupy,nastaveni:vNastaveni}[view];
   document.getElementById('app').innerHTML='';fn(document.getElementById('app'));
   fillCustList();
   /* v24 (audit B3): offline režim NENÍ jen ke čtení – horní pruh slibuje, že operace jdou dokončit,
@@ -4696,7 +4697,7 @@ function vVydej(el){
   <div><label>Množství *</label><input id="i_qty" type="number" step="any" onchange="issueChecklistUpdate()"></div></div>
   <div id="i_rows"></div>
   <div class="row"><div><label>Účel výdeje *</label><select id="i_type" onchange="issueTypeChange()"><option value="">— vyberte účel —</option><option value="job">Na zakázku</option><option value="center">Na středisko</option><option value="sale">Prodej</option><option value="free">Volný výdej (bez zakázky a střediska)</option></select></div>
-  <div id="i_jobBox" style="display:none"><label>Zakázka *</label><select id="i_job">${DB.jobs.filter(j=>j.status!=='Uzavřená').map(j=>`<option value="${j.id}">${esc(j.number)} – ${esc(j.customer)}</option>`).join('')||'<option value="">— žádná otevřená zakázka —</option>'}</select></div>
+  <div id="i_jobBox" style="display:none"><label>Zakázka *</label><select id="i_job" onchange="issueChecklistUpdate()">${DB.jobs.filter(j=>j.status!=='Uzavřená').map(j=>`<option value="${j.id}">${esc(j.number)} – ${esc(j.customer)}</option>`).join('')||'<option value="">— žádná otevřená zakázka —</option>'}</select></div>
   <div id="i_centerBox" style="display:none"><label>Středisko *</label><select id="i_center">${DB.centers.map(c=>`<option value="${c.id}">${esc(c.code)} – ${esc(c.name)}</option>`).join('')||'<option value="">— chybí střediska —</option>'}</select></div></div>
   <div id="i_saleBox" style="display:none" class="card"><h3 style="margin-top:0">Prodej – údaje pro prodejní doklad</h3>
   <div class="row"><div style="flex:2"><label>Kupující * (firma ze zákazníků)</label><select id="i_sale_buyer">${custEffectiveList().map(c=>`<option value="${esc(c.name||'')}">${esc(c.name||'')}</option>`).join('')||'<option value="">— chybí zákazníci —</option>'}</select></div>
@@ -4723,10 +4724,14 @@ function issueChecklistUpdate(){ /* v23 (audit A12/bod 30): průvodce výdejem j
   if(type==='job')purposeOk=!!(document.getElementById('i_job')||{}).value;
   if(type==='center')purposeOk=!!(document.getElementById('i_center')||{}).value;
   if(type==='sale')purposeOk=!!(document.getElementById('i_sale_buyer')||{}).value&&isFinite(+(document.getElementById('i_sale_price')||{}).value);
+  let whItem='';
+  if(type==='job'){const jid=(document.getElementById('i_job')||{}).value||'';const poW=jid?prodOrderForJob(jid):null; /* v28: u výrobní zakázky průvodce rovnou ukáže stav potvrzení skladu */
+    if(poW){const chkW=poWhLiveCheck(poW);whItem=item(chkW.state==='valid','Potvrzení skladu pro výrobu ('+poW.number+')'+(chkW.state==='valid'?' – platné, rezervace drží materiál':' – CHYBÍ / POZBYLO PLATNOSTI: výdej na výrobní zakázku nepůjde uložit'));}}
   box.innerHTML=`<div style="border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--panel2);font-size:13.5px"><b>🧭 Průvodce výdejem:</b>
   ${item(purposeOk,'Účel výdeje (zakázka / středisko / prodej / volný)')}
   ${item(!!lot,'Šarže podle FEFO (blokované a prošlé se nenabízejí)')}
   ${item(qty>0&&lot&&qty<=lot.qty,'Množství v rámci zásoby šarže'+(lot?' ('+fmt(lot.qty)+' k dispozici)':''))}
+  ${whItem}
   </div>`;
 }
 function issueTypeChange(){const t=document.getElementById('i_type').value;document.getElementById('i_jobBox').style.display=t==='job'?'':'none';document.getElementById('i_centerBox').style.display=t==='center'?'':'none';const sb=document.getElementById('i_saleBox');if(sb)sb.style.display=t==='sale'?'':'none';if(t==='sale')issueSalePriceFill();issueChecklistUpdate();}
@@ -4806,6 +4811,11 @@ function issueCreateRow(ctx,lotId,qty,by,to,note){ /* v24: zápis JEDNOHO řádk
   if(lotExpired(lot))return{err:'Šarže má prošlou expiraci ('+expLabel(lot)+') – prošlý materiál nelze vydat.'};
   if(lotQcStatus(lot)!=='schvaleno')return{err:'Šarže nemá schválenou vstupní kontrolu kvality (stav: '+QC_LOT_STATUSES[lotQcStatus(lot)]+') – takový materiál se do výroby ani k výdeji nepouští. Kontrolu zaznamená ředitel (modul Výroba → Kvalita, nebo tlačítko Kontrola u šarže v Zásobách).'}; /* v27 (QMS): obrana i mimo FEFO seznam, stejně jako blokace/expirace */
   if(ctx.type==='job'&&ctx.jobId){const poBlok=prodOrderForJob(ctx.jobId);if(poBlok&&poBlok.qcBlock)return{err:'Výrobní zakázka '+poBlok.number+' je zablokovaná kontrolou kvality ('+(poBlok.qcBlock.reason||'bez důvodu')+') – výdej na ni nelze dokončit, dokud ji ředitel neuvolní.'};} /* v27 (QMS): blokace celé výrobní zakázky kvalitou */
+  if(ctx.type==='job'&&ctx.jobId){const poW=prodOrderForJob(ctx.jobId); /* v28: tvrdá brána – výdej na výrobní zakázku jen s platným potvrzením skladu a jen do výše jeho rezervace */
+    if(poW){poWhSync(poW);const chkW=poWhLiveCheck(poW);
+      if(chkW.state!=='valid')return{err:'Výdej na výrobní zakázku '+poW.number+' nelze dokončit: '+(chkW.state==='none'?'chybí potvrzení skladu. Do výroby smí jen materiál, u kterého sklad potvrdil, že je vše na zakázku skladem dle soupisky (fronta „Potvrzení pro výrobu" ve skladu).':'potvrzení skladu pozbylo platnosti – '+chkW.reasons.join(' '))};
+      const resW=poReservedQty(ctx.jobId,lot.materialId);
+      if(qty>resW+1e-9)return{err:'Výdej na výrobní zakázku '+poW.number+' je nad rezervaci potvrzení skladu: pro materiál '+((mat(lot.materialId)||{}).name||'')+' zbývá rezervováno '+fmt(resW)+' '+((mat(lot.materialId)||{}).unit||'')+', vydat chcete '+fmt(qty)+'.'};}}
   if(qty<=0)return{err:'Zadejte množství.'};if(qty>lot.qty)return{err:'Na vybrané šarži je jen '+fmt(lot.qty)+' – výdej nelze dokončit.'};
   const m=mat(lot.materialId);
   if(ctx.type==='job'){const j=jobById(ctx.jobId); /* (kontrola vlastníka níže) */
@@ -4873,6 +4883,10 @@ function saveIssueEdit(id){
   const delta=Math.round((nq-i.qty)*1000)/1000;
   const lot=DB.lots.find(l=>l.id===i.lotId);
   if(delta>0&&(!lot||lot.qty<delta)){document.getElementById('ei_err').textContent='Na šarži není dost zásoby pro navýšení výdeje.';return;}
+  if(delta>0&&i.jobId){const poE=prodOrderForJob(i.jobId); /* v28: navýšení výdeje na výrobní zakázku hlídá stejná brána – platné potvrzení skladu a jeho rezervace */
+    if(poE){poWhSync(poE);const chkE=poWhLiveCheck(poE);
+      if(chkE.state!=='valid'){document.getElementById('ei_err').textContent='Navýšení výdeje na výrobní zakázku '+poE.number+' nelze uložit: chybí platné potvrzení skladu.';return;}
+      if(delta>poReservedQty(i.jobId,i.materialId)+1e-9){document.getElementById('ei_err').textContent='Navýšení výdeje je nad rezervaci potvrzení skladu (zbývá rezervováno '+fmt(poReservedQty(i.jobId,i.materialId))+').';return;}}}
   if(delta<0&&i.jobId){
     const chk=issueDeleteCheck(Object.assign({},i,{qty:-delta}));
     if(chk){document.getElementById('ei_err').textContent='Množství nelze snížit: '+chk;return;}
@@ -6641,14 +6655,191 @@ function prodOrderBalance(po){ /* materiálová bilance: potřeba z kusovníku (
   return {state:missing>0?'missing':'ok',lines:s.lines,needTotal:Math.round(needTotal*1000)/1000,covered:Math.round(covered*1000)/1000,pct:pct,missing:Math.round(missing*1000)/1000,max:s.max,bom:s.bom};
 }
 function poStatusPill(po){const cls={'Založená':'wait','Materiálová bilance':'info','Technologická příprava':'info','Naplánovaná':'info','Schválená':'ok','Ve výrobě':'info','Kontrola kvality':'warn','Hotová':'ok','Expedice':'ok'}[po.status]||'wait';
-  return '<span class="pill '+cls+'">'+esc(po.status)+'</span>'+(po.qcBlock?' <span class="pill bad">⛔ BLOKACE KVALITY</span>':'')+(po.partial?' <span class="pill warn">částečné uvolnění</span>':'');}
+  return '<span class="pill '+cls+'">'+esc(po.status)+'</span>'+(po.qcBlock?' <span class="pill bad">⛔ BLOKACE KVALITY</span>':'')+(po.partial?' <span class="pill warn">částečné uvolnění (v27 – historický záznam)</span>':'')+poWhPillHtml(po);}
 function poAtRisk(po){ /* ohrožení jen z reálných dat: termín a bilance */
   if(['Hotová','Expedice'].includes(po.status))return [];
   const r=[];const t=today();const soon=new Date(Date.now()+7*864e5).toISOString().slice(0,10);
   if(po.qcBlock)r.push('blokace kvality: '+po.qcBlock.reason);
+  if(po.whConfirm&&po.whConfirm.status==='pozbylo')r.push('potvrzení skladu pozbylo platnosti: '+(po.whConfirm.invalidReason||'')); /* v28 */
+  else if(!po.whConfirm&&['Naplánovaná','Schválená','Ve výrobě'].includes(po.status))r.push('chybí potvrzení skladu – bez něj zakázka nesmí do výroby'); /* v28 */
   if(po.dueDate&&po.dueDate<t)r.push('termín '+fmtDate(po.dueDate)+' je po splatnosti');
   else if(po.dueDate&&po.dueDate<=soon){const b=prodOrderBalance(po);if(b.state==='missing')r.push('chybí materiál a termín je do 7 dnů ('+fmtDate(po.dueDate)+')');}
   return r;
+}
+/* ============================================================
+   v28 – TVRDÁ BRÁNA SKLAD → VÝROBA (nařízení ředitele 24. 12. 2026:
+   „Musí to být extrémně napojené na sklad, aby nemohlo jít do výroby
+   nic, co nebude ze skladu potvrzeno, že je vše na zakázku skladem
+   dle soupisky.")
+   Pravidla:
+   - Částečné uvolnění NEEXISTUJE (zrušeno z v27) a žádná ředitelská
+     výjimka pro start výroby není. Do „Schválená" a „Ve výrobě" smí
+     zakázka jen při: (a) bilance 100 % dle aktuální verze kusovníku
+     (soupisky), (b) platné potvrzení skladu, (c) podepsaný checklist.
+   - Potvrzení skladu vydává skladník (právo Výdej) nebo ředitel ve
+     frontě „Potvrzení pro výrobu" (modul Sklad). Záznam: kdo, kdy,
+     verze kusovníku, snímek bilance. Potvrzením se materiál pro
+     zakázku REZERVUJE (DB.reservations s příznakem whConfirm).
+   - Platnost se ověřuje ŽIVĚ při každém použití: potvrzení pozbývá
+     platnosti, jakmile krytí soupisky klesne pod 100 % (změna verze
+     kusovníku, úbytek zásoby, blokace šarže kvalitou, expirace,
+     uvolnění rezervace jinam). Schválená zakázka se sama vrátí zpět
+     na „Naplánovaná"; vše se zapisuje do historie zakázky.
+   - Výdej na výrobní zakázku jde jen s platným potvrzením a jen do
+     výše jeho rezervace.
+   ============================================================ */
+function poIssuedNet(jobId,materialId){ /* čisté množství vydané na zakázku skladu: výdeje − vratky zpět do skladu */
+  const iss=(DB.issues||[]).filter(i=>i.jobId===jobId&&i.materialId===materialId).reduce((s,i)=>s+(+i.qty||0),0);
+  const back=(DB.consumptions||[]).filter(c=>c.jobId===jobId&&c.materialId===materialId&&c.type==='vratka').reduce((s,c)=>s+(+c.qty||0),0);
+  return Math.round((iss-back)*1000)/1000;
+}
+function poReservedQty(jobId,materialId){
+  return Math.round((DB.reservations||[]).filter(r=>r.jobId===jobId&&r.materialId===materialId).reduce((s,r)=>s+(+r.qty||0),0)*1000)/1000;
+}
+function poWhCoverage(po){ /* bilance pro bránu: krytí řádku = dostupné skladem + už vydané na zakázku (materiál už ve výrobě je zajištěný); resOk = rezervace + vydané kryje potřebu */
+  const b=prodOrderBalance(po);
+  const lines=(b.lines||[]).map(l=>{
+    const issued=poIssuedNet(po.jobId,l.materialId);
+    const reserved=poReservedQty(po.jobId,l.materialId);
+    const coverage=Math.round((l.avail+issued)*1000)/1000;
+    return Object.assign({},l,{issued:issued,reserved:reserved,coverage:coverage,okWh:coverage>=l.need-1e-9,resOk:reserved+issued>=l.need-1e-9});
+  });
+  let needTotal=0,covered=0;
+  lines.forEach(l=>{needTotal+=l.need;covered+=Math.min(l.coverage,l.need);});
+  const pct=(b.state==='ok'||b.state==='missing')?(needTotal>0?Math.round(covered/needTotal*1000)/10:100):null;
+  return {state:b.state,bom:b.bom,lines:lines,needTotal:Math.round(needTotal*1000)/1000,pct:pct};
+}
+function poWhLiveCheck(po){ /* živé ověření platnosti potvrzení skladu – čistý výpočet, nic nemění */
+  const c=po&&po.whConfirm;
+  if(!c||c.status!=='platne')return {state:(c&&c.status==='pozbylo')?'invalid':'none',reasons:(c&&c.status==='pozbylo')?[c.invalidReason||'Potvrzení skladu pozbylo platnosti.']:['Chybí potvrzení skladu.'],missing:[]};
+  const cov=poWhCoverage(po);
+  const reasons=[],missing=[];
+  if(cov.state==='nojob')reasons.push('Chybí navázaná zakázka skladu – potvrzení nelze ověřit.');
+  else if(cov.state==='nobom')reasons.push('Výrobek nemá kusovník – potvrzení nelze ověřit.');
+  else{
+    if(!cov.bom||cov.bom.id!==c.bomId||String(cov.bom.version||'')!==String(c.bomVersion||''))reasons.push('Změnila se verze kusovníku (soupisky): potvrzení bylo vydáno na verzi '+(c.bomVersion||'—')+', aktuální verze je '+((cov.bom&&cov.bom.version)||'—')+'.');
+    cov.lines.forEach(l=>{const m=mat(l.materialId);const nm=m?m.name:l.materialId;
+      if(!l.okWh){const miss=Math.round((l.need-l.coverage)*1000)/1000;missing.push({materialId:l.materialId,missing:miss});
+        reasons.push('Chybí materiál '+nm+': potřeba '+fmt(l.need)+' '+(m?m.unit:'')+', kryto '+fmt(l.coverage)+' (skladem '+fmt(l.avail)+', už vydáno '+fmt(l.issued)+'), chybí '+fmt(miss)+' '+(m?m.unit:'')+'.');}
+      else if(!l.resOk){missing.push({materialId:l.materialId,missing:Math.round((l.need-l.issued-l.reserved)*1000)/1000});
+        reasons.push('Rezervace materiálu '+nm+' už nekryje potřebu zakázky (rezervováno '+fmt(l.reserved)+', vydáno '+fmt(l.issued)+', potřeba '+fmt(l.need)+') – rezervace byla uvolněna nebo změněna.');}
+    });
+  }
+  if(reasons.length)return {state:'invalid',reasons:reasons,missing:missing};
+  return {state:'valid',reasons:[],missing:[]};
+}
+function poWhSync(po){ /* promítne pozbytí platnosti do dat: označí potvrzení a schválenou zakázku vrátí zpět; vrací true, když něco změnil */
+  if(!po)return false;
+  if(['Hotová','Expedice'].includes(po.status))return false; /* dokončená zakázka – potvrzení je historický záznam, zpětně se neruší */
+  let changed=false;
+  if(po.whConfirm&&po.whConfirm.status==='platne'){
+    const chk=poWhLiveCheck(po);
+    if(chk.state==='invalid'){
+      po.whConfirm.status='pozbylo';po.whConfirm.invalidAt=new Date().toISOString();
+      po.whConfirm.invalidReason=chk.reasons.join(' ');po.whConfirm.invalidItems=chk.missing;
+      auditLog('Sklad','upravil',po.number,'⚠ POTVRZENÍ SKLADU POZBYLO PLATNOSTI: '+chk.reasons.join(' ')+' Zakázka bez nového potvrzení skladu nesmí do výroby.',po.id);
+      changed=true;
+    }
+  }
+  if(po.status==='Schválená'&&poWhLiveCheck(po).state!=='valid'){
+    po.status='Naplánovaná';
+    auditLog('Výroba','upravil',po.number,'Stav výrobní zakázky vrácen: Schválená → Naplánovaná – zakázka nemá platné potvrzení skladu, do výroby nesmí (tvrdá brána sklad → výroba, v28).',po.id);
+    changed=true;
+  }
+  if(changed)save();
+  return changed;
+}
+function poWhSyncAll(){if(typeof DB==='undefined'||!Array.isArray(DB.prodOrders))return;(DB.prodOrders||[]).forEach(po=>{try{poWhSync(po);}catch(e){}});}
+function poWhPillHtml(po){
+  if(!po||!po.whConfirm)return '';
+  if(po.whConfirm.status==='zruseno')return ' <span class="pill wait">potvrzení skladu zrušeno</span>';
+  return poWhLiveCheck(po).state==='valid'?' <span class="pill ok">✅ potvrzeno skladem</span>':' <span class="pill bad">⚠ potvrzení skladu pozbylo platnosti</span>';
+}
+/* ---------- potvrzení skladu: vydání, zrušení ---------- */
+function whConfirmCreate(poId){
+  const po=prodOrderById(poId);if(!po)return {err:'Výrobní zakázka nenalezena.'};
+  if(!(can('vydej')||isDirectorUser()))return {err:'Potvrzení skladu smí vydat jen skladník (právo „Výdej") nebo ředitel.'};
+  if(po.qcBlock)return {err:'Zakázka je zablokovaná kontrolou kvality ('+po.qcBlock.reason+') – potvrzení skladu nelze vydat, dokud ředitel blokaci neuvolní.'};
+  poWhSync(po);
+  if(poWhLiveCheck(po).state==='valid')return {err:'Zakázka už má platné potvrzení skladu ('+prodUserName(po.whConfirm.by)+', '+fmtDateTime(po.whConfirm.at)+').'};
+  const cov=poWhCoverage(po);
+  if(cov.state==='nojob')return {err:'Potvrdit nelze: chybí navázaná zakázka skladu.'};
+  if(cov.state==='nobom')return {err:'Potvrdit nelze: výrobek nemá kusovník – soupisku nelze ověřit. Chybí doplnit kusovník ve skladu.'};
+  const bad=cov.lines.filter(l=>!l.okWh);
+  if(bad.length)return {err:'Potvrdit nelze – materiál není kompletní dle soupisky: '+bad.map(l=>{const m=mat(l.materialId);return (m?m.name:l.materialId)+' chybí '+fmt(Math.round((l.need-l.coverage)*1000)/1000)+' '+(m?m.unit:'');}).join('; ')+'. Potvrzení jde vydat, jen když je vše na zakázku skladem (připravenost 100 %).'};
+  /* Rezervace: potvrzením se materiál pro zakázku zablokuje (potřeba − už vydané na zakázku).
+     Rezervace zakázky se nahradí potvrzenými – od teď je drží potvrzení skladu. */
+  const j=jobById(po.jobId);
+  DB.reservations=(DB.reservations||[]).filter(r=>r.jobId!==po.jobId);
+  const snapLines=cov.lines.map(l=>{
+    const resQty=Math.max(0,Math.round((l.need-l.issued)*1000)/1000);
+    if(resQty>0)DB.reservations.push({id:uid(),jobId:po.jobId,materialId:l.materialId,qty:resQty,whConfirm:true,prodOrderId:po.id});
+    return {materialId:l.materialId,need:l.need,avail:l.avail,issued:l.issued,reserved:resQty};
+  });
+  po.whConfirm={status:'platne',by:currentUserEmail(),at:new Date().toISOString(),bomId:cov.bom?cov.bom.id:'',bomVersion:cov.bom?cov.bom.version:'',snapshot:{pct:cov.pct,needTotal:cov.needTotal,lines:snapLines}};
+  auditLog('Sklad','upravil',po.number,'POTVRZENÍ SKLADU pro výrobu: '+prodUserName(currentUserEmail())+' potvrdil(a): „Materiál na zakázku je kompletní a vychystaný" (kusovník verze '+(po.whConfirm.bomVersion||'—')+', připravenost 100 % dle soupisky). Materiál byl potvrzením rezervován pro zakázku '+(j?j.number:'')+'.',po.id);
+  save();return {ok:true};
+}
+function whConfirmGo(poId){const r=whConfirmCreate(poId);if(r.err){alert(r.err);return;}render();}
+function whConfirmCancel(poId,reason){
+  const po=prodOrderById(poId);if(!po)return {err:'Výrobní zakázka nenalezena.'};
+  if(!(can('vydej')||isDirectorUser()))return {err:'Potvrzení skladu smí zrušit jen skladník (právo „Výdej") nebo ředitel.'};
+  if(!po.whConfirm||po.whConfirm.status!=='platne')return {err:'Zakázka nemá platné potvrzení skladu, které by šlo zrušit.'};
+  if(!(reason&&String(reason).trim()))return {err:'Důvod zrušení potvrzení je povinný.'};
+  po.whConfirm.status='zruseno';po.whConfirm.cancelReason=String(reason).trim();po.whConfirm.cancelledBy=currentUserEmail();po.whConfirm.cancelledAt=new Date().toISOString();
+  const before=(DB.reservations||[]).length;
+  DB.reservations=(DB.reservations||[]).filter(r=>!(r.jobId===po.jobId&&r.whConfirm));
+  const freed=before-DB.reservations.length;
+  auditLog('Sklad','upravil',po.number,'ZRUŠENÍ POTVRZENÍ SKLADU: potvrzení zrušil(a) '+prodUserName(currentUserEmail())+'. Důvod: '+po.whConfirm.cancelReason+' Rezervace z potvrzení uvolněny ('+freed+' položek). Zakázka bez nového potvrzení skladu nesmí do výroby.',po.id);
+  save();
+  poWhSync(po); /* zrušené potvrzení u schválené zakázky ji vrátí zpět na Naplánovaná */
+  return {ok:true};
+}
+function whConfirmCancelDlg(poId){
+  const po=prodOrderById(poId);if(!po)return;
+  openDlg(`<h3>Zrušit potvrzení skladu – ${esc(po.number)}</h3>
+  <p style="color:var(--mut)">Zrušením se uvolní rezervace materiálu z potvrzení a zakázka bez nového potvrzení skladu nesmí do výroby (schválená zakázka se vrátí zpět). Důvod je povinný a zapíše se do historie zakázky.</p>
+  <div><label>Důvod zrušení *</label><input id="whc_reason" placeholder="např. materiál je potřeba pro urgentní zakázku…"></div>
+  <div class="err" id="whc_err"></div>
+  <div class="row" style="margin-top:12px"><button class="btn danger" onclick="whConfirmCancelSave('${poId}')">Zrušit potvrzení</button></div>`);
+}
+function whConfirmCancelSave(poId){
+  const reason=(document.getElementById('whc_reason')||{}).value||'';
+  const r=whConfirmCancel(poId,reason);
+  if(r.err){document.getElementById('whc_err').textContent=r.err;return;}
+  document.getElementById('dlg').close();render();
+}
+/* ---------- pohled skladu: fronta „Potvrzení pro výrobu" ---------- */
+function vPotvrzeni(el){
+  prodEnsure();poWhSyncAll();
+  const canConfirm=can('vydej')||isDirectorUser();
+  const pos=(DB.prodOrders||[]).filter(p=>!['Hotová','Expedice'].includes(p.status));
+  const rows=pos.map(po=>({po:po,chk:poWhLiveCheck(po),cov:poWhCoverage(po)}));
+  const waiting=rows.filter(x=>x.chk.state!=='valid');
+  const confirmed=rows.filter(x=>x.chk.state==='valid');
+  const lineTable=cov=>{
+    if(cov.state==='nobom')return '<p style="color:var(--mut)">Chybí doplnit kusovník – soupisku nelze spočítat, potvrzení nelze vydat.</p>';
+    if(cov.state==='nojob')return '<p style="color:var(--mut)">Chybí navázaná zakázka skladu.</p>';
+    return table(['Materiál','Potřeba','Skladem k dispozici','Už vydáno na zakázku','Rezervováno','Krytí celkem','Stav'],cov.lines.map(l=>{const m=mat(l.materialId);
+      const st=l.okWh?(l.resOk?'<span class="pill ok">OK</span>':'<span class="pill warn">rezervace nekryje potřebu</span>'):('<span class="pill bad">chybí '+fmt(Math.round((l.need-l.coverage)*1000)/1000)+' '+(m?m.unit:'')+'</span>');
+      return `<tr><td>${esc(m?m.name:l.materialId)}</td><td class="num">${fmt(l.need)} ${esc(m?m.unit:'')}</td><td class="num">${fmt(l.avail)}</td><td class="num">${fmt(l.issued)}</td><td class="num">${fmt(l.reserved)}</td><td class="num">${fmt(l.coverage)}</td><td>${st}</td></tr>`;}).join(''));
+  };
+  const card=x=>{const po=x.po;const j=jobById(po.jobId);const c=po.whConfirm;
+    return `<div class="card"><h3 style="margin-top:0">${esc(po.number)} · ${esc(po.customer||'')} · ${esc(prodName(po.productId))} · ${fmt(po.qtyPlanned)} ks</h3>
+    <p>${poStatusPill(po)} <span style="color:var(--mut)">zakázka skladu ${j?esc(j.number):'—'} · termín ${po.dueDate?esc(fmtDate(po.dueDate)):'—'} · kusovník verze ${x.cov.bom?esc(x.cov.bom.version||'—'):'—'} · připravenost ${x.cov.pct==null?'chybí data':fmt(x.cov.pct)+' %'}</span></p>
+    ${c&&c.status==='pozbylo'?`<div class="alert bad">⚠ <b>Potvrzení skladu pozbylo platnosti</b> (${esc(fmtDateTime(c.invalidAt||''))}). ${esc(c.invalidReason||'')}</div>`:''}
+    ${c&&c.status==='zruseno'?`<div class="alert warn">Potvrzení skladu bylo zrušeno (${esc(prodUserName(c.cancelledBy||''))}, ${esc(fmtDateTime(c.cancelledAt||''))}). Důvod: ${esc(c.cancelReason||'')}</div>`:''}
+    ${lineTable(x.cov)}
+    <div class="row" style="margin-top:8px">${x.chk.state==='valid'
+      ?`<span class="pill ok">✅ Potvrzeno skladem: ${esc(prodUserName(c.by))}, ${esc(fmtDateTime(c.at))} · kusovník verze ${esc(c.bomVersion||'—')}</span>${canConfirm?`<button class="btn small danger" onclick="whConfirmCancelDlg('${po.id}')">Zrušit potvrzení…</button>`:''}`
+      :canConfirm?`<button class="btn" onclick="whConfirmGo('${po.id}')">✅ Potvrzuji: materiál na zakázku je kompletní a vychystaný</button>`:'<span style="color:var(--mut)">Potvrzení vydává skladník (právo „Výdej") nebo ředitel.</span>'}
+    ${moduleUserOn('vyroba')?`<button class="btn small sec" onclick="prodOrderDlg('${po.id}')">Detail výrobní zakázky</button>`:''}</div></div>`;};
+  el.innerHTML=`<h2>Potvrzení pro výrobu</h2>
+  <p style="color:var(--mut)">Tvrdá brána sklad → výroba (v28): do výroby smí jen zakázka, u které sklad potvrdil, že je <b>vše na zakázku skladem dle soupisky (kusovníku) – připravenost 100 %</b>. Potvrzením se materiál pro zakázku <b>rezervuje</b> a odečítá se z dostupnosti pro ostatní zakázky. Když připravenost klesne pod 100 % (změna verze kusovníku, úbytek zásoby, blokace šarže kvalitou, expirace, uvolnění rezervace), potvrzení <b>samo pozbývá platnosti</b>, schválená zakázka se vrátí zpět a vše se zapíše do její historie. Částečné uvolnění neexistuje.</p>
+  <h3>🕐 Čekají na potvrzení skladu (${waiting.length})</h3>
+  ${waiting.length?waiting.map(card).join(''):'<div class="card"><p style="color:var(--mut)">Žádná výrobní zakázka na potvrzení skladu nečeká.</p></div>'}
+  <h3>✅ Potvrzené skladem (${confirmed.length})</h3>
+  ${confirmed.length?confirmed.map(card).join(''):'<div class="card"><p style="color:var(--mut)">Zatím žádná potvrzená zakázka.</p></div>'}`;
 }
 /* ---------- předvýrobní checklist uvolnění linky (QMS) ---------- */
 function qcChecklistTemplate(){fixSettings(DB.settings);return (DB.settings.qcChecklist||[]).slice();}
@@ -6689,22 +6880,27 @@ function prodOrderSetStatus(poId,target,opts){
   if(!PO_STATUSES.includes(target))return {err:'Neznámý stav zakázky.'};
   if(po.qcBlock&&!opts.force)return {err:'Zakázka je zablokovaná kontrolou kvality ('+po.qcBlock.reason+') – posouvat ji v životním cyklu smí až po uvolnění blokace ředitelem.'};
   if(target==='Schválená'){
+    poWhSync(po); /* v28: nejdřív promítnout případné pozbytí platnosti dřívějšího potvrzení */
     const b=prodOrderBalance(po);
     if(b.state==='nojob')return {err:'Zakázku nelze uvolnit: chybí navázaná zakázka skladu.'};
     if(b.state==='nobom')return {err:'Zakázku nelze uvolnit: výrobek nemá kusovník, materiálovou bilanci nelze spočítat. Chybí doplnit kusovník ve skladu.'};
-    if(b.missing>0&&!opts.partial)return {err:'Zakázku nelze uvolnit v plném množství – chybí materiál (připravenost '+b.pct+' %). Ředitel může uvolnit částečně, jen s povinným důvodem.'};
-    if(b.missing>0&&opts.partial&&!(opts.reason&&String(opts.reason).trim()))return {err:'Částečné uvolnění vyžaduje povinný důvod.'};
-    if(b.missing>0&&opts.partial&&!(b.max>0))return {err:'Částečně uvolnit nelze – z dostupného materiálu nelze vyrobit ani 1 ks.'};
+    if(b.missing>0)return {err:'Zakázku nelze uvolnit – chybí materiál (připravenost '+b.pct+' %). Od v28 platí tvrdá brána sklad → výroba: soupiska musí být krytá na 100 % a částečné uvolnění už není možné (ani pro ředitele).'};
+    const chk=poWhLiveCheck(po);
+    if(chk.state==='none')return {err:'Zakázku nelze uvolnit: chybí potvrzení skladu. Sklad musí ve frontě „Potvrzení pro výrobu" (modul Sklad) potvrdit, že je vše na zakázku skladem dle soupisky – teprve pak jde zakázku uvolnit.'};
+    if(chk.state!=='valid')return {err:'Zakázku nelze uvolnit: potvrzení skladu není platné. '+chk.reasons.join(' ')};
   }
   if(target==='Ve výrobě'){
     if(po.status!=='Schválená')return {err:'Do stavu „Ve výrobě“ smí jen schválená (uvolněná) zakázka – aktuální stav je „'+po.status+'“.'};
+    poWhSync(po);
+    const chkW=poWhLiveCheck(po);
+    if(chkW.state!=='valid')return {err:'Do výroby nelze přejít: '+(chkW.state==='none'?'chybí potvrzení skladu.':'potvrzení skladu pozbylo platnosti – '+chkW.reasons.join(' '))+' Sklad musí zakázku znovu potvrdit ve frontě „Potvrzení pro výrobu".'};
     if(!poChecklistComplete(po))return {err:'Do výroby nelze přejít: předvýrobní checklist uvolnění linky není kompletně splněný a podepsaný odpovědnou osobou.'};
   }
   const old=po.status;po.status=target;
-  if(target==='Schválená'){po.partial=opts.partial?{qty:prodOrderBalance(po).max,reason:String(opts.reason).trim(),by:currentUserEmail(),at:new Date().toISOString()}:null;}
+  if(target==='Schválená')po.partial=null; /* v28: částečné uvolnění neexistuje – případný historický záznam z v27 se uvolněním podle nových pravidel maže */
   const j=jobById(po.jobId);const phaseMap={'Ve výrobě':'Ve výrobě','Kontrola kvality':'Kontrola kvality','Hotová':'Hotovo','Expedice':'K expedici'};
   if(j&&phaseMap[target]&&prodPhases().includes(phaseMap[target]))j.prodPhase=phaseMap[target];
-  auditLog('Výroba','upravil',po.number,'Stav výrobní zakázky: '+old+' → '+target+(opts.partial?' (ČÁSTEČNÉ uvolnění na '+fmt(po.partial.qty)+' ks – důvod: '+po.partial.reason+')':'')+'.',po.id);
+  auditLog('Výroba','upravil',po.number,'Stav výrobní zakázky: '+old+' → '+target+(target==='Schválená'?' (uvolněno s platným potvrzením skladu – bilance 100 % dle soupisky; potvrzení: '+(po.whConfirm?prodUserName(po.whConfirm.by)+', '+fmtDateTime(po.whConfirm.at):'')+')':'')+'.',po.id);
   save();
   return {ok:true};
 }
@@ -6714,21 +6910,9 @@ function poStatusGo(poId,target){
   if(r.err){alert(r.err);return;}
   prodOrderDlg(poId);
 }
-function poReleasePartialDlg(poId){
-  const po=prodOrderById(poId);if(!po)return;const b=prodOrderBalance(po);
-  openDlg(`<h3>Částečné uvolnění zakázky ${esc(po.number)}</h3>
-  <p style="color:var(--mut)">Materiálová připravenost je ${b.pct==null?'—':fmt(b.pct)+' %'} – v plném množství (${fmt(po.qtyPlanned)} ks) uvolnit nelze. Z dostupného materiálu lze vyrobit nejvýše <b>${fmt(b.max)} ks</b>. Částečné uvolnění smí jen ředitel a jen s povinným důvodem, který se zapíše do historie zakázky.</p>
-  <div><label>Důvod částečného uvolnění *</label><input id="por_reason" placeholder="např. zákazník souhlasí s částečnou dodávkou…"></div>
-  <div class="err" id="por_err"></div>
-  <div class="row" style="margin-top:12px"><button class="btn" onclick="poReleasePartialSave('${poId}')">Uvolnit částečně (${fmt(b.max)} ks)</button></div>`);
-}
-function poReleasePartialSave(poId){
-  if(!isDirectorUser()){alert('Částečné uvolnění smí jen ředitel.');return;}
-  const reason=(document.getElementById('por_reason')||{}).value||'';
-  const r=prodOrderSetStatus(poId,'Schválená',{partial:true,reason:reason});
-  if(r.err){document.getElementById('por_err').textContent=r.err;return;}
-  document.getElementById('dlg').close();prodOrderDlg(poId);
-}
+/* v28: funkce částečného uvolnění (poReleasePartialDlg/poReleasePartialSave z v27) byly
+   nařízením ředitele odstraněny – částečné uvolnění ani ředitelská výjimka pro start
+   výroby neexistují. Uvolnit jde jen se 100% bilancí a platným potvrzením skladu. */
 /* ---------- blokace výrobní zakázky kvalitou (QMS) ---------- */
 function poQcBlock(poId,reason){
   if(!isDirectorUser())return {err:'Blokaci kvality může nastavit jen ředitel.'};
@@ -6786,7 +6970,7 @@ function vProdZakazky(el){
   const canEdit=can('vyrobaPlan');
   const freeJobs=DB.jobs.filter(j=>j.status!=='Uzavřená'&&!prodOrderForJob(j.id));
   el.innerHTML=`<h2>Výrobní zakázky</h2>
-  <p style="color:var(--mut)">Výrobní zakázka vzniká nad zakázkou skladu a vede ji životním cyklem: Založená → Materiálová bilance → Technologická příprava → Naplánovaná → Schválená (uvolněná) → Ve výrobě → Kontrola kvality → Hotová → Expedice. Uvolnit v plném množství jde jen se zajištěným materiálem; do výroby jen se splněným a podepsaným checklistem uvolnění linky.</p>
+  <p style="color:var(--mut)">Výrobní zakázka vzniká nad zakázkou skladu a vede ji životním cyklem: Založená → Materiálová bilance → Technologická příprava → Naplánovaná → Schválená (uvolněná) → Ve výrobě → Kontrola kvality → Hotová → Expedice. Od v28 platí tvrdá brána skladu: uvolnit jde jen zakázku se 100% materiálovou bilancí a platným potvrzením skladu (fronta „Potvrzení pro výrobu" v modulu Sklad) – částečné uvolnění neexistuje. Do výroby jen se splněným a podepsaným checklistem uvolnění linky.</p>
   ${canEdit?`<div class="card"><h3>Nová výrobní zakázka</h3>
   <div class="row"><div style="flex:2"><label>Zakázka skladu (bez výrobní zakázky)</label><select id="po_job">${freeJobs.map(j=>`<option value="${j.id}">${esc(j.number)} · ${esc(j.customer||'')} · ${esc(prodName(j.productId))} · ${fmt(j.qty)} ks</option>`).join('')||'<option value="">— všechny otevřené zakázky už výrobní zakázku mají —</option>'}</select></div>
   <div><label>&nbsp;</label><button class="btn add" onclick="prodOrderCreateGo()">＋ Založit výrobní zakázku</button></div></div></div>`:''}
@@ -6799,8 +6983,16 @@ function prodOrderDlg(id){
   if(!moduleUserOn('vyroba')){moduleOffAlert();return;}
   prodEnsure();
   const po=prodOrderById(id);if(!po)return;prodDlgJob=null;
+  poWhSync(po); /* v28: před zobrazením promítnout případné pozbytí platnosti potvrzení skladu */
   const j=jobById(po.jobId);const p=DB.products.find(x=>x.id===po.productId);
   const b=prodOrderBalance(po);const c=poChecklist(po);const canEdit=can('vyrobaPlan');
+  /* v28: blok potvrzení skladu na kartě zakázky */
+  const whC=po.whConfirm;const whChk=poWhLiveCheck(po);
+  let whHtml='';
+  if(whChk.state==='valid')whHtml=`<p><span class="pill ok">✅ Potvrzeno skladem</span> ${esc(prodUserName(whC.by))}, ${esc(fmtDateTime(whC.at))} · kusovník verze ${esc(whC.bomVersion||'—')} · připravenost při potvrzení ${whC.snapshot&&whC.snapshot.pct!=null?fmt(whC.snapshot.pct)+' %':'—'}. Materiál je pro zakázku rezervovaný a potvrzení je právě teď platné.</p>${(can('vydej')||isDirectorUser())?`<div class="row"><button class="btn small danger" onclick="whConfirmCancelDlg('${po.id}')">Zrušit potvrzení skladu…</button></div>`:''}`;
+  else if(whC&&whC.status==='pozbylo')whHtml=`<div class="alert bad">⚠ <b>Potvrzení skladu pozbylo platnosti</b> (${esc(fmtDateTime(whC.invalidAt||''))}): ${esc(whC.invalidReason||'')} Sklad musí zakázku znovu potvrdit ve frontě „Potvrzení pro výrobu" (modul Sklad).</div>`;
+  else if(whC&&whC.status==='zruseno')whHtml=`<div class="alert warn">Potvrzení skladu bylo zrušeno (${esc(prodUserName(whC.cancelledBy||''))}, ${esc(fmtDateTime(whC.cancelledAt||''))}). Důvod: ${esc(whC.cancelReason||'')} Sklad musí zakázku znovu potvrdit ve frontě „Potvrzení pro výrobu" (modul Sklad).</div>`;
+  else whHtml=`<p style="color:var(--mut)">Sklad zatím zakázku nepotvrdil. Bez potvrzení skladu (připravenost 100 % dle soupisky) zakázku nelze uvolnit ani pustit do výroby – potvrzení se vydává v modulu Sklad ve frontě „Potvrzení pro výrobu".</p>`;
   const calc=(DB.sales&&DB.sales.calculations||[]).find(x=>x.jobId===po.jobId);
   const hist=(typeof auditAll==='function'?auditAll():(DB.audit||[])).filter(a=>a.refId===po.id);
   const idx=PO_STATUSES.indexOf(po.status);
@@ -6824,13 +7016,14 @@ function prodOrderDlg(id){
   </div>
   <h4 style="margin-top:16px">🔄 Životní cyklus</h4>
   <div class="row">${PO_STATUSES.map((s,i)=>`<button class="btn small ${s===po.status?'':'sec'}" ${s===po.status?'disabled':''} onclick="poStatusGo('${po.id}','${s}')">${i+1}. ${esc(s)}</button>`).join('')}</div>
-  <p style="color:var(--mut)">Přechod do „Schválená“ hlídá materiálovou bilanci, přechod do „Ve výrobě“ navíc splněný a podepsaný checklist. Aktuální krok: <b>${idx+1} z ${PO_STATUSES.length}</b>.</p>
+  <p style="color:var(--mut)">Přechod do „Schválená“ vyžaduje 100% materiálovou bilanci a platné potvrzení skladu, přechod do „Ve výrobě“ navíc splněný a podepsaný checklist (v28 – tvrdá brána sklad → výroba; částečné uvolnění neexistuje). Aktuální krok: <b>${idx+1} z ${PO_STATUSES.length}</b>.</p>
   ${!po.qcBlock&&isDirectorUser()?`<div class="row"><button class="btn small danger" onclick="poQcBlockDlg('${po.id}')">⛔ Zablokovat zakázku kvalitou…</button></div>`:''}
   <h4 style="margin-top:16px">📦 Materiálová bilance (propojení se skladem)</h4>
   ${b.state==='nobom'?'<p style="color:var(--mut)">Chybí doplnit: výrobek nemá kusovník – bilanci nelze spočítat a zakázku nelze uvolnit.</p>':b.state==='nojob'?'<p style="color:var(--mut)">Chybí navázaná zakázka skladu.</p>':`
   <p>Připravenost: <b>${fmt(b.pct)} %</b> · potřeba celkem ${fmt(b.needTotal)} · kryto ${fmt(b.covered)} · chybí ${fmt(b.missing)} · z dostupného materiálu lze vyrobit nejvýše <b>${fmt(b.max)} ks</b>. Dostupnost = použitelné šarže (schválená kvalita, neblokované, neprošlé) minus rezervace jiných zakázek, FEFO logika skladu.</p>
-  ${table(['Materiál','Potřeba','K dispozici','Chybí','Stav'],b.lines.map(l=>{const m=mat(l.materialId);return `<tr><td>${esc(m?m.name:l.materialId)}</td><td class="num">${fmt(l.need)} ${esc(m?m.unit:'')}</td><td class="num">${fmt(l.avail)}</td><td class="num">${fmt(l.missing)}</td><td>${l.ok?'<span class="pill ok">OK</span>':'<span class="pill bad">chybí</span>'}</td></tr>`;}).join(''))}
-  ${po.status!=='Schválená'&&po.status!=='Ve výrobě'&&b.missing>0&&isDirectorUser()?`<div class="row" style="margin-top:8px"><button class="btn sec" onclick="poReleasePartialDlg('${po.id}')">Částečné uvolnění s důvodem…</button></div>`:''}`}
+  ${table(['Materiál','Potřeba','K dispozici','Chybí','Stav'],b.lines.map(l=>{const m=mat(l.materialId);return `<tr><td>${esc(m?m.name:l.materialId)}</td><td class="num">${fmt(l.need)} ${esc(m?m.unit:'')}</td><td class="num">${fmt(l.avail)}</td><td class="num">${fmt(l.missing)}</td><td>${l.ok?'<span class="pill ok">OK</span>':'<span class="pill bad">chybí</span>'}</td></tr>`;}).join(''))}`}
+  <h4 style="margin-top:16px">🏭 Potvrzení skladu (tvrdá brána do výroby)</h4>
+  ${whHtml}
   <h4 style="margin-top:16px">✅ Checklist uvolnění linky (předvýrobní kontrola)</h4>
   ${c.items.map((it,i)=>`<label style="font-weight:400;display:block;margin:3px 0"><input type="checkbox" ${it.done?'checked':''} ${canEdit?'':'disabled'} onchange="poChecklistToggle('${po.id}',${i},this.checked)" style="width:auto;min-height:0"> ${esc(it.label)}</label>`).join('')}
   ${c.signedBy?`<p>✍️ Podepsáno: <b>${esc(prodUserName(c.signedBy))}</b>, ${esc(fmtDateTime(c.signedAt))}.</p>`:`<p style="color:var(--mut)">Zatím nepodepsáno.${c.items.every(i=>i.done)?' Všechny body jsou splněné – odpovědná osoba může podepsat:':' Pro podpis musí být splněné všechny body.'}</p>${canEdit&&c.items.every(i=>i.done)?`<div class="row"><button class="btn" onclick="poChecklistSign('${po.id}')">✍️ Podepsat checklist (odpovědná osoba)</button></div>`:''}`}
@@ -7038,6 +7231,12 @@ function vProdPrehled(el){
     ${kpi('Podíl produktivní výroby dnes',wl.prodShare==null?'chybí data':fmt(wl.prodShare)+' %','výroba / všechny uzavřené činnosti dnes')}
   </div>
   ${risks.length?`<div class="card"><h3>⚠️ Ohrožené zakázky (${risks.length})</h3>${risks.map(x=>`<div class="row" style="align-items:center"><div style="flex:2"><b>${esc(x.po.number)}</b> · ${esc(x.po.customer||'')} · ${esc(prodName(x.po.productId))} · termín ${x.po.dueDate?esc(fmtDate(x.po.dueDate)):'—'}</div><div style="flex:2">${x.r.map(rr=>'<span class="pill bad">'+esc(rr)+'</span>').join(' ')}</div><div><button class="btn small sec" onclick="prodOrderDlg('${x.po.id}')">Detail</button></div></div>`).join('')}</div>`:''}
+  ${(function(){const act=pos.filter(p=>!['Hotová','Expedice'].includes(p.status));const invalid=act.filter(p=>p.whConfirm&&p.whConfirm.status==='pozbylo');const waiting=act.filter(p=>poWhLiveCheck(p).state!=='valid'&&!(p.whConfirm&&p.whConfirm.status==='pozbylo'));const okN=act.length-invalid.length-waiting.length;
+    return `<div class="card"><h3>🏭 Potvrzení skladu pro výrobu (tvrdá brána v28)</h3>
+    <p style="color:var(--mut)">Do výroby smí jen zakázka s platným potvrzením skladu (100 % dle soupisky). Platných potvrzení: <b>${fmt(okN)}</b> · čeká na potvrzení: <b>${fmt(waiting.length)}</b> · pozbylo platnosti: <b>${fmt(invalid.length)}</b>. Potvrzení se vydávají a ruší ve skladu ve frontě „Potvrzení pro výrobu".</p>
+    ${invalid.length?invalid.map(p=>`<div class="alert bad" style="margin-top:6px">⚠ <b>${esc(p.number)}</b> – potvrzení skladu pozbylo platnosti: ${esc(p.whConfirm.invalidReason||'')} <button class="btn small sec" onclick="prodOrderDlg('${p.id}')">Detail zakázky</button></div>`).join(''):''}
+    ${waiting.length?`<p>${waiting.map(p=>'<span class="pill warn">🕐 '+esc(p.number)+' – bez potvrzení skladu</span>').join(' ')}</p>`:''}
+    <div class="row"><button class="btn sec" onclick="enterModule('sklad');go('potvrzeni')">Otevřít frontu „Potvrzení pro výrobu" ve skladu</button></div></div>`;})()}
   <div class="card"><h3>⚙️ Vytíženost zařízení</h3>
   <p style="color:var(--mut)">Plánované hodiny aktivních zakázek proti týdenní kapacitě z karty zařízení. Bez vyplněné týdenní kapacity se vytíženost nespočítá – píše se „chybí data“.</p>
   ${DB.machines.length?table(['Zařízení','Typ','Stav','Plánované hodiny','Týdenní kapacita','Vytíženost'],DB.machines.map(m=>{const L=prodMachineLoad(m.id);const cap=+m.weekCapacityH||0;return `<tr><td><b>${esc(m.name)}</b></td><td>${esc(DEVICE_TYPES[m.type||'stroj']||'Stroj')}</td><td>${machineStatusPill(m)}</td><td class="num">${fmt(L.planHours)} h</td><td class="num">${cap?fmt(cap)+' h':'—'}</td><td>${cap>0?'<b>'+fmt(Math.round(L.planHours/cap*1000)/10)+' %</b>':'<span style="color:var(--mut)">chybí data</span>'}</td></tr>`;}).join('')):'<p style="color:var(--mut)">Zatím žádná zařízení.</p>'}</div>
