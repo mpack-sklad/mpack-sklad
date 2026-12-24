@@ -687,6 +687,15 @@ td.acts .actsBtn{display:none}
 .docPrev{background:#ffffff;color:#000000;border:1px solid #999;padding:14px;overflow:auto;max-height:62vh;font-size:13px}
 .docPrev table{width:100%;border-collapse:collapse}
 .docPrev th,.docPrev td{border:1px solid #999;padding:3px 6px;text-align:left}
+
+/* ===== v33: docházka a plánování směn (etapa 04 PEOPLE) =====
+   Týdenní mřížka plánu směn: kompaktní selecty v buňkách; řádek nesouladu
+   (otevřená činnost bez příchodu) na stávajícím růžovém podkladu pruhu v31 –
+   text #0c1826 na #fbe3e3, kontrast měří sada qa-v33. */
+.attCell select{min-height:0;font-size:13px;padding:4px 6px;width:100%}
+.attCell .attMach{margin-top:4px;font-size:12px}
+.attMismatch{background:#fbe3e3}
+.attClosed{border-left:4px solid var(--bad,#b3261e)}
 </style>
 </head>
 <body>
@@ -733,6 +742,8 @@ const QC_CHECKLIST_DEFAULT=['Čistota pracoviště','Sanitace provedena a ověř
 const QC_FINAL_CHECKLIST_DEFAULT=['Kompletní a správný výrobek dle specifikace','Správná gramáž / hmotnost','Správná etiketa, šarže a datum minimální trvanlivosti','Neporušený obal, správné uzavření','Vizuální kontrola vzhledu a čistoty','Kontrola detektoru kovů / cizích předmětů','Správné balení a značení palety','Vzorek odebrán (retenční / laboratorní)']; /* v30: výchozí sada výstupní kontroly – zakázka bez jejího výsledku OK nepřejde do stavu Hotová; sada se upravuje v Nastavení výroby */
 const EMP_POSITIONS_DEFAULT=['Operátor výroby','Mistr výroby','Vedoucí výroby','Kontrolor kvality','Skladník','Údržbář','Technolog','Obchodník','Ostatní']; /* v27: číselník pracovních pozic – upravitelný v Nastavení výroby */
 const DOWNTIME_REASONS_DEFAULT=['Čekání na materiál','Porucha stroje','Přestavba','Sanitace','Chybí obsluha','Kontrola kvality','Plánovaná odstávka','Jiné']; /* v27: číselník důvodů prostojů – upravitelný v Nastavení výroby */
+const ATT_TYPES_DEFAULT=['práce','dovolená','nemoc','náhradní volno','služební cesta','neplacené volno','svátek','OČR']; /* v33: číselník typů dnů docházky – upravitelný v Nastavení výroby */
+const SHIFT_PATTERNS_DEFAULT=[{name:'Ranní',from:'06:00',to:'14:00',breakMin:30},{name:'Odpolední',from:'14:00',to:'22:00',breakMin:30},{name:'Noční',from:'22:00',to:'06:00',breakMin:30}]; /* v33: výchozí směnové vzory – jen číselník (vzory), žádná docházková data */
 const WORKLOG_TYPES=['výroba','přestavba','sanitace','prostoj','školení','manipulace','čekání','porucha','údržba']; /* v27: typy činností zaměstnanců; produktivní = jen „výroba" */
 const DEVICE_TYPES={stroj:'Stroj',pristroj:'Přístroj',meridlo:'Měřidlo'}; /* v27: jeden registr zařízení (stroje + přístroje + měřidla z QMS) */
 const DEVICE_STATUSES=['Volný','Ve výrobě','Přestavba','Sanitace','Porucha','Servis','Odstávka','Mimo provoz']; /* v27: stavy zařízení */
@@ -773,12 +784,13 @@ function fixSettings(s){s=s||(typeof DB!=='undefined'&&DB.settings);if(!s)return
   if(!Array.isArray(s.qcChecklist)||!s.qcChecklist.length)s.qcChecklist=QC_CHECKLIST_DEFAULT.slice();
   if(!Array.isArray(s.qcFinalChecklist)||!s.qcFinalChecklist.length)s.qcFinalChecklist=QC_FINAL_CHECKLIST_DEFAULT.slice(); /* v30: sada výstupní kontroly */ /* v27: předvýrobní checklist uvolnění linky (QMS) – upravitelný v Nastavení výroby */
   if(!Array.isArray(s.empPositions)||!s.empPositions.length)s.empPositions=EMP_POSITIONS_DEFAULT.slice(); /* v27: číselník pracovních pozic */
+  if(!Array.isArray(s.attTypes)||!s.attTypes.length)s.attTypes=ATT_TYPES_DEFAULT.slice(); /* v33: číselník typů dnů docházky */
   if(!Array.isArray(s.downtimeReasons)||!s.downtimeReasons.length)s.downtimeReasons=DOWNTIME_REASONS_DEFAULT.slice(); /* v27: číselník důvodů prostojů */
   if(typeof s.receiptRequirePhoto!=='boolean')s.receiptRequirePhoto=true; /* v23 (bod 30): povinnost kroku Fotodokumentace v průvodci příjmu – nastavuje administrátor */
   if(typeof s.receiptRequireLabels!=='boolean')s.receiptRequireLabels=true; /* v23 (bod 30): povinnost kroku QR etikety v průvodci příjmu */
 }
 function emptyDB(){return {settings:Object.assign({},SUPPLIER_DEFAULTS,{tolerance:5,worker:'',modules:{sklad:true,kalkulant:false,vyroba:false,office:false,kalendar:false}}),
- materials:[],suppliers:[],positions:[],centers:[],products:[],boms:[],orders:[],jobs:[],lots:[],receipts:[],issues:[],consumptions:[],reservations:[],dispatches:[],customers:[],audit:[],auditArchive:[],documents:[],sales:null,seedImport:null,seedWarehouses:null,warehouses:[],rackPositions:[],rackStock:[],rackMoves:[],seedPositions:null,transfers:[],workplaces:[],machines:[],prodRecords:[],prodOrders:[],nonconformities:[],sections:[],employees:[],workLogs:[],termCalls:[],inventories:[],qmsSamples:[],complaints:[],qmsAudits:[],qmsDocs:[],sanPlan:[],sanLogs:[],swabs:[],dddLog:[],chemicals:[],seq:{order:0,job:0,receipt:0,issue:0,dispatch:0,transfer:0,inv:0,prodOrder:0,nc:0,sample:0,complaint:0,qmsAudit:0}};}
+ materials:[],suppliers:[],positions:[],centers:[],products:[],boms:[],orders:[],jobs:[],lots:[],receipts:[],issues:[],consumptions:[],reservations:[],dispatches:[],customers:[],audit:[],auditArchive:[],documents:[],sales:null,seedImport:null,seedWarehouses:null,warehouses:[],rackPositions:[],rackStock:[],rackMoves:[],seedPositions:null,transfers:[],workplaces:[],machines:[],prodRecords:[],prodOrders:[],nonconformities:[],sections:[],employees:[],workLogs:[],termCalls:[],attendance:[],shiftPatterns:[],shiftPlan:[],leaveRequests:[],attClosings:[],inventories:[],qmsSamples:[],complaints:[],qmsAudits:[],qmsDocs:[],sanPlan:[],sanLogs:[],swabs:[],dddLog:[],chemicals:[],seq:{order:0,job:0,receipt:0,issue:0,dispatch:0,transfer:0,inv:0,prodOrder:0,nc:0,sample:0,complaint:0,qmsAudit:0}};}
 function loadCache(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.settings){const db=Object.assign(emptyDB(),d);fixSettings(db.settings);return db;}}catch(e){}return emptyDB();}
 let DB=emptyDB();
 function save(){
@@ -6436,6 +6448,12 @@ function prodEnsure(){
   if(!Array.isArray(DB.employees))DB.employees=[]; /* v27: základní karty zaměstnanců */
   if(!Array.isArray(DB.workLogs))DB.workLogs=[]; /* v27: záznamy činností a prostojů */
   if(!Array.isArray(DB.termCalls))DB.termCalls=[]; /* v32: volání z výrobních terminálů (kvalita / skladník / údržba) */
+  if(!Array.isArray(DB.attendance))DB.attendance=[]; /* v33: docházkové záznamy (zaměstnanec × den) */
+  if(!Array.isArray(DB.shiftPatterns))DB.shiftPatterns=[]; /* v33: směnové vzory (číselník) */
+  if(!DB.shiftPatterns.length)DB.shiftPatterns=SHIFT_PATTERNS_DEFAULT.map(p=>({id:uid(),name:p.name,from:p.from,to:p.to,breakMin:p.breakMin})); /* v33: výchozí vzory Ranní/Odpolední/Noční – jen číselník, ne data */
+  if(!Array.isArray(DB.shiftPlan))DB.shiftPlan=[]; /* v33: plán směn (zaměstnanec × den → vzor) */
+  if(!Array.isArray(DB.leaveRequests))DB.leaveRequests=[]; /* v33: žádosti o dovolenou a absence */
+  if(!Array.isArray(DB.attClosings))DB.attClosings=[]; /* v33: měsíční uzávěrky docházky */
   if(!DB.seq)DB.seq={};
   if(typeof DB.seq.prodOrder!=='number')DB.seq.prodOrder=0;
   if(typeof DB.seq.sample!=='number')DB.seq.sample=0; /* v30 */
@@ -6537,14 +6555,14 @@ function prodFlowHtml(j){
   return '<div class="tl">'+list.slice().reverse().map(a=>`<div class="tlItem"><span class="tlIco">🏭</span><div class="tlWhen">${esc(fmtDateTime(a.ts))} · ${esc(auditAuthorLabel(a))}</div><div class="tlDesc">${esc(a.summary)}</div></div>`).join('')+'</div>';
 }
 /* ================= NAVIGACE MODULU VÝROBA ================= */
-const P_VIEWS=[['pprehled','📊 Přehled výroby'],['pzakazky','🏭 Výrobní zakázky'],['pplan','🗂️ Fázová nástěnka'],['pgantt','🗓 Plánovací nástěnka'],['ptyden','🗓️ Časový přehled'],['pkoje','🔥 Koje a struktura závodu'],['pstroje','⚙️ Zařízení a technologie'],['pvyrobky','🧪 Výrobky a technologie'],['pzamestnanci','👥 Zaměstnanci a kvalifikace'],['pcinnosti','⏱️ Činnosti a prostoje'],['pkalkulacka','🧮 Kapacitní kalkulačka'],['pkvalita','✅ Kvalita (QMS)'],['pdohled','🧬 Dohledatelnost'],['pnastaveni','🧰 Nastavení výroby']]; /* v27: nové pohledy základu výroby + QMS + zaměstnanci/činnosti */
+const P_VIEWS=[['pprehled','📊 Přehled výroby'],['pzakazky','🏭 Výrobní zakázky'],['pplan','🗂️ Fázová nástěnka'],['pgantt','🗓 Plánovací nástěnka'],['ptyden','🗓️ Časový přehled'],['pkoje','🔥 Koje a struktura závodu'],['pstroje','⚙️ Zařízení a technologie'],['pvyrobky','🧪 Výrobky a technologie'],['pzamestnanci','👥 Zaměstnanci a kvalifikace'],['pdochazka','🕐 Docházka a směny'],['pcinnosti','⏱️ Činnosti a prostoje'],['pkalkulacka','🧮 Kapacitní kalkulačka'],['pkvalita','✅ Kvalita (QMS)'],['pdohled','🧬 Dohledatelnost'],['pnastaveni','🧰 Nastavení výroby']]; /* v27: nové pohledy základu výroby + QMS + zaměstnanci/činnosti */
 let pview='pprehled';
 let prodFKoje='',prodFMachine='',prodFResp='',prodFCust='',prodFLate=false,prodFUnplanned=false;
 function pgo(v){pview=v;const nv=document.getElementById('mainNav');if(nv)nv.classList.remove('open');render();}
 function renderVyroba(appEl){
   prodEnsure();prodUsersLoad();
   document.getElementById('mainNav').innerHTML='<div class="navHead">Modul Výroba</div>'+P_VIEWS.map(([k,l])=>`<button data-k="${k}" class="${pview===k?'active':''}" onclick="pgo('${k}')">${l}</button>`).join('')+'<button id="navMore" onclick="toggleNavMore()">☰ Více</button>';
-  const fn={pprehled:vProdPrehled,pzakazky:vProdZakazky,pplan:vProdPlan,pgantt:vProdGantt,ptyden:vProdTyden,pkoje:vProdKoje,pstroje:vProdStroje,pvyrobky:vProdVyrobky,pzamestnanci:vProdZamestnanci,pcinnosti:vProdCinnosti,pkalkulacka:vProdKalkulacka,pkvalita:vProdKvalita,pdohled:vProdTrace,pnastaveni:vProdNastaveni}[pview]||vProdPrehled;
+  const fn={pprehled:vProdPrehled,pzakazky:vProdZakazky,pplan:vProdPlan,pgantt:vProdGantt,ptyden:vProdTyden,pkoje:vProdKoje,pstroje:vProdStroje,pvyrobky:vProdVyrobky,pzamestnanci:vProdZamestnanci,pdochazka:vProdDochazka,pcinnosti:vProdCinnosti,pkalkulacka:vProdKalkulacka,pkvalita:vProdKvalita,pdohled:vProdTrace,pnastaveni:vProdNastaveni}[pview]||vProdPrehled;
   appEl.innerHTML='';fn(appEl);
 }
 function prodFilteredJobs(){
@@ -6858,6 +6876,10 @@ function vProdNastaveni(el){
   <div class="row"><div style="flex:1"><label>Pracovní pozice (jedna na řádek)</label><textarea id="pv_pos" rows="6">${esc((DB.settings.empPositions||[]).join('\n'))}</textarea></div>
   <div style="flex:1"><label>Důvody prostojů (jeden na řádek)</label><textarea id="pv_down" rows="6">${esc((DB.settings.downtimeReasons||[]).join('\n'))}</textarea></div></div>
   <br><button class="btn" onclick="prodListsSaveFrom('pv_pos','pv_down','pv_lists_msg')">Uložit číselníky</button> <span class="okmsg" id="pv_lists_msg"></span></div>
+  <div class="card"><h3>🕐 Typy dnů docházky (číselník, etapa 04 PEOPLE)</h3>
+  <p style="color:var(--mut)">Typy dnů pro docházku a žádosti o absence – jeden typ na řádek. Typ „práce“ je pracovní den s příchodem a odchodem, ostatní typy jsou absence (dovolená, nemoc, …). Záznamy se zapsaným typem se nemažou ani při odebrání typu z číselníku – jen už ho nepůjde nově vybrat.</p>
+  <textarea id="pv_att" rows="8">${esc((DB.settings.attTypes||[]).join('\n'))}</textarea>
+  <br><button class="btn" onclick="attTypesSaveFrom('pv_att','pv_att_msg')">Uložit typy dnů</button> <span class="okmsg" id="pv_att_msg"></span></div>
   <div class="card"><h3>🏁 Výstupní kontrola (QMS)</h3>
   <p style="color:var(--mut)">Sada kontrolních bodů výstupní kontroly. Výrobní zakázka smí přejít do stavu „Hotová“ až po uzavření výstupní kontroly s výsledkem OK; ředitel může při NOK uvolnit jen s povinným důvodem (rozhodnutí kvality – materiálová brána skladu tím není dotčena). Jeden bod na řádek. Změna sady se projeví u <b>nově zakládaných</b> zakázek.</p>
   <textarea id="pv_qcfinal" rows="8">${esc(qcFinalTemplate().join('\n'))}</textarea>
@@ -8212,6 +8234,7 @@ function vProdPrehled(el){
   </div>`;})()}
   <div class="card"><h3>⏱️ Kdo je kde a na čem pracuje (živý přehled)</h3>
   ${wl.active.length?table(['Zaměstnanec','Činnost','Od','Koje','Stroj','Zakázka'],wl.active.map(w=>`<tr><td>${esc(empName(w.employeeId))}</td><td>${esc(w.type)}</td><td>${esc(w.from||'')}</td><td>${esc(w.koje||'—')}</td><td>${esc(machineById(w.deviceId)?machineById(w.deviceId).name:'—')}</td><td>${esc(w.prodOrderId?(prodOrderById(w.prodOrderId)||{}).number||'—':'—')}</td></tr>`).join('')):'<p style="color:var(--mut)">Právě teď neběží žádný záznam činnosti (záznamy se vedou v pohledu Činnosti a prostoje).</p>'}</div>`;
+  el.innerHTML+=attTodayCardHtml(); /* v33: karta „Kdo je dnes v práci" (docházka + plán směn + nesoulady) */
 }
 /* ============================================================
    v27 – QMS ZÁKLAD: vstupní kontrola šarží, neshody, měřidla
@@ -8364,7 +8387,7 @@ function vProdZamestnanci(el){
   el.innerHTML=`<h2>Zaměstnanci a kvalifikace</h2>
   <p style="color:var(--mut)">Základní karty zaměstnanců (bez personálních dokumentů a mezd – ty do této etapy nepatří). Hodinové náklady vidí a edituje jen ředitel. Kvalifikace se upravuje v kvalifikační matici níže a hlídá přidělování lidí ke strojům u výrobních zakázek.</p>
   <div class="card"><h3>Karty zaměstnanců (${DB.employees.length})</h3>
-  ${DB.employees.length?table(['Jméno','Osobní číslo','Pozice','Úsek','Nadřízený','Školení','Hodinové náklady',''],DB.employees.map(e=>{const ts=empTrainingState(e);return `<tr><td><b>${esc(e.name)}</b></td><td>${esc(e.personalNo||'—')}</td><td>${esc(e.position||'—')}</td><td>${esc(sectionName(e.sectionId))}</td><td>${esc(e.supervisorId?empName(e.supervisorId):'—')}</td><td>${ts.expired.length?'<span class="pill bad">po platnosti: '+esc(ts.expired.map(x=>x.name).join(', '))+'</span>':''}${ts.soon.length?'<span class="pill warn">končí do 30 dnů: '+esc(ts.soon.map(x=>x.name).join(', '))+'</span>':''}${!ts.expired.length&&!ts.soon.length?'<span style="color:var(--mut)">v pořádku / bez údajů</span>':''}</td><td class="num">${dir?(e.hourlyCost?fmt(e.hourlyCost)+' Kč/h':'—'):'<span style="color:var(--mut)">jen ředitel</span>'}</td><td style="white-space:nowrap">${canEdit?`<button class="btn small sec" onclick="empEdit('${e.id}')">Upravit</button> <button class="btn small danger" onclick="empDelete('${e.id}')">Smazat</button>`:''}</td></tr>`;}).join('')):'<p style="color:var(--mut)">Zatím žádní zaměstnanci – založte prvního ve formuláři níže.</p>'}</div>
+  ${DB.employees.length?table(['Jméno','Osobní číslo','Pozice','Úsek','Nadřízený','Školení','Nárok dovolené','Hodinové náklady',''],DB.employees.map(e=>{const ts=empTrainingState(e);return `<tr><td><b>${esc(e.name)}</b></td><td>${esc(e.personalNo||'—')}</td><td>${esc(e.position||'—')}</td><td>${esc(sectionName(e.sectionId))}</td><td>${esc(e.supervisorId?empName(e.supervisorId):'—')}</td><td>${ts.expired.length?'<span class="pill bad">po platnosti: '+esc(ts.expired.map(x=>x.name).join(', '))+'</span>':''}${ts.soon.length?'<span class="pill warn">končí do 30 dnů: '+esc(ts.soon.map(x=>x.name).join(', '))+'</span>':''}${!ts.expired.length&&!ts.soon.length?'<span style="color:var(--mut)">v pořádku / bez údajů</span>':''}</td><td class="num">${e.vacationDays==null||e.vacationDays===''?'<span style="color:var(--mut)">nenastaven</span>':fmt(e.vacationDays)+' dnů/rok'}</td><td class="num">${dir?(e.hourlyCost?fmt(e.hourlyCost)+' Kč/h':'—'):'<span style="color:var(--mut)">jen ředitel</span>'}</td><td style="white-space:nowrap">${canEdit?`<button class="btn small sec" onclick="empEdit('${e.id}')">Upravit</button> <button class="btn small danger" onclick="empDelete('${e.id}')">Smazat</button>`:''}</td></tr>`;}).join('')):'<p style="color:var(--mut)">Zatím žádní zaměstnanci – založte prvního ve formuláři níže.</p>'}</div>
   ${canEdit?`<div class="card"><h3>${empEditId?'Úprava zaměstnance':'Nový zaměstnanec'}</h3>
   <form onsubmit="return empSave(event)"><input type="hidden" id="em_id" value="${esc(empEditId)}">
   <div class="row"><div style="flex:2"><label>Jméno *</label><input id="em_name" required></div>
@@ -8373,6 +8396,7 @@ function vProdZamestnanci(el){
   <div><label>Úsek</label><select id="em_section"><option value="">— bez úseku —</option>${(DB.sections||[]).map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></div></div>
   <div class="row"><div><label>Nadřízený</label><select id="em_sup"><option value="">— neurčeno —</option>${DB.employees.filter(x=>x.id!==empEditId).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>
   <div style="flex:2"><label>Zastupitelnost (alternativní pozice)</label><input id="em_alt" placeholder="např. Mistr výroby, Operátor výroby"></div>
+  <div><label>Nárok dovolené (dnů / rok) – ruční údaj</label><input id="em_vac" type="number" step="any" min="0" placeholder="prázdné = nenastaveno"></div>
   ${dir?`<div><label>Hodinové náklady (Kč/h) – vidí jen ředitel</label><input id="em_cost" type="number" step="any" min="0"></div>`:''}</div>
   ${dir?`<div class="row"><div><label>PIN pro výrobní terminál (4–6 číslic, nepovinné)</label><input id="em_pin" type="password" inputmode="numeric" autocomplete="new-password" placeholder="vyplňte jen při nastavení / změně PINu"></div>
   <div><label>Stav PINu</label><br>${empEditId&&empById(empEditId)&&empById(empEditId).pinHash?'<span class="pill ok">PIN je nastaven (uložen jen jako hash)</span>':'<span class="pill wait">PIN není nastaven</span>'}</div>
@@ -8383,13 +8407,14 @@ function vProdZamestnanci(el){
   <p style="color:var(--mut)">Úrovně: proškolen / v zácviku / bez oprávnění. Při přidělení zaměstnance ke stroji u výrobní zakázky systém varuje a bez plného oprávnění pustí přidělení jen s povinným důvodem.</p>
   ${DB.employees.length&&devices.length?`<div style="overflow:auto">${table(['Zaměstnanec'].concat(devices.map(d=>esc(d.name))),DB.employees.map(e=>`<tr><td><b>${esc(e.name)}</b></td>${devices.map(d=>{const lv=qualOf(e,d.id);return `<td><select ${canEdit?'':'disabled'} onchange="qualSet('${e.id}','${d.id}',this.value)" style="min-height:0"><option value="bez" ${lv==='bez'?'selected':''}>bez oprávnění</option><option value="zacvik" ${lv==='zacvik'?'selected':''}>v zácviku</option><option value="proskolen" ${lv==='proskolen'?'selected':''}>proškolen</option></select></td>`;}).join('')}</tr>`).join(''))}</div>`:'<p style="color:var(--mut)">Matice potřebuje aspoň jednoho zaměstnance a jedno zařízení (stroj/přístroj).</p>'}</div>`;
   if(empEditId){const e=empById(empEditId);if(e){const sv=(id,v)=>{const x=document.getElementById(id);if(x)x.value=(v==null?'':v);};
-    sv('em_name',e.name);sv('em_pno',e.personalNo||'');sv('em_pos',e.position||'');sv('em_section',e.sectionId||'');sv('em_sup',e.supervisorId||'');sv('em_alt',e.altPositions||'');sv('em_cost',e.hourlyCost||'');sv('em_train',(e.trainings||[]).map(x=>x.name+(x.validTo?' | '+x.validTo:'')).join('\n'));}}
+    sv('em_name',e.name);sv('em_pno',e.personalNo||'');sv('em_pos',e.position||'');sv('em_section',e.sectionId||'');sv('em_sup',e.supervisorId||'');sv('em_alt',e.altPositions||'');sv('em_vac',e.vacationDays==null?'':e.vacationDays);sv('em_cost',e.hourlyCost||'');sv('em_train',(e.trainings||[]).map(x=>x.name+(x.validTo?' | '+x.validTo:'')).join('\n'));}}
 }
 function empSave(e){
   e.preventDefault();if(!guard('vyrobaPlan'))return false;
   const g=id=>{const x=document.getElementById(id);return x?x.value:'';};
   const id=g('em_id');
-  const data={name:g('em_name').trim(),personalNo:g('em_pno').trim(),position:g('em_pos'),sectionId:g('em_section'),supervisorId:g('em_sup'),altPositions:g('em_alt').trim(),trainings:empTrainingsParse(g('em_train'))};
+  const vacRaw=g('em_vac').trim();
+  const data={name:g('em_name').trim(),personalNo:g('em_pno').trim(),position:g('em_pos'),sectionId:g('em_section'),supervisorId:g('em_sup'),altPositions:g('em_alt').trim(),vacationDays:vacRaw===''?null:(+vacRaw||0),trainings:empTrainingsParse(g('em_train'))}; /* v33: nárok dovolené – ruční pole, prázdné = nenastaveno (aplikace nic nedohaduje) */
   if(!data.name)return false;
   if(isDirectorUser())data.hourlyCost=+g('em_cost')||0;
   /* v32: PIN pro výrobní terminál – do dat se ukládá JEN hash (sha256), nikdy čitelná hodnota; do auditu se PIN nezapisuje */
@@ -12714,6 +12739,543 @@ function poDocsHtml(po){
   ${d.archiv.length?`<h5 style="margin-top:12px">🗄 Archiv dokumentace při uzavření zakázky (${d.archiv.length})</h5>`+d.archiv.map((a,i)=>`<div class="row" style="align-items:center"><div style="flex:2">${esc(fmtDateTime(a.at))} · stav ${esc(a.status)} · archivoval ${esc(prodUserName(a.by))}</div><div><button class="btn small sec" onclick="poDocShow('${po.id}','predpis',${i})">Předpis</button> <button class="btn small sec" onclick="poDocShow('${po.id}','zaznam',${i})">Záznam</button> <button class="btn small sec" onclick="poDocShow('${po.id}','kontrola',${i})">Kontrola</button></div></div>`).join(''):''}`;
 }
 
+
+/* ============================================================
+   v33 – ETAPA 04 PEOPLE: DOCHÁZKA A PLÁNOVÁNÍ SMĚN
+   Vše jen v modulu VÝROBA (jen ředitel, jako celý modul) a jen nad
+   reálnými daty aplikace – aplikace nic nedohaduje: nárok dovolené je
+   ruční pole na kartě zaměstnance, směnové vzory jsou jen číselník.
+   Datový model:
+   - DB.attendance: jeden záznam na zaměstnance a den
+     {id, empId, date, type, in, out, breaks:[{from,to}], note,
+      requestId, source, createdBy/At, updatedBy/At, editReason}.
+     type = typ dne z číselníku settings.attTypes; „práce" nese časy,
+     ostatní typy jsou absence bez časů.
+   - DB.shiftPatterns: směnové vzory {id, name, from, to, breakMin}
+     (číselník; výchozí Ranní/Odpolední/Noční se zakládají v prodEnsure).
+   - DB.shiftPlan: {id, empId, date, patternId, machineId} – machineId
+     je nepovinný plánovaný stroj (pro kvalifikační upozornění).
+   - DB.leaveRequests: žádosti o dovolenou/absence {id, empId, from, to,
+     type, note, status: ceka/schvalena/zamitnuta, decidedBy/At/Note}.
+     Schválená žádost se propíše do docházky (pracovní dny Po–Pá).
+   - DB.attClosings: měsíční uzávěrky {id, month, closedBy, closedAt}.
+   Pravidla:
+   - Hodiny zaměstnanců jsou citlivé: každá změna docházky se zapisuje
+     do auditu (starý → nový stav); úprava už uzavřeného denního záznamu
+     a JAKÁKOLI úprava v uzavřeném měsíci vyžaduje povinný důvod.
+   - Docházka a činnosti (workLogs) jsou dvě různé evidence – aplikace
+     je vzájemně NEPŘEPISUJE, jen ukazuje nesoulady (otevřená činnost
+     bez zapsaného příchodu).
+   - Export podkladů pro mzdy obsahuje JEN hodiny a dny – hodinové
+     sazby a náklady se do něj nikdy nedostanou.
+   ============================================================ */
+function attTypes(){const t=DB.settings&&DB.settings.attTypes;return (Array.isArray(t)&&t.length)?t:ATT_TYPES_DEFAULT;}
+function attRecord(empId,date){return (DB.attendance||[]).find(r=>r.empId===empId&&r.date===date)||null;}
+function attMin(hhmm){const m=String(hhmm||'').match(/^(\d{1,2}):(\d{2})$/);if(!m)return null;const h=+m[1],mi=+m[2];if(h>23||mi>59)return null;return h*60+mi;}
+function attOverlap(a1,a2,b1,b2){return Math.max(0,Math.min(a2,b2)-Math.max(a1,b1));}
+function attDateDow(dateStr){const d=new Date(String(dateStr||'')+'T00:00:00');return isNaN(d)?-1:d.getDay();}
+function attBreaksParse(txt){
+  const out=[];
+  String(txt||'').split('\n').map(s=>s.trim()).filter(Boolean).forEach(l=>{
+    const m=l.match(/^(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})$/);
+    if(m)out.push({from:m[1].padStart(5,'0'),to:m[2].padStart(5,'0')});
+    else out.push({from:l,to:''}); /* neplatný řádek – attCompute ho odmítne s důvodem */
+  });
+  return out;
+}
+/* Výpočet jednoho dne. Osa času: minuty od půlnoci dne záznamu, příchod
+   je absolutně na inM, směna může přes půlnoc (noční) – pak outAbs > 1440.
+   Noční hodiny = průnik čisté práce (směna − přestávky) s okny 22:00–6:00.
+   Víkendové hodiny = průnik čisté práce s oknem So 00:00 – Po 00:00.
+   Odchod před příchodem se bere jako noční směna přes půlnoc, jen když
+   směna začíná večer (od 18:00); jinak je to nesmysl a výpočet vrátí err. */
+function attCompute(rec){
+  if(!rec||!/^\d{4}-\d{2}-\d{2}$/.test(rec.date||''))return {err:'Neplatné datum záznamu docházky.'};
+  const type=rec.type||'práce';
+  if(type!=='práce')return {absence:true,complete:true,spanMin:0,breakMin:0,workedMin:0,nightMin:0,weekendMin:0};
+  const inM=attMin(rec.in),outM=attMin(rec.out);
+  if((rec.in&&inM==null)||(rec.out&&outM==null))return {err:'Časy příchodu a odchodu musí být ve tvaru HH:MM.'};
+  if(inM==null||outM==null)return {absence:false,complete:false,spanMin:0,breakMin:0,workedMin:null,nightMin:0,weekendMin:0}; /* otevřený záznam (jen příchod) – hodiny zatím nejdou spočítat */
+  let span=outM-inM;
+  if(span===0)return {err:'Příchod a odchod jsou ve stejný čas – nulová směna nedává smysl.'};
+  if(span<0){
+    if(inM>=18*60)span+=1440; /* noční směna přes půlnoc */
+    else return {err:'Odchod ('+rec.out+') je před příchodem ('+rec.in+') a nejde o noční směnu začínající večer – zkontrolujte časy.'};
+  }
+  if(span>16*60)return {err:'Délka směny vychází přes 16 hodin ('+rec.in+'–'+rec.out+') – zkontrolujte časy.'};
+  const brks=[];let breakMin=0;
+  for(const b of (rec.breaks||[])){
+    const bf=attMin(b.from),bt=attMin(b.to);
+    if(bf==null||bt==null)return {err:'Přestávka musí mít oba časy ve tvaru HH:MM.'};
+    let f=bf-inM;if(f<0)f+=1440;let t=bt-inM;if(t<=f)t+=1440;
+    if(f<0||t>span)return {err:'Přestávka '+(b.from||'')+'–'+(b.to||'')+' neleží uvnitř směny.'};
+    brks.push([f,t]);breakMin+=t-f;
+  }
+  brks.sort((a,b)=>a[0]-b[0]);
+  for(let i=1;i<brks.length;i++)if(brks[i][0]<brks[i-1][1])return {err:'Přestávky se vzájemně překrývají.'};
+  if(breakMin>=span)return {err:'Přestávky jsou delší než celá směna.'};
+  const worked=span-breakMin;
+  const nets=[];let cur=0;for(const pr of brks){if(pr[0]>cur)nets.push([cur,pr[0]]);cur=Math.max(cur,pr[1]);}if(cur<span)nets.push([cur,span]);
+  const abs=nets.map(iv=>[inM+iv[0],inM+iv[1]]);
+  let night=0;for(let k=-1;k<=1;k++){const n1=k*1440+22*60,n2=k*1440+30*60;for(const iv of abs)night+=attOverlap(iv[0],iv[1],n1,n2);}
+  const dow=attDateDow(rec.date);let wk=0,w1=null,w2=null;
+  if(dow===6){w1=0;w2=2880;}else if(dow===0){w1=-1440;w2=1440;}else if(dow===5){w1=1440;w2=4320;}
+  if(w1!=null)for(const iv of abs)wk+=attOverlap(iv[0],iv[1],w1,w2);
+  return {absence:false,complete:true,spanMin:span,breakMin:breakMin,workedMin:worked,nightMin:night,weekendMin:wk};
+}
+function attRecDesc(r){
+  if(!r)return '';
+  if((r.type||'práce')!=='práce')return 'typ dne '+r.type;
+  const c=attCompute(r);
+  return 'práce '+(r.in||'—')+'–'+(r.out||'běží')+((r.breaks||[]).length?', přestávky '+r.breaks.map(b=>b.from+'–'+b.to).join(', '):'')+(c&&c.complete?', odpracováno '+fmt(cr2(c.workedMin/60))+' h':'');
+}
+/* ---------- směnové vzory a plán směn ---------- */
+function shiftPatternById(id){return (DB.shiftPatterns||[]).find(p=>p.id===id)||null;}
+function patternSpanMin(p){let s=attMin(p.to)-attMin(p.from);if(s<=0)s+=1440;return s;}
+function patternWorkMin(p){return patternSpanMin(p)-(+p.breakMin||0);}
+function shiftPlanGet(empId,date){return (DB.shiftPlan||[]).find(x=>x.empId===empId&&x.date===date)||null;}
+function attPlannedMin(empId,date){const e=shiftPlanGet(empId,date);if(!e)return null;const p=shiftPatternById(e.patternId);return p?patternWorkMin(p):null;}
+function attDaySummary(empId,date){
+  const rec=attRecord(empId,date);const c=rec?attCompute(rec):null;
+  const planned=attPlannedMin(empId,date);
+  let overtime=null;
+  if(c&&c.complete&&!c.absence&&planned!=null&&c.workedMin!=null)overtime=Math.max(0,c.workedMin-planned);
+  return {rec:rec,compute:c,plannedMin:planned,overtimeMin:overtime};
+}
+function shiftPatternSave(id,data){
+  prodEnsure();
+  const name=String(data.name||'').trim();if(!name)return {err:'Vyplňte název směnového vzoru.'};
+  if(attMin(data.from)==null||attMin(data.to)==null)return {err:'Časy vzoru musí být ve tvaru HH:MM.'};
+  const brk=+data.breakMin||0;const span=patternSpanMin({from:data.from,to:data.to});
+  if(brk<0||brk>=span)return {err:'Přestávka vzoru musí být kratší než délka směny.'};
+  if(id){const p=shiftPatternById(id);if(!p)return {err:'Směnový vzor nenalezen.'};
+    Object.assign(p,{name:name,from:data.from,to:data.to,breakMin:brk});
+    auditLog('Výroba','upravil',name,'Směnový vzor upraven: '+name+' '+data.from+'–'+data.to+', přestávka '+brk+' min (plánovaná práce '+fmt(cr2(patternWorkMin(p)/60))+' h).',p.id);
+    return {ok:true,pattern:p};}
+  const p={id:uid(),name:name,from:data.from,to:data.to,breakMin:brk};DB.shiftPatterns.push(p);
+  auditLog('Výroba','vytvořil',name,'Nový směnový vzor: '+name+' '+data.from+'–'+data.to+', přestávka '+brk+' min (plánovaná práce '+fmt(cr2(patternWorkMin(p)/60))+' h).',p.id);
+  return {ok:true,pattern:p};
+}
+function shiftPatternDelete(id){
+  prodEnsure();
+  const p=shiftPatternById(id);if(!p)return {err:'Směnový vzor nenalezen.'};
+  if((DB.shiftPlan||[]).some(x=>x.patternId===id))return {err:'Vzor „'+p.name+'“ se používá v plánu směn – nejdřív ho z plánu odeberte.'};
+  DB.shiftPatterns=DB.shiftPatterns.filter(x=>x.id!==id);
+  auditLog('Výroba','smazal',p.name,'Směnový vzor smazán: '+p.name+' '+p.from+'–'+p.to+'.',id);
+  return {ok:true};
+}
+function shiftPlanSet(empId,date,patternId,machineId){
+  prodEnsure();
+  if(!empById(empId))return {err:'Zaměstnanec nenalezen.'};
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date||''))return {err:'Neplatné datum.'};
+  const ex=shiftPlanGet(empId,date);
+  if(!patternId){if(ex)DB.shiftPlan=DB.shiftPlan.filter(x=>x.id!==ex.id);return {ok:true,removed:!!ex};}
+  if(!shiftPatternById(patternId))return {err:'Směnový vzor nenalezen.'};
+  if(machineId&&!machineById(machineId))return {err:'Plánovaný stroj nenalezen.'};
+  if(ex){ex.patternId=patternId;ex.machineId=machineId||'';ex.updatedBy=currentUserEmail();ex.updatedAt=new Date().toISOString();}
+  else DB.shiftPlan.push({id:uid(),empId:empId,date:date,patternId:patternId,machineId:machineId||'',createdBy:currentUserEmail(),createdAt:new Date().toISOString()});
+  return {ok:true};
+}
+function shiftPlanCopyWeek(fromMonday,toMonday){
+  prodEnsure();
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(fromMonday||'')||!/^\d{4}-\d{2}-\d{2}$/.test(toMonday||''))return {err:'Neplatné datum týdne.'};
+  const src=(DB.shiftPlan||[]).filter(x=>weekStartOf(x.date)===fromMonday);
+  let n=0;
+  src.forEach(x=>{const off=(attDateDow(x.date)+6)%7;const r=shiftPlanSet(x.empId,gAddDaysStr(toMonday,off),x.patternId,x.machineId||'');if(r.ok)n++;});
+  if(n)auditLog('Výroba','vytvořil','Plán směn','Zkopírován plán směn týdne '+fmtDate(fromMonday)+' → týden '+fmtDate(toMonday)+': '+n+' přiřazení směn.','');
+  return {ok:true,count:n};
+}
+function shiftPlanQualWarnings(dates){
+  const out=[];
+  (DB.shiftPlan||[]).forEach(x=>{
+    if(dates&&dates.indexOf(x.date)<0)return;
+    if(!x.machineId)return;
+    const e=empById(x.empId);const lv=qualOf(e,x.machineId);
+    if(lv!=='proskolen')out.push({entry:x,level:lv,machine:machineById(x.machineId)});
+  });
+  return out;
+}
+/* Potřeba lidí daného dne z naplánovaných operací nástěnky (v29):
+   součet „workers" operací, které daný den běží. Jen součty, kde data jsou. */
+function attCapacityForDate(date){
+  let need=0,ops=0;
+  (DB.prodOrders||[]).forEach(po=>{(po.planOps||[]).forEach(e=>{
+    if(e.kind==='sanit')return;
+    if(String(e.start||'').slice(0,10)<=date&&String(e.end||'').slice(0,10)>=date){need+=+e.workers||0;ops++;}
+  });});
+  const planned=(DB.shiftPlan||[]).filter(x=>x.date===date).length;
+  return {date:date,plannedPeople:planned,needWorkers:need,ops:ops};
+}
+/* ---------- docházka: uložení / smazání / rychlý zápis ---------- */
+function attMonthClosed(month){return (DB.attClosings||[]).find(c=>c.month===month)||null;}
+function attSave(input,opts){
+  opts=opts||{};prodEnsure();
+  const emp=empById(input.empId);if(!emp)return {err:'Vyberte zaměstnance.'};
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(input.date||''))return {err:'Vyplňte datum záznamu.'};
+  const type=input.type||'práce';
+  const existing=attRecord(input.empId,input.date);
+  if(attTypes().indexOf(type)<0&&!(existing&&existing.type===type))return {err:'Neznámý typ dne „'+type+'“ – není v číselníku typů dnů.'};
+  const rec={empId:input.empId,date:input.date,type:type,
+    in:type==='práce'?(input.in||''):'',out:type==='práce'?(input.out||''):'',
+    breaks:type==='práce'?(input.breaks||[]):[],note:String(input.note||'').trim(),requestId:input.requestId||(existing?existing.requestId||'':'')};
+  const c=attCompute(rec);if(c.err)return {err:c.err};
+  const month=input.date.slice(0,7);const closed=attMonthClosed(month);
+  const reason=String(opts.reason||'').trim();
+  if(closed&&!reason)return {err:'Měsíc '+month+' je uzavřený uzávěrkou – úprava docházky je možná jen s uvedeným důvodem úpravy (zapíše se do historie změn).'};
+  if(existing&&existing.in&&existing.out&&!reason&&(existing.in!==rec.in||existing.out!==rec.out||existing.type!==rec.type||JSON.stringify(existing.breaks||[])!==JSON.stringify(rec.breaks)))
+    return {err:'Úprava už uzavřeného záznamu dne vyžaduje důvod úpravy – hodiny zaměstnanců se nemění potichu. Důvod se zapíše do historie změn.'};
+  const now=new Date().toISOString();
+  if(existing){
+    const oldDesc=attRecDesc(existing);
+    Object.assign(existing,rec,{updatedBy:currentUserEmail(),updatedAt:now});
+    if(reason)existing.editReason=reason;
+    auditLog('Výroba','upravil',emp.name,'Docházka '+fmtDate(rec.date)+': '+oldDesc+' → '+attRecDesc(existing)+(reason?'. Důvod úpravy: '+reason:'')+'.',existing.id);
+    return {ok:true,rec:existing,created:false};
+  }
+  const nrec=Object.assign({id:uid(),createdBy:currentUserEmail(),createdAt:now,source:opts.source||'ruční zápis'},rec);
+  DB.attendance.push(nrec);
+  auditLog('Výroba','vytvořil',emp.name,'Docházka '+fmtDate(rec.date)+': '+attRecDesc(nrec)+' ('+nrec.source+').',nrec.id);
+  return {ok:true,rec:nrec,created:true};
+}
+function attDelete(id,reason){
+  prodEnsure();
+  const rec=(DB.attendance||[]).find(r=>r.id===id);if(!rec)return {err:'Záznam docházky nenalezen.'};
+  reason=String(reason||'').trim();
+  if(!reason)return {err:'Smazání záznamu docházky vyžaduje důvod (zapíše se do historie změn).'};
+  DB.attendance=DB.attendance.filter(r=>r.id!==id);
+  auditLog('Výroba','smazal',empName(rec.empId),'Smazána docházka '+fmtDate(rec.date)+': '+attRecDesc(rec)+'. Důvod smazání: '+reason,rec.id);
+  return {ok:true};
+}
+function attQuick(empId,kind){
+  prodEnsure();
+  const emp=empById(empId);if(!emp)return {err:'Zaměstnanec nenalezen.'};
+  const d=today();const now=new Date();
+  const hm=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+  const rec=attRecord(empId,d);
+  if(kind==='in'){
+    if(rec&&rec.type!=='práce')return {err:'Na dnešek je u '+emp.name+' zapsán typ dne „'+rec.type+'“ – příchod nelze zapsat.'};
+    if(rec&&rec.in)return {err:emp.name+' už má dnes zapsaný příchod ('+rec.in+').'};
+    return attSave({empId:empId,date:d,type:'práce',in:hm,out:rec?rec.out:'',breaks:rec?(rec.breaks||[]):[],note:rec?rec.note:''},{source:'rychlý zápis'});
+  }
+  if(kind==='out'){
+    if(!rec||!rec.in)return {err:'Nejdřív zapište příchod – bez něj odchod nedává smysl.'};
+    if(rec.out)return {err:emp.name+' už má dnes zapsaný odchod ('+rec.out+').'};
+    return attSave({empId:empId,date:d,type:'práce',in:rec.in,out:hm,breaks:rec.breaks||[],note:rec.note||''},{source:'rychlý zápis'});
+  }
+  return {err:'Neznámá rychlá akce.'};
+}
+/* ---------- dovolené a absence ---------- */
+function attWorkdaysBetween(from,to){
+  const dates=[];let d=from,guardN=0;
+  while(d&&d<=to&&guardN<400){const dow=attDateDow(d);if(dow>=1&&dow<=5)dates.push(d);d=gAddDaysStr(d,1);guardN++;}
+  return {count:dates.length,dates:dates};
+}
+function leaveCreate(empId,from,to,type,note){
+  prodEnsure();
+  if(!empById(empId))return {err:'Vyberte zaměstnance.'};
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(from||'')||!/^\d{4}-\d{2}-\d{2}$/.test(to||'')||to<from)return {err:'Vyplňte období od–do (datum „do" nesmí být před „od").'};
+  if(type==='práce'||attTypes().indexOf(type)<0)return {err:'Vyberte typ absence (dovolená, nemoc, …) – „práce" není absence.'};
+  const rec={id:uid(),empId:empId,from:from,to:to,type:type,note:String(note||'').trim(),status:'ceka',createdBy:currentUserEmail(),createdAt:new Date().toISOString(),decidedBy:'',decidedAt:'',decidedNote:''};
+  DB.leaveRequests.push(rec);
+  auditLog('Výroba','vytvořil',empName(empId),'Žádost o '+type+': '+fmtDate(from)+' – '+fmtDate(to)+' ('+attWorkdaysBetween(from,to).count+' pracovních dnů). Stav: čeká na schválení ředitele.',rec.id);
+  return {ok:true,req:rec};
+}
+function leaveUsedDays(empId,year,type){
+  type=type||'dovolená';
+  return (DB.leaveRequests||[]).filter(r=>r.empId===empId&&r.status==='schvalena'&&r.type===type&&String(r.from).slice(0,4)===String(year)).reduce((s,r)=>s+attWorkdaysBetween(r.from,r.to).count,0);
+}
+function leaveBalance(empId,year){
+  const emp=empById(empId);
+  const ent=emp&&emp.vacationDays!=null&&emp.vacationDays!==''?+emp.vacationDays:null;
+  const used=leaveUsedDays(empId,year,'dovolená');
+  return {entitlement:ent,used:used,left:ent==null?null:ent-used};
+}
+function leaveDecide(id,approve,note){
+  prodEnsure();
+  if(!isDirectorUser())return {err:'Žádosti o dovolenou a absence schvaluje jen ředitel.'};
+  const r=(DB.leaveRequests||[]).find(x=>x.id===id);if(!r)return {err:'Žádost nenalezena.'};
+  if(r.status!=='ceka')return {err:'Žádost už byla rozhodnuta ('+(r.status==='schvalena'?'schválena':'zamítnuta')+') – znovu rozhodnout nejde.'};
+  r.status=approve?'schvalena':'zamitnuta';r.decidedBy=currentUserEmail();r.decidedAt=new Date().toISOString();r.decidedNote=String(note||'').trim();
+  let created=0;const skipped=[];
+  if(approve){
+    attWorkdaysBetween(r.from,r.to).dates.forEach(d=>{
+      if(attRecord(r.empId,d)){skipped.push(d);return;} /* existující záznam se nikdy nepřepíše */
+      const res=attSave({empId:r.empId,date:d,type:r.type,in:'',out:'',breaks:[],note:'Ze schválené žádosti: '+r.type+' '+fmtDate(r.from)+' – '+fmtDate(r.to),requestId:r.id},{source:'žádost'});
+      if(res.ok)created++;else skipped.push(d);
+    });
+  }
+  let warning='';
+  if(approve&&r.type==='dovolená'){const b=leaveBalance(r.empId,+String(r.from).slice(0,4));if(b.entitlement!=null&&b.left<0)warning='Pozor: schválením byl překročen nárok dovolené – čerpáno '+b.used+' dnů při nároku '+b.entitlement+' dnů (zbývá '+b.left+').';}
+  auditLog('Výroba',approve?'schválil':'zamítl',empName(r.empId),'Žádost o '+r.type+' '+fmtDate(r.from)+' – '+fmtDate(r.to)+': '+(approve?'SCHVÁLENA':'ZAMÍTNUTA')+(approve?(' · do docházky zapsáno '+created+' pracovních dnů'+(skipped.length?', přeskočeno '+skipped.length+' dnů (už mají vlastní záznam)':'')):'')+(r.decidedNote?'. Poznámka rozhodnutí: '+r.decidedNote:'')+(warning?' '+warning:''),r.id);
+  return {ok:true,req:r,created:created,skipped:skipped,warning:warning};
+}
+/* ---------- měsíční souhrny, uzávěrka, podklady pro mzdy ---------- */
+function attMonthSummary(empId,month){
+  const recs=(DB.attendance||[]).filter(r=>r.empId===empId&&String(r.date).slice(0,7)===month);
+  const sum={workedMin:0,overtimeMin:0,nightMin:0,weekendMin:0,days:{},workDays:0,incomplete:0,records:recs.length};
+  recs.forEach(r=>{
+    const c=attCompute(r);if(c.err)return;
+    if((r.type||'práce')==='práce'){
+      if(c.complete){sum.workedMin+=c.workedMin;sum.nightMin+=c.nightMin;sum.weekendMin+=c.weekendMin;const s=attDaySummary(empId,r.date);if(s.overtimeMin)sum.overtimeMin+=s.overtimeMin;sum.workDays++;}
+      else sum.incomplete++;
+    }else sum.days[r.type]=(sum.days[r.type]||0)+1;
+  });
+  return sum;
+}
+function attCloseMonth(month){
+  prodEnsure();
+  if(!/^\d{4}-\d{2}$/.test(month||''))return {err:'Neplatný měsíc uzávěrky.'};
+  if(attMonthClosed(month))return {err:'Měsíc '+month+' už je uzavřený.'};
+  const rec={id:uid(),month:month,closedBy:currentUserEmail(),closedAt:new Date().toISOString()};
+  DB.attClosings.push(rec);
+  auditLog('Výroba','uzavřel','Docházka '+month,'Měsíční uzávěrka docházky '+month+' uzavřena. Úpravy záznamů tohoto měsíce jsou dál možné jen s uvedeným důvodem (zapisuje se do historie změn).',rec.id);
+  return {ok:true,closing:rec};
+}
+/* Podklady pro mzdy: JEN hodiny a dny. Hodinové sazby ani náklady zaměstnanců
+   se do exportu nikdy nedostanou (mzdy v aplikaci nejsou). */
+function attPayrollCsv(month){
+  const head=['Zaměstnanec','Osobní číslo','Odpracované hodiny','Přesčasy (h)','Noční hodiny (h)','Víkendové hodiny (h)','Dovolená (dny)','Nemoc (dny)','Ostatní absence (dny)'];
+  const empIds=[];(DB.attendance||[]).forEach(r=>{if(String(r.date).slice(0,7)===month&&empIds.indexOf(r.empId)<0)empIds.push(r.empId);});
+  const num=v=>String(cr2(v)).replace('.',',');
+  const lines=[head.join(';')];
+  empIds.forEach(id=>{const e=empById(id);if(!e)return;const s=attMonthSummary(id,month);
+    const other=Object.keys(s.days).filter(k=>k!=='dovolená'&&k!=='nemoc').reduce((a,k)=>a+s.days[k],0);
+    lines.push([e.name,e.personalNo||'',num(s.workedMin/60),num(s.overtimeMin/60),num(s.nightMin/60),num(s.weekendMin/60),s.days['dovolená']||0,s.days['nemoc']||0,other].join(';'));});
+  return lines.join('\n');
+}
+/* ---------- propojení: kdo je dnes v práci + nesoulady ---------- */
+function attTodayOverview(){
+  const d=today();const present=[],plannedOnly=[],mismatch=[];
+  const plannedIds={};
+  (DB.shiftPlan||[]).filter(x=>x.date===d).forEach(x=>{plannedIds[x.empId]=true;const rec=attRecord(x.empId,d);if(!rec||(rec.type||'práce')!=='práce'||!rec.in)plannedOnly.push({empId:x.empId,pattern:shiftPatternById(x.patternId),rec:rec});});
+  (DB.attendance||[]).filter(r=>r.date===d&&(r.type||'práce')==='práce'&&r.in).forEach(r=>present.push({empId:r.empId,rec:r,planned:!!plannedIds[r.empId]}));
+  const seen={};workLogStats(d).active.forEach(w=>{if(seen[w.employeeId])return;seen[w.employeeId]=true;const rec=attRecord(w.employeeId,d);if(!rec||!rec.in)mismatch.push({empId:w.employeeId,log:w});});
+  return {date:d,present:present,plannedOnly:plannedOnly,mismatch:mismatch};
+}
+function attTodayCardHtml(){
+  prodEnsure();
+  const o=attTodayOverview();
+  return `<div class="card"><h3>👥 Kdo je dnes v práci (${esc(fmtDate(o.date))})</h3>
+  <p style="color:var(--mut)">Z docházky dneška a plánu směn. Docházka a záznamy činností jsou dvě různé evidence – aplikace je vzájemně nepřepisuje, jen zvýrazní nesoulad.</p>
+  ${o.present.length?table(['Zaměstnanec','Příchod','Odchod','Směna v plánu'],o.present.map(x=>`<tr><td><b>${esc(empName(x.empId))}</b></td><td>${esc(x.rec.in)}</td><td>${x.rec.out?esc(x.rec.out):'<span class="pill info">v práci</span>'}</td><td>${x.planned?'ano':'<span style="color:var(--mut)">neplánováno</span>'}</td></tr>`).join('')):'<p style="color:var(--mut)">Dnes zatím nikdo nemá zapsaný příchod.</p>'}
+  ${o.plannedOnly.length?`<p style="margin-top:8px">V plánu směn, ale zatím bez příchodu: ${o.plannedOnly.map(x=>'<span class="pill warn">'+esc(empName(x.empId))+(x.pattern?' · '+esc(x.pattern.name):'')+((x.rec&&(x.rec.type||'práce')!=='práce')?' · '+esc(x.rec.type):'')+'</span>').join(' ')}</p>`:''}
+  ${o.mismatch.length?`<div class="alert warn" style="margin-top:8px">⚠️ <b>Nesoulad docházky:</b> ${o.mismatch.map(x=>esc(empName(x.empId))).join(', ')} – ${o.mismatch.length===1?'má':'mají'} otevřenou činnost (terminál / záznam činnosti), ale chybí zapsaný příchod v docházce. Zkontrolujte a případně příchod doplňte v pohledu Docházka a směny.</div>`:''}
+  <div class="row" style="margin-top:8px"><button class="btn sec" onclick="pgo('pdochazka')">Otevřít docházku a směny</button></div></div>`;
+}
+/* ---------- pohled: Docházka a směny ---------- */
+let attDate='',attWeek='',attMonth='',attYear=0,attEditEmp='',attEditDate='',attPatEditId='';
+const ATT_DAY_NAMES=['Po','Út','St','Čt','Pá','So','Ne'];
+function attH(min){return fmt(cr2((min||0)/60))+' h';} /* minuty → „x,xx h" */
+function vProdDochazka(el){
+  prodEnsure();
+  const canEdit=can('vyrobaPlan');const dir=isDirectorUser();
+  if(!attDate)attDate=today();
+  if(!attWeek)attWeek=weekStartOf(today());
+  if(!attMonth)attMonth=today().slice(0,7);
+  if(!attYear)attYear=+today().slice(0,4);
+  const closedDay=attMonthClosed(attDate.slice(0,7));
+  const closedMonth=attMonthClosed(attMonth);
+  const pats=DB.shiftPatterns||[];
+  const machines=(DB.machines||[]).filter(m=>(m.type||'stroj')!=='meridlo');
+  /* --- denní přehled --- */
+  const dayRows=DB.employees.map(e=>{
+    const s=attDaySummary(e.id,attDate);const r=s.rec;const c=s.compute;
+    const typeCell=!r?'<span style="color:var(--mut)">bez záznamu</span>':((r.type||'práce')!=='práce'?'<span class="pill info">'+esc(r.type)+'</span>':'práce');
+    const timeCell=r&&(r.type||'práce')==='práce'?esc(r.in||'—')+' – '+(r.out?esc(r.out):'<span class="pill info">v práci</span>'):'—';
+    const hrs=c&&c.err?'<span class="pill bad">'+esc(c.err)+'</span>':(c&&c.complete?attH(c.workedMin):(r&&r.in?'<span style="color:var(--mut)">neuzavřeno</span>':'—'));
+    const night=c&&c.complete&&c.nightMin?attH(c.nightMin):'—';
+    const wknd=c&&c.complete&&c.weekendMin?attH(c.weekendMin):'—';
+    const over=s.overtimeMin==null?'—':(s.overtimeMin>0?'<b>'+attH(s.overtimeMin)+'</b>':'0 h');
+    const acts=[];
+    if(canEdit){
+      if(attDate===today())acts.push(`<button class="btn small sec" onclick="attQuickGo('${e.id}','in')">Příchod teď</button> <button class="btn small sec" onclick="attQuickGo('${e.id}','out')">Odchod teď</button>`);
+      acts.push(`<button class="btn small" onclick="attEditFill('${e.id}','${attDate}')">${r?'Upravit':'Zapsat'}</button>`);
+      if(r)acts.push(`<button class="btn small danger" onclick="attDeleteGo('${r.id}')">Smazat</button>`);
+    }
+    return `<tr${r&&r.requestId?' title="Záznam ze schválené žádosti o absenci"':''}><td><b>${esc(e.name)}</b></td><td>${typeCell}</td><td>${timeCell}</td><td class="num">${hrs}</td><td class="num">${night}</td><td class="num">${wknd}</td><td class="num">${over}</td><td style="white-space:nowrap">${acts.join(' ')}</td></tr>`;
+  }).join('');
+  /* --- týdenní mřížka plánu směn --- */
+  const weekDates=[0,1,2,3,4,5,6].map(i=>gAddDaysStr(attWeek,i));
+  const gridRows=DB.employees.map(e=>`<tr><td><b>${esc(e.name)}</b></td>${weekDates.map(d=>{
+    const rec=attRecord(e.id,d);
+    if(rec&&(rec.type||'práce')!=='práce')return `<td class="attCell"><span class="pill info">${esc(rec.type)}</span></td>`;
+    const sp=shiftPlanGet(e.id,d);
+    return `<td class="attCell"><select id="plp_${e.id}_${d}" ${canEdit?'':'disabled'} onchange="attPlanSetGo('${e.id}','${d}')">
+      <option value="">— volno —</option>${pats.map(p=>`<option value="${p.id}" ${sp&&sp.patternId===p.id?'selected':''}>${esc(p.name)} ${esc(p.from)}–${esc(p.to)}</option>`).join('')}</select>
+      <select class="attMach" id="plm_${e.id}_${d}" ${canEdit?'':'disabled'} onchange="attPlanSetGo('${e.id}','${d}')" title="Plánovaný stroj (nepovinné – pro kvalifikační kontrolu)">
+      <option value="">stroj: —</option>${machines.map(m=>`<option value="${m.id}" ${sp&&sp.machineId===m.id?'selected':''}>${esc(m.name)}</option>`).join('')}</select></td>`;
+  }).join('')}</tr>`).join('');
+  const capRow=weekDates.map(d=>{const c=attCapacityForDate(d);return `<td class="num">lidí: <b>${c.plannedPeople}</b>${c.ops?' · potřeba: <b>'+c.needWorkers+'</b>'+(c.plannedPeople<c.needWorkers?' <span class="pill warn">málo lidí</span>':' <span class="pill ok">stačí</span>'):' · potřeba: —'}</td>`;}).join('');
+  const qualWarns=shiftPlanQualWarnings(weekDates);
+  /* --- žádosti a zůstatky --- */
+  const reqRows=(DB.leaveRequests||[]).slice().reverse().map(r=>{
+    const st=r.status==='schvalena'?'<span class="pill ok">schválená</span>':r.status==='zamitnuta'?'<span class="pill bad">zamítnutá</span>':'<span class="pill warn">čeká</span>';
+    const wd=attWorkdaysBetween(r.from,r.to).count;
+    return `<tr><td><b>${esc(empName(r.empId))}</b></td><td>${esc(r.type)}</td><td>${esc(fmtDate(r.from))} – ${esc(fmtDate(r.to))}</td><td class="num">${wd}</td><td>${st}${r.decidedAt?'<br><span style="color:var(--mut);font-size:12px">'+esc(prodUserName(r.decidedBy))+' · '+esc(fmtDateTime(r.decidedAt))+'</span>':''}</td><td>${esc(r.note||'—')}</td><td>${r.status==='ceka'&&dir?`<button class="btn small" onclick="leaveDecideGo('${r.id}',true)">✔ Schválit</button> <button class="btn small danger" onclick="leaveDecideGo('${r.id}',false)">Zamítnout</button>`:''}</td></tr>`;
+  }).join('');
+  const balRows=DB.employees.map(e=>{const b=leaveBalance(e.id,attYear);return `<tr><td><b>${esc(e.name)}</b></td><td class="num">${b.entitlement==null?'<span style="color:var(--mut)">nenastaven</span>':fmt(b.entitlement)+' dnů'}</td><td class="num">${fmt(b.used)+' dnů'}</td><td class="num">${b.left==null?'—':(b.left<0?'<span class="pill bad">'+fmt(b.left)+' dnů – překročeno</span>':'<b>'+fmt(b.left)+' dnů</b>')}</td></tr>`;}).join('');
+  /* --- měsíční souhrn --- */
+  const monthRows=DB.employees.map(e=>{const s=attMonthSummary(e.id,attMonth);if(!s.records)return '';const other=Object.keys(s.days).filter(k=>k!=='dovolená'&&k!=='nemoc').reduce((a,k)=>a+s.days[k],0);
+    return `<tr><td><b>${esc(e.name)}</b></td><td class="num">${attH(s.workedMin)}</td><td class="num">${attH(s.overtimeMin)}</td><td class="num">${attH(s.nightMin)}</td><td class="num">${attH(s.weekendMin)}</td><td class="num">${s.days['dovolená']||0}</td><td class="num">${s.days['nemoc']||0}</td><td class="num">${other}</td><td class="num">${s.incomplete?'<span class="pill warn">'+s.incomplete+' neuzavřených</span>':'—'}</td></tr>`;}).filter(Boolean).join('');
+  const editRec=attEditEmp?attRecord(attEditEmp,attEditDate):null;
+  el.innerHTML=`<h2>Docházka a směny</h2>
+  <p style="color:var(--mut)">Etapa 04 PEOPLE: docházkové záznamy, plánování směn, dovolené a absence, měsíční uzávěrky a podklady pro mzdy. Jen reálná data – nárok dovolené je ruční údaj na kartě zaměstnance, aplikace nic nedohaduje. Hodiny zaměstnanců jsou citlivé: každá změna se zapisuje do historie změn a úprava uzavřeného dne i měsíce vyžaduje důvod. Export pro mzdy obsahuje <b>jen hodiny a dny</b> – žádné sazby ani náklady.</p>
+  ${attTodayCardHtml()}
+  <div class="card"><h3>🗓 Docházka – denní záznamy</h3>
+  <div class="row"><div><label>Den</label><input type="date" value="${esc(attDate)}" onchange="attDate=this.value;attEditEmp='';render()"></div>
+  <div><label>&nbsp;</label><br>${attDate===today()?'<span class="pill info">dnes</span>':'<button class="btn small sec" onclick="attDate=today();render()">Dnes</button>'}</div>
+  ${closedDay?'<div><label>&nbsp;</label><br><span class="pill bad">🔒 měsíc '+esc(attDate.slice(0,7))+' je uzavřený – úpravy jen s důvodem</span></div>':''}</div>
+  ${DB.employees.length?table(['Zaměstnanec','Typ dne','Příchod – odchod','Odpracováno','Noční','Víkend','Přesčas',''],dayRows):'<p style="color:var(--mut)">Zatím žádní zaměstnanci – založte je v pohledu Zaměstnanci a kvalifikace.</p>'}
+  <p style="color:var(--mut)">Přesčas se počítá jen proti naplánované směně (plán směn níže). Noční hodiny = práce 22:00–6:00, víkendové = sobota a neděle. Záznam jen s příchodem je „v práci" – hodiny se dopočítají po zápisu odchodu.</p></div>
+  ${canEdit?`<div class="card"><h3>${editRec||attEditEmp?'Úprava / zápis záznamu':'Nový záznam docházky'}</h3>
+  <div class="row"><div><label>Zaměstnanec *</label><select id="af_emp">${DB.employees.map(e=>`<option value="${e.id}" ${attEditEmp===e.id?'selected':''}>${esc(e.name)}</option>`).join('')}</select></div>
+  <div><label>Datum *</label><input id="af_date" type="date" value="${esc(attEditDate||attDate)}"></div>
+  <div><label>Typ dne</label><select id="af_type">${attTypes().map(t=>`<option ${editRec&&editRec.type===t?'selected':''}>${esc(t)}</option>`).join('')}</select></div>
+  <div><label>Příchod</label><input id="af_in" type="time" value="${editRec?esc(editRec.in||''):''}"></div>
+  <div><label>Odchod</label><input id="af_out" type="time" value="${editRec?esc(editRec.out||''):''}"></div></div>
+  <div class="row"><div style="flex:2"><label>Přestávky – jeden řádek na přestávku ve tvaru HH:MM-HH:MM</label><textarea id="af_breaks" rows="2" placeholder="12:00-12:30">${editRec?esc((editRec.breaks||[]).map(b=>b.from+'-'+b.to).join('\n')):''}</textarea></div>
+  <div style="flex:2"><label>Poznámka</label><input id="af_note" value="${editRec?esc(editRec.note||''):''}"></div>
+  <div style="flex:2"><label>Důvod úpravy (povinný u uzavřeného dne a uzavřeného měsíce)</label><input id="af_reason" placeholder="proč se záznam mění…"></div></div>
+  <div class="err" id="af_err"></div>
+  <div class="row" style="margin-top:8px"><button class="btn" onclick="attSaveGo()">Uložit záznam</button>${attEditEmp?'<button class="btn sec" onclick="attEditEmp=\'\';attEditDate=\'\';render()">Zrušit úpravu</button>':''}</div>
+  <p style="color:var(--mut)">U absence (typ dne jiný než „práce") se časy nevyplňují. Noční směna se zapíše příchodem večer a odchodem ráno (např. 22:00–06:00) – aplikace ji pozná a spočítá přes půlnoc.</p></div>`:''}
+  <div class="card"><h3>📅 Plán směn – týden od ${esc(fmtDate(attWeek))}</h3>
+  <div class="row"><div><label>Týden od (pondělí)</label><input type="date" value="${esc(attWeek)}" onchange="attWeek=weekStartOf(this.value);render()"></div>
+  <div><label>&nbsp;</label><br><button class="btn small sec" onclick="attWeek=weekStartOf(today());render()">Tento týden</button> <button class="btn small sec" onclick="attWeek=gAddDaysStr(attWeek,7);render()">Další týden →</button></div>
+  ${canEdit?'<div><label>&nbsp;</label><br><button class="btn sec" onclick="attCopyWeekGo()">📋 Zkopírovat tento týden na další</button></div>':''}</div>
+  ${DB.employees.length&&pats.length?`<div style="overflow:auto"><table><tr><th>Zaměstnanec</th>${weekDates.map((d,i)=>`<th>${ATT_DAY_NAMES[i]} ${esc(fmtDate(d))}${d===today()?' (dnes)':''}</th>`).join('')}</tr>${gridRows}<tr><td><b>Kapacita vs. plán výroby</b></td>${capRow}</tr></table></div>`:'<p style="color:var(--mut)">Plán směn potřebuje zaměstnance a aspoň jeden směnový vzor.</p>'}
+  <p style="color:var(--mut)">Kapacita = počet lidí s naplánovanou směnou; potřeba = součet obsluhy operací naplánovaných na nástěnce výroby pro daný den (jen kde jsou operace naplánované). Druhý select v buňce je nepovinný plánovaný stroj – slouží jen ke kvalifikační kontrole.</p>
+  ${qualWarns.length?`<div class="alert warn">⚠️ <b>Kvalifikační upozornění (neblokuje plán):</b><br>${qualWarns.map(w=>esc(empName(w.entry.empId))+' · '+esc(fmtDate(w.entry.date))+' · stroj '+esc(w.machine?w.machine.name:'')+' – kvalifikace: '+esc(QUAL_LEVELS[w.level]||w.level)).join('<br>')}</div>`:''}</div>
+  <div class="card"><h3>🔁 Směnové vzory (číselník)</h3>
+  ${pats.length?table(['Název','Od','Do','Přestávka','Plánovaná práce',''],pats.map(p=>`<tr><td><b>${esc(p.name)}</b></td><td>${esc(p.from)}</td><td>${esc(p.to)}</td><td class="num">${fmt(p.breakMin)} min</td><td class="num">${attH(patternWorkMin(p))}</td><td style="white-space:nowrap">${canEdit?`<button class="btn small sec" onclick="attPatEditFill('${p.id}')">Upravit</button> <button class="btn small danger" onclick="shiftPatternDeleteGo('${p.id}')">Smazat</button>`:''}</td></tr>`).join('')):'<p style="color:var(--mut)">Žádné vzory.</p>'}
+  ${canEdit?`<form onsubmit="return shiftPatternSaveGo(event)"><input type="hidden" id="pf_id" value="${esc(attPatEditId)}">
+  <div class="row"><div style="flex:2"><label>Název vzoru *</label><input id="pf_name" required placeholder="např. Ranní"></div>
+  <div><label>Od *</label><input id="pf_from" type="time" required></div>
+  <div><label>Do *</label><input id="pf_to" type="time" required></div>
+  <div><label>Přestávka (min)</label><input id="pf_break" type="number" step="1" min="0" value="30"></div>
+  <div><label>&nbsp;</label><button class="btn">${attPatEditId?'Uložit vzor':'＋ Přidat vzor'}</button>${attPatEditId?' <button type="button" class="btn sec" onclick="attPatEditId=\'\';render()">Zrušit úpravu</button>':''}</div></div>
+  <div class="err" id="pf_err"></div></form>`:''}</div>
+  <div class="card"><h3>🌴 Dovolené a absence – žádosti</h3>
+  ${canEdit?`<div class="row"><div><label>Zaměstnanec</label><select id="lf_emp">${DB.employees.map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select></div>
+  <div><label>Typ absence</label><select id="lf_type">${attTypes().filter(t=>t!=='práce'&&t!=='svátek').map(t=>`<option>${esc(t)}</option>`).join('')}</select></div>
+  <div><label>Od *</label><input id="lf_from" type="date"></div>
+  <div><label>Do *</label><input id="lf_to" type="date"></div>
+  <div style="flex:2"><label>Poznámka</label><input id="lf_note"></div>
+  <div><label>&nbsp;</label><button class="btn add" onclick="leaveCreateGo()">＋ Podat žádost</button></div></div>
+  <div class="err" id="lf_err"></div>`:'<p style="color:var(--mut)">Žádosti podávají uživatelé s právem „Výroba – upravovat plán“.</p>'}
+  ${(DB.leaveRequests||[]).length?table(['Zaměstnanec','Typ','Období','Prac. dnů','Stav / rozhodnutí','Poznámka',''],reqRows):'<p style="color:var(--mut)">Zatím žádné žádosti.</p>'}
+  <p style="color:var(--mut)">Schvaluje jen ředitel. Schválená absence se sama zapíše do docházky na pracovní dny (Po–Pá) období – existující vlastní záznam dne se nikdy nepřepíše (den se přeskočí a nahlásí). Zamítnutá žádost se do docházky ani zůstatku nepočítá.</p></div>
+  <div class="card"><h3>🌴 Zůstatky dovolené – rok ${attYear}</h3>
+  <div class="row"><div><label>Rok</label><input type="number" step="1" value="${attYear}" onchange="attYear=+this.value||+today().slice(0,4);render()"></div></div>
+  ${DB.employees.length?table(['Zaměstnanec','Nárok (ruční údaj z karty)','Čerpáno (schválené žádosti)','Zbývá'],balRows):'<p style="color:var(--mut)">Zatím žádní zaměstnanci.</p>'}
+  <p style="color:var(--mut)">Čerpáno = pracovní dny schválených žádostí typu „dovolená" v daném roce. Nárok se nastavuje na kartě zaměstnance; kde není nastavený, aplikace zůstatek nedohaduje a píše „nenastaven". Překročení nároku se při schvalování hlásí, ale neblokuje.</p></div>
+  <div class="card"><h3>🔒 Měsíční uzávěrka a podklady pro mzdy</h3>
+  <div class="row"><div><label>Měsíc</label><input type="month" value="${esc(attMonth)}" onchange="attMonth=this.value;render()"></div>
+  <div><label>Stav měsíce</label><br>${closedMonth?'<span class="pill bad">🔒 uzavřeno</span> <span style="color:var(--mut)">'+esc(prodUserName(closedMonth.closedBy))+' · '+esc(fmtDateTime(closedMonth.closedAt))+'</span>':'<span class="pill info">otevřený</span>'}</div>
+  ${canEdit&&!closedMonth?'<div><label>&nbsp;</label><br><button class="btn" onclick="attCloseMonthGo()">🔒 Uzavřít měsíc</button></div>':''}
+  <div><label>&nbsp;</label><br><button class="btn sec" onclick="attPayrollCsvGo()">⬇ Stáhnout CSV podkladů pro mzdy</button></div></div>
+  ${monthRows?table(['Zaměstnanec','Odpracováno','Přesčasy','Noční','Víkend','Dovolená (dny)','Nemoc (dny)','Ostatní absence (dny)','Neuzavřené'],monthRows):'<p style="color:var(--mut)">Za tento měsíc zatím žádné záznamy docházky.</p>'}
+  <p style="color:var(--mut)">Po uzavření měsíce jdou jeho záznamy měnit jen s uvedeným důvodem (tvrdé pravidlo – důvod se zapisuje do historie změn). CSV obsahuje jeden řádek na zaměstnance a jen hodiny a dny; <b>hodinové sazby a náklady se do podkladů nikdy nedostanou</b>.</p></div>`;
+  if(attPatEditId){const p=shiftPatternById(attPatEditId);if(p){const sv=(id,v)=>{const x=document.getElementById(id);if(x)x.value=(v==null?'':v);};sv('pf_name',p.name);sv('pf_from',p.from);sv('pf_to',p.to);sv('pf_break',p.breakMin);}}
+}
+function attEditFill(empId,date){attEditEmp=empId;attEditDate=date;attDate=date;render();}
+function attQuickGo(empId,kind){
+  if(!guard('vyrobaPlan'))return;
+  const r=attQuick(empId,kind);
+  if(r.err){alert(r.err);return;}
+  save();render();
+}
+function attSaveGo(){
+  if(!guard('vyrobaPlan'))return;
+  const g=id=>{const e=document.getElementById(id);return e?e.value:'';};
+  const type=g('af_type');
+  const r=attSave({empId:g('af_emp'),date:g('af_date'),type:type,in:g('af_in'),out:g('af_out'),breaks:attBreaksParse(g('af_breaks')),note:g('af_note')},{reason:g('af_reason')});
+  if(r.err){document.getElementById('af_err').textContent=r.err;return;}
+  attEditEmp='';attEditDate='';attDate=g('af_date');save();render();
+}
+function attDeleteGo(id){
+  if(!guard('vyrobaPlan'))return;
+  const rec=(DB.attendance||[]).find(r=>r.id===id);if(!rec)return;
+  const reason=prompt('Smazat záznam docházky ('+empName(rec.empId)+', '+fmtDate(rec.date)+')?\nDůvod smazání je povinný a zapíše se do historie změn:');
+  if(reason==null)return;
+  const r=attDelete(id,reason);
+  if(r.err){alert(r.err);return;}
+  save();render();
+}
+function attPlanSetGo(empId,date){
+  if(!guard('vyrobaPlan'))return;
+  const ps=document.getElementById('plp_'+empId+'_'+date);const ms=document.getElementById('plm_'+empId+'_'+date);
+  const r=shiftPlanSet(empId,date,ps?ps.value:'',ms?ms.value:'');
+  if(r.err){alert(r.err);render();return;}
+  save();render();
+}
+function attCopyWeekGo(){
+  if(!guard('vyrobaPlan'))return;
+  const target=gAddDaysStr(attWeek,7);
+  const r=shiftPlanCopyWeek(attWeek,target);
+  if(r.err){alert(r.err);return;}
+  if(!r.count){alert('V tomto týdnu není co kopírovat – plán směn je prázdný.');return;}
+  attWeek=target;save();render();
+  alert('Zkopírováno '+r.count+' přiřazení směn do týdne od '+fmtDate(target)+'.');
+}
+function shiftPatternSaveGo(ev){
+  ev.preventDefault();if(!guard('vyrobaPlan'))return false;
+  const g=id=>{const e=document.getElementById(id);return e?e.value:'';};
+  const r=shiftPatternSave(g('pf_id'),{name:g('pf_name'),from:g('pf_from'),to:g('pf_to'),breakMin:+g('pf_break')||0});
+  if(r.err){document.getElementById('pf_err').textContent=r.err;return false;}
+  attPatEditId='';save();render();return false;
+}
+function attPatEditFill(id){attPatEditId=id;render();}
+function shiftPatternDeleteGo(id){
+  if(!guard('vyrobaPlan'))return;
+  const p=shiftPatternById(id);if(!p)return;
+  if(!confirm('Opravdu smazat směnový vzor „'+p.name+'“?'))return;
+  const r=shiftPatternDelete(id);
+  if(r.err){alert(r.err);return;}
+  save();render();
+}
+function leaveCreateGo(){
+  if(!guard('vyrobaPlan'))return;
+  const g=id=>{const e=document.getElementById(id);return e?e.value:'';};
+  const r=leaveCreate(g('lf_emp'),g('lf_from'),g('lf_to'),g('lf_type'),g('lf_note'));
+  if(r.err){document.getElementById('lf_err').textContent=r.err;return;}
+  save();render();
+}
+function leaveDecideGo(id,approve){
+  const r=(DB.leaveRequests||[]).find(x=>x.id===id);if(!r)return;
+  if(!approve&&!confirm('Zamítnout žádost zaměstnance '+empName(r.empId)+' o '+r.type+' ('+fmtDate(r.from)+' – '+fmtDate(r.to)+')?'))return;
+  if(approve&&!confirm('Schválit žádost zaměstnance '+empName(r.empId)+' o '+r.type+' ('+fmtDate(r.from)+' – '+fmtDate(r.to)+')?\nSchválená absence se zapíše do docházky na pracovní dny období.'))return;
+  const res=leaveDecide(id,approve,'');
+  if(res.err){alert(res.err);return;}
+  save();render();
+  if(res.warning)alert(res.warning);
+  if(approve&&res.skipped&&res.skipped.length)alert('Pozor: '+res.skipped.length+' dnů období už mělo vlastní záznam docházky – ty se nepřepsaly: '+res.skipped.map(d=>fmtDate(d)).join(', ')+'.');
+}
+function attCloseMonthGo(){
+  if(!guard('vyrobaPlan'))return;
+  if(!confirm('Uzavřít docházku za měsíc '+attMonth+'?\nPo uzavření půjdou záznamy tohoto měsíce měnit jen s uvedeným důvodem (zapisuje se do historie změn).'))return;
+  const r=attCloseMonth(attMonth);
+  if(r.err){alert(r.err);return;}
+  save();render();
+}
+function attPayrollCsvGo(){
+  if(!guard('vyrobaPlan'))return;
+  const csv=attPayrollCsv(attMonth);
+  const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='podklady-mzdy-'+attMonth+'.csv';document.body.appendChild(a);a.click();a.remove();
+  auditLog('Výroba','vytvořil','Podklady pro mzdy '+attMonth,'Export CSV podkladů pro mzdy za '+attMonth+' stažen (jen hodiny a dny – bez hodinových sazeb a nákladů).','');
+  save();
+}
+function attTypesSaveFrom(txtId,msgId){
+  if(!guard('vyrobaPlan'))return;
+  const ta=document.getElementById(txtId);if(!ta)return;
+  const list=ta.value.split('\n').map(s=>s.trim()).filter(Boolean);
+  if(!list.length){alert('Číselník typů dnů nesmí být prázdný.');return;}
+  if(list.indexOf('práce')<0){alert('Číselník musí obsahovat typ „práce" – je to pracovní den s příchodem a odchodem.');return;}
+  DB.settings.attTypes=list;
+  auditLog('Výroba','upravil','Nastavení výroby','Číselník typů dnů docházky uložen: '+list.join(', ')+'.','');
+  save();const m=document.getElementById(msgId);if(m)m.textContent='Uloženo ✓';setTimeout(()=>{const x=document.getElementById(msgId);if(x)x.textContent='';},2500);
+}
 
 /* ================= START ================= */
 if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
