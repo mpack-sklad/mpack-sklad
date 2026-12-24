@@ -696,6 +696,14 @@ td.acts .actsBtn{display:none}
 .attCell .attMach{margin-top:4px;font-size:12px}
 .attMismatch{background:#fbe3e3}
 .attClosed{border-left:4px solid var(--bad,#b3261e)}
+
+/* ===== v34: hotové výrobky a expedice napojené na výrobu (etapa 05 WAREHOUSE) =====
+   Řádek plně expedované šarže (zůstává v evidenci kvůli dohledatelnosti) je
+   ztlumený; důvod neexpedovatelnosti se píše červeným textem – #b3261e na
+   kartě #f2f6fa i na bílém pozadí tabulky měří sada qa-v34 (≥ 4,5:1). */
+.hotZero{opacity:.55}
+.hotReason{color:#b3261e;font-size:12.5px}
+.hotPickRow td{vertical-align:top}
 </style>
 </head>
 <body>
@@ -1944,7 +1952,25 @@ function lotBlocked(l){return !!(l&&l.blocked);}
    kontroly (přijaté před zavedením QMS) platí jako schválené, aby se stávající
    zásoby zpětně nezamkly; nové příjmy dostávají v receiptPostLots stav „ceka". */
 const QC_LOT_STATUSES={ceka:'čeká na kontrolu',schvaleno:'schváleno',karantena:'karanténa',zamitnuto:'zamítnuto'};
-function lotQcStatus(l){const s=l&&l.qcStatus;return QC_LOT_STATUSES[s]?s:'schvaleno';}
+function lotQcStatus(l){const s=l&&l.qcStatus;if(QC_LOT_STATUSES[s])return s;
+  if(l&&l.finishedProduct){const d=hotQcDerived(l);if(d)return d;} /* v34: šarže hotového výrobku bez ručně zapsaného výsledku kontroly dědí stav kvality z výrobní zakázky (výstupní kontrola) – pořád tentýž jednotný mechanismus použitelnosti */
+  return 'schvaleno';}
+/* v34: odvozený stav kvality šarže hotového výrobku z její výrobní zakázky:
+   blokace kvalitou = karanténa; výstupní kontrola OK (nebo NOK uvolněné
+   ředitelem s povinným důvodem) = schváleno; NOK bez uvolnění = zamítnuto;
+   neuzavřená výstupní kontrola = čeká na kontrolu. Šarže zakázky skladu bez
+   výrobní zakázky (starší data z v23) vrací '' – platí pro ně dosavadní
+   výchozí „schváleno". Ručně zapsaný výsledek kontroly šarže (qcLotSave)
+   má vždy přednost – řeší se v lotQcStatus výše. */
+function hotQcDerived(l){
+  const po=l.prodOrderId?prodOrderById(l.prodOrderId):(l.jobId?prodOrderForJob(l.jobId):null);
+  if(!po)return '';
+  if(po.qcBlock)return 'karantena';
+  const fc=poFinalCheck(po);
+  if(fc.result==='OK')return 'schvaleno';
+  if(fc.result==='NOK')return fc.overrideReason?'schvaleno':'zamitnuto';
+  return 'ceka';
+}
 function lotQcPillHtml(l){const s=lotQcStatus(l);
   if(s==='schvaleno')return '<span class="pill ok">✅ kvalita: schváleno</span>';
   if(s==='ceka')return '<span class="pill warn">🕐 kvalita: čeká na kontrolu – nedostupné pro výrobu</span>';
@@ -2287,7 +2313,7 @@ function vModuleOff(el){
   <p style="color:var(--mut)">Tento modul se zatím nepoužívá – prioritou je teď dodělat sklad. Modul je vypnutý rozhodnutím ředitele (15. 12. 2026); jeho data se nemažou, jen se nepoužívají. Znovu ho zapne ředitel v Nastavení skladu (karta „Moduly aplikace“).</p>
   <div class="row" style="justify-content:center;margin-top:14px"><button class="btn" onclick="enterModule('sklad')">Otevřít modul Sklad</button><button class="btn sec" onclick="showHub()">Zpět na rozcestník</button></div></div></div>`;
 }
-const VIEWS=[['prehled','📊 Přehled'],['materialy','🧱 Materiály'],['sklady','🏬 Sklady'],['dodavatele','🚚 Dodavatelé'],['zakaznici','👥 Zákazníci'],['pozice','📍 Pozice'],['regaly','🗄️ Regály'],['prevody','🔀 Převody'],['strediska','🏢 Střediska'],['zasoby','📦 Zásoby'],['inventura','🧮 Inventura'],['objednavky','🧾 Objednávky'],['raynet','🗂️ Obchodní případy (Raynet)'],['kusovniky','📐 Kusovníky'],['zakazky','🎯 Zakázky'],['prijem','📥 Příjem'],['vydej','📤 Výdej'],['spotreba','🔥 Spotřeba'],['expedice','🚛 Expedice'],['potvrzeni','✅ Potvrzení pro výrobu'],['ukoly','✅ Úkoly'],['ai','🤖 AI skladník'],['nastaveni','⚙️ Nastavení']];
+const VIEWS=[['prehled','📊 Přehled'],['materialy','🧱 Materiály'],['sklady','🏬 Sklady'],['dodavatele','🚚 Dodavatelé'],['zakaznici','👥 Zákazníci'],['pozice','📍 Pozice'],['regaly','🗄️ Regály'],['prevody','🔀 Převody'],['strediska','🏢 Střediska'],['zasoby','📦 Zásoby'],['inventura','🧮 Inventura'],['objednavky','🧾 Objednávky'],['raynet','🗂️ Obchodní případy (Raynet)'],['kusovniky','📐 Kusovníky'],['zakazky','🎯 Zakázky'],['prijem','📥 Příjem'],['vydej','📤 Výdej'],['spotreba','🔥 Spotřeba'],['expedice','🚛 Expedice'],['hotove','📦 Hotové výrobky'],['potvrzeni','✅ Potvrzení pro výrobu'],['ukoly','✅ Úkoly'],['ai','🤖 AI skladník'],['nastaveni','⚙️ Nastavení']];
 let view='prehled';
 function go(v){view=v;const nv=document.getElementById('mainNav');if(nv)nv.classList.remove('open');render();}
 function toggleNavMore(){const nv=document.getElementById('mainNav');if(nv)nv.classList.toggle('open');}
@@ -2345,7 +2371,7 @@ function render(){
      (Příjem/Výdej/Spotřeba/Expedice/Objednávky) se bez příslušného práva vůbec nenabízejí – jen když
      jsou práva načtená (myPerms), aby prázdná práva neschovala menu omylem; na mobilu je v liště
      rovnou tlačítko Skenovat (data-k __scan, na PC skryté přes CSS). */
-  const NAV_GROUPS=[['Denní práce',['prehled','prijem','vydej','spotreba','expedice','potvrzeni','ukoly']],['Evidence a číselníky',['materialy','sklady','dodavatele','zakaznici','pozice','regaly','strediska','kusovniky']],['Doklady a přehledy',['zasoby','inventura','objednavky','raynet','zakazky','prevody','ai','historie']],['Nastavení',['pristupy','nastaveni']]];
+  const NAV_GROUPS=[['Denní práce',['prehled','prijem','vydej','spotreba','expedice','potvrzeni','ukoly']],['Evidence a číselníky',['materialy','sklady','dodavatele','zakaznici','pozice','regaly','strediska','kusovniky']],['Doklady a přehledy',['zasoby','hotove','inventura','objednavky','raynet','zakazky','prevody','ai','historie']],['Nastavení',['pristupy','nastaveni']]];
   const NAV_RIGHT={prijem:'prijem',vydej:'vydej',spotreba:'spotreba',expedice:'expedice',objednavky:'objednavky'};
   const navLabel=k=>(navViews.find(v=>v[0]===k)||[])[1]||k;
   let navHtml='<div class="navHead">Modul Sklad</div>';
@@ -2365,7 +2391,7 @@ function render(){
   });
   document.getElementById('mainNav').innerHTML=navHtml+'<button id="navMore" onclick="toggleNavMore()">☰ Více</button>';
   const n=computeAlerts().length;document.getElementById('aiCount').textContent=n?`(${n})`:'';
-  const fn={prehled:vPrehled,materialy:vMaterialy,sklady:vSklady,dodavatele:vDodavatele,zakaznici:vZakaznici,pozice:vPozice,regaly:vRegaly,prevody:vPrevody,strediska:vStrediska,zasoby:vZasoby,inventura:vInventura,objednavky:vObjednavky,raynet:vRaynet,kusovniky:vKusovniky,zakazky:vZakazky,prijem:vPrijem,vydej:vVydej,spotreba:vSpotreba,expedice:vExpedice,potvrzeni:vPotvrzeni,dledit:vDlEdit,historie:vHistorie,zakaznikdetail:vZakaznikDetail,ukoly:vUkoly,ai:vAI,pristupy:vPristupy,nastaveni:vNastaveni}[view];
+  const fn={prehled:vPrehled,materialy:vMaterialy,sklady:vSklady,dodavatele:vDodavatele,zakaznici:vZakaznici,pozice:vPozice,regaly:vRegaly,prevody:vPrevody,strediska:vStrediska,zasoby:vZasoby,inventura:vInventura,objednavky:vObjednavky,raynet:vRaynet,kusovniky:vKusovniky,zakazky:vZakazky,prijem:vPrijem,vydej:vVydej,spotreba:vSpotreba,expedice:vExpedice,hotove:vHotove,potvrzeni:vPotvrzeni,dledit:vDlEdit,historie:vHistorie,zakaznikdetail:vZakaznikDetail,ukoly:vUkoly,ai:vAI,pristupy:vPristupy,nastaveni:vNastaveni}[view];
   document.getElementById('app').innerHTML='';fn(document.getElementById('app'));
   fillCustList();
   /* v24 (audit B3): offline režim NENÍ jen ke čtení – horní pruh slibuje, že operace jdou dokončit,
@@ -5366,6 +5392,9 @@ function deleteConsumption(id){
 /* ================= EXPEDICE ================= */
 function vExpedice(el){
   el.innerHTML=`<h2>Expedice a dodací listy</h2>
+  <div class="card"><h3>🚛 Expedice ze šarží hotových výrobků (v34)</h3>
+  <p style="color:var(--mut)">Expedice z konkrétních naskladněných šarží: šarže se nabízejí v pořadí FEFO, expedovat jde jen schválenou, neexpirovanou a nezablokovanou šarži a dodací list nese čísla šarží a jejich expirace. Přehled všech šarží je v pohledu <a href="#" onclick="go('hotove');return false">📦 Hotové výrobky</a>.</p>
+  <button class="btn" onclick="hotDispatchOpen('')">Vybrat šarže a expedovat…</button></div>
   <div class="card"><h3>Nová expedice hotových výrobků</h3>
   <div class="row"><div><label>Zakázka *</label><select id="x_job">${DB.jobs.map(j=>`<option value="${j.id}">${esc(j.number)} – ${esc(j.customer)} – ${esc(prodName(j.productId))} (vyrobeno ${fmt(j.produced||0)} ks)</option>`).join('')||'<option value="">— žádná zakázka —</option>'}</select></div>
   <div><label>Množství ks *</label><input id="x_qty" type="number" step="1"></div>
@@ -5378,7 +5407,7 @@ function vExpedice(el){
   <div class="err" id="x_err"></div><button class="btn" onclick="dispatchSave()">Připravit dodací list →</button>
   <p style="color:var(--mut)">Dodací list se otevře v editoru – před vystavením a tiskem v něm můžete upravit datum, kontaktní osobu, údaje odběratele, poznámku i jednotlivé položky.</p></div>
   <div class="card"><h3>Expedice (${DB.dispatches.length})</h3>
-  ${DB.dispatches.length?table(['Dodací list','Zakázka','Zákazník','Výrobek','Ks','Datum',''],[...DB.dispatches].reverse().map(d=>`<tr><td>${esc(d.number)}${d.updated_by?`<br><span style="color:var(--mut);font-size:12px">upravil ${esc(d.updated_by)}${d.updated_at?' · '+esc(fmtDateTime(d.updated_at)):''}</span>`:''}</td><td>${esc((jobById(d.jobId)||{}).number||'')}</td><td>${esc(d.customer)}</td><td>${esc(prodName(d.productId))}</td><td>${fmt(d.qty)}</td><td>${esc(fmtDate(d.dl?d.dl.date:d.date))}</td><td style="white-space:nowrap"><button class="btn small sec" onclick="editDispatch('${d.id}')">Upravit DL</button> <button class="btn small sec" onclick="printDispatch('${d.id}')">Tisk DL</button> <button class="btn small sec" onclick="dispatchMailto('${d.id}')">✉ E-mail zákazníkovi</button> <button class="btn small danger" onclick="deleteDispatch('${d.id}')">Smazat</button></td></tr>`).join('')):'<div class="empty">Zatím žádná expedice. Dodací list se připraví sám z expedovaných údajů.</div>'}</div>`;
+  ${DB.dispatches.length?table(['Dodací list','Zakázka','Výrobní zakázka','Zákazník','Výrobek','Šarže','Ks','Datum',''],[...DB.dispatches].reverse().map(d=>{const poD=prodOrderForJob(d.jobId);const sarze=(d.finishedLots||[]).length?(d.finishedLots||[]).map(x=>esc(x.batch||'—')+' ('+fmt(x.qty)+' ks)').join(', '):esc(d.batch||'—');return `<tr><td>${esc(d.number)}${d.updated_by?`<br><span style="color:var(--mut);font-size:12px">upravil ${esc(d.updated_by)}${d.updated_at?' · '+esc(fmtDateTime(d.updated_at)):''}</span>`:''}</td><td>${esc((jobById(d.jobId)||{}).number||'')}</td><td>${poD?esc(poD.number):'—'}</td><td>${esc(d.customer)}</td><td>${esc(prodName(d.productId))}</td><td>${sarze}</td><td>${fmt(d.qty)}</td><td>${esc(fmtDate(d.dl?d.dl.date:d.date))}</td><td style="white-space:nowrap"><button class="btn small sec" onclick="editDispatch('${d.id}')">Upravit DL</button> <button class="btn small sec" onclick="printDispatch('${d.id}')">Tisk DL</button> <button class="btn small sec" onclick="dispatchMailto('${d.id}')">✉ E-mail zákazníkovi</button> <button class="btn small danger" onclick="deleteDispatch('${d.id}')">Smazat</button></td></tr>`;}).join('')):'<div class="empty">Zatím žádná expedice. Dodací list se připraví sám z expedovaných údajů.</div>'}</div>`;
 }
 /* ---------- Hotové výrobky jako skladové šarže (v23, audit A7/body 36–37) ----------
    Vyrobené množství už není jen číslo u zakázky: naskladněním vznikne skutečná šarže
@@ -5396,15 +5425,19 @@ function finishedMaterialFor(productId){
   return m;
 }
 function finishedStockOf(jobId){return DB.lots.filter(l=>l.jobId===jobId&&l.finishedProduct).reduce((s,l)=>s+l.qty,0);}
-function finishProductionOpen(jobId){
+let finishBackPo='';
+function finishProductionOpen(jobId,backPoId){
   if(!guard('expedice'))return;
   const j=jobById(jobId);if(!j)return;
-  const rest=Math.max(0,(j.produced||0)-finishedStockOf(jobId)-DB.dispatches.filter(d=>d.jobId===jobId).reduce((s,d)=>s+((d.finishedLots||[]).reduce((a,x)=>a+x.qty,0)),0));
+  finishBackPo=backPoId||'';
+  const po=prodOrderForJob(jobId);
+  const rest=hotToStockQty(jobId); /* v34: stropem jsou vyrobené DOBRÉ kusy (vyrobeno − zmetky) */
   openDlg(`<h3>🏁 Naskladnit hotové výrobky – zakázka ${esc(j.number)}</h3>
-  <p style="color:var(--mut)">${esc(j.customer)} · ${esc(prodName(j.productId))} · vyrobeno ${fmt(j.produced||0)} ks, z toho zatím nenaskladněno ${fmt(rest)} ks. Naskladněním vznikne šarže hotového výrobku na zvolené pozici; expedice z ní budou ubírat a půjde dohledat, které šarže materiálu se do výrobku spotřebovaly.</p>
+  <p style="color:var(--mut)">${esc(j.customer)} · ${esc(prodName(j.productId))} · vyrobeno dobrých ${fmt(jobGoodQty(jobId))} ks${po?' (vyrobeno '+fmt(j.produced||0)+' − zmetky '+fmt(poScrapsQty(po))+')':''}, z toho zatím nenaskladněno ${fmt(rest)} ks. Naskladněním vznikne šarže hotového výrobku na zvolené pozici; expedice z ní budou ubírat a půjde dohledat, které šarže materiálu se do výrobku spotřebovaly. Kvalita šarže se řídí výstupní kontrolou výrobní zakázky – před jejím schválením šarže „čeká na kontrolu" a expedovat nejde.</p>
   <div class="row"><div><label>Množství ks *</label><input id="fp_qty" type="number" step="1" value="${rest||''}"></div>
-  <div><label>Šarže výrobku *</label><input id="fp_batch" value="${esc(j.number)}"></div>
-  <div><label>Fyzické místo</label><select id="fp_place"><option value="">— neurčeno —</option>${placesList().map(pl=>`<option value="${esc(pl)}">${esc(pl)}</option>`).join('')}</select></div>
+  <div><label>Šarže výrobku *</label><input id="fp_batch" value="${esc(hotNextBatchName(jobId))}"></div>
+  <div><label>Expirace</label><input id="fp_exp" type="date" value="${esc(hotDefaultExpiry(j.productId,today()))}"></div></div>
+  <div class="row"><div><label>Fyzické místo</label><select id="fp_place"><option value="">— neurčeno —</option>${placesList().map(pl=>`<option value="${esc(pl)}">${esc(pl)}</option>`).join('')}</select></div>
   <div><label>Skladová pozice *</label><select id="fp_pos">${DB.positions.map(p=>`<option value="${p.id}">${esc(p.code)}${p.place?' · '+esc(p.place):''}</option>`).join('')||'<option value="">— chybí pozice —</option>'}</select></div></div>
   <div class="err" id="fp_err"></div>
   <div class="row" style="margin-top:12px"><button class="btn" onclick="finishProductionSave('${j.id}')">Naskladnit</button></div>`);
@@ -5419,24 +5452,227 @@ function finishProductionSave(jobId){
   if(!(qty>0))return err('Zadejte množství větší než 0.');
   if(!batch)return err('Zadejte šarži výrobku.');
   if(!posId)return err('Vyberte skladovou pozici.');
-  const fm=finishedMaterialFor(j.productId);if(!fm)return err('Výrobek zakázky se nenašel.');
-  const lot={id:uid(),materialId:fm.id,batch,expiry:'',positionId:posId,place:document.getElementById('fp_place').value,qty,price:0,finishedProduct:true,productId:j.productId,jobId:j.id,created:new Date().toISOString()};
-  DB.lots.push(lot);
-  auditLog('Expedice','vytvořil',j.number+' – šarže výrobku '+batch,'Naskladněny hotové výrobky: '+fmt(qty)+' ks ('+prodName(j.productId)+'), šarže '+batch+', pozice '+posName(posId)+'.',lot.id);
-  save();document.getElementById('dlg').close();render();
+  const r=hotCreateLot(jobId,{qty:qty,batch:batch,positionId:posId,place:document.getElementById('fp_place').value,expiry:document.getElementById('fp_exp').value}); /* v34: společné jádro – strop dobrých kusů hlídá hotCreateLot */
+  if(r.err)return err(r.err);
+  save();document.getElementById('dlg').close();
+  if(finishBackPo){const pid=finishBackPo;finishBackPo='';prodOrderDlg(pid);}else render();
 }
-function finishedConsumeForDispatch(jobId,productId,qty){ /* FEFO ubrání z naskladněných šarží výrobku; vrací [{lotId,batch,qty}] – kolik se skutečně odebralo */
+function finishedConsumeForDispatch(jobId,productId,qty){ /* FEFO ubrání z naskladněných šarží výrobku; vrací [{lotId,batch,qty}] – kolik se skutečně odebralo.
+   v34: ubírá se JEN z expedovatelných šarží (schválená kvalita, neblokované, neprošlé) a v pořadí FEFO;
+   šarže se po úplném odebrání NEMAZE – zůstává v evidenci s množstvím 0, aby šla i po expedici dohledat (v30). */
   const fm=DB.materials.find(x=>x.finishedProductId===productId);if(!fm)return [];
   let rest=qty;const out=[];
-  DB.lots.filter(l=>l.materialId===fm.id&&l.jobId===jobId&&l.qty>0).sort((a,b)=>a.created<b.created?-1:1).forEach(l=>{
-    if(rest<=0)return;const take=Math.min(rest,l.qty);l.qty=Math.round((l.qty-take)*1000)/1000;rest-=take;out.push({lotId:l.id,batch:l.batch||'',qty:take});
-    if(l.qty<=0)DB.lots=DB.lots.filter(x=>x.id!==l.id);});
+  DB.lots.filter(l=>l.materialId===fm.id&&l.jobId===jobId&&l.qty>0&&hotDispatchable(l)).sort(fefoCmp).forEach(l=>{
+    if(rest<=0)return;const take=Math.min(rest,l.qty);l.qty=Math.round((l.qty-take)*1000)/1000;rest-=take;out.push({lotId:l.id,batch:l.batch||'',qty:take});});
   return out;
 }
 function finishedRestoreForDispatch(d){ /* storno expedice: množství se vrátí na šarže výrobku (případně se šarže znovu založí) */
   (d.finishedLots||[]).forEach(x=>{let lot=DB.lots.find(l=>l.id===x.lotId);
     if(lot)lot.qty=Math.round((lot.qty+x.qty)*1000)/1000;
     else{const fm=DB.materials.find(mm=>mm.finishedProductId===d.productId);if(fm)DB.lots.push({id:x.lotId,materialId:fm.id,batch:x.batch||'',expiry:'',positionId:'',place:'',qty:x.qty,price:0,finishedProduct:true,productId:d.productId,jobId:d.jobId,created:new Date().toISOString()});}});
+}
+/* ================= HOTOVÉ VÝROBKY A EXPEDICE Z VÝROBY (v34, etapa 05) =================
+   Sklad je jediný zdroj pravdy o množství hotových výrobků: šarže HOT vzniká
+   jen z výrobní zakázky a jejích záznamů (vyrobeno − zmetky), expedovat jde
+   jen schválenou, neexpirovanou a nezablokovanou šarži a každá expedice ze
+   šarží přesně odečte vybrané šarže. Brány v28/v30 se tím nemění – šarže
+   bez schválené výstupní kontroly prostě není expedovatelná. */
+function fefoCmp(a,b){ /* FEFO: nejdřív nejbližší expirace; bez expirace nakonec; při shodě starší záznam první */
+  if(a.expiry&&b.expiry&&a.expiry!==b.expiry)return a.expiry<b.expiry?-1:1;
+  if(a.expiry&&!b.expiry)return -1; if(!a.expiry&&b.expiry)return 1;
+  return a.created<b.created?-1:a.created>b.created?1:0;}
+function poScrapsQty(po){return Math.round(((po&&po.scraps||[]).reduce((s,x)=>s+(+x.qty||0),0))*1000)/1000;}
+function jobGoodQty(jobId){ /* vyrobené DOBRÉ kusy zakázky = vyrobeno − zmetky výrobní zakázky; zakázka skladu bez výrobní zakázky (starší data) nemá evidenci zmetků – platí samotné vyrobeno */
+  const j=jobById(jobId);if(!j)return 0;
+  const po=prodOrderForJob(jobId);
+  return Math.max(0,Math.round(((+j.produced||0)-(po?poScrapsQty(po):0))*1000)/1000);}
+function hotCreatedQty(jobId){ /* kolik kusů už bylo naskladněno do šarží HOT (skladem + už expedováno ze šarží) */
+  return Math.round((finishedStockOf(jobId)+DB.dispatches.filter(d=>d.jobId===jobId).reduce((s,d)=>s+(d.finishedLots||[]).reduce((a,x)=>a+(+x.qty||0),0),0))*1000)/1000;}
+function hotToStockQty(jobId){return Math.max(0,Math.round((jobGoodQty(jobId)-hotCreatedQty(jobId))*1000)/1000);}
+function hotLotsFefo(jobId){return DB.lots.filter(l=>l.finishedProduct&&(!jobId||l.jobId===jobId)).sort(fefoCmp);}
+function hotDefaultExpiry(productId,fromDate){ /* expirace z trvanlivosti výrobku (shelfLifeDays) – není-li nastavená, aplikace nic nedohaduje a vrací '' */
+  const p=DB.products.find(x=>x.id===productId);const days=p?(+p.shelfLifeDays||0):0;
+  if(!(days>0))return '';
+  const d=new Date((fromDate||today())+'T00:00:00');if(isNaN(d))return '';
+  d.setDate(d.getDate()+days);
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function hotNextBatchName(jobId){
+  const j=jobById(jobId);const po=j?prodOrderForJob(jobId):null;
+  const base=(po?po.number:(j?j.number:''))||'HOT';
+  const used=new Set(DB.lots.filter(l=>l.finishedProduct&&l.jobId===jobId).map(l=>l.batch||''));
+  DB.dispatches.filter(d=>d.jobId===jobId).forEach(d=>(d.finishedLots||[]).forEach(x=>used.add(x.batch||'')));
+  if(!used.has(base))return base;
+  let n=2;while(used.has(base+'-'+n))n++;
+  return base+'-'+n;}
+function hotCreateLot(jobId,opts){ /* jediná cesta vzniku šarže hotového výrobku – hlídá strop vyrobených dobrých kusů zakázky */
+  opts=opts||{};
+  const j=jobById(jobId);if(!j)return {err:'Zakázka nenalezena.'};
+  const qty=Math.round((+opts.qty||0)*1000)/1000;
+  if(!(qty>0))return {err:'Množství musí být větší než 0.'};
+  const rest=hotToStockQty(jobId);
+  if(qty>rest+1e-9)return {err:'Nelze naskladnit '+fmt(qty)+' ks – z vyrobených dobrých kusů zbývá naskladnit jen '+fmt(rest)+' ks (vyrobeno dobrých '+fmt(jobGoodQty(jobId))+' ks, už naskladněno '+fmt(hotCreatedQty(jobId))+' ks).'};
+  const fm=finishedMaterialFor(j.productId);if(!fm)return {err:'Výrobek zakázky se nenašel.'};
+  const po=prodOrderForJob(jobId);
+  const lot={id:uid(),materialId:fm.id,batch:String(opts.batch||'').trim()||hotNextBatchName(jobId),expiry:opts.expiry||'',positionId:opts.positionId||'',place:opts.place||'',qty:qty,price:0,finishedProduct:true,productId:j.productId,jobId:j.id,prodOrderId:po?po.id:'',prodDate:today(),created:new Date().toISOString()};
+  DB.lots.push(lot);
+  auditLog('Expedice','vytvořil',j.number+' – šarže výrobku '+lot.batch,(opts.auto?'Automaticky při dokončení výrobní zakázky naskladněny hotové výrobky: ':'Naskladněny hotové výrobky: ')+fmt(qty)+' ks ('+prodName(j.productId)+'), šarže '+lot.batch+', datum výroby '+fmtDate(lot.prodDate)+', expirace '+(lot.expiry?expLabel(lot):'neuvedena')+', pozice '+posName(lot.positionId)+', stav kvality: '+QC_LOT_STATUSES[lotQcStatus(lot)]+'.',lot.id);
+  return {ok:true,lot:lot};}
+function hotEnsureOnComplete(po){ /* přechod výrobní zakázky do Hotová/Expedice: vznikne šarže HOT na všechny dosud nenaskladněné dobré kusy */
+  try{
+    if(!po||!po.jobId)return null;
+    const rest=hotToStockQty(po.jobId);
+    if(!(rest>0))return null;
+    const prev=hotLotsFefo(po.jobId).slice().sort((a,b)=>String(a.created)<String(b.created)?-1:1).pop();
+    const r=hotCreateLot(po.jobId,{qty:rest,positionId:(prev&&prev.positionId)||(DB.positions[0]?DB.positions[0].id:''),place:(prev&&prev.place)||'',expiry:hotDefaultExpiry(po.productId,today()),auto:true});
+    return r.ok?r.lot:null;
+  }catch(e){return null;}}
+function hotDispatchCheck(l){ /* expedovatelnost šarže hotového výrobku – konkrétní důvod odmítnutí */
+  if(!l||!l.finishedProduct)return {err:'Nejde o šarži hotového výrobku.'};
+  if(!((+l.qty||0)>0))return {err:'Šarže je prázdná (už byla expedována).'};
+  if(lotBlocked(l))return {err:'Šarže je blokovaná skladem'+(l.blockReason?' ('+l.blockReason+')':'')+' – expedovat nelze, nejdřív ji musí sklad odblokovat.'};
+  if(lotExpired(l))return {err:'Šarže je po expiraci ('+expLabel(l)+') – expedovat nelze.'};
+  const qc=lotQcStatus(l);
+  if(qc==='ceka')return {err:'Šarže čeká na kontrolu kvality – výstupní kontrola výrobní zakázky není uzavřená se schválením. Expedovat nelze.'};
+  if(qc==='karantena')return {err:'Šarže je v karanténě (blokace kvality) – expedovat nelze.'};
+  if(qc==='zamitnuto')return {err:'Šarže byla kontrolou kvality zamítnuta – expedovat nelze.'};
+  return {ok:true};}
+function hotDispatchable(l){return hotDispatchCheck(l).ok===true;}
+function hotDispatchableQty(jobId){return Math.round(hotLotsFefo(jobId).filter(l=>l.qty>0&&hotDispatchable(l)).reduce((s,l)=>s+(+l.qty||0),0)*1000)/1000;}
+function hotConsumeLots(selections){ /* přesné odečtení vybraných šarží pro expedici; šarže zůstává v evidenci i s množstvím 0 (dohledatelnost) */
+  const out=[];
+  (selections||[]).forEach(sel=>{const l=DB.lots.find(x=>x.id===sel.lotId);if(!l)return;const take=Math.min(+sel.qty||0,+l.qty||0);if(!(take>0))return;l.qty=Math.round((l.qty-take)*1000)/1000;out.push({lotId:l.id,batch:l.batch||'',qty:take});});
+  return out;}
+function hotDlItem(j,lot,qty){const p=DB.products.find(x=>x.id===j.productId);
+  return {code:p?(p.sku||''):'' ,desc:(p?p.name:'')+' · šarže '+(lot.batch||'—')+(lot.expiry?' · expirace '+fmtDate(lot.expiry):''),qty:qty,unit:'ks',group:'produkt',lotId:lot.id};}
+function hotDispatchCreate(jobId,selections,meta){ /* expedice z vybraných šarží HOT: ověří expedovatelnost, odečte přesně vybrané šarže, vystaví dodací list s čísly šarží a expiracemi */
+  if(!guard('expedice'))return {err:'Expedici zakládá jen uživatel s právem „Expedice a dodací listy".'};
+  const j=jobById(jobId);if(!j)return {err:'Zakázka nenalezena.'};
+  meta=meta||{};
+  const sel=[];
+  for(const s of (selections||[])){
+    const l=DB.lots.find(x=>x.id===s.lotId);
+    if(!l||!l.finishedProduct||l.jobId!==jobId)return {err:'Vybraná šarže k této zakázce nepatří.'};
+    const qty=Math.round((+s.qty||0)*1000)/1000;
+    if(!(qty>0))return {err:'Množství u šarže '+(l.batch||'—')+' musí být větší než 0.'};
+    if(qty>(+l.qty||0)+1e-9)return {err:'Šarže '+(l.batch||'—')+' má skladem jen '+fmt(l.qty)+' ks.'};
+    const chk=hotDispatchCheck(l);
+    if(!chk.ok)return {err:'Šarže '+(l.batch||'—')+': '+chk.err};
+    sel.push({lot:l,qty:qty});
+  }
+  if(!sel.length)return {err:'Vyberte aspoň jednu šarži k expedici.'};
+  const total=Math.round(sel.reduce((s,x)=>s+x.qty,0)*1000)/1000;
+  const shippedOthers=DB.dispatches.filter(d=>d.jobId===jobId).reduce((s,d)=>s+(+d.qty||0),0);
+  if(shippedOthers+total>(+j.produced||0)+1e-9)return {err:'Vyrobeno je jen '+fmt(j.produced||0)+' ks a ostatní expedice už odebraly '+fmt(shippedOthers)+' ks.'};
+  const base={jobId:jobId,productId:j.productId,customer:j.customer,qty:total,batch:sel[0].lot.batch||'',cartons:+meta.cartons||0,pallets:+meta.pallets||0,weight:+meta.weight||0,carrier:String(meta.carrier||'').trim(),custOrder:String(meta.custOrder||'').trim(),date:today()};
+  const dl=dlBuildData(base);
+  dl.items=dlDefaultItems(base).filter(it=>it.group!=='produkt').concat(sel.map(x=>hotDlItem(j,x.lot,x.qty)));
+  dl.carrier=base.carrier;dl.custOrder=base.custOrder;
+  if(!DB.seq)DB.seq={};DB.seq.dispatch=(DB.seq.dispatch||0)+1;
+  const me=(session&&session.user&&session.user.email)||'';const now=new Date().toISOString();
+  const rec={id:uid(),number:'DL-'+new Date().getFullYear()+'-'+String(DB.seq.dispatch).padStart(5,'0'),jobId:jobId,productId:j.productId,customer:j.customer,qty:total,batch:base.batch,cartons:base.cartons,pallets:base.pallets,carrier:base.carrier,custOrder:base.custOrder,date:base.date,dl:dl,created_by:me,created_at:now,updated_by:me,updated_at:now};
+  rec.finishedLots=hotConsumeLots(sel.map(x=>({lotId:x.lot.id,qty:x.qty})));
+  DB.dispatches.push(rec);
+  auditLog('Expedice','vytvořil',rec.number,'Expedice ze šarží hotových výrobků: zákazník '+rec.customer+', '+fmt(rec.qty)+' ks, zakázka '+j.number+', šarže: '+sel.map(x=>(x.lot.batch||'—')+' ('+fmt(x.qty)+' ks)').join(', ')+'.',rec.id);
+  save();return {ok:true,rec:rec};}
+function poFulfillment(po){ /* plnění výrobní zakázky z dat skladu: vyrobené dobré kusy vs. expedice */
+  const good=jobGoodQty(po.jobId);
+  const created=hotCreatedQty(po.jobId);
+  const stocked=finishedStockOf(po.jobId);
+  const shipped=Math.round(DB.dispatches.filter(d=>d.jobId===po.jobId).reduce((s,d)=>s+(+d.qty||0),0)*1000)/1000;
+  const toStock=Math.max(0,Math.round((good-created)*1000)/1000);
+  const toShip=Math.max(0,Math.round((good-shipped)*1000)/1000);
+  let status='neexpedováno';
+  if(shipped>0&&good>0&&toShip<=0)status='kompletně expedováno';
+  else if(shipped>0)status='částečně expedováno';
+  return {good:good,created:created,stocked:Math.round(stocked*1000)/1000,shipped:shipped,toStock:toStock,toShip:toShip,status:status};}
+/* ---------- pohled skladu „📦 Hotové výrobky" ---------- */
+let hotFCust='',hotFOnlyExp=false;
+function vHotove(el){
+  const lots=hotLotsFefo().filter(l=>l.qty>0);
+  const custs=[...new Set(lots.map(l=>{const j=jobById(l.jobId);return j?(j.customer||''):'';}).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'cs'));
+  let rows=lots;
+  if(hotFCust)rows=rows.filter(l=>{const j=jobById(l.jobId);return j&&(j.customer||'')===hotFCust;});
+  if(hotFOnlyExp)rows=rows.filter(l=>hotDispatchable(l));
+  const totQty=Math.round(lots.reduce((s,l)=>s+(+l.qty||0),0)*1000)/1000;
+  const totExp=Math.round(lots.filter(l=>hotDispatchable(l)).reduce((s,l)=>s+(+l.qty||0),0)*1000)/1000;
+  el.innerHTML=`<h2>📦 Hotové výrobky</h2>
+  <p style="color:var(--mut)">Šarže hotových výrobků z výrobních zakázek, řazené <b>FEFO</b> (nejbližší expirace první). Skladem celkem <b>${fmt(totQty)} ks</b>, z toho expedovatelných (schválená kvalita, neprošlé, nezablokované) <b>${fmt(totExp)} ks</b>. Expedovat jde jen schválenou šarži – u ostatních je vždy uvedený konkrétní důvod.</p>
+  <div class="card"><div class="row" style="margin-bottom:10px">
+  <div><label>Zákazník</label><select onchange="hotFCust=this.value;render()"><option value="">Všichni zákazníci</option>${custs.map(c=>`<option value="${esc(c)}" ${hotFCust===c?'selected':''}>${esc(c)}</option>`).join('')}</select></div>
+  <div><label>&nbsp;</label><label style="font-weight:400"><input type="checkbox" ${hotFOnlyExp?'checked':''} onchange="hotFOnlyExp=this.checked;render()" style="width:auto;min-height:0"> Jen expedovatelné šarže</label></div>
+  <div><label>&nbsp;</label><button class="btn" onclick="hotDispatchOpen('')">🚛 Nová expedice ze šarží…</button></div></div>
+  ${rows.length?table(['Výrobek','Šarže','Zákazník','Výrobní zakázka','Zbývá','Expirace','Kvalita','Umístění','Expedice',''],rows.map(l=>{const j=jobById(l.jobId);const po=j?prodOrderForJob(j.id):null;const chk=hotDispatchCheck(l);
+    return `<tr><td><b>${esc(prodName(l.productId))}</b></td><td>${esc(l.batch||'—')}</td><td>${esc(j?j.customer||'':'')}</td><td>${po?esc(po.number):'—'}${j?'<br><span style="color:var(--mut);font-size:12px">zakázka skladu '+esc(j.number)+'</span>':''}</td><td class="num"><b>${fmt(l.qty)}</b> ks</td><td>${l.expiry?esc(expLabel(l)):'—'}</td><td>${lotQcPillHtml(l)}${lotBlocked(l)?'<br><span class="pill bad">⛔ BLOKOVÁNO</span>':''}</td><td>${esc(lotPlaceLabel(l))}</td><td>${chk.ok?'<span class="pill ok">✅ expedovatelná</span>':'<span class="hotReason">'+esc(chk.err)+'</span>'}</td><td style="white-space:nowrap">${chk.ok?`<button class="btn small" onclick="hotDispatchOpen('${l.jobId}','${l.id}')">Expedovat…</button> `:''}<button class="btn small sec" onclick="hotLotEditDlg('${l.id}')">Upravit šarži</button></td></tr>`;}).join('')):'<div class="empty">Žádné šarže hotových výrobků neodpovídají filtru. Šarže vzniká naskladněním výroby (karta zakázky) nebo automaticky při dokončení výrobní zakázky.</div>'}
+  </div>`;
+}
+function hotLotEditDlg(lotId){
+  if(!guard('expedice'))return;
+  const l=DB.lots.find(x=>x.id===lotId);if(!l||!l.finishedProduct)return;
+  openDlg(`<h3>Upravit šarži hotového výrobku ${esc(l.batch||'—')}</h3>
+  <p style="color:var(--mut)">${esc(prodName(l.productId))} · zbývá ${fmt(l.qty)} ks · datum výroby ${l.prodDate?esc(fmtDate(l.prodDate)):''}. Expiraci, kterou aplikace nemá z čeho spočítat (výrobek nemá nastavenou trvanlivost), tu doplníte ručně – aplikace ji nikdy nedohaduje.</p>
+  <div class="row"><div><label>Expirace</label><input id="he_exp" type="date" value="${esc(l.expiry||'')}"></div>
+  <div><label>Fyzické místo</label><select id="he_place"><option value="">— neurčeno —</option>${placesList().map(pl=>`<option value="${esc(pl)}" ${l.place===pl?'selected':''}>${esc(pl)}</option>`).join('')}</select></div>
+  <div><label>Skladová pozice</label><select id="he_pos"><option value="">— bez pozice —</option>${DB.positions.map(p=>`<option value="${p.id}" ${l.positionId===p.id?'selected':''}>${esc(p.code)}${p.place?' · '+esc(p.place):''}</option>`).join('')}</select></div></div>
+  <div class="err" id="he_err"></div>
+  <div class="row" style="margin-top:12px"><button class="btn" onclick="hotLotEditSave('${l.id}')">Uložit</button></div>`);
+}
+function hotLotEditSave(lotId){
+  if(!guard('expedice'))return;
+  const l=DB.lots.find(x=>x.id===lotId);if(!l)return;
+  const old={expiry:l.expiry||'',positionId:l.positionId||'',place:l.place||''};
+  l.expiry=document.getElementById('he_exp').value||'';
+  l.place=document.getElementById('he_place').value;
+  l.positionId=document.getElementById('he_pos').value;
+  auditLog('Expedice','upravil','Šarže výrobku '+(l.batch||'—'),'Úprava šarže hotového výrobku: expirace '+(old.expiry?expLabelVal(old.expiry,false):'—')+' → '+(l.expiry?expLabel(l):'—')+', pozice '+posName(old.positionId)+' → '+posName(l.positionId)+', místo '+(old.place||'—')+' → '+(l.place||'—')+'.',l.id);
+  save();document.getElementById('dlg').close();render();
+}
+/* ---------- expedice ze šarží: výběr šarží (FEFO předvýběr) ---------- */
+function hotDispatchOpen(jobId,presetLotId){
+  if(!guard('expedice'))return;
+  const jobIds=[...new Set(hotLotsFefo().filter(l=>l.qty>0).map(l=>l.jobId))];
+  if(jobId&&!jobIds.includes(jobId))jobIds.push(jobId);
+  if(!jobId)jobId=jobIds[0]||'';
+  const j=jobId?jobById(jobId):null;
+  const lots=j?hotLotsFefo(jobId).filter(l=>l.qty>0):[];
+  openDlg(`<h3>🚛 Expedice ze šarží hotových výrobků</h3>
+  <div class="row"><div style="flex:2"><label>Zakázka *</label><select id="hd_job" onchange="document.getElementById('dlg').close();hotDispatchOpen(this.value)">${jobIds.map(id=>{const jj=jobById(id);return jj?`<option value="${id}" ${id===jobId?'selected':''}>${esc(jj.number)} – ${esc(jj.customer||'')} – ${esc(prodName(jj.productId))}</option>`:'';}).join('')||'<option value="">— žádná zakázka s naskladněnými výrobky —</option>'}</select></div></div>
+  ${j?`<p style="color:var(--mut)">${esc(j.customer||'')} · ${esc(prodName(j.productId))} · vyrobeno ${fmt(j.produced||0)} ks. Šarže jsou seřazené FEFO a expedovatelné jsou předvybrané – množství můžete u každé šarže snížit. Neschválené, blokované a prošlé šarže expedovat nejdou a je u nich uvedený důvod.</p>
+  ${lots.length?table(['','Šarže','Expirace','Kvalita','Zbývá','Expedovat ks'],lots.map(l=>{const chk=hotDispatchCheck(l);const pre=presetLotId?(l.id===presetLotId&&chk.ok):chk.ok;
+    return `<tr class="hotPickRow"><td><input type="checkbox" id="hd_c_${l.id}" ${pre?'checked':''} ${chk.ok?'':'disabled'} style="width:auto;min-height:0"></td><td><b>${esc(l.batch||'—')}</b><br><span style="color:var(--mut);font-size:12px">${esc(lotPlaceLabel(l))}</span></td><td>${l.expiry?esc(expLabel(l)):'—'}</td><td>${lotQcPillHtml(l)}</td><td class="num">${fmt(l.qty)} ks</td><td>${chk.ok?`<input id="hd_q_${l.id}" type="number" step="any" min="0" value="${l.qty}" style="max-width:110px">`:'<span class="hotReason">'+esc(chk.err)+'</span>'}</td></tr>`;}).join('')):'<p style="color:var(--mut)">Zakázka nemá žádné naskladněné šarže hotových výrobků.</p>'}
+  <div class="row"><div><label>Počet kartonů</label><input id="hd_cart" type="number" step="1" value="0"></div>
+  <div><label>Počet palet</label><input id="hd_pal" type="number" step="1" value="0"></div>
+  <div><label>Hmotnost zásilky (kg)</label><input id="hd_weight" type="number" step="any" value="0"></div>
+  <div><label>Přepravce</label><input id="hd_carrier"></div>
+  <div><label>Číslo objednávky zákazníka</label><input id="hd_custord"></div></div>
+  <div class="err" id="hd_err"></div>
+  <div class="row" style="margin-top:12px"><button class="btn" onclick="hotDispatchSave('${j.id}')">Vystavit dodací list ze šarží</button></div>`:'<p style="color:var(--mut)">Nejdřív naskladněte hotové výrobky u některé zakázky.</p>'}`,true);
+}
+function hotDispatchSave(jobId){
+  const err=m=>{const e=document.getElementById('hd_err');if(e)e.textContent=m;};
+  const j=jobById(jobId);if(!j)return;
+  const selections=[];
+  hotLotsFefo(jobId).filter(l=>l.qty>0).forEach(l=>{
+    const c=document.getElementById('hd_c_'+l.id);
+    if(c&&c.checked)selections.push({lotId:l.id,qty:+((document.getElementById('hd_q_'+l.id)||{}).value||0)});
+  });
+  const g=id=>{const e=document.getElementById(id);return e?e.value:'';};
+  const r=hotDispatchCreate(jobId,selections,{cartons:g('hd_cart'),pallets:g('hd_pal'),weight:g('hd_weight'),carrier:g('hd_carrier'),custOrder:g('hd_custord')});
+  if(r.err)return err(r.err);
+  document.getElementById('dlg').close();
+  editDispatch(r.rec.id); /* dodací list se otevře v editoru – jde upravit a vytisknout jako každý jiný */
+}
+/* ---------- sekce hotových výrobků na kartě výrobní zakázky ---------- */
+function poHotHtml(po){
+  const f=poFulfillment(po);
+  const lots=hotLotsFefo(po.jobId).slice().sort((a,b)=>(b.qty>0)-(a.qty>0)||fefoCmp(a,b));
+  const stPill=f.status==='kompletně expedováno'?'<span class="pill ok">✅ kompletně expedováno</span>':f.status==='částečně expedováno'?'<span class="pill warn">🟡 částečně expedováno</span>':'<span class="pill wait">⚪ neexpedováno</span>';
+  let h=`<h4 style="margin-top:16px">🏁 Hotové výrobky a expedice zakázky</h4>
+  <p>Vyrobeno dobrých <b>${fmt(f.good)} ks</b> (vyrobeno ${fmt(poQtyMade(po))} − zmetky ${fmt(poScrapsQty(po))}) · naskladněno do šarží <b>${fmt(f.created)} ks</b> · skladem <b>${fmt(f.stocked)} ks</b> · expedováno <b>${fmt(f.shipped)} ks</b> · zbývá naskladnit <b>${fmt(f.toStock)} ks</b> · zbývá expedovat <b>${fmt(f.toShip)} ks</b> · stav plnění: ${stPill}</p>`;
+  if(lots.length)h+=table(['Šarže','Zbývá','Expirace','Kvalita','Umístění','Expedice'],lots.map(l=>{const chk=hotDispatchCheck(l);
+    return `<tr${l.qty>0?'':' class="hotZero"'}><td><b>${esc(l.batch||'—')}</b></td><td class="num">${fmt(l.qty)} ks</td><td>${l.expiry?esc(expLabel(l)):'—'}</td><td>${lotQcPillHtml(l)}${lotBlocked(l)?'<br><span class="pill bad">⛔ BLOKOVÁNO</span>':''}</td><td>${esc(lotPlaceLabel(l))}</td><td>${l.qty>0?(chk.ok?'<span class="pill ok">✅ expedovatelná</span>':'<span class="hotReason">'+esc(chk.err)+'</span>'):'<span style="color:var(--mut)">už expedována – v evidenci pro dohledatelnost</span>'}</td></tr>`;}).join(''));
+  else h+=`<p style="color:var(--mut)">Zatím žádné šarže hotových výrobků – vzniknou naskladněním níže, nebo samy při přechodu zakázky do stavu „Hotová".</p>`;
+  h+=`<div class="row"><button class="btn sec" onclick="finishProductionOpen('${po.jobId}','${po.id}')">＋ Naskladnit část hotových výrobků…</button>${f.stocked>0?`<button class="btn sec" onclick="enterModule('sklad');hotDispatchOpen('${po.jobId}')">🚛 Expedovat ze šarží…</button>`:''}</div>`;
+  return h;
 }
 function jobTraceHtml(j){ /* dohledatelnost: hotový výrobek → šarže výrobku → spotřebované šarže materiálu */
   const fm=DB.materials.find(x=>x.finishedProductId===j.productId);
@@ -5634,6 +5870,10 @@ function dlIssue(){
   const mainQty=items.filter(it=>it.group==='produkt').reduce((s,it)=>s+it.qty,0)||dlEdit.base.qty;
   const others=DB.dispatches.filter(d=>d.jobId===j.id&&d.id!==dlEdit.dispatchId).reduce((s,d)=>s+d.qty,0);
   if(others+mainQty>(j.produced||0))return err('Vyrobeno je jen '+fmt(j.produced||0)+' ks a ostatní expedice už odebraly '+fmt(others)+' ks. Množství výrobku na dodacím listu je příliš vysoké.');
+  if(!dlEdit.dispatchId&&hotCreatedQty(j.id)>0){ /* v34: jakmile zakázka má naskladněné šarže hotových výrobků, expeduje se jen z nich a jen ze schválených – klasický formulář nesmí šarže obejít */
+    const dispQ=hotDispatchableQty(j.id);
+    if(mainQty>dispQ+1e-9)return err('Zakázka už má naskladněné šarže hotových výrobků – expedovat lze jen z nich a jen schválené, neexpirované a nezablokované. Právě teď je expedovatelných '+fmt(dispQ)+' ks. Použijte „Expedici ze šarží" v pohledu Hotové výrobky, nebo nejdřív dokončete výstupní kontrolu zakázky.');
+  }
   const me=(session&&session.user&&session.user.email)||'';const now=new Date().toISOString();
   const cleanDl=JSON.parse(JSON.stringify(dl));
   let rec;
@@ -6080,7 +6320,9 @@ function vZakaznikDetail(el){
     body=`<h4 style="margin:0 0 6px">Obchodní případy firmy (${coCases.length})</h4>
     ${coCases.length?table(CASE_LIST_HEADS,coCases.slice(0,100).map(r=>caseRowHtml(r,'obchod')).join('')):'<p style="color:var(--mut)">Žádné obchodní případy této firmy nejsou v synchronizovaných datech (nebo se případy teprve načítají).</p>'}
     <h4 style="margin:14px 0 6px">Zakázky skladu (${coJobs.length})</h4>
-    ${coJobs.length?coJobs.map(j=>`<div style="border-bottom:1px solid var(--line);padding:6px 0"><b>${esc(j.number)}</b> · ${esc(prodName(j.productId))} · ${fmt(j.qty)} ks <span class="pill ${j.status==='Uzavřená'?'ok':'prog'}">${esc(j.status)}</span> <button class="btn small sec" onclick="go('zakazky')">Otevřít ve skladu</button></div>`).join(''):'<p style="color:var(--mut)">Pro tohoto zákazníka zatím není žádná zakázka skladu.</p>'}`;
+    ${coJobs.length?coJobs.map(j=>`<div style="border-bottom:1px solid var(--line);padding:6px 0"><b>${esc(j.number)}</b> · ${esc(prodName(j.productId))} · ${fmt(j.qty)} ks <span class="pill ${j.status==='Uzavřená'?'ok':'prog'}">${esc(j.status)}</span> <button class="btn small sec" onclick="go('zakazky')">Otevřít ve skladu</button></div>`).join(''):'<p style="color:var(--mut)">Pro tohoto zákazníka zatím není žádná zakázka skladu.</p>'}
+    ${(function(){const coDisp=DB.dispatches.filter(d=>(d.customer||'').trim().toLowerCase()===(c.name||'').trim().toLowerCase());return `<h4 style="margin:14px 0 6px">Expedice zákazníka (${coDisp.length})</h4>
+    ${coDisp.length?table(['Dodací list','Datum','Výrobek','Šarže','Ks',''],coDisp.slice().sort((a,b)=>String(a.date)<String(b.date)?1:-1).map(d=>`<tr><td><b>${esc(d.number)}</b></td><td>${esc(fmtDate(d.dl?d.dl.date:d.date))}</td><td>${esc(prodName(d.productId))}</td><td>${(d.finishedLots||[]).length?(d.finishedLots||[]).map(x=>esc(x.batch||'—')).join(', '):esc(d.batch||'—')}</td><td class="num">${fmt(d.qty)} ks</td><td><button class="btn small sec" onclick="printDispatch('${d.id}')">Tisk DL</button></td></tr>`).join('')):'<p style="color:var(--mut)">Tomuto zákazníkovi zatím nebylo nic expedováno.</p>'}`;})()}`;
   }else if(custTab==='soubory'){
     body=companyDocsHtml(c);
   }
@@ -7250,6 +7492,7 @@ function prodOrderSetStatus(poId,target,opts){
   }
   const old=po.status;po.status=target;
   if((target==='Hotová'||target==='Expedice')&&old!==target)poDocArchive(po); /* v32: při uzavření zakázky se archivuje snímek výrobní dokumentace */
+  if((target==='Hotová'||target==='Expedice')&&old!==target)hotEnsureOnComplete(po); /* v34: dokončením zakázky vznikne šarže hotového výrobku na dosud nenaskladněné dobré kusy */
   if(target==='Schválená')po.partial=null;
   if(target==='Ve výrobě'&&!po.prodStartedAt)po.prodStartedAt=new Date().toISOString(); /* v30: čas zahájení výroby – od něj se generují intervalové kontrolní úkoly */ /* v28: částečné uvolnění neexistuje – případný historický záznam z v27 se uvolněním podle nových pravidel maže */
   const j=jobById(po.jobId);const phaseMap={'Ve výrobě':'Ve výrobě','Kontrola kvality':'Kontrola kvality','Hotová':'Hotovo','Expedice':'K expedici'};
@@ -7997,6 +8240,7 @@ function prodOrderDlg(id){
   ${(po.assignments||[]).length?table(['Zaměstnanec','Stroj / zařízení','Kvalifikace',''],(po.assignments||[]).map((a,i)=>{const e=empById(a.employeeId);const lv=e?qualOf(e,a.deviceId):'bez';return `<tr><td>${esc(a.employeeId?empName(a.employeeId):'—')}</td><td>${esc(machineById(a.deviceId)?machineById(a.deviceId).name:'—')}</td><td>${lv==='proskolen'?'<span class="pill ok">proškolen</span>':(lv==='zacvik'?'<span class="pill warn">v zácviku'+(a.reason?' – důvod: '+esc(a.reason):'')+'</span>':'<span class="pill bad">bez oprávnění'+(a.reason?' – důvod: '+esc(a.reason):'')+'</span>')}</td><td>${canEdit?`<button class="btn small danger" onclick="poAssignDel('${po.id}',${i})">✕</button>`:''}</td></tr>`;}).join('')):'<p style="color:var(--mut)">Zatím nikdo nepřiřazen.</p>'}
   ${canEdit?`<div class="row"><button class="btn sec" onclick="poAssignDlg('${po.id}')">＋ Přidělit zaměstnance ke stroji…</button></div>`:''}
   ${poQmsHtml(po)}
+  ${poHotHtml(po)}
   ${poDocsHtml(po)}
   <h4 style="margin-top:16px">🕘 Historie zakázky</h4>
   ${hist.length?'<div class="tl">'+hist.slice().reverse().map(a=>`<div class="tlItem"><span class="tlIco">🏭</span><div class="tlWhen">${esc(fmtDateTime(a.ts))} · ${esc(auditAuthorLabel(a))}</div><div class="tlDesc">${esc(a.summary)}</div></div>`).join('')+'</div>':'<p style="color:var(--mut)">Zatím žádné záznamy.</p>'}
@@ -8143,6 +8387,7 @@ function techDlg(id){
     <div><label>Varianta</label><input id="tp_variant" value="${esc(p.variant||'')}" placeholder="např. sladký / slaný"></div>
     <div><label>Gramáž / hmotnost (g)</label><input id="tp_weight" type="number" step="any" min="0" value="${p.weight||''}"></div>
     <div><label>Tolerance gramáže ± (g)</label><input id="tp_wtol" type="number" step="any" min="0" value="${p.weightTolG||''}" placeholder="např. 2"></div>
+    <div><label>Trvanlivost hotového výrobku (dní od výroby)</label><input id="tp_shelf" type="number" step="1" min="0" value="${p.shelfLifeDays||''}" placeholder="např. 180 – prázdné = expirace se nedopočítává"></div>
     <div style="flex:2"><label>Alergenový profil výrobku</label><input id="tp_allergens" value="${esc(p.allergens||'')}" placeholder="např. lepek, ořechy; může obsahovat stopy mléka"></div>
   </div>
   <h4>Technologický postup – operace v pořadí</h4>
@@ -8164,7 +8409,8 @@ function techSave(){
   p.variant=g('tp_variant').trim();p.weight=+g('tp_weight')||0;p.allergens=g('tp_allergens').trim();
   p.techOps=techDlgOps.filter(op=>op.name);
   techQcCollect();p.qcPlan=techDlgQc;p.weightTolG=+g('tp_wtol')||0; /* v30: kontrolní plán + tolerance gramáže */
-  auditLog('Výroba','upravil',p.name,'Výrobek a technologie upraveny: varianta '+(p.variant||'—')+', gramáž '+(p.weight?fmt(p.weight)+' g':'—')+', alergeny '+(p.allergens||'—')+', operací '+p.techOps.length+(p.techOps.length?' ('+p.techOps.map(o=>o.name).join(' → ')+')':'')+'.',p.id);
+  p.shelfLifeDays=+g('tp_shelf')||0; /* v34: trvanlivost hotového výrobku ve dnech – z ní se při naskladnění dopočítá expirace šarže; 0/prázdné = expirace se nedohaduje */
+  auditLog('Výroba','upravil',p.name,'Výrobek a technologie upraveny: varianta '+(p.variant||'—')+', gramáž '+(p.weight?fmt(p.weight)+' g':'—')+', trvanlivost '+(p.shelfLifeDays?p.shelfLifeDays+' dní':'—')+', alergeny '+(p.allergens||'—')+', operací '+p.techOps.length+(p.techOps.length?' ('+p.techOps.map(o=>o.name).join(' → ')+')':'')+'.',p.id);
   save();document.getElementById('dlg').close();render();
 }
 function vProdVyrobky(el){
