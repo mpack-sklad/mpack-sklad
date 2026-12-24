@@ -1,5 +1,58 @@
 # M-PACK SKLAD – WMS AI PREMIUM (vlastní kód, mimo Lovable)
 
+## Dokončení etapy 02 – M-PACK QUALITY: kompletní QMS (v30)
+Verze 30 dokončuje **celou etapu 02 M-PACK QUALITY** podle přijatého pořadí vývoje a pokynu ředitele z 24. 12. 2026 „Pokračuj komplet všechny body“ – ne po dílech. Vše jen v modulu VÝROBA (**jen pro ředitel**), jen nad reálnými daty aplikace; kde data chybí, píše se „chybí data“, nikdy ukázková čísla. Na základ QMS z v27 (vstupní kontrola šarží, checklist uvolnění linky, blokace, základní neshody, měřidla) navazuje: Testy: `qa-v30/test-v30.mjs` (**224 kontrol** – statika vč. bajtové shody CSS v29 jako prefixu, kontrasty ≥ 4,5:1, runtime regrese v22–v29 a všechny nové QMS toky) – vše prochází, `node --check` OK. Cache service workeru: `mpack-sklad-v30`. Pozn.: starší sady hlásí jen dříve zdokumentovaná záměrně překonaná tvrzení (qa-v29 1× cache, qa-v28 1× cache, qa-v27 7×, qa-v26 5× – změny z v27/v28) – žádná nová regrese.
+
+### Průběžné kontroly výroby (kontrolní plán → úkoly)
+- **Kontrolní plán u výrobku** (pohled Výrobky a technologie): kontrolní body – název; typ **časový interval (min) / začátek a konec výroby / při změně role / každá paleta**; kritická ano/ne; měřená veličina; číselná tolerance od–do; **„vyžaduje měřidlo“**.
+- Pro zakázky ve stavu **„Ve výrobě“** systém z plánu a času zahájení výroby (`prodStartedAt`) **generuje kontrolní úkoly** (intervalové dle času, startovní při zahájení, koncový bez termínu, událostní se zakládají tlačítkem na kartě zakázky). Stav úkolu: čeká / splněno / **⏰ zmeškané** – zmeškané svítí na dashboardu kvality i přehledu výroby.
+- **Zápis výsledku**: OK / NOK + naměřená hodnota (číslo, hlídá se nastavená tolerance) + kdo + kdy; vše do historie zakázky. **NOK u kritické kontroly** nabídne blokaci zakázky a po potvrzení ji provede stávajícím mechanismem blokace kvalitou (v27). NOK kontroly za posledních 7 dní jsou na dashboardu kvality.
+
+### Výstupní kontrola – brána stavu „Hotová“
+- Zakázka **nesmí do stavu „Hotová“**, dokud nemá uzavřenou výstupní kontrolu s výsledkem **OK**. Sada bodů výstupní kontroly je upravitelná v Nastavení výroby (`settings.qcFinalChecklist`, výchozí 8 bodů), zakázka si bere kopii; výsledek, kdo a kdy se zapisují na kartu zakázky (sekce „Kvalita zakázky (QMS)“).
+- **Ředitel** může zakázku uvolnit i při NOK – jen s **povinným důvodem**, který se zapíše do historie a je vidět na kartě. Jde o rozhodnutí kvality; **materiálová brána skladu v28 zůstává bez výjimek**.
+
+### Kontrola gramáže a kalkulačka ztrát
+- U zakázky s výrobkem s nominální gramáží se zapisují **vážení** (čas, gramy, kdo). Systém počítá: průměrnou gramáž, **průměrné převažování (g i %)**, počty kusů pod/nad tolerancí (tolerance ± je pole výrobku `weightTolG`), **trend** (první vs. druhá polovina záznamů: rostoucí / klesající / stabilní).
+- **Kalkulačka ztrát**: vyrobené kusy × převažování × cena suroviny za kg = **materiál navíc (kg)** a **náklady navíc (Kč)**. Cena se bere z materiálu soupisky (jednotka kg s cenou), jinak ruční vstup označený jako ruční. Ověřený příklad: nominál 100 g, průměr 102,8 g, 50 000 ks, 120 Kč/kg → převažování 2,8 g, **140 kg** navíc, **16 800 Kč** navíc.
+- Varování na kartě zakázky i dashboardu při průměru mimo toleranci nebo rostoucím trendu.
+
+### Vzorky a laboratorní rozbory
+- Evidence vzorků (`LAB-rok-pořadí`) navázaných na zakázku/šarži: typ **retenční / mikrobiologický / chemický / senzorický**, datum odběru, laboratoř, limit, naměřený výsledek, vyhodnocení vyhovuje / nevyhovuje / čeká; u retenčních umístění a uchovávat do. **Nevyhovující výsledek** výrazně varuje na kartě zakázky i v upozorněních a nabízí blokaci šarže/zakázky stávajícím mechanismem.
+
+### Dohledatelnost šarží (nový pohled „🧬 Dohledatelnost“)
+- Vstup = šarže materiálu **nebo** šarže hotového výrobku (HOT-…). Řetěz **oběma směry** z reálných dat: dodavatel a příjem → vstupní kontrola → výdeje na výrobní zakázky (které zakázky, kolik) → u hotového výrobku zakázka, stroj, lidé z činností, kontroly (checklist, průběžné, gramáž, výstupní), výstupní šarže → expedice (dodací listy). Plus **materiálová bilance šarže** (přijato / vydáno / zbývá).
+- **Simulace stažení**: označením šarže „ke stažení“ se vypíšou všechny dotčené výrobní zakázky a expedice/dodací listy – jen výpis a označení, **nic se samo neblokuje**; blokaci provede člověk stávajícím mechanismem.
+
+### Reklamace zákazníků
+- Evidence reklamací (`REK-rok-pořadí`) navázaných na zákazníka, výrobní zakázku a šarži hotového výrobku (přes dohledatelnost): datum, popis, množství, fotodokumentace (odkaz), analýza příčiny, vyjádření zákazníkovi, nápravné opatření, vazba na neshodu/CAPA, **finanční dopad (Kč)**, termín vyřízení, stavy přijatá / v řešení / uzavřená. Přehled + počty a náklady na dashboardu kvality; **opakující se příčina u stejného výrobku/zákazníka se zvýrazní** (počítáno z dat, stejné znění příčiny).
+
+### Neshody – 8D / 5 WHY / CAPA
+- Karta neshody má nově vedenou strukturu: **5× „Proč?“** (řetěz příčin), kroky **8D** (D1 tým, D2 popis problému, D3 okamžitá opatření, D4 kořenová příčina, D5 nápravná opatření, D6 ověření účinnosti, D7 prevence, D8 uzavření) a **CAPA záznam** (opatření, odpovědná osoba, termín, stav, ověření). Nic z toho není povinné pro uzavření běžné neshody – struktura vede, neblokuje.
+
+### Audity a řízená dokumentace
+- Evidence auditů (`AUD-rok-pořadí`): typ interní / zákaznický / certifikační, norma z číselníku (IFS Food, BRCGS, ISO 9001, ISO 22000, HACCP, ISO 14001, jiná), datum, auditor, výsledek, **nálezy → jedním tlačítkem založit a propojit neshodu** (a přes ni CAPA).
+- Registr řízených dokumentů (vlastní kolekce `qmsDocs` – `documents` dál patří firemním souborům): název, kód, verze, platnost od, odpovědná osoba, příloha/odkaz, **datum příští revize s upozorněním „po revizi“**. Evidence a hlídání termínů – nenahrazuje DMS.
+
+### Hygiena, sanitace a bezpečnost potravin (evidence)
+- **Sanitační plán**: opakované úkoly čištění (denní / týdenní / měsíční; pracoviště/kóje/stroj; odpovědná role) se záznamem provedení (kdo, kdy, OK/NOK) obdobně jako kontrolní úkoly; stav úkolu (splněno / po termínu / bez záznamu / poslední NOK) hlídá aplikace.
+- **Alergenová matice**: přehledová tabulka výrobky × alergeny z alergenových profilů výrobků (jen zobrazení a tisk, data z v27).
+- Jednoduché registry: **stěry** (datum, místo, výsledek), **DDD zásahy** (datum, firma, poznámka), **chemické prostředky** (název, odkaz na bezpečnostní list, umístění).
+
+### Tvrdá blokace měřidel
+- Měřidlo s **prošlou kalibrací/ověřením nelze vybrat** u žádné kontroly, která měřidlo vyžaduje – aplikace výběr odmítne s důvodem (v dialogu kontroly je takové měřidlo označené ⛔ PO PLATNOSTI). V registru měřidel zůstává varování jako dosud.
+
+### Hodnocení dodavatelů ze vstupních kontrol
+- Počítané z reálných záznamů příjmů a vstupních kontrol: na dodavatele počet šarží, podíl **schválených / karanténních / zamítnutých / čekajících** a % schválených, počet neshod navázaných na jeho šarže/zakázky. Bez ručních známek.
+
+### Upozornění kvality (pravidlový „AI kontrolor“)
+- Souhrnný blok na dashboardu kvality generovaný **pravidly z reálných dat** (žádné volné texty „AI“): rostoucí trend gramáže; opakující se kategorie neshody (≥ 3 za 90 dní); blížící se / prošlá kalibrace měřidel; zmeškané kontroly; nevyhovující a čekající vzorky; reklamace bez opatření po termínu; blokované zakázky; řízené dokumenty po revizi. Každé upozornění odkazuje na zdrojová data (zakázku otevře jedním klikem).
+
+### Etapa 02 – co zbývá mimo aplikaci
+- Z etapy 02 Quality zbývají už jen dvě věci **mimo aplikaci**: **napojení digitálních vah** (hardware – vážení se do té doby zapisují ručně jako čísla) a **zákaznický portál** (integrace mimo aplikaci). Nic dalšího z etapy 02 nechybí.
+- Horní navigace v26 (jen přidaný pohled Dohledatelnost), sklad a jeho brány (v28) beze změny; mobil použitelný; tisk beze změny; nové styly jen přidány na konec CSS (CSS v29 je bajtově nedotčený prefix), kontrasty ≥ 4,5:1 ověřeny v testech.
+
+
 ## Plánovací nástěnka výroby – Gantt / APS (v29)
 Verze 29 přidává do modulu VÝROBA (stále **jen pro ředitele**) nový pohled **🗓 Plánovací nástěnka** podle MASTER PROMPTU PRODUCTION PREMIUM (bod 3) a rozhodnutí ředitele z 24. 12. 2026. Dosavadní kanban fází se přejmenoval na **🗂️ Fázová nástěnka**, funkce beze změny. Testy: `qa-v29/test-v29.mjs` (**138 kontrol** – statika, kontrasty ≥ 4,5:1, runtime regrese v22–v28 ve zkráceném hlavním toku, výpočty délek, kolize a návrhy termínů, návaznosti a kaskády, alergenové sanitace, zámky, undo, kapacita kóje, odstávky strojů, brána v28 po naplánování, vykreslení všech pohledů skladu i výroby vč. mobilní agendy) – vše prochází, `node --check` OK. Cache service workeru: `mpack-sklad-v29`. Pozn.: starší sada `qa-v28` hlásí 1 záměrně překonané tvrzení (cache v29); sady `qa-v27`/`qa-v26` hlásí týchž 7, resp. 5 dříve zdokumentovaných překonaných tvrzení (cache a změny z v27/v28) – žádná nová regrese.
 
@@ -56,8 +109,8 @@ Verze 27 staví **základ modulu 🏭 M-PACK VÝROBA** podle rozhodnutí ředite
 - **Vstupní kontrola materiálu**: šarže má stav kvality `čeká na kontrolu / schváleno / karanténa / zamítnuto` (pole `qcStatus` + kdo/kdy/poznámka/odkaz na certifikát). Nový příjem dostává automaticky „čeká na kontrolu“. Je to **tentýž mechanismus použitelnosti jako blokace z v23** (`lotUsable` rozšířené o QC stav) – neschválená šarže se nepočítá do dostupnosti, bilance výroby ani nejde vydat (obrana i v `issueCreateRow`). Šarže bez QC záznamu (přijaté před v27) platí jako schválené, aby se stávající zásoby zpětně nezamkly. Záznam kontroly: ředitel v pohledu Kvalita nebo tlačítkem u šarže v Zásobách (stav kvality je v Zásobách vidět u každé šarže).
 - **Předvýrobní checklist uvolnění linky**: výchozí sada 11 bodů z konceptu (čistota pracoviště; sanitace provedena a ověřena; kontrola alergenů; správná surovina a šarže; správná fólie/sáček; správná etiketa a grafika; nastavené datum min. trvanlivosti; nastavené číslo šarže; kontrola váhy a měřidel; kontrola detektoru kovů dle předpisu; schválení prvního výrobku), upravitelná v Nastavení výroby (`settings.qcChecklist`); zakázka si při založení bere kopii. Přechod do „Ve výrobě“ je zablokovaný, dokud checklist není kompletně splněný a **podepsaný odpovědnou osobou** (jméno + čas v historii).
 - **Blokace kvalitou**: vedle blokace šarží i blokace celé výrobní zakázky s povinným důvodem; blokovanou zakázku nelze posouvat v životním cyklu ani na ni vydávat, uvolnit ji smí jen ředitel. Vše v Historii změn.
-- **Neshody – základní karty** (`DB.nonconformities`, číslo `NC-rok-pořadí`): zakázka, místo vzniku, kategorie (materiál/výroba/obal/hygiena), závažnost (drobná/závažná/kritická), množství (ks/kg/šarže), foto (odkaz), okamžité opatření, příčina, odpovědná osoba, termín, náklady, ověření účinnosti, stavy otevřená / v řešení / uzavřená. Bez průvodců 8D/5WHY.
-- **Měřidla a kalibrace**: měřidla žijí v registru zařízení (typ „měřidlo“, pole platnosti kalibrace); přehled výroby i pohled Kvalita hlásí měřidla po platnosti a ≤ 30 dní do konce. Tvrdá blokace kontrol zatím není.
+- **Neshody – základní karty** (`DB.nonconformities`, číslo `NC-rok-pořadí`): zakázka, místo vzniku, kategorie (materiál/výroba/obal/hygiena), závažnost (drobná/závažná/kritická), množství (ks/kg/šarže), foto (odkaz), okamžité opatření, příčina, odpovědná osoba, termín, náklady, ověření účinnosti, stavy otevřená / v řešení / uzavřená. (Vedená struktura 8D / 5 WHY / CAPA doplněna ve v30.)
+- **Měřidla a kalibrace**: měřidla žijí v registru zařízení (typ „měřidlo“, pole platnosti kalibrace); přehled výroby i pohled Kvalita hlásí měřidla po platnosti a ≤ 30 dní do konce. (Tvrdá blokace měřidel u kontrol, které měřidlo vyžadují, doplněna ve v30.)
 - **Dashboard výroby / Command Center (jen ředitel)**: zakázky ve výrobě, ohrožené zakázky (termín/bilance/blokace – jen z reálných dat), připravenost materiálu, vyrobeno dnes vs. plán k dnešnímu termínu (z výrobních záznamů), prostoje dnes, lidé právě ve výrobě, podíl produktivní výroby, vytíženost zařízení (jen kde je vyplněná týdenní kapacita – jinak „chybí data“), souhrn kvality (otevřené neshody, blokované položky, šarže čekající na kontrolu, podepsané checklisty, měřidla po kalibraci) a živý přehled zaměstnanců.
 
 ### Další etapy (do v27 NEPATŘÍ – datový model je na ně připravený)
