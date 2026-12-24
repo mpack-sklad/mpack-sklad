@@ -584,6 +584,77 @@ td.acts .actsBtn{display:none}
  header{flex-wrap:wrap}
  header .gSearch{order:5;flex:1 1 100%;max-width:none}
 }
+/* ===== v29: PLÁNOVACÍ NÁSTĚNKA VÝROBY (Gantt / APS) =====
+   Nový pohled modulu Výroba (jen ředitel, jako celý modul) podle MASTER
+   PROMPTU PRODUCTION PREMIUM, bod 3. Levý panel nenaplánovaných zakázek,
+   centrální Gantt plocha (řádky koje → stroje z dynamické struktury v27,
+   časová osa Den / 3 dny / Týden / 2 týdny), bloky = naplánované operace
+   výrobních zakázek. Přesuny myší (drag & drop) i změna délky tažením
+   hrany; každý přesun projde kontrolou konfliktů (kolize, odstávka stroje,
+   návaznosti operací, kapacita kóje, alergenová sanitace) – povolí se celý,
+   nebo se zamítne s důvodem a návrhem náhradního termínu. Stavy bloků se
+   rozlišují barvou I ikonou/textem (dle master promptu). Barvy bloků jsou
+   světlé odstíny palety v20–v26 s textem #0c1826 – kontrasty ≥ 4,5:1
+   (měřeno v testech qa-v29). Mobil: místo nástěnky denní agenda (CSS níže).
+   Tisk beze změny (tištěné dokumenty jdou dál jen přes #printArea). */
+.gtWrap{display:flex;gap:14px;align-items:flex-start}
+.gtSide{flex:0 0 296px;max-width:296px;min-width:0}
+.gtMain{flex:1 1 auto;min-width:0}
+.gtPanel{flex:0 0 300px;max-width:300px;min-width:0}
+.gtSide h3,.gtPanel h3{margin-top:4px}
+.gtCard{border:1px solid var(--line);border-left:5px solid var(--acc);border-radius:10px;background:var(--panel);padding:9px 11px;margin-bottom:8px;cursor:grab;box-shadow:0 1px 2px rgba(13,27,43,.07)}
+.gtCard:hover{border-color:var(--acc)}
+.gtCard.bad{border-left-color:var(--bad)}
+.gtCard.warn{border-left-color:var(--warn)}
+.gtCard .gtNum{font-weight:800;font-size:14px}
+.gtCard .gtMeta{font-size:12.5px;color:var(--mut);margin-top:2px}
+.gtCard .gtMeta b{color:var(--txt)}
+.gtGrpT{font-size:12px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--mut);margin:12px 0 6px}
+.gtTools{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.gtTools .btn.small{min-height:38px}
+.gtTools .gtSeg{display:inline-flex;border:1px solid var(--line2);border-radius:10px;overflow:hidden}
+.gtTools .gtSeg button{background:var(--panel);border:0;border-right:1px solid var(--line);padding:8px 12px;font-size:13px;font-weight:600;cursor:pointer;min-height:38px;color:var(--txt)}
+.gtTools .gtSeg button:last-child{border-right:0}
+.gtTools .gtSeg button.active{background:var(--accTint);color:var(--accD);font-weight:800}
+.gtScroll{overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel);max-height:72vh}
+.gtBoard{position:relative}
+.gtRow{display:flex;border-bottom:1px solid var(--line);min-height:46px}
+.gtRow.head{min-height:0;background:var(--panel2)}
+.gtLab{flex:0 0 172px;width:172px;position:sticky;left:0;z-index:6;background:var(--panel);border-right:1px solid var(--line);padding:6px 9px;font-size:12.5px;line-height:1.3}
+.gtRow.head .gtLab{background:var(--panel2);font-weight:700}
+.gtLab .gtLabSub{color:var(--mut);font-size:11.5px}
+.gtGrpRow{display:flex;border-bottom:1px solid var(--line);background:var(--panel2)}
+.gtGrpRow .gtLab{background:var(--panel2);font-weight:800;font-size:13px}
+.gtLane{position:relative;height:46px;flex:0 0 auto}
+.gtDayCell{position:absolute;top:0;bottom:0;border-left:1px solid var(--line);font-size:11.5px;padding:4px 6px;color:var(--mut);overflow:hidden;white-space:nowrap}
+.gtDayCell b{color:var(--txt)}
+.gtWe{position:absolute;top:0;bottom:0;background:rgba(68,88,106,.10)}
+.gtTodayCol{position:absolute;top:0;bottom:0;background:rgba(11,108,180,.06)}
+.gtDownBand{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(45deg,rgba(192,39,24,.16) 0 10px,rgba(192,39,24,.05) 10px 20px)}
+.gtDownLab{position:absolute;top:13px;font-size:11.5px;font-weight:800;color:#9c1f14;background:#f6e3de;padding:1px 7px;border-radius:8px;white-space:nowrap}
+.gtNow{position:absolute;top:0;bottom:0;width:2px;background:#c02718;z-index:4}
+.gtNow::before{content:'';position:absolute;top:0;left:-4px;border:5px solid transparent;border-top:6px solid #c02718}
+.gtBlk{position:absolute;top:5px;height:36px;border:1.5px solid #0b6cb4;border-radius:8px;background:#cfe4f7;color:#0c1826;font-size:11.5px;line-height:1.25;padding:3px 7px;overflow:hidden;cursor:grab;z-index:3;box-shadow:0 1px 3px rgba(13,27,43,.16)}
+.gtBlk.sel{outline:3px solid var(--acc);outline-offset:1px;z-index:5}
+.gtBlkTx{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700;position:relative}
+.gtBlkSub{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10.5px;position:relative}
+.gtBlk .gtSetup{position:absolute;left:0;top:0;bottom:0;background:repeating-linear-gradient(45deg,rgba(214,138,20,.55) 0 6px,rgba(214,138,20,.22) 6px 12px);border-right:1px solid rgba(12,24,38,.30)}
+.gtBlk .gtRes{position:absolute;right:0;top:0;bottom:0;width:10px;cursor:ew-resize;z-index:2}
+.gtBlk.gt-run{background:#cdeeda;border-color:#127a3e}
+.gtBlk.gt-done{background:#dfe5ec;border-color:#7d97ad}
+.gtBlk.gt-waitmat{background:#fdf0b8;border-color:#8a5f00;border-style:dashed}
+.gtBlk.gt-sanit{background:#e4dcf7;border-color:#6a4fc4;cursor:default}
+.gtBlk.gtDrag{pointer-events:none;opacity:.88;z-index:40;box-shadow:0 10px 26px rgba(13,27,43,.35)}
+.gtLegend{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 0}
+.gtLegend span{font-size:12px;border:1px solid var(--line);border-radius:14px;padding:2px 9px;background:var(--panel)}
+.gtAgenda{display:none}
+.gtAgRow{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:10px 12px;margin-bottom:8px;cursor:pointer;width:100%;text-align:left;font-size:14px;color:var(--txt)}
+.gtAgRow .gtAgTime{font-weight:800;white-space:nowrap}
+.gtAgRow .gtAgSub{color:var(--mut);font-size:12.5px}
+@media(max-width:1023px){
+ .gtWrap{display:none}
+ .gtAgenda{display:block}
+}
 </style>
 </head>
 <body>
@@ -6220,14 +6291,14 @@ function prodFlowHtml(j){
   return '<div class="tl">'+list.slice().reverse().map(a=>`<div class="tlItem"><span class="tlIco">🏭</span><div class="tlWhen">${esc(fmtDateTime(a.ts))} · ${esc(auditAuthorLabel(a))}</div><div class="tlDesc">${esc(a.summary)}</div></div>`).join('')+'</div>';
 }
 /* ================= NAVIGACE MODULU VÝROBA ================= */
-const P_VIEWS=[['pprehled','📊 Přehled výroby'],['pzakazky','🏭 Výrobní zakázky'],['pplan','🗂️ Plánovací nástěnka'],['ptyden','🗓️ Časový přehled'],['pkoje','🔥 Koje a struktura závodu'],['pstroje','⚙️ Zařízení a technologie'],['pvyrobky','🧪 Výrobky a technologie'],['pzamestnanci','👥 Zaměstnanci a kvalifikace'],['pcinnosti','⏱️ Činnosti a prostoje'],['pkalkulacka','🧮 Kapacitní kalkulačka'],['pkvalita','✅ Kvalita (QMS)'],['pnastaveni','🧰 Nastavení výroby']]; /* v27: nové pohledy základu výroby + QMS + zaměstnanci/činnosti */
+const P_VIEWS=[['pprehled','📊 Přehled výroby'],['pzakazky','🏭 Výrobní zakázky'],['pplan','🗂️ Fázová nástěnka'],['pgantt','🗓 Plánovací nástěnka'],['ptyden','🗓️ Časový přehled'],['pkoje','🔥 Koje a struktura závodu'],['pstroje','⚙️ Zařízení a technologie'],['pvyrobky','🧪 Výrobky a technologie'],['pzamestnanci','👥 Zaměstnanci a kvalifikace'],['pcinnosti','⏱️ Činnosti a prostoje'],['pkalkulacka','🧮 Kapacitní kalkulačka'],['pkvalita','✅ Kvalita (QMS)'],['pnastaveni','🧰 Nastavení výroby']]; /* v27: nové pohledy základu výroby + QMS + zaměstnanci/činnosti */
 let pview='pprehled';
 let prodFKoje='',prodFMachine='',prodFResp='',prodFCust='',prodFLate=false,prodFUnplanned=false;
 function pgo(v){pview=v;const nv=document.getElementById('mainNav');if(nv)nv.classList.remove('open');render();}
 function renderVyroba(appEl){
   prodEnsure();prodUsersLoad();
   document.getElementById('mainNav').innerHTML='<div class="navHead">Modul Výroba</div>'+P_VIEWS.map(([k,l])=>`<button data-k="${k}" class="${pview===k?'active':''}" onclick="pgo('${k}')">${l}</button>`).join('')+'<button id="navMore" onclick="toggleNavMore()">☰ Více</button>';
-  const fn={pprehled:vProdPrehled,pzakazky:vProdZakazky,pplan:vProdPlan,ptyden:vProdTyden,pkoje:vProdKoje,pstroje:vProdStroje,pvyrobky:vProdVyrobky,pzamestnanci:vProdZamestnanci,pcinnosti:vProdCinnosti,pkalkulacka:vProdKalkulacka,pkvalita:vProdKvalita,pnastaveni:vProdNastaveni}[pview]||vProdPrehled;
+  const fn={pprehled:vProdPrehled,pzakazky:vProdZakazky,pplan:vProdPlan,pgantt:vProdGantt,ptyden:vProdTyden,pkoje:vProdKoje,pstroje:vProdStroje,pvyrobky:vProdVyrobky,pzamestnanci:vProdZamestnanci,pcinnosti:vProdCinnosti,pkalkulacka:vProdKalkulacka,pkvalita:vProdKvalita,pnastaveni:vProdNastaveni}[pview]||vProdPrehled;
   appEl.innerHTML='';fn(appEl);
 }
 function prodFilteredJobs(){
@@ -6964,6 +7035,605 @@ function prodOrderCreateGo(){
   const sel=document.getElementById('po_job');if(!sel||!sel.value){alert('Vyberte zakázku skladu.');return;}
   const po=prodOrderCreate(sel.value);if(po){render();prodOrderDlg(po.id);}
 }
+/* ============================================================
+   v29 – PLÁNOVACÍ NÁSTĚNKA VÝROBY (Gantt / APS)
+   Podle MASTER PROMPTU PRODUCTION PREMIUM (bod 3) a rozhodnutí
+   ředitele z 24. 12. 2026. Pohled „🗓 Plánovací nástěnka" v modulu
+   VÝROBA (jen ředitel, jako celý modul – hlídá moduleUserOn).
+   Zásady:
+   - Jen skutečná data aplikace (výrobní zakázky, technologie výrobků,
+     stroje a koje z dynamické struktury v27). Prázdná nástěnka je
+     v pořádku; žádná ukázková data.
+   - Plán operace se ukládá do po.planOps: {opIdx, name, machineId,
+     altMachineId, workers, setupMin, start, end, durMin, locked,
+     kind:'op', manual} + automatické sanitační bloky {kind:'sanit',
+     auto:true, forOpIdx}. Časy jsou lokální ISO „YYYY-MM-DDTHH:MM".
+   - Délka operace = množství ÷ efektivní výkon stroje pro výrobek
+     (z karty stroje: skutečný výkon dle výrobku; chybí-li, nominální
+     výkon × efektivita stroje – výchozí 100 %) + přestavba + sanitace
+     z karty stroje. Zaokrouhlení nahoru na celé minuty.
+   - Každý přesun se nejdřív nasimuluje na kopii plánu a zkontroluje:
+     kolize na stroji, stroj v poruše/servisu/odstávce, návaznosti
+     operací téže zakázky (následníci se posunou kaskádou, uzamčený
+     následník přesun zablokuje), kapacita kóje (max. pracovníků),
+     alergenová návaznost. Přesun se povolí celý, nebo zamítne
+     s konkrétním důvodem a návrhem nejbližšího volného termínu.
+   - ALERGENOVÁ SANITACE – zvolené řešení: při odlišném alergenovém
+     profilu sousední zakázky na stejném stroji systém sám vloží
+     sanitační blok v délce sanitace stroje těsně před příchozí
+     zakázku (blok patří příchozí zakázce a posouvá její operaci).
+     Opačný směr (posun dřívější zakázky těsně před pozdější cizí
+     zakázku bez prostoru na sanitaci) se zamítne s důvodem – cizí
+     zakázkou nástěnka sama nehýbe.
+   - Odstávka stroje se bere z jeho aktuálního stavu (Porucha /
+     Servis / Odstávka / Mimo provoz) – časový registr odstávek
+     zatím neexistuje, proto takový stroj teď nelze plánovat vůbec
+     a jeho řádek je na nástěnce šrafovaný.
+   - Naplánování NENÍ uvolnění do výroby: tvrdá brána skladu z v28
+     (100% bilance + potvrzení skladu + checklist) platí dál a
+     nástěnka ji nijak neobchází. Blok zakázky s bilancí < 100 %
+     nese trvalý příznak „📦 Čeká na materiál".
+   ============================================================ */
+let ganttRange='tyden',ganttStartDate='',ganttSel=null,ganttPanelOff=false,ganttUndoStack=[],ganttAgendaDate='',ganttDragPoId=null,ganttPending=null,gDrag=null;
+/* ---------- časové pomocné funkce (lokální čas, formát YYYY-MM-DDTHH:MM) ---------- */
+function gT(s){if(!s)return NaN;return Date.parse(String(s).length===10?String(s)+'T00:00':String(s));}
+function gS(ms){const d=new Date(ms);const p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes());}
+function gHM(ms){const d=new Date(ms);const p=n=>String(n).padStart(2,'0');return p(d.getHours())+':'+p(d.getMinutes());}
+function gAddDaysStr(dateStr,n){const d=new Date(gT(dateStr));d.setDate(d.getDate()+n);return gS(d).slice(0,10);}
+function gMondayStr(dateStr){const d=new Date(gT(dateStr));const dow=(d.getDay()+6)%7;d.setDate(d.getDate()-dow);return gS(d).slice(0,10);}
+function gSnapMs(ms){return Math.round(ms/(15*60000))*15*60000;}
+function gFmtDur(min){if(min==null)return '—';min=Math.round(min);if(min<60)return min+' min';const h=Math.floor(min/60),m=min%60;return h+' h'+(m?' '+m+' min':'');}
+/* ---------- technologie, délky, plán zakázky ---------- */
+function ganttTechOps(po){const p=DB.products.find(x=>x.id===po.productId);return ((p&&p.techOps)||[]).map((o,i)=>({opIdx:i,name:o.name||('Operace '+(i+1)),machineId:o.machineId||'',altMachineId:o.altMachineId||'',workers:+o.workers||0,normPerf:+o.normPerf||0,checkpoints:o.checkpoints||''}));}
+function ganttEffPerf(po,op,machineId){ /* efektivní výkon (ks/h) stroje pro výrobek zakázky */
+  const m=machineById(machineId);if(!m)return 0;
+  const rec=(m.perfByProduct||[]).find(x=>x.productId===po.productId);
+  if(rec&&+rec.perf>0)return +rec.perf; /* skutečný výkon dle výrobku z karty stroje */
+  if(+m.perfNominal>0){const eff=+m.efficiency>0?+m.efficiency:100;return +m.perfNominal*eff/100;} /* nominální × efektivita */
+  if(op&&+op.normPerf>0)return +op.normPerf; /* norma z technologie */
+  return 0;
+}
+function ganttSetupMin(machineId){const m=machineById(machineId);return m?(+m.changeoverMin||0)+(+m.sanitationMin||0):0;}
+function ganttOpDurMin(po,op,machineId){ /* délka operace v minutách; null = nelze spočítat (chybí výkon) */
+  const qty=po.qtyPlanned>0?+po.qtyPlanned:(+po.qtyOrdered||0);
+  const perf=ganttEffPerf(po,op,machineId);
+  if(!(qty>0)||!(perf>0))return null;
+  return Math.ceil(qty/perf*60+ganttSetupMin(machineId));
+}
+function ganttPlan(po){if(!Array.isArray(po.planOps))po.planOps=[];return po.planOps;}
+function ganttOpEntry(po,opIdx){return ganttPlan(po).find(e=>e.kind!=='sanit'&&e.opIdx===opIdx)||null;}
+function ganttFullyPlanned(po){const ops=ganttTechOps(po);if(!ops.length)return false;return ops.every(o=>!!ganttOpEntry(po,o.opIdx));}
+function ganttEstDur(po){const ops=ganttTechOps(po);let sum=0,missing=0,noMachine=0;ops.forEach(o=>{if(!o.machineId){noMachine++;missing++;return;}const d=ganttOpDurMin(po,o,o.machineId);if(d==null)missing++;else sum+=d;});return {min:sum,missing:missing,noMachine:noMachine,ops:ops.length};}
+function ganttAllergenOf(po){const p=DB.products.find(x=>x.id===po.productId);return String((p&&p.allergens)||'').trim().toLowerCase();}
+function ganttAllergenDiff(poA,poB){const a=ganttAllergenOf(poA),b=ganttAllergenOf(poB);return !!(a&&b&&a!==b);} /* porovnává se jen při vyplněných profilech obou výrobků */
+function ganttMachineDown(m){return !!m&&['Porucha','Servis','Odstávka','Mimo provoz'].includes(m.status||'');}
+function ganttBlockState(po,e){ /* stav bloku: barva + ikona + text (ne jen barva) */
+  if(e.kind==='sanit')return {key:'sanit',icon:'🧼',label:'Sanitace'};
+  if(['Hotová','Expedice'].includes(po.status))return {key:'done',icon:'✓',label:'Hotovo'};
+  const b=prodOrderBalance(po);
+  if(b.state==='missing')return {key:'waitmat',icon:'📦',label:'Čeká na materiál'};
+  if(po.status==='Ve výrobě')return {key:'run',icon:'▶',label:'Ve výrobě'};
+  if(po.status==='Kontrola kvality')return {key:'run',icon:'🔍',label:'Kontrola kvality'};
+  return {key:'plan',icon:'🗓',label:'Plán'};
+}
+function ganttCloneWork(){const w={};(DB.prodOrders||[]).forEach(po=>{w[po.id]=JSON.parse(JSON.stringify(po.planOps||[]));});return w;}
+function ganttWorkBlocks(work){const out=[];Object.keys(work).forEach(poId=>{(work[poId]||[]).forEach((e,pIdx)=>out.push({poId:poId,pIdx:pIdx,e:e}));});return out;}
+/* ---------- kontrola konfliktů nad pracovní kopií plánu ----------
+   Hlásí jen konflikty, kterých se účastní blok zakázky focusPoId
+   (cizí dříve existující konflikty nástěnku neblokují). */
+function ganttValidate(work,focusPoId){
+  const errors=[],warnings=[];
+  const po=prodOrderById(focusPoId);if(!po)return {errors:['Zakázka nenalezena.'],warnings:[]};
+  const blocks=ganttWorkBlocks(work);
+  const focus=blocks.filter(b=>b.poId===focusPoId);
+  const byMachine={};blocks.forEach(b=>{if(b.e.machineId)(byMachine[b.e.machineId]=byMachine[b.e.machineId]||[]).push(b);});
+  focus.forEach(f=>{
+    const m=machineById(f.e.machineId);
+    if(f.e.machineId&&!m)errors.push('Stroj operace „'+f.e.name+'“ už v registru zařízení neexistuje.');
+    else if(m&&ganttMachineDown(m))errors.push('Stroj '+m.name+' je mimo provoz (stav: '+m.status+') – blok „'+f.e.name+'“ na něj nelze naplánovat. Změňte stav stroje, nebo zvolte jiný stroj.');
+  });
+  Object.keys(byMachine).forEach(mid=>{
+    const arr=byMachine[mid].slice().sort((a,b)=>gT(a.e.start)-gT(b.e.start));
+    const mName=machineById(mid)?machineById(mid).name:mid;
+    for(let i=0;i<arr.length;i++)for(let j=i+1;j<arr.length;j++){
+      const A=arr[i],B=arr[j];
+      if(!(A.poId===focusPoId||B.poId===focusPoId))continue;
+      if(gT(A.e.start)<gT(B.e.end)&&gT(B.e.start)<gT(A.e.end)){
+        const poA=prodOrderById(A.poId),poB=prodOrderById(B.poId);
+        errors.push('Kolize na stroji '+mName+': „'+(poA?poA.number:'?')+' / '+A.e.name+'“ ('+gHM(gT(A.e.start))+'–'+gHM(gT(A.e.end))+') se překrývá s „'+(poB?poB.number:'?')+' / '+B.e.name+'“ ('+gHM(gT(B.e.start))+'–'+gHM(gT(B.e.end))+').');
+      }
+    }
+    /* alergenová návaznost: sousední operace cizích zakázek na stejném stroji */
+    const ops=arr.filter(b=>b.e.kind!=='sanit');
+    const mm=machineById(mid);const sanMin=mm?(+mm.sanitationMin||0):0;
+    if(sanMin>0)for(let i=0;i+1<ops.length;i++){
+      const A=ops[i],B=ops[i+1];
+      if(A.poId===B.poId)continue;
+      if(!(A.poId===focusPoId||B.poId===focusPoId))continue;
+      const gap=gT(B.e.start)-gT(A.e.end);if(gap<0)continue; /* kolize už hlášena */
+      const poA=prodOrderById(A.poId),poB=prodOrderById(B.poId);
+      if(!poA||!poB||!ganttAllergenDiff(poA,poB))continue;
+      const covered=arr.some(x=>x.e.kind==='sanit'&&gT(x.e.start)>=gT(A.e.end)&&gT(x.e.end)<=gT(B.e.start)&&(gT(x.e.end)-gT(x.e.start))>=sanMin*60000);
+      if(gap<sanMin*60000)errors.push('Chybí sanitace na stroji '+mName+': zakázky '+(poA?poA.number:'')+' a '+(poB?poB.number:'')+' mají odlišný alergenový profil – mezi nimi musí proběhnout sanitace '+sanMin+' min, ale mezera je jen '+Math.round(gap/60000)+' min. Přesuňte pozdější zakázku dál, sanitace se vloží sama.');
+      else if(!covered)warnings.push('Alergeny na stroji '+mName+': mezi zakázkami '+(poA?poA.number:'')+' a '+(poB?poB.number:'')+' (odlišný profil) není evidovaný sanitační blok – sanitace '+sanMin+' min musí proběhnout v mezeře před zakázkou '+(poB?poB.number:'')+'.');
+    }
+  });
+  /* návaznosti operací uvnitř zakázky */
+  const own=focus.filter(b=>b.e.kind!=='sanit').slice().sort((a,b)=>a.e.opIdx-b.e.opIdx);
+  for(let i=1;i<own.length;i++)if(gT(own[i].e.start)<gT(own[i-1].e.end))errors.push('Návaznost operací: „'+own[i].e.name+'“ začíná před koncem předchozí operace „'+own[i-1].e.name+'“ (končí '+fmtDateTime(own[i-1].e.end)+').');
+  /* kapacita kóje: součet obsluhy souběžných operací na strojích téže kóje */
+  focus.filter(f=>f.e.kind!=='sanit').forEach(f=>{
+    const m=machineById(f.e.machineId);if(!m||!m.koje)return;
+    const w=(DB.workplaces||[]).find(x=>x.name===m.koje);if(!w||!(+w.maxWorkers>0))return;
+    const need=+f.e.workers||+m.workersNeeded||0;if(!(need>0))return;
+    let sum=0;blocks.forEach(b=>{if(b.e.kind==='sanit')return;const bm=machineById(b.e.machineId);if(!bm||bm.koje!==m.koje)return;if(gT(b.e.start)<gT(f.e.end)&&gT(f.e.start)<gT(b.e.end))sum+=(+b.e.workers||+bm.workersNeeded||0);});
+    if(sum>+w.maxWorkers)errors.push('Kapacita kóje '+m.koje+' je překročená: souběžné operace potřebují '+sum+' pracovníků, kóje má max. '+w.maxWorkers+'. Přesuňte operaci „'+f.e.name+'“ na jiný čas nebo stroj.');
+  });
+  /* varování (neblokují) */
+  const bal=prodOrderBalance(po);
+  if(bal.state==='missing')warnings.push('Zakázka čeká na materiál – připravenost '+bal.pct+' % dle soupisky. Naplánování není uvolnění do výroby; dál platí tvrdá brána skladu (potvrzení skladu, v28).');
+  if(bal.state==='nobom')warnings.push('Výrobek nemá kusovník – materiálovou připravenost nelze ověřit a zakázku nepůjde uvolnit (tvrdá brána skladu, v28).');
+  if(po.qcBlock)warnings.push('Zakázka je zablokovaná kontrolou kvality: '+po.qcBlock.reason);
+  (po.assignments||[]).forEach(a=>{const f=focus.find(x=>x.e.kind!=='sanit'&&x.e.machineId===a.deviceId);if(!f)return;const lv=qualOf(empById(a.employeeId)||{},a.deviceId);if(lv!=='proskolen')warnings.push('Kvalifikace: '+empName(a.employeeId)+' má u stroje '+(machineById(a.deviceId)?machineById(a.deviceId).name:'')+' úroveň „'+(lv==='zacvik'?'v zácviku':'bez oprávnění')+'“ – přidělení u zakázky už existuje se zdůvodněním, ověřte dohled.');});
+  if(po.dueDate&&own.length){const lastEnd=Math.max.apply(null,own.map(o=>gT(o.e.end)));if(gS(lastEnd).slice(0,10)>po.dueDate)warnings.push('Plán končí '+fmtDateTime(gS(lastEnd))+' – po termínu zakázky ('+fmtDate(po.dueDate)+'). Zakázka je ohrožená termínem.');}
+  return {errors:errors,warnings:warnings};
+}
+/* ---------- hledání volného termínu na stroji (nad pracovní kopií) ---------- */
+function ganttFitInWork(work,machineId,earliestMs,durMin,po,excludeKey){
+  const mm=machineById(machineId);if(!mm||ganttMachineDown(mm))return null;
+  const sanMin=+mm.sanitationMin||0,durMs=durMin*60000;
+  let cand=Math.max(earliestMs,0);
+  for(let it=0;it<600;it++){
+    const blocks=ganttWorkBlocks(work).filter(b=>b.e.machineId===machineId&&!(excludeKey&&b.poId===excludeKey.poId&&b.pIdx===excludeKey.pIdx));
+    const hit=blocks.filter(b=>gT(b.e.start)<cand+durMs&&cand<gT(b.e.end)).sort((a,b)=>gT(a.e.end)-gT(b.e.end))[0];
+    if(hit){cand=gT(hit.e.end);continue;}
+    let sanit=null;
+    const prev=blocks.filter(b=>b.poId!==po.id&&b.e.kind!=='sanit'&&gT(b.e.end)<=cand).sort((a,b)=>gT(b.e.end)-gT(a.e.end))[0];
+    if(prev&&sanMin>0){const prevPo=prodOrderById(prev.poId);
+      if(prevPo&&ganttAllergenDiff(prevPo,po)){
+        if(cand<gT(prev.e.end)+sanMin*60000){cand=gT(prev.e.end)+sanMin*60000;continue;}
+        sanit={start:prev.e.end,end:gS(gT(prev.e.end)+sanMin*60000)};
+      }}
+    const nxt=blocks.filter(b=>b.poId!==po.id&&b.e.kind!=='sanit'&&gT(b.e.start)>=cand+durMs).sort((a,b)=>gT(a.e.start)-gT(b.e.start))[0];
+    if(nxt&&sanMin>0){const nxtPo=prodOrderById(nxt.poId);
+      if(nxtPo&&ganttAllergenDiff(po,nxtPo)){
+        const gap=gT(nxt.e.start)-(cand+durMs);
+        const hasSan=blocks.some(x=>x.e.kind==='sanit'&&x.poId===nxt.poId&&gT(x.e.start)>=cand+durMs&&gT(x.e.end)<=gT(nxt.e.start)&&(gT(x.e.end)-gT(x.e.start))>=sanMin*60000);
+        if(gap<sanMin*60000&&!hasSan){cand=gT(nxt.e.end);continue;}
+      }}
+    return {start:cand,sanit:sanit};
+  }
+  return null;
+}
+function ganttSuggest(poId,pIdx,machineId,fromMs){ /* nejbližší volný termín pro blok – na žádaném stroji, pak na alternativním z technologie */
+  const po=prodOrderById(poId);if(!po)return null;
+  const src=ganttPlan(po)[pIdx];if(!src||src.kind==='sanit')return null;
+  const work=ganttCloneWork();
+  const durMin=Math.round((gT(src.end)-gT(src.start))/60000);
+  /* předchůdce v pořadí operací určuje nejčasnější začátek */
+  let prevEnd=0;(po.planOps||[]).filter(e=>e.kind!=='sanit'&&e.opIdx<src.opIdx).forEach(e=>{prevEnd=Math.max(prevEnd,gT(e.end));});
+  const machines=[machineId];if(src.altMachineId&&src.altMachineId!==machineId)machines.push(src.altMachineId);
+  for(const mid of machines){
+    if(!mid)continue;
+    const fit=ganttFitInWork(work,mid,Math.max(fromMs||0,prevEnd),durMin,po,{poId:poId,pIdx:pIdx});
+    if(fit)return {machineId:mid,start:fit.start};
+  }
+  return null;
+}
+/* ---------- přesun / změna délky bloku (simulace → validace) ---------- */
+function ganttTryMove(poId,pIdx,tgt){
+  const po=prodOrderById(poId);if(!po)return {ok:false,errors:['Výrobní zakázka nenalezena.'],warnings:[]};
+  const src=ganttPlan(po)[pIdx];
+  if(!src)return {ok:false,errors:['Blok plánu nenalezen.'],warnings:[]};
+  if(src.locked)return {ok:false,errors:['Blok je uzamčený 🔒 – přesunout jde až po odemčení (zámek je v detailu bloku vpravo).'],warnings:[]};
+  if(src.kind==='sanit')return {ok:false,errors:['Sanitační blok se ručně nepřesouvá – vzniká a zaniká automaticky podle alergenové návaznosti zakázek na stroji.'],warnings:[]};
+  const work=ganttCloneWork();const arr=work[poId];const e=arr[pIdx];
+  const oldMachine=e.machineId,oldStart=gT(e.start),oldDur=gT(e.end)-oldStart;
+  const newMachine=tgt.machineId||oldMachine;
+  let newStart=tgt.startMs!=null?tgt.startMs:oldStart;
+  let newDur=oldDur;
+  if(tgt.endMs!=null){newDur=tgt.endMs-newStart;if(newDur<15*60000)return {ok:false,errors:['Minimální délka bloku je 15 minut.'],warnings:[]};}
+  else if(newMachine!==oldMachine&&!e.manual){const d=ganttOpDurMin(po,{name:e.name,normPerf:0},newMachine);if(d!=null)newDur=d*60000;}
+  /* vlastní automatické sanitace této operace se přepočítají – staré se zruší */
+  for(let i=arr.length-1;i>=0;i--)if(arr[i].kind==='sanit'&&arr[i].auto&&arr[i].forOpIdx===e.opIdx)arr.splice(i,1);
+  e.machineId=newMachine;e.start=gS(newStart);e.end=gS(newStart+newDur);e.durMin=Math.round(newDur/60000);
+  if(tgt.endMs!=null)e.manual=true;
+  if(newMachine!==oldMachine)e.setupMin=ganttSetupMin(newMachine);
+  const ownOps=arr.filter(x=>x.kind!=='sanit').slice().sort((a,b)=>a.opIdx-b.opIdx);
+  const myPos=ownOps.indexOf(e);
+  if(myPos>0){const prev=ownOps[myPos-1];
+    if(newStart<gT(prev.end))return {ok:false,errors:['Operace „'+e.name+'“ nemůže začít před koncem předchozí operace „'+prev.name+'“ (končí '+fmtDateTime(prev.end)+'). Posuňte nejdřív předchozí operaci, nebo zvolte pozdější čas.'],warnings:[],suggestion:ganttSuggest(poId,pIdx,newMachine,Math.max(newStart,gT(prev.end)))};}
+  /* alergenová sanitace před touto operací na cílovém stroji (vkládá se sama) */
+  const mm=machineById(newMachine);const sanMin=mm?(+mm.sanitationMin||0):0;
+  if(sanMin>0){
+    const blocks=ganttWorkBlocks(work);
+    const prevBlk=blocks.filter(b=>b.poId!==poId&&b.e.kind!=='sanit'&&b.e.machineId===newMachine&&gT(b.e.end)<=newStart).sort((a,b)=>gT(b.e.end)-gT(a.e.end))[0];
+    if(prevBlk){const prevPo=prodOrderById(prevBlk.poId);
+      if(prevPo&&ganttAllergenDiff(prevPo,po)){
+        const needFrom=gT(prevBlk.e.end)+sanMin*60000;
+        if(newStart<needFrom){newStart=needFrom;e.start=gS(newStart);e.end=gS(newStart+newDur);}
+        arr.push({opIdx:-1,kind:'sanit',name:'Sanitace – změna alergenů',machineId:newMachine,start:prevBlk.e.end,end:gS(gT(prevBlk.e.end)+sanMin*60000),durMin:sanMin,locked:false,auto:true,forOpIdx:e.opIdx,workers:0,setupMin:0,manual:false});
+      }}
+  }
+  /* kaskáda: následníci téže zakázky se posunou, aby návaznost platila */
+  let prevEnd=newStart+newDur;
+  for(let i=myPos+1;i<ownOps.length;i++){const s=ownOps[i];const ss=gT(s.start),se=gT(s.end);
+    if(ss<prevEnd){
+      if(s.locked)return {ok:false,errors:['Přesun by pohnul uzamčenou operací „'+s.name+'“ 🔒 – nejdřív ji odemkněte.'],warnings:[]};
+      const delta=prevEnd-ss;s.start=gS(ss+delta);s.end=gS(se+delta);
+      arr.forEach(x=>{if(x.kind==='sanit'&&x.auto&&x.forOpIdx===s.opIdx){x.start=gS(gT(x.start)+delta);x.end=gS(gT(x.end)+delta);}});
+    }
+    prevEnd=Math.max(prevEnd,gT(s.end));
+  }
+  const v=ganttValidate(work,poId);
+  const res={ok:!v.errors.length,errors:v.errors,warnings:v.warnings,work:work};
+  if(!res.ok)res.suggestion=ganttSuggest(poId,pIdx,newMachine,newStart);
+  return res;
+}
+/* ---------- zápis plánu (s undo snímkem a auditem) ---------- */
+function ganttApplyWork(work,poIds,text){
+  const snap=poIds.map(id=>{const po=prodOrderById(id);return {poId:id,planOps:JSON.parse(JSON.stringify(po.planOps||[])),status:po.status};});
+  ganttUndoStack.push(snap);if(ganttUndoStack.length>30)ganttUndoStack.shift();
+  poIds.forEach(id=>{const po=prodOrderById(id);if(!po)return;po.planOps=work[id]||[];
+    auditLog('Výroba','upravil',po.number,'Plánovací nástěnka: '+text,po.id);
+    if(ganttFullyPlanned(po)&&['Založená','Materiálová bilance','Technologická příprava'].includes(po.status)&&!po.qcBlock){
+      po.status='Naplánovaná';
+      auditLog('Výroba','upravil',po.number,'Výrobní zakázka má naplánované všechny operace → stav „Naplánovaná". Naplánování NENÍ uvolnění do výroby – dál platí tvrdá brána skladu (100% bilance + potvrzení skladu + checklist, v28).',po.id);
+    }});
+  save();
+}
+function ganttUndoLast(){
+  const snap=ganttUndoStack.pop();if(!snap)return;
+  snap.forEach(s=>{const po=prodOrderById(s.poId);if(!po)return;po.planOps=s.planOps;po.status=s.status;
+    auditLog('Výroba','upravil',po.number,'Plánovací nástěnka: Zpět (undo) – poslední změna plánu byla vrácena.',po.id);});
+  save();render();
+}
+/* ---------- naplánování celé zakázky z levého panelu ---------- */
+function ganttSchedulePo(poId,startMs){
+  if(!guard('vyrobaPlan'))return {err:'Nemáte právo „Výroba – upravovat plán“.'};
+  const po=prodOrderById(poId);if(!po)return {err:'Výrobní zakázka nenalezena.'};
+  const ops=ganttTechOps(po);
+  if(!ops.length)return {err:'Výrobek nemá technologické operace – nejdřív je vyplňte v pohledu „Výrobky a technologie", jinak není co plánovat.'};
+  const work=ganttCloneWork();const arr=work[poId]||(work[poId]=[]);
+  let cursor=startMs;const placed=[];
+  const sorted=ops.slice().sort((a,b)=>a.opIdx-b.opIdx);
+  for(const op of sorted){
+    const ex=arr.find(en=>en.kind!=='sanit'&&en.opIdx===op.opIdx);
+    if(ex){cursor=Math.max(cursor,gT(ex.end));placed.push(ex);continue;}
+    if(!op.machineId)return {err:'Operace „'+op.name+'“ nemá v technologii vyplněný hlavní stroj – doplňte ho ve „Výrobky a technologie".'};
+    const m=machineById(op.machineId);if(!m)return {err:'Stroj operace „'+op.name+'“ v registru zařízení neexistuje.'};
+    if(ganttMachineDown(m))return {err:'Stroj '+m.name+' je mimo provoz (stav: '+m.status+') – zakázku na něj teď nelze naplánovat.'};
+    const dur=ganttOpDurMin(po,op,op.machineId);
+    if(dur==null)return {err:'Operaci „'+op.name+'“ nelze naplánovat: stroji '+m.name+' chybí výkon (ks/h) pro tento výrobek – doplňte ho na kartě zařízení (skutečný výkon dle výrobku, nebo nominální výkon).'};
+    const fit=ganttFitInWork(work,op.machineId,cursor,dur,po,null);
+    if(!fit)return {err:'Pro operaci „'+op.name+'“ se nepodařilo najít volný termín na stroji '+m.name+'.'};
+    if(fit.sanit)arr.push({opIdx:-1,kind:'sanit',name:'Sanitace – změna alergenů',machineId:op.machineId,start:fit.sanit.start,end:fit.sanit.end,durMin:+m.sanitationMin||0,locked:false,auto:true,forOpIdx:op.opIdx,workers:0,setupMin:0,manual:false});
+    const entry={opIdx:op.opIdx,name:op.name,machineId:op.machineId,altMachineId:op.altMachineId||'',workers:op.workers||0,setupMin:ganttSetupMin(op.machineId),start:gS(fit.start),end:gS(fit.start+dur*60000),durMin:dur,locked:false,kind:'op',manual:false};
+    arr.push(entry);placed.push(entry);cursor=fit.start+dur*60000;
+  }
+  const v=ganttValidate(work,poId);
+  if(v.errors.length)return {err:v.errors.join(' ')};
+  const firstStart=placed.length?Math.min.apply(null,placed.map(p=>gT(p.start))):startMs;
+  ganttApplyWork(work,[poId],'zakázka naplánována ('+placed.length+' operací, první začátek '+fmtDateTime(gS(firstStart))+').');
+  return {ok:true,warnings:v.warnings};
+}
+function ganttToggleLock(poId,pIdx){
+  if(!guard('vyrobaPlan'))return;
+  const po=prodOrderById(poId);if(!po)return;const e=ganttPlan(po)[pIdx];if(!e)return;
+  const snap=[{poId:poId,planOps:JSON.parse(JSON.stringify(po.planOps||[])),status:po.status}];
+  ganttUndoStack.push(snap);if(ganttUndoStack.length>30)ganttUndoStack.shift();
+  e.locked=!e.locked;
+  auditLog('Výroba','upravil',po.number,'Plánovací nástěnka: blok „'+e.name+'“ ('+fmtDateTime(e.start)+') byl '+(e.locked?'uzamčen 🔒 – nepůjde přesunout ani jím pohnout jiným přesunem':'odemčen 🔓')+'.',po.id);
+  save();render();
+}
+function ganttRemoveEntry(poId,pIdx){
+  if(!guard('vyrobaPlan'))return;
+  const po=prodOrderById(poId);if(!po)return;const e=ganttPlan(po)[pIdx];if(!e)return;
+  if(e.locked){alert('Blok je uzamčený 🔒 – nejdřív ho odemkněte.');return;}
+  if(!confirm('Odplánovat blok „'+e.name+'“ ('+fmtDateTime(e.start)+')? Zakázka se vrátí mezi nenaplánované.'))return;
+  const work=ganttCloneWork();const arr=work[poId];
+  const en=arr[pIdx];
+  work[poId]=arr.filter((x,i)=>i!==pIdx&&!(x.kind==='sanit'&&x.auto&&en&&x.forOpIdx===en.opIdx));
+  ganttApplyWork(work,[poId],'blok „'+e.name+'“ byl odplánován.');
+  ganttSel=null;render();
+}
+function ganttClearPlan(poId){
+  if(!guard('vyrobaPlan'))return;
+  const po=prodOrderById(poId);if(!po||!ganttPlan(po).length)return;
+  if(ganttPlan(po).some(e=>e.locked)){alert('Plán obsahuje uzamčený blok 🔒 – nejdřív ho odemkněte.');return;}
+  if(!confirm('Odplánovat celou zakázku '+po.number+'? Všechny naplánované operace se zruší.'))return;
+  const work=ganttCloneWork();work[poId]=[];
+  ganttApplyWork(work,[poId],'celý plán zakázky byl odplánován.');
+  ganttSel=null;render();
+}
+
+/* ---------- pohled: Plánovací nástěnka (Gantt) ---------- */
+function ganttRangeDays(){return {den:1,d3:3,tyden:7,d14:14}[ganttRange]||7;}
+function ganttPxH(){return {den:46,d3:26,tyden:13,d14:8}[ganttRange]||13;}
+function ganttInitDates(){const t=today();if(!ganttAgendaDate)ganttAgendaDate=t;if(!ganttStartDate)ganttStartDate=(ganttRange==='den'||ganttRange==='d3')?t:gMondayStr(t);}
+function ganttSetRange(r){ganttRange=r;const t=today();ganttStartDate=(r==='den'||r==='d3')?t:gMondayStr(t);render();}
+function ganttShift(n){ganttInitDates();ganttStartDate=gAddDaysStr(ganttStartDate,n*ganttRangeDays());render();}
+function ganttGoToday(){const t=today();ganttStartDate=(ganttRange==='den'||ganttRange==='d3')?t:gMondayStr(t);render();}
+function ganttRows(){
+  const ms=(DB.machines||[]).filter(m=>(m.type||'stroj')==='stroj');
+  const groups=[];const used=new Set();
+  (DB.workplaces||[]).forEach(w=>{const list=ms.filter(m=>(m.koje||'')===w.name);if(list.length){groups.push({name:w.name,section:w.sectionId?sectionName(w.sectionId):'',machines:list});list.forEach(m=>used.add(m.id));}});
+  const rest=ms.filter(m=>!used.has(m.id));
+  if(rest.length)groups.push({name:'Bez koje',section:'',machines:rest});
+  return groups;
+}
+function ganttSideGroups(){
+  const g={kvalita:[],material:[],cast:[],nenaplanovane:[],ohrozene:[]};
+  (DB.prodOrders||[]).filter(po=>!['Hotová','Expedice'].includes(po.status)&&!ganttFullyPlanned(po)).forEach(po=>{
+    if(poAtRisk(po).length)g.ohrozene.push(po);
+    if(po.qcBlock)g.kvalita.push(po);
+    else if(prodOrderBalance(po).state==='missing')g.material.push(po);
+    else if(ganttPlan(po).some(e=>e.kind!=='sanit'))g.cast.push(po);
+    else g.nenaplanovane.push(po);
+  });
+  return g;
+}
+function ganttCardHtml(po,cls){
+  const b=prodOrderBalance(po);const est=ganttEstDur(po);const j=jobById(po.jobId);
+  const plannedN=ganttPlan(po).filter(e=>e.kind!=='sanit').length;
+  return `<div class="gtCard ${cls||''}" draggable="true" ondragstart="ganttCardDrag(event,'${po.id}')">
+  <div class="gtNum">${esc(po.number)} ${poStatusPill(po)}</div>
+  <div class="gtMeta">${esc(po.customer||'')} · ${esc(prodName(po.productId))}</div>
+  <div class="gtMeta">množství <b>${fmt(po.qtyPlanned)} ks</b> · termín <b>${po.dueDate?esc(fmtDate(po.dueDate)):'—'}</b>${po.dueDate&&po.dueDate<today()?' <span class="pill bad">🔴 po termínu</span>':''}</div>
+  <div class="gtMeta">📦 materiál: ${b.pct==null?'chybí data (kusovník)':'<b>'+fmt(b.pct)+' %</b>'} · ⏱ odhad výroby: ${est.ops===0?'chybí technologie':(est.missing?'chybí výkon stroje ('+est.missing+' op.)':gFmtDur(est.min))}${plannedN?' · naplánováno '+plannedN+'/'+est.ops+' operací':''}</div>
+  <div class="row" style="margin-top:6px"><button class="btn small" onclick="ganttScheduleDlg('${po.id}')">🗓 Naplánovat…</button><button class="btn small sec" onclick="prodOrderDlg('${po.id}')">Detail</button></div>
+  </div>`;
+}
+function ganttCardDrag(ev,poId){ganttDragPoId=poId;if(ev.dataTransfer)ev.dataTransfer.effectAllowed='move';}
+function ganttBoardDrop(ev){
+  ev.preventDefault();
+  const poId=ganttDragPoId;ganttDragPoId=null;if(!poId)return;
+  const board=document.getElementById('gtBoard');if(!board)return;
+  const rect=board.getBoundingClientRect();const pxH=ganttPxH();
+  const x=ev.clientX-rect.left-172;
+  const startMs=gSnapMs(gT(ganttStartDate)+(x/pxH)*3600000);
+  const r=ganttSchedulePo(poId,Math.max(startMs,gT(today())));
+  if(r.err){ganttMsgDlg('Zakázku se nepodařilo naplánovat',[r.err]);return;}
+  if(r.warnings&&r.warnings.length)ganttMsgDlg('Zakázka je naplánovaná – s upozorněními',r.warnings);
+  render();
+}
+function ganttScheduleDlg(poId){
+  const po=prodOrderById(poId);if(!po)return;
+  const def=gS(Math.max(gT(today()+'T06:00'),Date.now()));
+  openDlg(`<h3>🗓 Naplánovat zakázku ${esc(po.number)}</h3>
+  <p style="color:var(--mut)">${esc(po.customer||'')} · ${esc(prodName(po.productId))} · ${fmt(po.qtyPlanned)} ks. Všechny operace technologie se naplánují za sebou na jejich stroje (návaznosti se respektují, kolize a alergenové sanitace řeší systém sám). Začátek první operace:</p>
+  <div><label>Začátek výroby</label><input type="datetime-local" id="gt_when" value="${def}"></div>
+  <div class="err" id="gt_err"></div>
+  <div class="row" style="margin-top:12px"><button class="btn" onclick="ganttScheduleDlgSave('${poId}')">Naplánovat zakázku</button><button class="btn sec" onclick="document.getElementById('dlg').close()">Zavřít</button></div>`);
+}
+function ganttScheduleDlgSave(poId){
+  const v=(document.getElementById('gt_when')||{}).value||'';
+  const ms=gT(v);if(isNaN(ms)){document.getElementById('gt_err').textContent='Vyplňte platný začátek výroby.';return;}
+  const r=ganttSchedulePo(poId,gSnapMs(ms));
+  if(r.err){document.getElementById('gt_err').textContent=r.err;return;}
+  document.getElementById('dlg').close();render();
+}
+function ganttMsgDlg(title,lines){
+  openDlg(`<h3>${esc(title)}</h3>${lines.map(l=>'<p>⚠️ '+esc(l)+'</p>').join('')}<div class="row" style="margin-top:12px"><button class="btn sec" onclick="document.getElementById('dlg').close()">Zavřít</button></div>`);
+}
+function ganttConflictDlg(res,poId,pIdx){
+  ganttPending={poId:poId,pIdx:pIdx,suggestion:res.suggestion||null};
+  openDlg(`<h3>⛔ Přesun nelze provést</h3>
+  ${res.errors.map(l=>'<p>• '+esc(l)+'</p>').join('')}
+  ${res.warnings&&res.warnings.length?'<h4>Upozornění</h4>'+res.warnings.map(l=>'<p>⚠️ '+esc(l)+'</p>').join(''):''}
+  ${res.suggestion?`<p>💡 <b>Návrh:</b> nejbližší volný termín je na stroji <b>${esc(machineById(res.suggestion.machineId)?machineById(res.suggestion.machineId).name:'')}</b> od <b>${esc(fmtDateTime(gS(res.suggestion.start)))}</b>.</p>
+  <div class="row" style="margin-top:10px"><button class="btn" onclick="ganttApplySuggestion()">Použít navržený termín</button><button class="btn sec" onclick="document.getElementById('dlg').close()">Zavřít</button></div>`:'<div class="row" style="margin-top:10px"><button class="btn sec" onclick="document.getElementById(\'dlg\').close()">Zavřít</button></div>'}`);
+}
+function ganttApplySuggestion(){
+  const p=ganttPending;if(!p||!p.suggestion)return;
+  const po=prodOrderById(p.poId);const src=po?ganttPlan(po)[p.pIdx]:null;if(!src)return;
+  const res=ganttTryMove(p.poId,p.pIdx,{machineId:p.suggestion.machineId,startMs:p.suggestion.start});
+  if(!res.ok){ganttConflictDlg(res,p.poId,p.pIdx);return;}
+  ganttApplyWork(res.work,[p.poId],'přesun bloku „'+src.name+'“ na navržený termín ('+(machineById(p.suggestion.machineId)?machineById(p.suggestion.machineId).name:'')+', '+fmtDateTime(gS(p.suggestion.start))+').');
+  document.getElementById('dlg').close();ganttPending=null;render();
+}
+/* ---------- drag & drop bloků myší (PC) ---------- */
+function ganttBlkDown(ev,poId,pIdx,mode){
+  if(ev.button!==0&&ev.type==='mousedown')return;
+  const blk=ev.target&&ev.target.closest?ev.target.closest('.gtBlk'):null;if(!blk)return;
+  const po=prodOrderById(poId);const e=po?ganttPlan(po)[pIdx]:null;if(!e)return;
+  if(e.kind==='sanit')return;
+  const rect=blk.getBoundingClientRect();
+  gDrag={poId:poId,pIdx:pIdx,mode:mode||'move',el:blk,x0:ev.clientX,y0:ev.clientY,grabX:ev.clientX-rect.left,w0:rect.width,moved:false};
+  document.addEventListener('mousemove',ganttDragMove);
+  document.addEventListener('mouseup',ganttDragUp);
+  ev.preventDefault();
+}
+function ganttDragMove(ev){
+  if(!gDrag)return;
+  const dx=ev.clientX-gDrag.x0,dy=ev.clientY-gDrag.y0;
+  if(!gDrag.moved&&Math.abs(dx)<4&&Math.abs(dy)<4)return;
+  gDrag.moved=true;gDrag.el.classList.add('gtDrag');
+  if(gDrag.mode==='resize')gDrag.el.style.width=Math.max(24,gDrag.w0+dx)+'px';
+  else gDrag.el.style.transform='translate('+dx+'px,'+dy+'px)';
+  gDrag.dx=dx;gDrag.dy=dy;
+}
+function ganttDragUp(ev){
+  document.removeEventListener('mousemove',ganttDragMove);
+  document.removeEventListener('mouseup',ganttDragUp);
+  const d=gDrag;gDrag=null;if(!d)return;
+  const po=prodOrderById(d.poId);const e=po?ganttPlan(po)[d.pIdx]:null;
+  if(!e){render();return;}
+  if(!d.moved){ /* jen klik = výběr bloku pro pravý panel */
+    ganttSel={poId:d.poId,pIdx:d.pIdx};render();return;
+  }
+  const pxH=ganttPxH();
+  if(d.mode==='resize'){
+    const newEnd=gSnapMs(gT(e.end)+(d.dx/pxH)*3600000);
+    const res=ganttTryMove(d.poId,d.pIdx,{endMs:newEnd});
+    if(res.ok){ganttApplyWork(res.work,[d.poId],'změna délky bloku „'+e.name+'“ na '+gFmtDur(Math.round((newEnd-gT(e.start))/60000))+' (ruční úprava tažením hrany).');render();}
+    else{ganttConflictDlg(res,d.poId,d.pIdx);render();}
+    return;
+  }
+  let targetMachine=e.machineId;
+  const under=document.elementFromPoint?document.elementFromPoint(ev.clientX,ev.clientY):null;
+  const lane=under&&under.closest?under.closest('[data-mid]'):null;
+  if(lane&&lane.dataset&&lane.dataset.mid)targetMachine=lane.dataset.mid;
+  const startMs=gSnapMs(gT(e.start)+(d.dx/pxH)*3600000); /* blok se posune o dx pixelů = dx/pxH hodin */
+  const res=ganttTryMove(d.poId,d.pIdx,{machineId:targetMachine,startMs:startMs});
+  if(res.ok){ganttApplyWork(res.work,[d.poId],'přesun bloku „'+e.name+'“ na stroj '+(machineById(targetMachine)?machineById(targetMachine).name:targetMachine)+', '+fmtDateTime(gS(startMs))+'.');render();}
+  else{ganttConflictDlg(res,d.poId,d.pIdx);render();}
+}
+/* ---------- pravý detailní panel ---------- */
+function ganttEntryNotes(po,e){
+  const notes=[];
+  const b=prodOrderBalance(po);
+  if(b.state==='missing')notes.push('📦 Čeká na materiál – připravenost '+b.pct+' % dle soupisky. Uvolnění do výroby dál řídí tvrdá brána skladu (v28).');
+  if(po.qcBlock)notes.push('⛔ Blokace kvality: '+po.qcBlock.reason);
+  (po.assignments||[]).filter(a=>a.deviceId===e.machineId).forEach(a=>{const lv=qualOf(empById(a.employeeId)||{},a.deviceId);if(lv!=='proskolen')notes.push('🎓 '+empName(a.employeeId)+' – kvalifikace u tohoto stroje: '+(lv==='zacvik'?'v zácviku':'bez oprávnění')+'.');});
+  const v=ganttValidate(ganttCloneWork(),po.id);
+  v.errors.forEach(x=>notes.push('⛔ Konflikt: '+x));
+  v.warnings.forEach(x=>{if(x.indexOf('čeká na materiál')<0&&x.indexOf('kvalit')<0)notes.push('⚠️ '+x);});
+  return notes;
+}
+function ganttPanelHtml(){
+  if(ganttPanelOff)return `<div class="gtPanel"><button class="btn small sec" onclick="ganttPanelOff=false;render()">« Detail bloku</button></div>`;
+  if(!ganttSel)return `<div class="gtPanel"><div class="card"><h3>Detail bloku</h3><p style="color:var(--mut)">Klikněte na blok operace na nástěnce – tady se ukáže detail zakázky, bilance a upozornění. Dvojklik na blok otevře celou kartu zakázky.</p><button class="btn small sec" onclick="ganttPanelOff=true;render()">Sbalit panel</button></div></div>`;
+  const po=prodOrderById(ganttSel.poId);const e=po?ganttPlan(po)[ganttSel.pIdx]:null;
+  if(!po||!e)return `<div class="gtPanel"><div class="card"><h3>Detail bloku</h3><p style="color:var(--mut)">Vybraný blok už neexistuje.</p></div></div>`;
+  const m=machineById(e.machineId);const st=ganttBlockState(po,e);const b=prodOrderBalance(po);
+  const notes=ganttEntryNotes(po,e);
+  return `<div class="gtPanel"><div class="card"><h3>${st.icon} ${esc(e.name)} <span style="color:var(--mut);font-size:13px">(${st.label})</span></h3>
+  <p><b>${esc(po.number)}</b> · ${esc(po.customer||'')}<br>${esc(prodName(po.productId))} · ${fmt(po.qtyPlanned)} ks · vyrobeno ${fmt(poQtyMade(po))} ks (${po.qtyPlanned?Math.round(poQtyMade(po)/po.qtyPlanned*100):0} %)</p>
+  <p>⚙️ Stroj: <b>${esc(m?m.name:'—')}</b>${e.altMachineId&&machineById(e.altMachineId)?' · alternativa: '+esc(machineById(e.altMachineId).name):''}<br>🕐 ${esc(fmtDateTime(e.start))} → ${esc(fmtDateTime(e.end))} (${gFmtDur(e.durMin)})${e.setupMin?'<br>↔ z toho přestavba + sanitace '+gFmtDur(e.setupMin):''}${e.manual?'<br>✋ délka upravena ručně':''}${e.locked?'<br>🔒 Blok je uzamčený':''}</p>
+  <p>📦 Materiálová bilance: ${b.pct==null?'chybí data (kusovník)':'<b>'+fmt(b.pct)+' %</b>'+(b.missing>0?' – chybí '+b.lines.filter(l=>!l.ok).length+' položek':' – vše skladem')}</p>
+  ${notes.length?notes.map(n=>'<p style="font-size:13px">'+esc(n)+'</p>').join(''):''}
+  <div class="row"><button class="btn small" onclick="prodOrderDlg('${po.id}')">Karta zakázky</button>
+  <button class="btn small sec" onclick="ganttToggleLock('${po.id}',${ganttSel.pIdx})">${e.locked?'🔓 Odemknout':'🔒 Uzamknout'}</button></div>
+  <div class="row" style="margin-top:6px"><button class="btn small sec" onclick="ganttMoveDlg('${po.id}',${ganttSel.pIdx})">✋ Přesunout…</button>
+  <button class="btn small danger" onclick="ganttRemoveEntry('${po.id}',${ganttSel.pIdx})">Odplánovat blok</button></div>
+  <div class="row" style="margin-top:6px"><button class="btn small sec" onclick="ganttClearPlan('${po.id}')">Odplánovat celou zakázku</button>
+  <button class="btn small sec" onclick="ganttPanelOff=true;render()">Sbalit panel</button></div>
+  </div></div>`;
+}
+function ganttMoveDlg(poId,pIdx){
+  const po=prodOrderById(poId);const e=po?ganttPlan(po)[pIdx]:null;if(!e)return;
+  openDlg(`<h3>✋ Přesunout blok „${esc(e.name)}“ (${esc(po.number)})</h3>
+  <div><label>Stroj</label><select id="gtm_machine">${(DB.machines||[]).filter(m=>(m.type||'stroj')==='stroj').map(m=>`<option value="${m.id}" ${m.id===e.machineId?'selected':''}>${esc(m.name)}${m.koje?' ('+esc(m.koje)+')':''}</option>`).join('')}</select></div>
+  <div class="row"><div><label>Začátek</label><input type="datetime-local" id="gtm_start" value="${esc(e.start)}"></div>
+  <div><label>Konec</label><input type="datetime-local" id="gtm_end" value="${esc(e.end)}"></div></div>
+  <div class="err" id="gtm_err"></div>
+  <div class="row" style="margin-top:12px"><button class="btn" onclick="ganttMoveDlgSave('${poId}',${pIdx})">Přesunout</button><button class="btn sec" onclick="document.getElementById('dlg').close()">Zavřít</button></div>`);
+}
+function ganttMoveDlgSave(poId,pIdx){
+  const mid=(document.getElementById('gtm_machine')||{}).value||'';
+  const s=gT((document.getElementById('gtm_start')||{}).value||'');
+  const en=gT((document.getElementById('gtm_end')||{}).value||'');
+  const errEl=document.getElementById('gtm_err');
+  if(isNaN(s)||isNaN(en)||en<=s){errEl.textContent='Vyplňte platný začátek a konec (konec musí být po začátku).';return;}
+  const res=ganttTryMove(poId,pIdx,{machineId:mid,startMs:gSnapMs(s),endMs:gSnapMs(en)});
+  if(!res.ok){errEl.textContent=res.errors.join(' ')+(res.suggestion?' Návrh: stroj '+(machineById(res.suggestion.machineId)?machineById(res.suggestion.machineId).name:'')+' od '+fmtDateTime(gS(res.suggestion.start))+'.':'');return;}
+  const po=prodOrderById(poId);const e=po?ganttPlan(po)[pIdx]:null;
+  ganttApplyWork(res.work,[poId],'přesun bloku „'+(e?e.name:'')+'“ přes dialog na stroj '+(machineById(mid)?machineById(mid).name:mid)+', '+fmtDateTime(gS(s))+'.');
+  document.getElementById('dlg').close();render();
+}
+/* ---------- mobilní denní agenda ---------- */
+function ganttAgendaShift(n){ganttAgendaDate=gAddDaysStr(ganttAgendaDate||today(),n);render();}
+function ganttAgendaSet(v){if(v){ganttAgendaDate=v;render();}}
+function ganttAgendaHtml(){
+  const day=ganttAgendaDate||today();
+  const items=[];
+  (DB.prodOrders||[]).forEach(po=>{ganttPlan(po).forEach(e=>{if(String(e.start).slice(0,10)===day)items.push({po:po,e:e});});});
+  items.sort((a,b)=>gT(a.e.start)-gT(b.e.start));
+  return `<div class="gtAgenda"><h3>🗓 Denní agenda výroby</h3>
+  <div class="row" style="align-items:center"><button class="btn small sec" onclick="ganttAgendaShift(-1)">‹ Den</button>
+  <div><input type="date" value="${esc(day)}" onchange="ganttAgendaSet(this.value)"></div>
+  <button class="btn small sec" onclick="ganttAgendaShift(1)">Den ›</button></div>
+  <p style="color:var(--mut)">Plánovací nástěnka (Gantt) je desktopová – na mobilu vidíte denní přehled naplánovaných operací. Plán mění ředitel na počítači.</p>
+  ${items.length?items.map(x=>{const m=machineById(x.e.machineId);const st=ganttBlockState(x.po,x.e);return `<button class="gtAgRow" onclick="prodOrderDlg('${x.po.id}')"><span class="gtAgTime">${gHM(gT(x.e.start))}–${gHM(gT(x.e.end))}</span><span><b>${esc(x.po.number)}</b> · ${esc(x.e.name)}<br><span class="gtAgSub">${esc(prodName(x.po.productId))} · ${esc(m?m.name:'—')} · ${st.icon} ${st.label}${x.e.locked?' · 🔒':''}</span></span></button>`;}).join(''):'<div class="empty">Na tento den není naplánovaná žádná operace.</div>'}
+  </div>`;
+}
+/* ---------- hlavní pohled ---------- */
+function vProdGantt(el){
+  prodEnsure();ganttInitDates();
+  const canEdit=can('vyrobaPlan');
+  const days=ganttRangeDays(),pxH=ganttPxH(),labelW=172;
+  const rangeStart=gT(ganttStartDate),rangeEnd=rangeStart+days*86400000,totalW=days*24*pxH;
+  const groups=ganttRows();
+  const side=ganttSideGroups();
+  const nowMs=Date.now();
+  const blkHtml=(po,e,pIdx)=>{
+    const s=gT(e.start),en=gT(e.end);if(en<=rangeStart||s>=rangeEnd)return '';
+    const x=Math.max(0,(s-rangeStart)/3600000*pxH),w=Math.max(14,(Math.min(en,rangeEnd)-Math.max(s,rangeStart))/3600000*pxH-2);
+    const st=ganttBlockState(po,e);
+    const pct=po.qtyPlanned?Math.round(poQtyMade(po)/po.qtyPlanned*100):0;
+    const setupW=e.setupMin&&e.durMin?Math.min(65,Math.round(e.setupMin/e.durMin*100)):0;
+    return `<div class="gtBlk gt-${st.key} ${ganttSel&&ganttSel.poId===po.id&&ganttSel.pIdx===pIdx?'sel':''}" style="left:${x}px;width:${w}px" data-po="${po.id}" data-pidx="${pIdx}"
+      onmousedown="ganttBlkDown(event,'${po.id}',${pIdx})" ondblclick="prodOrderDlg('${po.id}')"
+      title="${esc(po.number+' · '+e.name+' · '+fmtDateTime(e.start)+' → '+fmtDateTime(e.end)+' · '+st.label+(e.setupMin?' · přestavba+sanitace '+gFmtDur(e.setupMin):''))}">
+      ${setupW?`<span class="gtSetup" style="width:${setupW}%"></span>`:''}
+      <span class="gtBlkTx">${st.icon} ${esc(po.number)} · ${esc(prodName(po.productId))}${e.locked?' 🔒':''}</span>
+      <span class="gtBlkSub">${gHM(s)}–${gHM(en)} · ${st.label} · ${pct} % hotovo</span>
+      ${e.kind!=='sanit'?`<span class="gtRes" onmousedown="ganttBlkDown(event,'${po.id}',${pIdx},'resize')"></span>`:''}
+    </div>`;
+  };
+  let headCells='',gridCols='';
+  for(let d=0;d<days;d++){
+    const ms=rangeStart+d*86400000;const dt=new Date(ms);const dow=dt.getDay();
+    const wd=['ne','po','út','st','čt','pá','so'][dow];
+    headCells+=`<div class="gtDayCell" style="left:${d*24*pxH}px;width:${24*pxH}px"><b>${dt.getDate()}. ${dt.getMonth()+1}.</b> ${wd}${ganttRange==='den'?'':''}</div>`;
+    if(ganttRange==='den'){for(let h=0;h<24;h++)gridCols+=`<div class="gtDayCell" style="left:${h*pxH}px;width:${pxH}px;top:22px;font-size:10px;border-left:1px solid var(--line)">${h}:00</div>`;}
+  }
+  const rowsHtml=groups.map(g=>{
+    let h=`<div class="gtGrpRow"><div class="gtLab">🏭 ${esc(g.name)}${g.section?'<div class="gtLabSub">'+esc(g.section)+'</div>':''}</div><div style="flex:1"></div></div>`;
+    g.machines.forEach(m=>{
+      const down=ganttMachineDown(m);
+      let cells='';
+      for(let d=0;d<days;d++){const ms=rangeStart+d*86400000;const dow=new Date(ms).getDay();
+        if(dow===0||dow===6)cells+=`<div class="gtWe" style="left:${d*24*pxH}px;width:${24*pxH}px"></div>`;
+        if(gS(ms).slice(0,10)===today())cells+=`<div class="gtTodayCol" style="left:${d*24*pxH}px;width:${24*pxH}px"></div>`;}
+      let blks='';
+      (DB.prodOrders||[]).forEach(po=>{ganttPlan(po).forEach((e,pIdx)=>{if(e.machineId===m.id)blks+=blkHtml(po,e,pIdx);});});
+      h+=`<div class="gtRow" data-mid="${m.id}"><div class="gtLab"><b>${esc(m.name)}</b> ${machineStatusPill(m)}<div class="gtLabSub">${esc(m.koje||'bez koje')}${m.perfNominal?' · '+fmt(m.perfNominal)+' ks/h':''}</div></div>
+      <div class="gtLane" data-mid="${m.id}" style="width:${totalW}px">${cells}${down?`<div class="gtDownBand" style="left:0;width:${totalW}px"></div><span class="gtDownLab" style="left:8px">⛔ ${esc(m.status||'Odstávka')} – stroj nelze plánovat</span>`:''}${blks}</div></div>`;
+    });
+    return h;
+  }).join('');
+  const sideHtml=
+    (side.ohrozene.length?`<div class="gtGrpT">🔴 Ohrožené termínem (${side.ohrozene.length})</div>`+side.ohrozene.map(po=>ganttCardHtml(po,'bad')).join(''):'')+
+    (side.kvalita.length?`<div class="gtGrpT">⛔ Čeká na kvalitu (${side.kvalita.length})</div>`+side.kvalita.map(po=>ganttCardHtml(po,'bad')).join(''):'')+
+    (side.material.length?`<div class="gtGrpT">📦 Čeká na materiál (${side.material.length})</div>`+side.material.map(po=>ganttCardHtml(po,'warn')).join(''):'')+
+    (side.cast.length?`<div class="gtGrpT">🧩 Částečně naplánované (${side.cast.length})</div>`+side.cast.map(po=>ganttCardHtml(po,'')).join(''):'')+
+    (side.nenaplanovane.length?`<div class="gtGrpT">🗓 Nenaplánované (${side.nenaplanovane.length})</div>`+side.nenaplanovane.map(po=>ganttCardHtml(po,'')).join(''):'');
+  el.innerHTML=`<h2>🗓 Plánovací nástěnka výroby</h2>
+  <p style="color:var(--mut)">Interaktivní plán výroby (Gantt): řádky jsou stroje v kójích, bloky jsou naplánované operace výrobních zakázek. ${canEdit?'Blok přesunete <b>tažením myší</b> (i na jiný stroj), délku měníte <b>tažením pravé hrany</b>; zakázku z levého panelu přetáhněte na plochu, nebo ji naplánujte tlačítkem. Každý přesun projde kontrolou kolizí, odstávek, návazností, kapacity kóje a alergenových sanitací – neplatný přesun se zamítne s důvodem a návrhem náhradního termínu.':'Plán mění jen uživatelé s právem „Výroba – upravovat plán“. Dvojklik na blok otevře kartu zakázky.'} <b>Naplánování není uvolnění do výroby</b> – dál platí tvrdá brána skladu (v28).</p>
+  <div class="gtWrap">
+    <div class="gtSide"><h3>📥 K naplánování</h3>
+    ${sideHtml||'<div class="empty">Všechny otevřené výrobní zakázky mají kompletní plán. 🎉</div>'}
+    </div>
+    <div class="gtMain">
+      <div class="gtTools">
+        <span class="gtSeg">${[['den','Den'],['d3','3 dny'],['tyden','Týden'],['d14','2 týdny']].map(([k,l])=>`<button class="${ganttRange===k?'active':''}" onclick="ganttSetRange('${k}')">${l}</button>`).join('')}</span>
+        <button class="btn small sec" onclick="ganttShift(-1)">‹</button>
+        <button class="btn small sec" onclick="ganttGoToday()">Dnes</button>
+        <button class="btn small sec" onclick="ganttShift(1)">›</button>
+        <b>${esc(fmtDate(ganttStartDate))} – ${esc(fmtDate(gAddDaysStr(ganttStartDate,days-1)))}</b>
+        <button class="btn small sec" onclick="ganttUndoLast()" ${ganttUndoStack.length?'':'disabled'}>↩ Zpět (${ganttUndoStack.length})</button>
+      </div>
+      ${groups.length?`<div class="gtScroll" ondragover="event.preventDefault()" ondrop="ganttBoardDrop(event)"><div class="gtBoard" id="gtBoard" style="width:${labelW+totalW}px">
+        <div class="gtRow head"><div class="gtLab">Stroj / čas</div><div class="gtLane" style="width:${totalW}px;height:${ganttRange==='den'?44:24}px">${headCells}${gridCols}</div></div>
+        ${rowsHtml}
+        ${nowMs>=rangeStart&&nowMs<rangeEnd?`<div class="gtNow" style="left:${labelW+(nowMs-rangeStart)/3600000*pxH}px"></div>`:''}
+      </div></div>
+      <div class="gtLegend"><span style="background:#cfe4f7">🗓 Plán</span><span style="background:#cdeeda">▶ Ve výrobě</span><span style="background:#dfe5ec">✓ Hotovo</span><span style="background:#fdf0b8">📦 Čeká na materiál</span><span style="background:#e4dcf7">🧼 Sanitace</span><span>↔ šrafovaný začátek bloku = přestavba + sanitace</span><span>🔒 uzamčený blok</span><span style="background:#f6e3de;color:#9c1f14">⛔ stroj mimo provoz</span></div>`
+      :'<div class="empty">Zatím nejsou založené žádné stroje – založte je v pohledu „Zařízení a technologie". Nástěnka pak ukáže řádky strojů podle kójí.</div>'}
+    </div>
+    ${ganttPanelHtml()}
+  </div>
+  ${ganttAgendaHtml()}`;
+}
+/* ---------- plán zakázky na její kartě (prodOrderDlg) ---------- */
+function poPlanHtml(po){
+  const plan=(po.planOps||[]).slice().sort((a,b)=>gT(a.start)-gT(b.start));
+  if(!plan.length)return '<p style="color:var(--mut)">Zatím nenaplánováno – naplánujte zakázku na 🗓 Plánovací nástěnce (modul Výroba).</p>';
+  return table(['Operace / blok','Stroj','Od','Do','Stav'],plan.map(e=>{const m=machineById(e.machineId);const st=ganttBlockState(po,e);return `<tr><td>${e.kind==='sanit'?'🧼 ':'🗓 '}${esc(e.name)}${e.locked?' 🔒':''}</td><td>${esc(m?m.name:'—')}</td><td>${esc(fmtDateTime(e.start))}</td><td>${esc(fmtDateTime(e.end))}</td><td>${st.icon} ${esc(st.label)}</td></tr>`;}).join(''));
+}
+
 /* ---------- pohled: Výrobní zakázky ---------- */
 function vProdZakazky(el){
   prodEnsure();
@@ -7024,6 +7694,8 @@ function prodOrderDlg(id){
   ${table(['Materiál','Potřeba','K dispozici','Chybí','Stav'],b.lines.map(l=>{const m=mat(l.materialId);return `<tr><td>${esc(m?m.name:l.materialId)}</td><td class="num">${fmt(l.need)} ${esc(m?m.unit:'')}</td><td class="num">${fmt(l.avail)}</td><td class="num">${fmt(l.missing)}</td><td>${l.ok?'<span class="pill ok">OK</span>':'<span class="pill bad">chybí</span>'}</td></tr>`;}).join(''))}`}
   <h4 style="margin-top:16px">🏭 Potvrzení skladu (tvrdá brána do výroby)</h4>
   ${whHtml}
+  <h4 style="margin-top:16px">🗓 Výrobní plán (plánovací nástěnka)</h4>
+  ${poPlanHtml(po)}
   <h4 style="margin-top:16px">✅ Checklist uvolnění linky (předvýrobní kontrola)</h4>
   ${c.items.map((it,i)=>`<label style="font-weight:400;display:block;margin:3px 0"><input type="checkbox" ${it.done?'checked':''} ${canEdit?'':'disabled'} onchange="poChecklistToggle('${po.id}',${i},this.checked)" style="width:auto;min-height:0"> ${esc(it.label)}</label>`).join('')}
   ${c.signedBy?`<p>✍️ Podepsáno: <b>${esc(prodUserName(c.signedBy))}</b>, ${esc(fmtDateTime(c.signedAt))}.</p>`:`<p style="color:var(--mut)">Zatím nepodepsáno.${c.items.every(i=>i.done)?' Všechny body jsou splněné – odpovědná osoba může podepsat:':' Pro podpis musí být splněné všechny body.'}</p>${canEdit&&c.items.every(i=>i.done)?`<div class="row"><button class="btn" onclick="poChecklistSign('${po.id}')">✍️ Podepsat checklist (odpovědná osoba)</button></div>`:''}`}
