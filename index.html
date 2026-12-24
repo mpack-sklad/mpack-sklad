@@ -655,6 +655,11 @@ td.acts .actsBtn{display:none}
  .gtWrap{display:none}
  .gtAgenda{display:block}
 }
+
+/* ===== v30: QMS rozšíření (průběžné/výstupní kontroly, gramáž, vzorky, dohledatelnost, reklamace, audity, hygiena) ===== */
+.poChk{display:inline-flex;align-items:center;gap:6px;margin:2px 10px 2px 0;font-size:14px}
+.trStep{border-left:4px solid var(--acc);background:var(--accTint);border-radius:8px;padding:10px 12px;margin:10px 0}
+.qcRecur td{background:#dceefc}
 </style>
 </head>
 <body>
@@ -696,6 +701,7 @@ const ORDER_STATES=['Rozpracovaná','Ke schválení','Objednáno','Potvrzeno','N
 const SUPPLIER_DEFAULTS={company:'M-pack, s. r. o.',address:'Jabloňová 784/26, 360 17 Karlovy Vary 17, Česká republika',addressShort:'Jabloňová 26/784, 360 17 Karlovy Vary',ico:'48364487',dic:'CZ48364487',phone:'+420 353 826 944',email:'info@mpack.cz',web:'www.mpack.cz'};
 const PROD_PHASES_DEFAULT=['Čeká na zařazení','Příprava materiálu','Ve výrobě','Kompletace','Kontrola kvality','K expedici','Hotovo']; /* výrobní fáze plánu výroby (v20) */
 const QC_CHECKLIST_DEFAULT=['Čistota pracoviště','Sanitace provedena a ověřena','Kontrola alergenů','Správná surovina a šarže','Správná fólie / sáček','Správná etiketa a grafika','Nastavené datum minimální trvanlivosti','Nastavené číslo šarže','Kontrola váhy a měřidel','Kontrola detektoru kovů dle předpisu','Schválení prvního výrobku']; /* v27 (QMS): výchozí předvýrobní checklist uvolnění linky – 11 bodů z konceptu kontroly kvality; sada se upravuje v Nastavení výroby, zakázka si při založení bere její kopii */
+const QC_FINAL_CHECKLIST_DEFAULT=['Kompletní a správný výrobek dle specifikace','Správná gramáž / hmotnost','Správná etiketa, šarže a datum minimální trvanlivosti','Neporušený obal, správné uzavření','Vizuální kontrola vzhledu a čistoty','Kontrola detektoru kovů / cizích předmětů','Správné balení a značení palety','Vzorek odebrán (retenční / laboratorní)']; /* v30: výchozí sada výstupní kontroly – zakázka bez jejího výsledku OK nepřejde do stavu Hotová; sada se upravuje v Nastavení výroby */
 const EMP_POSITIONS_DEFAULT=['Operátor výroby','Mistr výroby','Vedoucí výroby','Kontrolor kvality','Skladník','Údržbář','Technolog','Obchodník','Ostatní']; /* v27: číselník pracovních pozic – upravitelný v Nastavení výroby */
 const DOWNTIME_REASONS_DEFAULT=['Čekání na materiál','Porucha stroje','Přestavba','Sanitace','Chybí obsluha','Kontrola kvality','Plánovaná odstávka','Jiné']; /* v27: číselník důvodů prostojů – upravitelný v Nastavení výroby */
 const WORKLOG_TYPES=['výroba','přestavba','sanitace','prostoj','školení','manipulace','čekání','porucha','údržba']; /* v27: typy činností zaměstnanců; produktivní = jen „výroba" */
@@ -733,14 +739,15 @@ function fixSettings(s){s=s||(typeof DB!=='undefined'&&DB.settings);if(!s)return
   if(!s.rackCustMap||typeof s.rackCustMap!=='object'||Array.isArray(s.rackCustMap))s.rackCustMap={}; /* mapování názvů zákazníků v regálech: klíč = foldStr(původní zápis), hodnota = jednotný název; původní záznamy se NEPŘEPISUJÍ, mapování jde kdykoliv zrušit */
   if(!s.moduleDirectorOnly||typeof s.moduleDirectorOnly!=='object'||Array.isArray(s.moduleDirectorOnly))s.moduleDirectorOnly={}; /* v27: moduly zapnuté jen pro ředitele */
   if(typeof s.moduleDirectorOnly.vyroba!=='boolean')s.moduleDirectorOnly.vyroba=true; /* Výroba se od 24. 12. 2026 připravuje jen pro ředitele */
-  if(!Array.isArray(s.qcChecklist)||!s.qcChecklist.length)s.qcChecklist=QC_CHECKLIST_DEFAULT.slice(); /* v27: předvýrobní checklist uvolnění linky (QMS) – upravitelný v Nastavení výroby */
+  if(!Array.isArray(s.qcChecklist)||!s.qcChecklist.length)s.qcChecklist=QC_CHECKLIST_DEFAULT.slice();
+  if(!Array.isArray(s.qcFinalChecklist)||!s.qcFinalChecklist.length)s.qcFinalChecklist=QC_FINAL_CHECKLIST_DEFAULT.slice(); /* v30: sada výstupní kontroly */ /* v27: předvýrobní checklist uvolnění linky (QMS) – upravitelný v Nastavení výroby */
   if(!Array.isArray(s.empPositions)||!s.empPositions.length)s.empPositions=EMP_POSITIONS_DEFAULT.slice(); /* v27: číselník pracovních pozic */
   if(!Array.isArray(s.downtimeReasons)||!s.downtimeReasons.length)s.downtimeReasons=DOWNTIME_REASONS_DEFAULT.slice(); /* v27: číselník důvodů prostojů */
   if(typeof s.receiptRequirePhoto!=='boolean')s.receiptRequirePhoto=true; /* v23 (bod 30): povinnost kroku Fotodokumentace v průvodci příjmu – nastavuje administrátor */
   if(typeof s.receiptRequireLabels!=='boolean')s.receiptRequireLabels=true; /* v23 (bod 30): povinnost kroku QR etikety v průvodci příjmu */
 }
 function emptyDB(){return {settings:Object.assign({},SUPPLIER_DEFAULTS,{tolerance:5,worker:'',modules:{sklad:true,kalkulant:false,vyroba:false,office:false,kalendar:false}}),
- materials:[],suppliers:[],positions:[],centers:[],products:[],boms:[],orders:[],jobs:[],lots:[],receipts:[],issues:[],consumptions:[],reservations:[],dispatches:[],customers:[],audit:[],auditArchive:[],documents:[],sales:null,seedImport:null,seedWarehouses:null,warehouses:[],rackPositions:[],rackStock:[],rackMoves:[],seedPositions:null,transfers:[],workplaces:[],machines:[],prodRecords:[],prodOrders:[],nonconformities:[],sections:[],employees:[],workLogs:[],inventories:[],seq:{order:0,job:0,receipt:0,issue:0,dispatch:0,transfer:0,inv:0,prodOrder:0,nc:0}};}
+ materials:[],suppliers:[],positions:[],centers:[],products:[],boms:[],orders:[],jobs:[],lots:[],receipts:[],issues:[],consumptions:[],reservations:[],dispatches:[],customers:[],audit:[],auditArchive:[],documents:[],sales:null,seedImport:null,seedWarehouses:null,warehouses:[],rackPositions:[],rackStock:[],rackMoves:[],seedPositions:null,transfers:[],workplaces:[],machines:[],prodRecords:[],prodOrders:[],nonconformities:[],sections:[],employees:[],workLogs:[],inventories:[],qmsSamples:[],complaints:[],qmsAudits:[],qmsDocs:[],sanPlan:[],sanLogs:[],swabs:[],dddLog:[],chemicals:[],seq:{order:0,job:0,receipt:0,issue:0,dispatch:0,transfer:0,inv:0,prodOrder:0,nc:0,sample:0,complaint:0,qmsAudit:0}};}
 function loadCache(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.settings){const db=Object.assign(emptyDB(),d);fixSettings(db.settings);return db;}}catch(e){}return emptyDB();}
 let DB=emptyDB();
 function save(){
@@ -6190,11 +6197,23 @@ function prodEnsure(){
   if(!Array.isArray(DB.prodRecords))DB.prodRecords=[];
   if(!Array.isArray(DB.prodOrders))DB.prodOrders=[]; /* v27: výrobní zakázky s životním cyklem */
   if(!Array.isArray(DB.nonconformities))DB.nonconformities=[]; /* v27 (QMS): neshody */
+  if(!Array.isArray(DB.qmsSamples))DB.qmsSamples=[]; /* v30 (QMS): vzorky a laboratorní rozbory */
+  if(!Array.isArray(DB.complaints))DB.complaints=[]; /* v30 (QMS): reklamace zákazníků */
+  if(!Array.isArray(DB.qmsAudits))DB.qmsAudits=[]; /* v30 (QMS): audity */
+  if(!Array.isArray(DB.qmsDocs))DB.qmsDocs=[]; /* v30 (QMS): registr řízených dokumentů (DB.documents patří firemním souborům) */
+  if(!Array.isArray(DB.sanPlan))DB.sanPlan=[]; /* v30 (QMS): sanitační plán */
+  if(!Array.isArray(DB.sanLogs))DB.sanLogs=[]; /* v30 (QMS): záznamy provedení sanitace */
+  if(!Array.isArray(DB.swabs))DB.swabs=[]; /* v30 (QMS): stěry */
+  if(!Array.isArray(DB.dddLog))DB.dddLog=[]; /* v30 (QMS): DDD zásahy */
+  if(!Array.isArray(DB.chemicals))DB.chemicals=[]; /* v30 (QMS): chemické prostředky */
   if(!Array.isArray(DB.sections))DB.sections=[]; /* v27: úseky závodu (hierarchie úsek → koje → zařízení) */
   if(!Array.isArray(DB.employees))DB.employees=[]; /* v27: základní karty zaměstnanců */
   if(!Array.isArray(DB.workLogs))DB.workLogs=[]; /* v27: záznamy činností a prostojů */
   if(!DB.seq)DB.seq={};
   if(typeof DB.seq.prodOrder!=='number')DB.seq.prodOrder=0;
+  if(typeof DB.seq.sample!=='number')DB.seq.sample=0; /* v30 */
+  if(typeof DB.seq.complaint!=='number')DB.seq.complaint=0; /* v30 */
+  if(typeof DB.seq.qmsAudit!=='number')DB.seq.qmsAudit=0; /* v30 */
   if(typeof DB.seq.nc!=='number')DB.seq.nc=0;
 }
 function prodPhases(){const p=DB.settings&&DB.settings.prodPhases;return (Array.isArray(p)&&p.length)?p:PROD_PHASES_DEFAULT;}
@@ -6291,14 +6310,14 @@ function prodFlowHtml(j){
   return '<div class="tl">'+list.slice().reverse().map(a=>`<div class="tlItem"><span class="tlIco">🏭</span><div class="tlWhen">${esc(fmtDateTime(a.ts))} · ${esc(auditAuthorLabel(a))}</div><div class="tlDesc">${esc(a.summary)}</div></div>`).join('')+'</div>';
 }
 /* ================= NAVIGACE MODULU VÝROBA ================= */
-const P_VIEWS=[['pprehled','📊 Přehled výroby'],['pzakazky','🏭 Výrobní zakázky'],['pplan','🗂️ Fázová nástěnka'],['pgantt','🗓 Plánovací nástěnka'],['ptyden','🗓️ Časový přehled'],['pkoje','🔥 Koje a struktura závodu'],['pstroje','⚙️ Zařízení a technologie'],['pvyrobky','🧪 Výrobky a technologie'],['pzamestnanci','👥 Zaměstnanci a kvalifikace'],['pcinnosti','⏱️ Činnosti a prostoje'],['pkalkulacka','🧮 Kapacitní kalkulačka'],['pkvalita','✅ Kvalita (QMS)'],['pnastaveni','🧰 Nastavení výroby']]; /* v27: nové pohledy základu výroby + QMS + zaměstnanci/činnosti */
+const P_VIEWS=[['pprehled','📊 Přehled výroby'],['pzakazky','🏭 Výrobní zakázky'],['pplan','🗂️ Fázová nástěnka'],['pgantt','🗓 Plánovací nástěnka'],['ptyden','🗓️ Časový přehled'],['pkoje','🔥 Koje a struktura závodu'],['pstroje','⚙️ Zařízení a technologie'],['pvyrobky','🧪 Výrobky a technologie'],['pzamestnanci','👥 Zaměstnanci a kvalifikace'],['pcinnosti','⏱️ Činnosti a prostoje'],['pkalkulacka','🧮 Kapacitní kalkulačka'],['pkvalita','✅ Kvalita (QMS)'],['pdohled','🧬 Dohledatelnost'],['pnastaveni','🧰 Nastavení výroby']]; /* v27: nové pohledy základu výroby + QMS + zaměstnanci/činnosti */
 let pview='pprehled';
 let prodFKoje='',prodFMachine='',prodFResp='',prodFCust='',prodFLate=false,prodFUnplanned=false;
 function pgo(v){pview=v;const nv=document.getElementById('mainNav');if(nv)nv.classList.remove('open');render();}
 function renderVyroba(appEl){
   prodEnsure();prodUsersLoad();
   document.getElementById('mainNav').innerHTML='<div class="navHead">Modul Výroba</div>'+P_VIEWS.map(([k,l])=>`<button data-k="${k}" class="${pview===k?'active':''}" onclick="pgo('${k}')">${l}</button>`).join('')+'<button id="navMore" onclick="toggleNavMore()">☰ Více</button>';
-  const fn={pprehled:vProdPrehled,pzakazky:vProdZakazky,pplan:vProdPlan,pgantt:vProdGantt,ptyden:vProdTyden,pkoje:vProdKoje,pstroje:vProdStroje,pvyrobky:vProdVyrobky,pzamestnanci:vProdZamestnanci,pcinnosti:vProdCinnosti,pkalkulacka:vProdKalkulacka,pkvalita:vProdKvalita,pnastaveni:vProdNastaveni}[pview]||vProdPrehled;
+  const fn={pprehled:vProdPrehled,pzakazky:vProdZakazky,pplan:vProdPlan,pgantt:vProdGantt,ptyden:vProdTyden,pkoje:vProdKoje,pstroje:vProdStroje,pvyrobky:vProdVyrobky,pzamestnanci:vProdZamestnanci,pcinnosti:vProdCinnosti,pkalkulacka:vProdKalkulacka,pkvalita:vProdKvalita,pdohled:vProdTrace,pnastaveni:vProdNastaveni}[pview]||vProdPrehled;
   appEl.innerHTML='';fn(appEl);
 }
 function prodFilteredJobs(){
@@ -6612,6 +6631,10 @@ function vProdNastaveni(el){
   <div class="row"><div style="flex:1"><label>Pracovní pozice (jedna na řádek)</label><textarea id="pv_pos" rows="6">${esc((DB.settings.empPositions||[]).join('\n'))}</textarea></div>
   <div style="flex:1"><label>Důvody prostojů (jeden na řádek)</label><textarea id="pv_down" rows="6">${esc((DB.settings.downtimeReasons||[]).join('\n'))}</textarea></div></div>
   <br><button class="btn" onclick="prodListsSaveFrom('pv_pos','pv_down','pv_lists_msg')">Uložit číselníky</button> <span class="okmsg" id="pv_lists_msg"></span></div>
+  <div class="card"><h3>🏁 Výstupní kontrola (QMS)</h3>
+  <p style="color:var(--mut)">Sada kontrolních bodů výstupní kontroly. Výrobní zakázka smí přejít do stavu „Hotová“ až po uzavření výstupní kontroly s výsledkem OK; ředitel může při NOK uvolnit jen s povinným důvodem (rozhodnutí kvality – materiálová brána skladu tím není dotčena). Jeden bod na řádek. Změna sady se projeví u <b>nově zakládaných</b> zakázek.</p>
+  <textarea id="pv_qcfinal" rows="8">${esc(qcFinalTemplate().join('\n'))}</textarea>
+  <br><button class="btn" onclick="qcFinalSaveFrom('pv_qcfinal','pv_qcfinalmsg')">Uložit výstupní kontrolu</button> <span class="okmsg" id="pv_qcfinalmsg"></span></div>
   <div class="card"><h3>Výrobní dokumenty – další krok</h3>
   <p style="color:var(--mut)">Digitální formuláře <b>Výrobní předpis</b> (DOK-008 Příloha 4), <b>Výrobní záznam</b> a <b>Kontrola při výrobě</b> (QSK-041 příloha 8) se ke každé zakázce doplní v dalším kroku modulu – včetně předvyplnění koje a stroje z plánu zakázky, tisku a exportu do Excelu v původní podobě vzorů. Do té doby se vyplňují mimo systém; plán výroby, odpovědné osoby a výrobní data (skutečnost) už běží a skutečnost se propisuje do kalkulací.</p></div>`;
 }
@@ -6967,8 +6990,18 @@ function prodOrderSetStatus(poId,target,opts){
     if(chkW.state!=='valid')return {err:'Do výroby nelze přejít: '+(chkW.state==='none'?'chybí potvrzení skladu.':'potvrzení skladu pozbylo platnosti – '+chkW.reasons.join(' '))+' Sklad musí zakázku znovu potvrdit ve frontě „Potvrzení pro výrobu".'};
     if(!poChecklistComplete(po))return {err:'Do výroby nelze přejít: předvýrobní checklist uvolnění linky není kompletně splněný a podepsaný odpovědnou osobou.'};
   }
+  if(target==='Hotová'){ /* v30: brána výstupní kontroly – bez výsledku OK (nebo ředitelského uvolnění při NOK s povinným důvodem) zakázka do Hotová nepřejde; materiálová brána v28 tím není dotčena */
+    const fc=poFinalCheck(po);
+    if(fc.result!=='OK'&&!(fc.result==='NOK'&&fc.overrideReason)){
+      if(!opts.finalReason)return {err:'Zakázka nemá uzavřenou výstupní kontrolu s výsledkem OK – do stavu „Hotová" nepřejde. Zapište výstupní kontrolu na kartě zakázky (sekce Kvalita zakázky).'};
+      if(!isDirectorUser())return {err:'Uvolnit zakázku do stavu „Hotová" při NOK výstupní kontrole smí jen ředitel, a jen s povinným důvodem.'};
+      fc.result='NOK';fc.by=currentUserEmail();fc.at=new Date().toISOString();fc.overrideReason=opts.finalReason;
+      auditLog('Kvalita','uvolnil',po.number,'Ředitel uvolnil zakázku do stavu Hotová i bez OK výstupní kontroly (NOK). Povinný důvod: '+opts.finalReason,po.id);
+    }
+  }
   const old=po.status;po.status=target;
-  if(target==='Schválená')po.partial=null; /* v28: částečné uvolnění neexistuje – případný historický záznam z v27 se uvolněním podle nových pravidel maže */
+  if(target==='Schválená')po.partial=null;
+  if(target==='Ve výrobě'&&!po.prodStartedAt)po.prodStartedAt=new Date().toISOString(); /* v30: čas zahájení výroby – od něj se generují intervalové kontrolní úkoly */ /* v28: částečné uvolnění neexistuje – případný historický záznam z v27 se uvolněním podle nových pravidel maže */
   const j=jobById(po.jobId);const phaseMap={'Ve výrobě':'Ve výrobě','Kontrola kvality':'Kontrola kvality','Hotová':'Hotovo','Expedice':'K expedici'};
   if(j&&phaseMap[target]&&prodPhases().includes(phaseMap[target]))j.prodPhase=phaseMap[target];
   auditLog('Výroba','upravil',po.number,'Stav výrobní zakázky: '+old+' → '+target+(target==='Schválená'?' (uvolněno s platným potvrzením skladu – bilance 100 % dle soupisky; potvrzení: '+(po.whConfirm?prodUserName(po.whConfirm.by)+', '+fmtDateTime(po.whConfirm.at):'')+')':'')+'.',po.id);
@@ -6977,6 +7010,17 @@ function prodOrderSetStatus(poId,target,opts){
 }
 function poStatusGo(poId,target){
   if(!guard('vyrobaPlan'))return;
+  if(target==='Hotová'){ /* v30: řediteli nabídnout uvolnění při NOK výstupní kontroly – jen s povinným důvodem */
+    const po=prodOrderById(poId);const fc=po?poFinalCheck(po):null;
+    if(po&&fc&&fc.result!=='OK'&&!(fc.result==='NOK'&&fc.overrideReason)){
+      if(!isDirectorUser()){alert('Zakázka nemá uzavřenou výstupní kontrolu s výsledkem OK – do stavu „Hotová" nepřejde. Zapište výstupní kontrolu na kartě zakázky (sekce Kvalita zakázky).');return;}
+      const reason=prompt('Výstupní kontrola není uzavřena s výsledkem OK. Jako ředitel můžete zakázku uvolnit do stavu „Hotová" jen s povinným důvodem (zapíše se do historie):');
+      if(!reason||!reason.trim())return;
+      const r=prodOrderSetStatus(poId,target,{finalReason:reason.trim()});
+      if(r.err){alert(r.err);return;}
+      prodOrderDlg(poId);return;
+    }
+  }
   const r=prodOrderSetStatus(poId,target);
   if(r.err){alert(r.err);return;}
   prodOrderDlg(poId);
@@ -7702,6 +7746,7 @@ function prodOrderDlg(id){
   <h4 style="margin-top:16px">👥 Obsazení zakázky (kvalifikace se ověřuje)</h4>
   ${(po.assignments||[]).length?table(['Zaměstnanec','Stroj / zařízení','Kvalifikace',''],(po.assignments||[]).map((a,i)=>{const e=empById(a.employeeId);const lv=e?qualOf(e,a.deviceId):'bez';return `<tr><td>${esc(a.employeeId?empName(a.employeeId):'—')}</td><td>${esc(machineById(a.deviceId)?machineById(a.deviceId).name:'—')}</td><td>${lv==='proskolen'?'<span class="pill ok">proškolen</span>':(lv==='zacvik'?'<span class="pill warn">v zácviku'+(a.reason?' – důvod: '+esc(a.reason):'')+'</span>':'<span class="pill bad">bez oprávnění'+(a.reason?' – důvod: '+esc(a.reason):'')+'</span>')}</td><td>${canEdit?`<button class="btn small danger" onclick="poAssignDel('${po.id}',${i})">✕</button>`:''}</td></tr>`;}).join('')):'<p style="color:var(--mut)">Zatím nikdo nepřiřazen.</p>'}
   ${canEdit?`<div class="row"><button class="btn sec" onclick="poAssignDlg('${po.id}')">＋ Přidělit zaměstnance ke stroji…</button></div>`:''}
+  ${poQmsHtml(po)}
   <h4 style="margin-top:16px">🕘 Historie zakázky</h4>
   ${hist.length?'<div class="tl">'+hist.slice().reverse().map(a=>`<div class="tlItem"><span class="tlIco">🏭</span><div class="tlWhen">${esc(fmtDateTime(a.ts))} · ${esc(auditAuthorLabel(a))}</div><div class="tlDesc">${esc(a.summary)}</div></div>`).join('')+'</div>':'<p style="color:var(--mut)">Zatím žádné záznamy.</p>'}
   <div class="row" style="margin-top:12px">${j?`<button class="btn sec" onclick="prodOpenJob('${j.id}')">Otevřít zakázku ve skladu</button>`:''}<button class="btn sec" onclick="document.getElementById('dlg').close()">Zavřít</button></div>`);
@@ -7838,7 +7883,7 @@ function techOpAdd(){techCollect();techDlgOps.push({name:'',machineId:'',altMach
 function techOpDel(i){techCollect();techDlgOps.splice(i,1);techOpsRender();}
 function techDlg(id){
   const p=DB.products.find(x=>x.id===id);if(!p)return;
-  techDlgProductId=id;techDlgOps=JSON.parse(JSON.stringify(p.techOps||[]));
+  techDlgProductId=id;techDlgOps=JSON.parse(JSON.stringify(p.techOps||[]));techDlgQc=JSON.parse(JSON.stringify(p.qcPlan||[])); /* v30: kontrolní plán průběžných kontrol */
   const bom=activeBom(id);
   openDlg(`<div class="rnCrumb">🧪 Výroba · výrobek a technologie</div>
   <div class="rnTitle">${esc(p.name)}</div>
@@ -7846,14 +7891,19 @@ function techDlg(id){
   <div class="row">
     <div><label>Varianta</label><input id="tp_variant" value="${esc(p.variant||'')}" placeholder="např. sladký / slaný"></div>
     <div><label>Gramáž / hmotnost (g)</label><input id="tp_weight" type="number" step="any" min="0" value="${p.weight||''}"></div>
+    <div><label>Tolerance gramáže ± (g)</label><input id="tp_wtol" type="number" step="any" min="0" value="${p.weightTolG||''}" placeholder="např. 2"></div>
     <div style="flex:2"><label>Alergenový profil výrobku</label><input id="tp_allergens" value="${esc(p.allergens||'')}" placeholder="např. lepek, ořechy; může obsahovat stopy mléka"></div>
   </div>
   <h4>Technologický postup – operace v pořadí</h4>
   <datalist id="opLibList">${CALC_OP_LIBRARY.map(o=>`<option value="${esc(o)}">`).join('')}</datalist>
   <div id="techOpsBox"></div>
   <div class="row"><button type="button" class="btn sec" onclick="techOpAdd()">＋ Přidat operaci</button></div>
+  <h4>Kontrolní plán průběžných kontrol (QMS)</h4>
+  <p style="color:var(--mut)">Kontrolní body pro zakázky ve stavu „Ve výrobě" – systém z nich generuje kontrolní úkoly (interval od zahájení výroby / při události / začátek a konec). Kritická kontrola s výsledkem NOK po potvrzení zablokuje zakázku. Bod „vyžaduje měřidlo" = měřidlo s prošlou kalibrací aplikace odmítne.</p>
+  <div id="techq_rows"></div>
+  <div class="row"><button type="button" class="btn sec" onclick="techQcAdd()">＋ Přidat kontrolní bod</button></div>
   <div class="row" style="margin-top:12px"><button class="btn" onclick="techSave()">Uložit výrobek a technologii</button></div>`);
-  techOpsRender();
+  techOpsRender();techQcRender(); /* v30 */
 }
 function techSave(){
   if(!guard('vyrobaPlan'))return;
@@ -7862,6 +7912,7 @@ function techSave(){
   const g=id=>{const e=document.getElementById(id);return e?e.value:'';};
   p.variant=g('tp_variant').trim();p.weight=+g('tp_weight')||0;p.allergens=g('tp_allergens').trim();
   p.techOps=techDlgOps.filter(op=>op.name);
+  techQcCollect();p.qcPlan=techDlgQc;p.weightTolG=+g('tp_wtol')||0; /* v30: kontrolní plán + tolerance gramáže */
   auditLog('Výroba','upravil',p.name,'Výrobek a technologie upraveny: varianta '+(p.variant||'—')+', gramáž '+(p.weight?fmt(p.weight)+' g':'—')+', alergeny '+(p.allergens||'—')+', operací '+p.techOps.length+(p.techOps.length?' ('+p.techOps.map(o=>o.name).join(' → ')+')':'')+'.',p.id);
   save();document.getElementById('dlg').close();render();
 }
@@ -7869,7 +7920,7 @@ function vProdVyrobky(el){
   prodEnsure();
   el.innerHTML=`<h2>Výrobky a technologie</h2>
   <p style="color:var(--mut)">Výrobky se zakládají ve skladu (Kusovníky); tady se k nim doplňuje technologický postup (operace, stroje, normy, kontrolní body) a alergenový profil. Kusovník ze skladu určuje materiálovou bilanci výrobních zakázek.</p>
-  <div class="card">${DB.products.length?table(['Výrobek','Varianta','Gramáž','Alergeny','Operací','Kusovník',''],DB.products.map(p=>{const bom=activeBom(p.id);return `<tr><td><b>${esc(p.name)}</b>${p.sku?'<br><span style="color:var(--mut);font-size:12px">'+esc(p.sku)+'</span>':''}</td><td>${esc(p.variant||'—')}</td><td class="num">${p.weight?fmt(p.weight)+' g':'—'}</td><td>${esc(p.allergens||'—')}</td><td class="num">${(p.techOps||[]).length}</td><td>${bom?'<span class="pill ok">má kusovník</span>':'<span class="pill bad">chybí doplnit</span>'}</td><td><button class="btn small sec" onclick="techDlg('${p.id}')">Technologie…</button></td></tr>`;}).join('')):'<p style="color:var(--mut)">Zatím žádné výrobky – založte je ve skladu v sekci Kusovníky.</p>'}</div>`;
+  <div class="card">${DB.products.length?table(['Výrobek','Varianta','Gramáž','Alergeny','Operací','Kontrolní plán','Kusovník',''],DB.products.map(p=>{const bom=activeBom(p.id);return `<tr><td><b>${esc(p.name)}</b>${p.sku?'<br><span style="color:var(--mut);font-size:12px">'+esc(p.sku)+'</span>':''}</td><td>${esc(p.variant||'—')}</td><td class="num">${p.weight?fmt(p.weight)+' g':'—'}</td><td>${esc(p.allergens||'—')}</td><td class="num">${(p.techOps||[]).length}</td><td class="num">${(p.qcPlan||[]).length}</td><td>${bom?'<span class="pill ok">má kusovník</span>':'<span class="pill bad">chybí doplnit</span>'}</td><td><button class="btn small sec" onclick="techDlg('${p.id}')">Technologie…</button></td></tr>`;}).join('')):'<p style="color:var(--mut)">Zatím žádné výrobky – založte je ve skladu v sekci Kusovníky.</p>'}</div>`;
 }
 /* ---------- přehled výroby (dashboard ředitele + Command Center + kvalita) ---------- */
 function vProdPrehled(el){
@@ -7889,6 +7940,7 @@ function vProdPrehled(el){
   const ncOpen=(DB.nonconformities||[]).filter(n=>n.status!=='uzavrena');
   const blockedLots=DB.lots.filter(l=>l.qty>0&&(lotBlocked(l)||lotQcStatus(l)==='karantena'||lotQcStatus(l)==='zamitnuto'));
   const blockedOrders=pos.filter(p=>p.qcBlock);
+  const qcMissedN=qcMissedTasks().length;const qcBadSamplesN=(DB.qmsSamples||[]).filter(s=>s.verdict==='nevyhovuje').length; /* v30 */
   const signedCl=pos.filter(p=>p.checklist&&p.checklist.signedBy).length;
   const kpi=(label,val,sub)=>`<div class="card" style="flex:1;min-width:170px"><div style="color:var(--mut);font-size:13px">${label}</div><div style="font-size:26px;font-weight:700;margin:2px 0">${val}</div><div style="color:var(--mut);font-size:12.5px">${sub||''}</div></div>`;
   el.innerHTML=`<h2>Přehled výroby – Command Center ředitele</h2>
@@ -7919,10 +7971,12 @@ function vProdPrehled(el){
     ${kpi('Šarže čekající na kontrolu',fmt(qcWaiting.length),'bez schválení se nepočítají do dostupnosti')}
     ${kpi('Splněné (podepsané) checklisty',fmt(signedCl),'u výrobních zakázek')}
     ${kpi('Měřidla po kalibraci',fmt(cal.expired.length),'a do 30 dnů končí: '+fmt(cal.soon.length))}
+    ${kpi('Zmeškané průběžné kontroly',fmt(qcMissedN),'u zakázek ve výrobě')}
+    ${kpi('Nevyhovující vzorky',fmt(qcBadSamplesN),'laboratorní rozbory s výsledkem nevyhovuje')}
   </div>
   ${cal.expired.length?`<p>${cal.expired.map(m=>'<span class="pill bad">⏰ '+esc(m.name)+' – kalibrace do '+esc(fmtDate(m.calibValidTo))+'</span>').join(' ')}</p>`:''}
   ${cal.soon.length?`<p>${cal.soon.map(m=>'<span class="pill warn">⏰ '+esc(m.name)+' – kalibrace do '+esc(fmtDate(m.calibValidTo))+'</span>').join(' ')}</p>`:''}
-  <p style="color:var(--mut)">Detail: pohled „Kvalita (QMS)“. Tvrdá blokace kontrol měřidlem po kalibraci zatím není – jen hlášení (další etapa).</p></div>
+  <p style="color:var(--mut)">Detail: pohled „Kvalita (QMS)“. Měřidlo s prošlou kalibrací u kontrol, které měřidlo vyžadují, aplikace odmítne (tvrdá blokace od v30).</p></div>
   <div class="card"><h3>⏱️ Kdo je kde a na čem pracuje (živý přehled)</h3>
   ${wl.active.length?table(['Zaměstnanec','Činnost','Od','Koje','Stroj','Zakázka'],wl.active.map(w=>`<tr><td>${esc(empName(w.employeeId))}</td><td>${esc(w.type)}</td><td>${esc(w.from||'')}</td><td>${esc(w.koje||'—')}</td><td>${esc(machineById(w.deviceId)?machineById(w.deviceId).name:'—')}</td><td>${esc(w.prodOrderId?(prodOrderById(w.prodOrderId)||{}).number||'—':'—')}</td></tr>`).join('')):'<p style="color:var(--mut)">Právě teď neběží žádný záznam činnosti (záznamy se vedou v pohledu Činnosti a prostoje).</p>'}</div>`;
 }
@@ -7962,6 +8016,7 @@ function ncDlg(id){
   if(!guard('vyrobaPlan'))return;
   const n=id?ncById(id):null;
   const v=k=>n?esc(n[k]||''):'';
+  const why=i=>n&&Array.isArray(n.whys)?esc(n.whys[i]||''):'';const d8v=k=>n&&n.d8?esc(n.d8[k]||''):'';const cp=k=>n&&n.capa?esc(n.capa[k]||''):''; /* v30: 8D / 5 WHY / CAPA */
   openDlg(`<h3>${n?'Neshoda '+esc(n.number):'Nová neshoda'}</h3>
   <div class="row"><div><label>Výrobní zakázka</label><select id="nc_po"><option value="">— bez zakázky —</option>${(DB.prodOrders||[]).map(p=>`<option value="${p.id}" ${n&&n.prodOrderId===p.id?'selected':''}>${esc(p.number)} · ${esc(p.customer||'')}</option>`).join('')}</select></div>
   <div><label>Místo vzniku</label><input id="nc_place" value="${v('place')}" placeholder="stroj / pracoviště / směna"></div>
@@ -7972,6 +8027,16 @@ function ncDlg(id){
   <div style="flex:2"><label>Foto (odkaz / název souboru)</label><input id="nc_photo" value="${v('photo')}"></div>
   <div><label>Stav</label><select id="nc_status">${Object.keys(NC_STATUS_LABELS).map(k=>`<option value="${k}" ${n&&n.status===k?'selected':''}>${NC_STATUS_LABELS[k]}</option>`).join('')}</select></div></div>
   <div><label>Popis neshody *</label><input id="nc_desc" value="${v('desc')}" placeholder="co se stalo…"></div>
+  <h4 style="margin:12px 0 4px">🔍 5 WHY – řetěz příčin (nepovinné)</h4>
+  ${[0,1,2,3,4].map(i=>`<div><label>Proč? ${i+1}</label><input id="nc_why_${i}" value="${why(i)}"></div>`).join('')}
+  <h4 style="margin:12px 0 4px">📋 8D – kroky řešení (nepovinné)</h4>
+  ${[['d1','D1 – tým'],['d2','D2 – popis problému'],['d3','D3 – okamžitá opatření'],['d4','D4 – kořenová příčina'],['d5','D5 – nápravná opatření'],['d6','D6 – ověření účinnosti'],['d7','D7 – prevence'],['d8','D8 – uzavření']].map(x=>`<div><label>${x[1]}</label><input id="nc_d8_${x[0]}" value="${d8v(x[0])}"></div>`).join('')}
+  <h4 style="margin:12px 0 4px">🛠️ CAPA – nápravné / preventivní opatření (nepovinné)</h4>
+  <div class="row"><div style="flex:2"><label>Opatření</label><input id="nc_capa_action" value="${cp('action')}"></div>
+  <div><label>Odpovědná osoba</label><input id="nc_capa_resp" value="${cp('resp')}"></div>
+  <div><label>Termín</label><input id="nc_capa_due" type="date" value="${cp('dueDate')}"></div>
+  <div><label>Stav CAPA</label><select id="nc_capa_status">${Object.keys(CAPA_STATUSES).map(k=>`<option value="${k}" ${n&&n.capa&&n.capa.status===k?'selected':''}>${CAPA_STATUSES[k]}</option>`).join('')}</select></div>
+  <div style="flex:2"><label>Ověření</label><input id="nc_capa_ver" value="${cp('verification')}"></div></div>
   <div class="row"><div style="flex:2"><label>Okamžité opatření</label><input id="nc_action" value="${v('action')}"></div>
   <div style="flex:2"><label>Příčina</label><input id="nc_cause" value="${v('cause')}"></div></div>
   <div class="row"><div><label>Odpovědná osoba</label><input id="nc_resp" value="${v('resp')}" placeholder="jméno"></div>
@@ -7986,7 +8051,7 @@ function ncSave(id){
   const g=sid=>{const e=document.getElementById(sid);return e?e.value:'';};
   const desc=g('nc_desc').trim();
   if(!desc){document.getElementById('nc_err').textContent='Popis neshody je povinný.';return;}
-  const data={prodOrderId:g('nc_po'),place:g('nc_place').trim(),category:g('nc_cat'),severity:g('nc_sev'),qty:+g('nc_qty')||0,qtyUnit:g('nc_unit'),photo:g('nc_photo').trim(),status:g('nc_status')||'otevrena',desc:desc,action:g('nc_action').trim(),cause:g('nc_cause').trim(),resp:g('nc_resp').trim(),dueDate:g('nc_due'),cost:+g('nc_cost')||0,effectiveness:g('nc_eff').trim()};
+  const data={prodOrderId:g('nc_po'),place:g('nc_place').trim(),category:g('nc_cat'),severity:g('nc_sev'),qty:+g('nc_qty')||0,qtyUnit:g('nc_unit'),photo:g('nc_photo').trim(),status:g('nc_status')||'otevrena',desc:desc,action:g('nc_action').trim(),cause:g('nc_cause').trim(),resp:g('nc_resp').trim(),dueDate:g('nc_due'),cost:+g('nc_cost')||0,effectiveness:g('nc_eff').trim(),whys:[0,1,2,3,4].map(i=>g('nc_why_'+i).trim()),d8:{d1:g('nc_d8_d1').trim(),d2:g('nc_d8_d2').trim(),d3:g('nc_d8_d3').trim(),d4:g('nc_d8_d4').trim(),d5:g('nc_d8_d5').trim(),d6:g('nc_d8_d6').trim(),d7:g('nc_d8_d7').trim(),d8:g('nc_d8_d8').trim()},capa:{action:g('nc_capa_action').trim(),resp:g('nc_capa_resp').trim(),dueDate:g('nc_capa_due'),status:g('nc_capa_status')||'otevrena',verification:g('nc_capa_ver').trim()}}; /* v30: 8D / 5 WHY / CAPA se ukládají s neshodou */
   if(id){const n=ncById(id);if(!n)return;Object.assign(n,data);n.updatedAt=new Date().toISOString();
     auditLog('Kvalita','upravil',n.number,'Neshoda upravena: '+n.desc+' (kategorie '+n.category+', závažnost '+n.severity+', stav '+NC_STATUS_LABELS[n.status]+').',n.id);}
   else{const rec=Object.assign({id:uid(),number:nextNcNumber(),createdBy:currentUserEmail(),createdAt:new Date().toISOString()},data);DB.nonconformities.push(rec);
@@ -8010,8 +8075,8 @@ function vProdKvalita(el){
   const blockedOrders=(DB.prodOrders||[]).filter(p=>p.qcBlock);
   const cal=devicesCalibAlerts();
   const gauges=(DB.machines||[]).filter(m=>(m.type||'stroj')==='meridlo');
-  el.innerHTML=`<h2>Kvalita (QMS) – základ</h2>
-  <p style="color:var(--mut)">Vstupní kontrola materiálu, blokace kvalitou, neshody a měřidla. Jen reálná data; rozsah je základní – intervalové průběžné kontroly, gramáž, laboratoře, reklamace, audity a HACCP evidence jsou další etapy (viz README).</p>
+  el.innerHTML=`<h2>Kvalita (QMS)</h2>
+  <p style="color:var(--mut)">Kompletní řízení kvality etapy 02: vstupní kontrola materiálu, průběžné a výstupní kontroly, gramáž, vzorky a laboratoře, reklamace, neshody s 8D / 5 WHY / CAPA, audity, řízené dokumenty, hygiena a sanitace, hodnocení dodavatelů a pravidelná upozornění. Jen reálná data.</p>
   <div class="card"><h3>📥 Šarže čekající na vstupní kontrolu (${waiting.length})</h3>
   ${waiting.length?table(['Materiál','Šarže','Množství','Expirace','Příjemka',''],waiting.map(l=>{const m=mat(l.materialId);return `<tr><td>${esc(m?m.name:'')}</td><td>${esc(l.batch||'—')}</td><td class="num">${fmt(l.qty)} ${esc(m?m.unit:'')}</td><td>${expLabel(l)}</td><td>${esc(l.receiptNumber||'—')}</td><td>${isDirectorUser()?`<button class="btn small" onclick="qcLotDlg('${l.id}')">Zaznamenat kontrolu</button>`:''}</td></tr>`;}).join('')):'<p style="color:var(--mut)">Žádná šarže nečeká na kontrolu.</p>'}
   <p style="color:var(--mut)">Stav kvality každé šarže je vidět i ve skladu v Zásobách; ředitel tam může kontrolu zaznamenat tlačítkem u šarže. Nový příjem dostává automaticky stav „čeká na kontrolu“.</p></div>
@@ -8021,10 +8086,11 @@ function vProdKvalita(el){
   <div class="card"><h3>🐞 Neshody (${DB.nonconformities.length})</h3>
   ${canEdit?`<div class="row" style="margin-bottom:8px"><button class="btn add" onclick="ncDlg('')">＋ Nová neshoda</button></div>`:''}
   ${DB.nonconformities.length?table(['Číslo','Popis','Zakázka','Kategorie','Závažnost','Množství','Odpovědná osoba','Termín','Stav',''],DB.nonconformities.slice().reverse().map(n=>`<tr><td><b>${esc(n.number)}</b></td><td>${esc(n.desc)}</td><td>${n.prodOrderId?esc((prodOrderById(n.prodOrderId)||{}).number||'—'):'—'}</td><td>${esc(n.category)}</td><td>${n.severity==='kritická'?'<span class="pill bad">kritická</span>':n.severity==='závažná'?'<span class="pill warn">závažná</span>':'<span class="pill info">drobná</span>'}</td><td class="num">${n.qty?fmt(n.qty)+' '+esc(n.qtyUnit):'—'}</td><td>${esc(n.resp||'—')}</td><td>${n.dueDate?esc(fmtDate(n.dueDate)):'—'}</td><td>${esc(NC_STATUS_LABELS[n.status]||n.status)}</td><td>${canEdit?`<button class="btn small sec" onclick="ncDlg('${n.id}')">Upravit</button>`:''}</td></tr>`).join('')):'<p style="color:var(--mut)">Zatím žádné neshody.</p>'}
-  <p style="color:var(--mut)">Základní karty neshod – průvodce 8D / 5 WHY a CAPA přijdou v další etapě.</p></div>
+  <p style="color:var(--mut)">Karty neshod obsahují i vedenou strukturu 8D / 5 WHY a CAPA záznam (v dialogu neshody) – nic z toho není povinné pro uzavření běžné neshody.</p></div>
   <div class="card"><h3>📏 Měřidla a kalibrace (registr zařízení, typ „měřidlo“)</h3>
-  <p style="color:var(--mut)">Měřidla se vedou v jednom registru zařízení společně se stroji (pohled Zařízení) – tady je jejich přehled s platností kalibrace. Po platnosti nebo ≤ 30 dní do konce se hlásí na přehledu výroby; tvrdá blokace kontrol zatím není.</p>
+  <p style="color:var(--mut)">Měřidla se vedou v jednom registru zařízení společně se stroji (pohled Zařízení) – tady je jejich přehled s platností kalibrace. Po platnosti nebo ≤ 30 dní do konce se hlásí na přehledu výroby. U kontrol, které měřidlo vyžadují, aplikace měřidlo s prošlou kalibrací odmítne (tvrdá blokace od v30); v registru měřidel zůstává varování.</p>
   ${gauges.length?table(['Měřidlo','Výrobní číslo','Umístění','Kalibrace do','Stav kalibrace',''],gauges.map(m=>{const st=deviceCalibState(m);return `<tr><td><b>${esc(m.name)}</b></td><td>${esc(m.serialNumber||'—')}</td><td>${esc(m.koje||'—')}</td><td>${m.calibValidTo?esc(fmtDate(m.calibValidTo)):'—'}</td><td>${st==='expired'?'<span class="pill bad">PO PLATNOSTI</span>':st==='soon'?'<span class="pill warn">končí do 30 dnů</span>':st==='ok'?'<span class="pill ok">platná</span>':'<span style="color:var(--mut)">chybí datum</span>'}</td><td><button class="btn small sec" onclick="deviceDlg('${m.id}')">Karta</button></td></tr>`;}).join('')):'<p style="color:var(--mut)">Zatím žádná měřidla – založte je v pohledu Zařízení s typem „Měřidlo“.</p>'}</div>`;
+  vProdKvalitaExtra(el); /* v30: upozornění, průběžné kontroly, gramáž, vzorky, reklamace, dodavatelé, audity, dokumenty, hygiena */
 }
 /* ============================================================
    v27 – ZAMĚSTNANCI, KVALIFIKAČNÍ MATICE, ČINNOSTI A PROSTOJE
@@ -11071,6 +11137,780 @@ function emailTemplateReset(id){
   auditLog('Obchod – E-mailové centrum','upravil',id,'Šablona „'+id+'“ vrácena do výchozího znění.',id);
   save();render();
 }
+
+/* v30: jádro založení neshody (v27 uměla neshodu založit jen dialog ncSave;
+   potřebuje ho vazba nález auditu → neshoda i další QMS toky) */
+function ncCreate(data){
+  if(!guard('vyrobaPlan'))return {err:'Neshody zakládají jen uživatelé s právem „Výroba – upravovat plán“.'};
+  data=data||{};
+  if(!(data.desc||'').trim())return {err:'Popis neshody je povinný.'};
+  const rec=Object.assign({id:uid(),number:nextNcNumber(),createdBy:currentUserEmail(),createdAt:new Date().toISOString(),date:today(),prodOrderId:'',lotId:'',place:'',category:'výroba',severity:'závažná',qty:0,qtyUnit:'ks',photo:'',status:'otevrena',action:'',cause:'',resp:'',dueDate:'',cost:0,effectiveness:''},data);
+  (DB.nonconformities=DB.nonconformities||[]).push(rec);
+  auditLog('Kvalita','vytvořil',rec.number,'Nová neshoda: '+rec.desc+' (kategorie '+rec.category+', závažnost '+rec.severity+').',rec.id);
+  save();return {ok:true,rec:rec};
+}
+
+/* ============================================================
+   v30 – DOKONČENÍ ETAPY 02 M-PACK QUALITY (QMS kompletní)
+   Ředitel 24. 12. 2026: „Pokračuj komplet všechny body" – etapa 02
+   Quality se dokončuje CELÁ, ne po dílech. Modul VÝROBA, jen ředitel,
+   jen reálná data aplikace (žádné ukázkové hodnoty).
+   Obsah:
+   1) Průběžné kontroly výroby – kontrolní plán u výrobku (technologie),
+      úkoly se samy generují pro zakázky „Ve výrobě" z času zahájení;
+      kritické NOK po potvrzení blokuje zakázku (mechanismus v27).
+   2) Výstupní kontrola – brána stavu „Hotová" (checklist + výsledek;
+      NOK uvolní jen ředitel se zapsaným důvodem).
+   3) Kontrola gramáže – vážení u zakázky, průměr/převažování/trend,
+      kalkulačka ztrát z převažování (kusy × převažování × cena/kg).
+   4) Vzorky a laboratorní rozbory (retenční/mikro/chem/senzor).
+   5) Dohledatelnost šarží – pohled 🧬 Dohledatelnost + simulace stažení.
+   6) Reklamace zákazníků (vazba na zakázku i šarži hotového výrobku).
+   7) Neshody rozšířené o 5× Proč, kroky 8D a CAPA (vedená struktura,
+      nic z toho není povinné pro uzavření běžné neshody).
+   8) Audity (interní/zákaznické/certifikační) + registr řízených
+      dokumentů s hlídáním příští revize.
+   9) Hygiena a sanitace – sanitační plán se záznamy provedení,
+      alergenová matice z profilů výrobků, stěry, DDD, chemické
+      prostředky.
+   10) Tvrdá blokace měřidel – měřidlo s prošlou kalibrací/ověřením
+       nelze použít u žádné kontroly, která měřidlo vyžaduje.
+   11) Hodnocení dodavatelů počítané ze vstupních kontrol a příjmů.
+   12) Pravidlový „AI kontrolor kvality" – upozornění jen z pravidel
+       nad reálnými daty, každé s odkazem na zdroj.
+   Mimo aplikaci zůstává jen napojení digitálních vah (hardware) a
+   zákaznický portál (integrace) – viz README.
+   ============================================================ */
+const QC_POINT_TYPES={interval:'Časový interval',startKonec:'Začátek a konec výroby',zmenaRole:'Při změně role (událost)',kazdaPaleta:'Každá paleta (událost)'};
+const SAMPLE_TYPES={retencni:'Retenční vzorek',mikro:'Mikrobiologický rozbor',chem:'Chemický rozbor',senzor:'Senzorické hodnocení'};
+const SAMPLE_VERDICTS={ceka:'čeká na výsledek',vyhovuje:'vyhovuje',nevyhovuje:'NEVYHOVUJE'};
+const COMPLAINT_STATUSES={prijata:'Přijatá','v reseni':'V řešení',uzavrena:'Uzavřená'};
+const QMS_AUDIT_TYPES={interni:'Interní audit',zakaznicky:'Zákaznický audit',certifikacni:'Certifikační audit'};
+const QMS_AUDIT_STANDARDS={IFS:'IFS Food',BRCGS:'BRCGS',ISO9001:'ISO 9001',ISO22000:'ISO 22000',HACCP:'HACCP',ISO14001:'ISO 14001',jina:'jiná norma'};
+const SAN_FREQS={denni:'Denní',tydenni:'Týdenní',mesicni:'Měsíční'};
+const SAN_FREQ_DAYS={denni:1,tydenni:7,mesicni:30};
+const CAPA_STATUSES={otevrena:'Otevřená','v reseni':'V řešení',uzavrena:'Uzavřená'};
+
+/* ---------- 1) kontrolní plán výrobku a průběžné kontroly ---------- */
+function qcPlanOf(po){const p=DB.products.find(x=>x.id===(po&&po.productId));return (p&&p.qcPlan)||[];}
+function qcTasksOf(po){return (po&&po.qcTasks)||[];}
+function qcGenTasks(po,nowMs){ /* generuje úkoly průběžných kontrol pro zakázku ve výrobě; vrací počet nových */
+  if(!po||po.status!=='Ve výrobě'||!po.prodStartedAt)return 0;
+  const start=Date.parse(po.prodStartedAt);if(isNaN(start))return 0;
+  nowMs=nowMs||Date.now();
+  po.qcTasks=po.qcTasks||[];
+  const have={};po.qcTasks.forEach(t=>{have[t.key]=1;});
+  let added=0;
+  qcPlanOf(po).forEach((pt,pi)=>{
+    const mk=(key,dueAt)=>{if(have[key])return;po.qcTasks.push({id:uid(),key:key,pointIdx:pi,name:pt.name,type:pt.type,critical:!!pt.critical,measure:pt.measure||'',tolMin:(pt.tolMin===''||pt.tolMin==null)?null:+pt.tolMin,tolMax:(pt.tolMax===''||pt.tolMax==null)?null:+pt.tolMax,gauge:!!pt.gauge,dueAt:dueAt,result:'',value:null,gaugeId:'',by:'',at:''});have[key]=1;added++;};
+    if(pt.type==='interval'&&+pt.intervalMin>0){
+      const step=+pt.intervalMin*60000;const maxDue=Math.min(nowMs,start+31*864e5);
+      for(let k=1;k<=500;k++){const due=start+k*step;if(due>maxDue)break;mk('i'+pi+'_'+due,new Date(due).toISOString());}
+    }else if(pt.type==='startKonec'){
+      mk('s'+pi+'_start',po.prodStartedAt);mk('s'+pi+'_konec','');
+    }
+  });
+  return added;
+}
+function qcSyncGen(){let ch=0;(DB.prodOrders||[]).forEach(po=>{try{ch+=qcGenTasks(po);}catch(e){}});if(ch)save();return ch;}
+function qcTaskState(t,nowMs){if(!t)return 'ceka';if(t.result)return 'splneno';if(t.dueAt&&Date.parse(t.dueAt)<(nowMs||Date.now()))return 'zmeskano';return 'ceka';}
+function qcTaskPill(t){const s=qcTaskState(t);if(s==='splneno')return t.result==='OK'?'<span class="pill ok">✓ splněno – OK</span>':'<span class="pill bad">✓ splněno – NOK</span>';if(s==='zmeskano')return '<span class="pill bad">⏰ ZMEŠKANÁ</span>';return '<span class="pill wait">čeká</span>';}
+function qcMissedTasks(){const out=[];(DB.prodOrders||[]).forEach(po=>{qcTasksOf(po).forEach(t=>{if(qcTaskState(t)==='zmeskano')out.push({po:po,task:t});});});return out;}
+function qcNokRecent(days){const since=Date.now()-(days||7)*864e5;const out=[];(DB.prodOrders||[]).forEach(po=>{qcTasksOf(po).forEach(t=>{if(t.result==='NOK'&&t.at&&Date.parse(t.at)>=since)out.push({po:po,task:t});});});return out;}
+/* ---------- 10) tvrdá blokace měřidel po kalibraci ---------- */
+function qcGaugeCheck(gaugeId){
+  const m=machineById(gaugeId);if(!m)return {ok:false,reason:'Vybrané měřidlo se nenašlo v registru zařízení.'};
+  if((m.type||'stroj')!=='meridlo')return {ok:false,reason:'Vybrané zařízení „'+m.name+'“ není měřidlo.'};
+  if(deviceCalibState(m)==='expired')return {ok:false,reason:'Měřidlo „'+m.name+'“ má prošlou kalibraci / ověření (platnost do '+fmtDate(m.calibValidTo)+') – pro kontrolu ho nelze použít. Nejdřív zajistěte kalibraci nebo ověření, případně použijte jiné měřidlo.'};
+  return {ok:true,gauge:m};
+}
+function qcRecordTask(poId,taskId,o){
+  o=o||{};const po=prodOrderById(poId);if(!po)return {err:'Výrobní zakázka nenalezena.'};
+  const t=qcTasksOf(po).find(x=>x.id===taskId);if(!t)return {err:'Kontrolní úkol nenalezen.'};
+  if(t.result)return {err:'Kontrola už je zapsaná ('+t.result+' – '+prodUserName(t.by)+', '+fmtDateTime(t.at)+').'};
+  if(o.result!=='OK'&&o.result!=='NOK')return {err:'Výsledek kontroly musí být OK nebo NOK.'};
+  if(t.gauge){
+    if(!o.gaugeId)return {err:'Kontrola „'+t.name+'“ vyžaduje měřidlo – vyberte, kterým měřidlem byla provedena.'};
+    const gc=qcGaugeCheck(o.gaugeId);if(!gc.ok)return {err:gc.reason};
+  }
+  if(o.result==='NOK'&&t.critical&&!o.confirmBlock)return {needsBlock:true,err:'Kritická kontrola „'+t.name+'“ vyšla NOK. Potvrďte prosím zablokování zakázky kvalitou – bez něj výsledek nelze zapsat.'};
+  t.result=o.result;t.value=(o.value===''||o.value==null||isNaN(+o.value))?null:+o.value;t.gaugeId=o.gaugeId||'';t.by=currentUserEmail();t.at=new Date().toISOString();
+  const outTol=(t.value!=null&&((t.tolMin!=null&&t.value<t.tolMin)||(t.tolMax!=null&&t.value>t.tolMax)));
+  auditLog('Kvalita','upravil',po.number,'Průběžná kontrola „'+t.name+'“: výsledek '+t.result+(t.value!=null?', naměřeno '+fmt(t.value)+(t.measure?' ('+t.measure+')':''):'')+(t.gaugeId?', měřidlo '+(machineById(t.gaugeId)||{}).name:'')+(t.dueAt?', termín kontroly '+fmtDateTime(t.dueAt):'')+(outTol?'. POZOR: naměřená hodnota je mimo nastavenou toleranci':'')+'.',po.id);
+  save();
+  if(o.result==='NOK'&&t.critical&&o.confirmBlock){const br=poQcBlock(poId,'Kritická průběžná kontrola „'+t.name+'“ NOK ('+fmtDateTime(t.at)+')');if(br.err)return {err:'Kontrola je zapsaná, ale blokace zakázky se nepodařila: '+br.err};}
+  return {ok:true};
+}
+function qcAddEventTask(poId,pointIdx){
+  const po=prodOrderById(poId);if(!po)return {err:'Výrobní zakázka nenalezena.'};
+  const pt=qcPlanOf(po)[pointIdx];if(!pt)return {err:'Kontrolní bod nenalezen v kontrolním plánu výrobku.'};
+  po.qcTasks=po.qcTasks||[];
+  const t={id:uid(),key:'e'+pointIdx+'_'+Date.now()+'_'+Math.floor(Math.random()*1e4),pointIdx:pointIdx,name:pt.name,type:pt.type,critical:!!pt.critical,measure:pt.measure||'',tolMin:(pt.tolMin===''||pt.tolMin==null)?null:+pt.tolMin,tolMax:(pt.tolMax===''||pt.tolMax==null)?null:+pt.tolMax,gauge:!!pt.gauge,dueAt:'',result:'',value:null,gaugeId:'',by:'',at:''};
+  po.qcTasks.push(t);
+  auditLog('Kvalita','vytvořil',po.number,'Ručně založen kontrolní úkol z události: „'+t.name+'“ ('+(QC_POINT_TYPES[t.type]||t.type)+').',po.id);
+  save();return {ok:true,task:t};
+}
+function qcAddEventGo(poId,pointIdx){if(!guard('vyrobaPlan'))return;const r=qcAddEventTask(poId,pointIdx);if(r.err){alert(r.err);return;}qcTaskDlg(poId,r.task.id);}
+function qcTaskDlg(poId,taskId){
+  if(!guard('vyrobaPlan'))return;
+  const po=prodOrderById(poId);if(!po)return;const t=qcTasksOf(po).find(x=>x.id===taskId);if(!t)return;
+  const gauges=(DB.machines||[]).filter(m=>(m.type||'stroj')==='meridlo');
+  openDlg(`<h3>✅ Zapsat průběžnou kontrolu – ${esc(po.number)}</h3>
+  <p><b>${esc(t.name)}</b>${t.critical?' <span class="pill bad">kritická kontrola</span>':''} <span style="color:var(--mut)">${esc(QC_POINT_TYPES[t.type]||t.type)}${t.dueAt?' · termín '+esc(fmtDateTime(t.dueAt)):''}${t.measure?' · měřená veličina: '+esc(t.measure):''}${t.tolMin!=null||t.tolMax!=null?' · tolerance '+esc(t.tolMin==null?'—':fmt(t.tolMin))+' až '+esc(t.tolMax==null?'—':fmt(t.tolMax)):''}</span></p>
+  <div class="row"><div><label>Výsledek *</label><select id="qct_result"><option value="OK">OK – vyhovuje</option><option value="NOK">NOK – nevyhovuje</option></select></div>
+  <div><label>Naměřená hodnota</label><input id="qct_value" type="number" step="any"></div>
+  ${t.gauge?`<div style="flex:2"><label>Měřidlo * (vyžadováno kontrolním bodem)</label><select id="qct_gauge"><option value="">— vyberte měřidlo —</option>${gauges.map(m=>{const st=deviceCalibState(m);return `<option value="${m.id}">${esc(m.name)}${m.calibValidTo?' · kalibrace do '+esc(fmtDate(m.calibValidTo)):''}${st==='expired'?' · ⛔ PO PLATNOSTI – nelze použít':''}</option>`;}).join('')}</select></div>`:''}</div>
+  ${t.critical?`<label style="font-weight:400;display:block;margin-top:8px"><input type="checkbox" id="qct_block" checked style="width:auto;min-height:0"> Při výsledku NOK zablokovat zakázku kvalitou (kritická kontrola)</label>`:''}
+  <div class="err" id="qct_err"></div>
+  <div class="row" style="margin-top:12px"><button class="btn" onclick="qcTaskSave('${poId}','${taskId}')">Zapsat kontrolu</button></div>`);
+}
+function qcTaskSave(poId,taskId){
+  const po=prodOrderById(poId);if(!po)return;const t=qcTasksOf(po).find(x=>x.id===taskId);if(!t)return;
+  const g=id=>{const e=document.getElementById(id);return e?e.value:'';};
+  const blk=document.getElementById('qct_block');
+  const r=qcRecordTask(poId,taskId,{result:g('qct_result'),value:g('qct_value'),gaugeId:t.gauge?g('qct_gauge'):'',confirmBlock:blk?blk.checked:false});
+  if(r.err){document.getElementById('qct_err').textContent=r.err;return;}
+  document.getElementById('dlg').close();prodOrderDlg(poId);
+}
+/* ---------- 2) výstupní kontrola – brána stavu Hotová ---------- */
+function qcFinalTemplate(){fixSettings(DB.settings);return (DB.settings.qcFinalChecklist||[]).slice();}
+function qcFinalSaveFrom(taId,msgId){
+  if(!guard('vyrobaPlan'))return;
+  const ta=document.getElementById(taId);if(!ta)return;
+  const list=[...new Set(ta.value.split('\n').map(x=>x.trim()).filter(Boolean))];
+  if(!list.length){alert('Checklist výstupní kontroly nesmí být prázdný.');return;}
+  DB.settings.qcFinalChecklist=list;
+  auditLog('Kvalita','upravil','Checklist výstupní kontroly','Sada výstupní kontroly upravena ('+list.length+' bodů): '+list.join('; ')+'. Už založené zakázky si drží svou kopii.','');
+  save();const m=document.getElementById(msgId);if(m)m.textContent='Uloženo.';
+}
+function poFinalCheck(po){
+  if(!po.finalCheck||!Array.isArray(po.finalCheck.items))po.finalCheck={items:qcFinalTemplate().map(label=>({label:label,done:false})),result:'',by:'',at:'',overrideReason:''};
+  return po.finalCheck;
+}
+function poFinalToggle(poId,idx,checked){
+  if(!guard('vyrobaPlan'))return;
+  const po=prodOrderById(poId);if(!po)return;const fc=poFinalCheck(po);if(!fc.items[idx])return;
+  fc.items[idx].done=!!checked;
+  if(!checked&&fc.result){fc.result='';fc.by='';fc.at='';fc.overrideReason='';}
+  auditLog('Kvalita','upravil',po.number,'Výstupní kontrola: bod „'+fc.items[idx].label+'“ '+(checked?'splněn':'zrušen jako splněný')+'.',po.id);
+  save();prodOrderDlg(poId);
+}
+function poFinalSetResult(poId,result,overrideReason){
+  const po=prodOrderById(poId);if(!po)return {err:'Výrobní zakázka nenalezena.'};
+  const fc=poFinalCheck(po);
+  if(!fc.items.length||!fc.items.every(i=>i.done))return {err:'Výstupní kontrolu nelze uzavřít – nejsou splněné všechny její kontrolní body.'};
+  if(result!=='OK'&&result!=='NOK')return {err:'Výsledek výstupní kontroly musí být OK nebo NOK.'};
+  if(result==='NOK'&&!(overrideReason&&String(overrideReason).trim()))return {err:'Při výsledku NOK musí ředitel zapsat důvod, proč se zakázka i přes nevyhovující výstupní kontrolu uvolňuje.'};
+  fc.result=result;fc.by=currentUserEmail();fc.at=new Date().toISOString();fc.overrideReason=result==='NOK'?String(overrideReason).trim():'';
+  auditLog('Kvalita','upravil',po.number,'Výstupní kontrola uzavřena: výsledek '+result+' ('+prodUserName(fc.by)+', '+fmtDateTime(fc.at)+')'+(fc.overrideReason?'. UVOLNĚNÍ I PŘES NOK – důvod ředitele: '+fc.overrideReason:'')+'.',po.id);
+  save();return {ok:true};
+}
+function poFinalSaveGo(poId){
+  if(!guard('vyrobaPlan'))return;
+  const g=id=>{const e=document.getElementById(id);return e?e.value:'';};
+  const r=poFinalSetResult(poId,g('pfc_result'),g('pfc_reason'));
+  if(r.err){alert(r.err);return;}
+  prodOrderDlg(poId);
+}
+/* ---------- 3) kontrola gramáže ---------- */
+function poWeightStats(po){
+  const p=DB.products.find(x=>x.id===(po&&po.productId));
+  const nominal=p?(+p.weight||0):0;const tol=p?(+p.weightTolG||0):0;
+  const recs=((po&&po.weights)||[]).slice().sort((a,b)=>String(a.at)<String(b.at)?-1:1);
+  if(!nominal||!recs.length)return {ok:false,nominal:nominal,tol:tol,count:recs.length};
+  const vals=recs.map(r=>+r.grams||0);
+  const avg=cr2(vals.reduce((a,b)=>a+b,0)/vals.length);
+  const over=cr2(avg-nominal);
+  let trend='malo dat';
+  if(vals.length>=4){const h=Math.floor(vals.length/2);const a1=vals.slice(0,h),a2=vals.slice(h);const m1=a1.reduce((a,b)=>a+b,0)/a1.length,m2=a2.reduce((a,b)=>a+b,0)/a2.length;trend=(m2-m1)>0.3?'rostouci':(m2-m1)<-0.3?'klesajici':'stabilni';}
+  return {ok:true,nominal:nominal,tol:tol,count:vals.length,avg:avg,over:over,overPct:cr2(over/nominal*100),below:tol>0?vals.filter(v=>v<nominal-tol).length:0,above:tol>0?vals.filter(v=>v>nominal+tol).length:0,trend:trend,warnAvg:tol>0&&(avg<nominal-tol||avg>nominal+tol)};
+}
+function poWeightLoss(po,priceOverride){ /* kalkulačka ztrát z převažování: kusy × převažování × cena suroviny za kg */
+  const st=poWeightStats(po);if(!st.ok)return null;
+  const qty=poQtyMade(po);
+  const extraKg=st.over>0?cr2(qty*st.over/1000):0;
+  let price=(priceOverride!=null&&priceOverride!==''&&!isNaN(+priceOverride))?+priceOverride:null,source=price!=null?'rucni':'';
+  if(price==null){const b=prodOrderBalance(po);(b.lines||[]).forEach(l=>{if(price!=null)return;const m=mat(l.materialId);if(m&&m.unit==='kg'&&(+m.price||0)>0){price=+m.price;source='soupiska';}});}
+  return {qty:qty,over:st.over,extraKg:extraKg,price:price,source:source,cost:price!=null?cr2(extraKg*price):null};
+}
+function poWeightAdd(poId,grams){
+  const po=prodOrderById(poId);if(!po)return {err:'Výrobní zakázka nenalezena.'};
+  const g=+grams;if(!(g>0))return {err:'Zadejte naměřenou gramáž v gramech (větší než 0).'};
+  po.weights=po.weights||[];
+  const rec={id:uid(),at:new Date().toISOString(),grams:g,by:currentUserEmail()};
+  po.weights.push(rec);
+  const st=poWeightStats(po);
+  auditLog('Kvalita','vytvořil',po.number,'Vážení gramáže: '+fmt(g)+' g (nominál '+fmt(st.nominal)+' g, průběžný průměr '+fmt(st.avg)+' g, převažování '+fmt(st.over)+' g).',po.id);
+  save();return {ok:true,rec:rec};
+}
+function poWeightAddGo(poId){
+  if(!guard('vyrobaPlan'))return;
+  const e=document.getElementById('qw_g');const r=poWeightAdd(poId,e?e.value:'');
+  if(r.err){alert(r.err);return;}
+  prodOrderDlg(poId);
+}
+function poWeightDel(poId,recId){
+  if(!guard('vyrobaPlan'))return;
+  const po=prodOrderById(poId);if(!po)return;const rec=(po.weights||[]).find(x=>x.id===recId);if(!rec)return;
+  if(!confirm('Smazat záznam vážení '+fmt(rec.grams)+' g z '+fmtDateTime(rec.at)+'? Smazání se zapíše do historie zakázky.'))return;
+  po.weights=po.weights.filter(x=>x.id!==recId);
+  auditLog('Kvalita','smazal',po.number,'Smazán záznam vážení gramáže '+fmt(rec.grams)+' g ('+fmtDateTime(rec.at)+').',po.id);
+  save();prodOrderDlg(poId);
+}
+function poWeightPriceSave(poId){
+  if(!guard('vyrobaPlan'))return;
+  const po=prodOrderById(poId);if(!po)return;const e=document.getElementById('qw_price');if(!e)return;
+  po.weightPriceManual=e.value===''?null:+e.value;
+  auditLog('Kvalita','upravil',po.number,'Ruční cena suroviny pro kalkulačku ztrát z převažování: '+(po.weightPriceManual!=null?fmt(po.weightPriceManual)+' Kč/kg':'zrušena – použije se cena ze soupisky')+'.',po.id);
+  save();prodOrderDlg(poId);
+}
+
+/* ---------- 4) vzorky a laboratorní rozbory ---------- */
+function nextSampleNumber(){if(!DB.seq)DB.seq={};DB.seq.sample=(DB.seq.sample||0)+1;return 'LAB-'+new Date().getFullYear()+'-'+String(DB.seq.sample).padStart(4,'0');}
+function sampleById(id){return (DB.qmsSamples||[]).find(s=>s.id===id)||null;}
+function sampleCreate(data){
+  if(!guard('vyrobaPlan'))return {err:'Vzorky zakládají jen uživatelé s právem „Výroba – upravovat plán“.'};
+  data=data||{};
+  if(!SAMPLE_TYPES[data.type])return {err:'Vyberte typ vzorku / rozboru.'};
+  if(!SAMPLE_VERDICTS[data.verdict||'ceka'])data.verdict='ceka';
+  const rec={id:uid(),number:nextSampleNumber(),type:data.type,prodOrderId:data.prodOrderId||'',lotId:data.lotId||'',takenAt:data.takenAt||today(),lab:(data.lab||'').trim(),limit:(data.limit||'').trim(),result:(data.result||'').trim(),verdict:data.verdict,place:(data.place||'').trim(),keepUntil:data.keepUntil||'',createdBy:currentUserEmail(),createdAt:new Date().toISOString()};
+  (DB.qmsSamples=DB.qmsSamples||[]).push(rec);
+  const po=rec.prodOrderId?prodOrderById(rec.prodOrderId):null;
+  auditLog('Kvalita','vytvořil',rec.number,'Nový vzorek: '+(SAMPLE_TYPES[rec.type]||rec.type)+(po?' u zakázky '+po.number:'')+(rec.lotId&&lotById(rec.lotId)?', šarže '+(lotById(rec.lotId).batch||'—'):'')+', odebrán '+fmtDate(rec.takenAt)+(rec.lab?', laboratoř '+rec.lab:'')+', výsledek: '+SAMPLE_VERDICTS[rec.verdict]+(rec.verdict==='nevyhovuje'?' – POZOR, nevyhovující výsledek, zvažte blokaci šarže/zakázky.':'.'),rec.id);
+  save();return {ok:true,rec:rec};
+}
+function sampleDelete(id){
+  if(!guard('mazani'))return {err:'Mazat vzorky smí jen uživatel s právem mazání.'};
+  const s=sampleById(id);if(!s)return {err:'Vzorek nenalezen.'};
+  DB.qmsSamples=DB.qmsSamples.filter(x=>x.id!==id);
+  auditLog('Kvalita','smazal',s.number,'Vzorek smazán: '+(SAMPLE_TYPES[s.type]||s.type)+', výsledek '+SAMPLE_VERDICTS[s.verdict]+'.',id);
+  save();return {ok:true};
+}
+function sampleDlg(presetPoId){
+  if(!guard('vyrobaPlan'))return;
+  openDlg(`<h3>🧪 Nový vzorek / laboratorní rozbor</h3>
+  <div class="row"><div><label>Typ *</label><select id="sm_type">${Object.keys(SAMPLE_TYPES).map(k=>`<option value="${k}">${SAMPLE_TYPES[k]}</option>`).join('')}</select></div>
+  <div><label>Výrobní zakázka</label><select id="sm_po"><option value="">— bez zakázky —</option>${(DB.prodOrders||[]).map(p=>`<option value="${p.id}" ${presetPoId===p.id?'selected':''}>${esc(p.number)} · ${esc(p.customer||'')}</option>`).join('')}</select></div>
+  <div><label>Šarže (materiál / hotový výrobek)</label><select id="sm_lot"><option value="">— bez šarže —</option>${(DB.lots||[]).map(l=>{const m=mat(l.materialId);return `<option value="${l.id}">${esc(m?m.name:'')} · šarže ${esc(l.batch||'—')}</option>`;}).join('')}</select></div>
+  <div><label>Datum odběru</label><input id="sm_taken" type="date" value="${today()}"></div></div>
+  <div class="row"><div style="flex:2"><label>Laboratoř</label><input id="sm_lab" placeholder="název laboratoře / interní"></div>
+  <div><label>Limit</label><input id="sm_limit" placeholder="např. max 10 000 KTJ/g"></div>
+  <div style="flex:2"><label>Naměřený výsledek</label><input id="sm_result" placeholder="hodnota / text výsledku"></div>
+  <div><label>Vyhodnocení</label><select id="sm_verdict">${Object.keys(SAMPLE_VERDICTS).map(k=>`<option value="${k}">${SAMPLE_VERDICTS[k]}</option>`).join('')}</select></div></div>
+  <div class="row"><div style="flex:2"><label>Umístění vzorku (retenční)</label><input id="sm_place" placeholder="např. regál R1, box 12"></div>
+  <div><label>Uchovávat do (retenční)</label><input id="sm_keep" type="date"></div></div>
+  <div class="err" id="sm_err"></div>
+  <div class="row" style="margin-top:12px"><button class="btn" onclick="sampleSave()">Uložit vzorek</button></div>`);
+}
+function sampleSave(){
+  const g=id=>{const e=document.getElementById(id);return e?e.value:'';};
+  const r=sampleCreate({type:g('sm_type'),prodOrderId:g('sm_po'),lotId:g('sm_lot'),takenAt:g('sm_taken'),lab:g('sm_lab'),limit:g('sm_limit'),result:g('sm_result'),verdict:g('sm_verdict'),place:g('sm_place'),keepUntil:g('sm_keep')});
+  if(r.err){document.getElementById('sm_err').textContent=r.err;return;}
+  document.getElementById('dlg').close();render();
+}
+function sampleDeleteGo(id){const r=sampleDelete(id);if(r.err){alert(r.err);return;}render();}
+/* ---------- 5) dohledatelnost šarží + simulace stažení ---------- */
+function lotById(id){return (DB.lots||[]).find(l=>l.id===id)||null;}
+function traceLotData(lotId){
+  const lot=lotById(lotId);if(!lot)return null;
+  const m=mat(lot.materialId);
+  const issues=(DB.issues||[]).filter(i=>i.lotId===lotId);
+  const issuedQty=cr2(issues.reduce((s,i)=>s+(+i.qty||0),0));
+  const base={lot:lot,material:m,issues:issues,issuedQty:issuedQty,receivedQty:cr2((+lot.qty||0)+issuedQty),receipt:lot.receiptId?(DB.receipts||[]).find(r=>r.id===lot.receiptId)||null:null};
+  base.supplier=base.receipt?supName(base.receipt.supplierId):'';
+  if(lot.finishedProduct){
+    const j=jobById(lot.jobId);const po=j?prodOrderForJob(j.id):null;
+    base.finished=true;base.job=j;base.po=po;
+    base.consumed=(DB.issues||[]).filter(i=>i.jobId===lot.jobId).map(i=>({issue:i,lot:lotById(i.lotId),material:mat(i.materialId)}));
+    base.people=po?(DB.workLogs||[]).filter(w=>w.prodOrderId===po.id):[];
+    base.dispatches=(DB.dispatches||[]).filter(d=>(d.finishedLots||[]).some(x=>x.lotId===lotId)).map(d=>({d:d,qty:(d.finishedLots.find(x=>x.lotId===lotId)||{}).qty||0}));
+    return base;
+  }
+  base.finished=false;
+  const jobIds=[...new Set(issues.map(i=>i.jobId).filter(Boolean))];
+  base.jobs=jobIds.map(jobById).filter(Boolean);
+  base.pos=jobIds.map(jid=>prodOrderForJob(jid)).filter(Boolean);
+  base.finLots=(DB.lots||[]).filter(l=>l.finishedProduct&&jobIds.indexOf(l.jobId)>=0);
+  base.dispatches=(DB.dispatches||[]).filter(d=>(d.finishedLots||[]).some(x=>base.finLots.some(fl=>fl.id===x.lotId)));
+  return base;
+}
+function recallSimData(lotId){ /* jen výpis dotčených zakázek a expedic – nic se samo neblokuje */
+  const t=traceLotData(lotId);if(!t)return {pos:[],dispatches:[]};
+  if(t.finished)return {pos:t.po?[t.po]:[],dispatches:t.dispatches.map(x=>x.d)};
+  return {pos:t.pos,dispatches:t.dispatches};
+}
+let traceLotId='',traceRecall=false;
+function traceSetLot(id){traceLotId=id;traceRecall=false;render();}
+function traceRecallGo(){traceRecall=true;render();}
+function traceLotHtml(t){
+  const l=t.lot;const m=t.material;
+  const step=(title,body)=>`<div class="trStep"><b>${title}</b><div style="margin-top:4px">${body}</div></div>`;
+  let h=`<div class="card"><h3 style="margin-top:0">${t.finished?'🏁 Šarže hotového výrobku':'📦 Šarže materiálu'} ${esc(l.batch||'—')} · ${esc(m?m.name:'')}</h3>
+  <p style="color:var(--mut)">Materiálová bilance šarže: přijato <b>${fmt(t.receivedQty)}</b> · vydáno <b>${fmt(t.issuedQty)}</b> · zbývá skladem <b>${fmt(l.qty)}</b> ${esc(m?m.unit:'')} · pozice ${esc(posName(l.positionId))} · expirace ${expLabel(l)}</p>`;
+  h+=step('1️⃣ Dodavatel a příjem',t.receipt?`Dodavatel <b>${esc(t.supplier||'—')}</b> · příjemka ${esc(t.receipt.number||'')} · DL dodavatele ${esc(t.receipt.dlNumber||'—')} · přijato ${fmt(t.receivedQty)} ${esc(m?m.unit:'')}`:'<span style="color:var(--mut)">Šarže nemá navázanou příjemku (např. počáteční stav nebo naskladnění výroby) – dodavatel se z dat nedá určit.</span>');
+  h+=step('2️⃣ Vstupní kontrola kvality',lotQcPillHtml(l)+(l.qcBy?` <span style="color:var(--mut)">poslední kontrola: ${esc(prodUserName(l.qcBy))}, ${esc(fmtDateTime(l.qcAt||''))}${l.qcNote?' – '+esc(l.qcNote):''}</span>`:'')+(lotBlocked(l)?`<br><span class="pill bad">⛔ blokace skladu: ${esc(l.blockReason||'')}</span>`:''));
+  if(t.finished){
+    const po=t.po;const j=t.job;
+    h+=step('3️⃣ Výrobní zakázka',po?`<b>${esc(po.number)}</b> · ${esc(po.customer||'')} · ${esc(prodName(po.productId))} · stav ${esc(po.status)} · vyrobeno ${fmt(poQtyMade(po))} z ${fmt(po.qtyPlanned)} ks · zakázka skladu ${j?esc(j.number):'—'}${j&&j.machineId&&machineById(j.machineId)?' · stroj '+esc(machineById(j.machineId).name):''}`:'<span style="color:var(--mut)">Zakázka skladu bez výrobní zakázky.</span>');
+    h+=step('4️⃣ Spotřebované šarže materiálu',t.consumed.length?table(['Šarže materiálu','Materiál','Vydáno'],t.consumed.map(x=>`<tr><td>${x.lot?esc(x.lot.batch||'—'):'—'}</td><td>${esc(x.material?x.material.name:x.issue.materialId)}</td><td class="num">${fmt(x.issue.qty)} ${esc(x.material?x.material.unit:'')}</td></tr>`).join('')):'<span style="color:var(--mut)">Na zakázku zatím nebyl vydán žádný materiál.</span>');
+    const ppl=[...new Set(t.people.map(w=>empName(w.employeeId)))];
+    h+=step('5️⃣ Lidé a kontroly',po?`Lidé z činností: ${ppl.length?esc(ppl.join(', ')):'<span style="color:var(--mut)">bez záznamů činností</span>'}<br>Checklist uvolnění linky: ${poChecklist(po).signedBy?'✍️ podepsán ('+esc(prodUserName(poChecklist(po).signedBy))+')':'<span style="color:var(--mut)">nepodepsán</span>'} · průběžné kontroly: ${qcTasksOf(po).filter(x=>x.result).length} zapsaných z ${qcTasksOf(po).length} · gramáž: ${(()=>{const st=poWeightStats(po);return st.ok?'průměr '+fmt(st.avg)+' g (nominál '+fmt(st.nominal)+' g)':'bez záznamů vážení';})()} · výstupní kontrola: ${(()=>{const fc=poFinalCheck(po);return fc.result?('<b>'+esc(fc.result)+'</b> ('+esc(prodUserName(fc.by))+', '+esc(fmtDateTime(fc.at))+')'):'<span style="color:var(--mut)">neuzavřena</span>';})()}`:'<span style="color:var(--mut)">Bez výrobní zakázky nejsou kontroly evidované.</span>');
+    h+=step('6️⃣ Expedice zákazníkovi',t.dispatches.length?table(['Dodací list','Zákazník','Expedováno z této šarže','Datum'],t.dispatches.map(x=>`<tr><td><b>${esc(x.d.number)}</b></td><td>${esc(x.d.customer||'')}</td><td class="num">${fmt(x.qty)} ks</td><td>${esc(fmtDate(x.d.dl?x.d.dl.date:x.d.date))}</td></tr>`).join('')):'<span style="color:var(--mut)">Z této šarže zatím nebylo nic expedováno.</span>');
+  }else{
+    h+=step('3️⃣ Výdeje na výrobní zakázky',t.issues.length?table(['Výdejka','Zakázka skladu','Výrobní zakázka','Vydáno','Datum'],t.issues.map(i=>{const po=prodOrderForJob(i.jobId);return `<tr><td>${esc(i.number||'')}</td><td>${esc((jobById(i.jobId)||{}).number||'—')}</td><td>${po?esc(po.number):'—'}</td><td class="num">${fmt(i.qty)} ${esc(m?m.unit:'')}</td><td>${esc(fmtDate(i.date||''))}</td></tr>`;}).join('')):'<span style="color:var(--mut)">Šarže zatím nebyla vydána na žádnou zakázku.</span>');
+    h+=step('4️⃣ Hotové výrobky z těchto zakázek',t.finLots.length?table(['Šarže výrobku','Výrobek','Zbývá skladem'],t.finLots.map(fl=>`<tr><td>${esc(fl.batch||'—')}</td><td>${esc(prodName(fl.productId))}</td><td class="num">${fmt(fl.qty)} ks</td></tr>`).join('')):'<span style="color:var(--mut)">Z dotčených zakázek zatím nejsou naskladněné hotové výrobky.</span>');
+    h+=step('5️⃣ Expedice zákazníkům',t.dispatches.length?table(['Dodací list','Zákazník','Množství','Datum'],t.dispatches.map(d=>`<tr><td><b>${esc(d.number)}</b></td><td>${esc(d.customer||'')}</td><td class="num">${fmt(d.qty)} ks</td><td>${esc(fmtDate(d.dl?d.dl.date:d.date))}</td></tr>`).join('')):'<span style="color:var(--mut)">Z dotčených zakázek zatím nebylo nic expedováno.</span>');
+  }
+  h+='</div>';
+  return h;
+}
+function vProdTrace(el){
+  prodEnsure();
+  const lots=(DB.lots||[]).slice().sort((a,b)=>String(a.created||'')<String(b.created||'')?1:-1);
+  const t=traceLotId?traceLotData(traceLotId):null;
+  el.innerHTML=`<h2>🧬 Dohledatelnost šarží</h2>
+  <p style="color:var(--mut)">Řetěz z reálných dat aplikace: dodavatel a příjem → vstupní kontrola → výdeje na výrobní zakázky → výroba (stroj, lidé, kontroly) → šarže hotového výrobku → expedice zákazníkovi. Funguje oběma směry – od šarže materiálu i od šarže hotového výrobku.</p>
+  <div class="card"><div class="row"><div style="flex:3"><label>Šarže</label><select id="tr_lot" onchange="traceSetLot(this.value)"><option value="">— vyberte šarži —</option>${lots.map(l=>{const m=mat(l.materialId);return `<option value="${l.id}" ${traceLotId===l.id?'selected':''}>${l.finishedProduct?'🏁 ':''}${esc(m?m.name:'')} · šarže ${esc(l.batch||'—')} · zbývá ${fmt(l.qty)} ${esc(m?m.unit:'')}</option>`;}).join('')}</select></div>
+  ${t?`<div><label>&nbsp;</label><button class="btn danger" onclick="traceRecallGo()">🚨 Simulace stažení této šarže</button></div>`:''}</div>
+  ${t?'':'<p style="color:var(--mut)">Zatím nevybráno – vyberte šarži ze seznamu (šarže hotových výrobků jsou označené 🏁).</p>'}</div>
+  ${t?traceLotHtml(t):''}
+  ${t&&traceRecall?(()=>{const r=recallSimData(traceLotId);return `<div class="card"><h3>🚨 Simulace stažení – šarže ${esc(t.lot.batch||'—')}</h3>
+  <p style="color:var(--mut)">Jen výpis dotčených záznamů z dohledatelnosti – <b>nic se samo neblokuje ani nemaže</b>. Blokaci šarže/zakázky provede člověk stávajícím mechanismem (Zásoby → blokace šarže, karta zakázky → blokace kvalitou).</p>
+  <h4>Dotčené výrobní zakázky (${r.pos.length})</h4>
+  ${r.pos.length?table(['Číslo','Zákazník','Výrobek','Stav',''],r.pos.map(po=>`<tr><td><b>${esc(po.number)}</b></td><td>${esc(po.customer||'')}</td><td>${esc(prodName(po.productId))}</td><td>${esc(po.status)}</td><td><button class="btn small sec" onclick="prodOrderDlg('${po.id}')">Detail</button></td></tr>`).join('')):'<p style="color:var(--mut)">Žádné dotčené výrobní zakázky.</p>'}
+  <h4>Dotčené expedice / dodací listy (${r.dispatches.length})</h4>
+  ${r.dispatches.length?table(['Dodací list','Zákazník','Množství','Datum'],r.dispatches.map(d=>`<tr><td><b>${esc(d.number)}</b></td><td>${esc(d.customer||'')}</td><td class="num">${fmt(d.qty)} ks</td><td>${esc(fmtDate(d.dl?d.dl.date:d.date))}</td></tr>`).join('')):'<p style="color:var(--mut)">Žádné dotčené expedice.</p>'}</div>`;})():''}`;
+}
+/* ---------- 6) reklamace zákazníků ---------- */
+function nextComplaintNumber(){if(!DB.seq)DB.seq={};DB.seq.complaint=(DB.seq.complaint||0)+1;return 'REK-'+new Date().getFullYear()+'-'+String(DB.seq.complaint).padStart(4,'0');}
+function complaintById(id){return (DB.complaints||[]).find(c=>c.id===id)||null;}
+function complaintCreate(data){
+  if(!guard('vyrobaPlan'))return {err:'Reklamace zakládají jen uživatelé s právem „Výroba – upravovat plán“.'};
+  data=data||{};
+  if(!(data.customer||'').trim())return {err:'Zákazník je povinný.'};
+  if(!(data.desc||'').trim())return {err:'Popis reklamace je povinný.'};
+  const rec={id:uid(),number:nextComplaintNumber(),date:data.date||today(),customer:data.customer.trim(),prodOrderId:data.prodOrderId||'',finishedLotId:data.finishedLotId||'',desc:data.desc.trim(),qty:+data.qty||0,photo:(data.photo||'').trim(),cause:(data.cause||'').trim(),statement:(data.statement||'').trim(),action:(data.action||'').trim(),ncId:data.ncId||'',cost:+data.cost||0,status:COMPLAINT_STATUSES[data.status]?data.status:'prijata',dueDate:data.dueDate||'',createdBy:currentUserEmail(),createdAt:new Date().toISOString()};
+  (DB.complaints=DB.complaints||[]).push(rec);
+  auditLog('Kvalita','vytvořil',rec.number,'Nová reklamace zákazníka '+rec.customer+': '+rec.desc+(rec.prodOrderId&&prodOrderById(rec.prodOrderId)?' (zakázka '+prodOrderById(rec.prodOrderId).number+')':'')+', množství '+fmt(rec.qty)+' ks, finanční dopad '+fmt(rec.cost)+' Kč.',rec.id);
+  save();return {ok:true,rec:rec};
+}
+function complaintUpdate(id,data){
+  if(!guard('vyrobaPlan'))return {err:'Reklamace upravují jen uživatelé s právem „Výroba – upravovat plán“.'};
+  const c=complaintById(id);if(!c)return {err:'Reklamace nenalezena.'};
+  Object.assign(c,data);c.updatedAt=new Date().toISOString();
+  auditLog('Kvalita','upravil',c.number,'Reklamace upravena: stav '+(COMPLAINT_STATUSES[c.status]||c.status)+', příčina: '+(c.cause||'—')+', nápravné opatření: '+(c.action||'—')+', finanční dopad '+fmt(c.cost)+' Kč.',c.id);
+  save();return {ok:true};
+}
+function complaintDelete(id){
+  if(!guard('mazani'))return {err:'Mazat reklamace smí jen uživatel s právem mazání.'};
+  const c=complaintById(id);if(!c)return {err:'Reklamace nenalezena.'};
+  DB.complaints=DB.complaints.filter(x=>x.id!==id);
+  auditLog('Kvalita','smazal',c.number,'Reklamace smazána: '+c.desc,id);
+  save();return {ok:true};
+}
+function complaintRecurringIds(){ /* opakující se příčina u stejného výrobku nebo zákazníka – počítáno z dat */
+  const list=DB.complaints||[];const flagged={};
+  const causeOf=c=>(c.cause||'').trim().toLowerCase();
+  const prodOf=c=>{if(c.prodOrderId){const po=prodOrderById(c.prodOrderId);if(po)return po.productId;}if(c.finishedLotId){const l=lotById(c.finishedLotId);if(l)return l.productId||l.materialId;}return '';};
+  const group=(keyFn)=>{const g={};list.forEach(c=>{const k=keyFn(c);if(k)(g[k]=g[k]||[]).push(c.id);});Object.values(g).forEach(ids=>{if(ids.length>=2)ids.forEach(id=>{flagged[id]=1;});});};
+  group(c=>{const p=prodOf(c),cz=causeOf(c);return p&&cz?'p|'+p+'|'+cz:'';});
+  group(c=>{const cu=(c.customer||'').trim().toLowerCase(),cz=causeOf(c);return cu&&cz?'c|'+cu+'|'+cz:'';});
+  return flagged;
+}
+function complaintDlg(id){
+  if(!guard('vyrobaPlan'))return;
+  const c=id?complaintById(id):null;
+  const v=k=>c?esc(c[k]||''):'';
+  const finLots=(DB.lots||[]).filter(l=>l.finishedProduct);
+  openDlg(`<h3>${c?'Reklamace '+esc(c.number):'Nová reklamace zákazníka'}</h3>
+  <div class="row"><div><label>Datum</label><input id="rc_date" type="date" value="${c?esc(c.date||''):today()}"></div>
+  <div style="flex:2"><label>Zákazník *</label><input id="rc_customer" value="${v('customer')}"></div>
+  <div><label>Stav</label><select id="rc_status">${Object.keys(COMPLAINT_STATUSES).map(k=>`<option value="${k}" ${c&&c.status===k?'selected':''}>${COMPLAINT_STATUSES[k]}</option>`).join('')}</select></div>
+  <div><label>Termín vyřízení</label><input id="rc_due" type="date" value="${c?esc(c.dueDate||''):''}"></div></div>
+  <div class="row"><div><label>Výrobní zakázka</label><select id="rc_po"><option value="">— bez zakázky —</option>${(DB.prodOrders||[]).map(p=>`<option value="${p.id}" ${c&&c.prodOrderId===p.id?'selected':''}>${esc(p.number)} · ${esc(p.customer||'')}</option>`).join('')}</select></div>
+  <div><label>Šarže hotového výrobku</label><select id="rc_lot"><option value="">— bez šarže —</option>${finLots.map(l=>`<option value="${l.id}" ${c&&c.finishedLotId===l.id?'selected':''}>${esc(prodName(l.productId))} · šarže ${esc(l.batch||'—')}</option>`).join('')}</select></div>
+  <div><label>Reklamované množství (ks)</label><input id="rc_qty" type="number" step="any" min="0" value="${c?(c.qty||''):''}"></div>
+  <div><label>Finanční dopad (Kč)</label><input id="rc_cost" type="number" step="any" min="0" value="${c?(c.cost||''):''}"></div></div>
+  <div><label>Popis reklamace *</label><input id="rc_desc" value="${v('desc')}" placeholder="co zákazník reklamuje…"></div>
+  <div class="row"><div style="flex:2"><label>Fotodokumentace (odkaz / název souboru)</label><input id="rc_photo" value="${v('photo')}"></div>
+  <div style="flex:2"><label>Analýza příčiny</label><input id="rc_cause" value="${v('cause')}" placeholder="zjištěná příčina – stejné znění = rozpoznání opakování"></div></div>
+  <div><label>Vyjádření zákazníkovi</label><textarea id="rc_statement" rows="3">${v('statement')}</textarea></div>
+  <div class="row"><div style="flex:2"><label>Nápravné opatření</label><input id="rc_action" value="${v('action')}"></div>
+  <div><label>Vazba na neshodu / CAPA</label><select id="rc_nc"><option value="">— bez vazby —</option>${(DB.nonconformities||[]).map(n=>`<option value="${n.id}" ${c&&c.ncId===n.id?'selected':''}>${esc(n.number)} · ${esc(n.desc)}</option>`).join('')}</select></div></div>
+  <div class="err" id="rc_err"></div>
+  <div class="row" style="margin-top:12px"><button class="btn" onclick="complaintSave('${id||''}')">Uložit reklamaci</button>${c?`<button class="btn danger" onclick="complaintDeleteGo('${c.id}')">Smazat</button>`:''}</div>`);
+}
+function complaintSave(id){
+  const g=sid=>{const e=document.getElementById(sid);return e?e.value:'';};
+  const data={date:g('rc_date'),customer:g('rc_customer'),status:g('rc_status'),dueDate:g('rc_due'),prodOrderId:g('rc_po'),finishedLotId:g('rc_lot'),qty:+g('rc_qty')||0,cost:+g('rc_cost')||0,desc:g('rc_desc'),photo:g('rc_photo'),cause:g('rc_cause'),statement:g('rc_statement'),action:g('rc_action'),ncId:g('rc_nc')};
+  const r=id?complaintUpdate(id,data):complaintCreate(data);
+  if(r.err){document.getElementById('rc_err').textContent=r.err;return;}
+  document.getElementById('dlg').close();render();
+}
+function complaintDeleteGo(id){if(!confirm('Opravdu smazat reklamaci? Smazání se zapíše do Historie změn.'))return;const r=complaintDelete(id);if(r.err){alert(r.err);return;}document.getElementById('dlg').close();render();}
+
+/* ---------- 7) audity a řízená dokumentace ---------- */
+function nextQmsAuditNumber(){if(!DB.seq)DB.seq={};DB.seq.qmsAudit=(DB.seq.qmsAudit||0)+1;return 'AUD-'+new Date().getFullYear()+'-'+String(DB.seq.qmsAudit).padStart(4,'0');}
+function qmsAuditById(id){return (DB.qmsAudits||[]).find(a=>a.id===id)||null;}
+function qmsAuditCreate(data){
+  if(!guard('vyrobaPlan'))return {err:'Audity zakládají jen uživatelé s právem „Výroba – upravovat plán“.'};
+  data=data||{};
+  if(!QMS_AUDIT_TYPES[data.type])return {err:'Vyberte typ auditu.'};
+  if(!QMS_AUDIT_STANDARDS[data.standard])return {err:'Vyberte normu auditu.'};
+  const findings=(data.findings||[]).filter(f=>(f.desc||'').trim()).map(f=>({desc:f.desc.trim(),ncId:''}));
+  const rec={id:uid(),number:nextQmsAuditNumber(),type:data.type,standard:data.standard,date:data.date||today(),auditor:(data.auditor||'').trim(),result:(data.result||'').trim(),findings:findings,createdBy:currentUserEmail(),createdAt:new Date().toISOString()};
+  (DB.qmsAudits=DB.qmsAudits||[]).push(rec);
+  auditLog('Kvalita','vytvořil',rec.number,'Nový audit: '+QMS_AUDIT_TYPES[rec.type]+' / '+QMS_AUDIT_STANDARDS[rec.standard]+', dne '+fmtDate(rec.date)+', auditor '+(rec.auditor||'—')+', výsledek: '+(rec.result||'—')+', nálezů '+findings.length+'.',rec.id);
+  save();return {ok:true,rec:rec};
+}
+function qmsAuditFindingNc(auditId,idx){
+  if(!guard('vyrobaPlan'))return {err:'Neshody zakládají jen uživatelé s právem „Výroba – upravovat plán“.'};
+  const a=qmsAuditById(auditId);if(!a)return {err:'Audit nenalezen.'};
+  const f=a.findings[idx];if(!f)return {err:'Nález nenalezen.'};
+  if(f.ncId)return {err:'Nález už má navázanou neshodu.'};
+  const r=ncCreate({date:today(),category:'vyroba',severity:'závažná',desc:'Nález z auditu '+a.number+': '+f.desc,rootCause:'',corrective:'',responsible:'',dueDate:'',status:'otevrena',effectiveness:'',prodOrderId:'',lotId:'',attach:''});
+  if(r.err)return r;
+  f.ncId=r.rec.id;
+  auditLog('Kvalita','propojil',a.number,'Nález auditu „'+f.desc+'" propojen s nově založenou neshodou '+r.rec.number+'.',a.id);
+  save();return {ok:true,nc:r.rec};
+}
+function qmsAuditDelete(id){
+  if(!guard('mazani'))return {err:'Mazat audity smí jen uživatel s právem mazání.'};
+  const a=qmsAuditById(id);if(!a)return {err:'Audit nenalezen.'};
+  DB.qmsAudits=DB.qmsAudits.filter(x=>x.id!==id);
+  auditLog('Kvalita','smazal',a.number,'Audit smazán: '+QMS_AUDIT_TYPES[a.type]+' / '+QMS_AUDIT_STANDARDS[a.standard]+'.',id);
+  save();return {ok:true};
+}
+let qmsAuditDlgId=null;
+function qmsAuditDlg(){
+  if(!guard('vyrobaPlan'))return;
+  qmsAuditDlgId=null;
+  openDlg(`<h3>🗂️ Nový audit</h3>
+  <div class="row"><div><label>Typ auditu *</label><select id="qa_type">${Object.keys(QMS_AUDIT_TYPES).map(k=>`<option value="${k}">${QMS_AUDIT_TYPES[k]}</option>`).join('')}</select></div>
+  <div><label>Norma *</label><select id="qa_standard">${Object.keys(QMS_AUDIT_STANDARDS).map(k=>`<option value="${k}">${QMS_AUDIT_STANDARDS[k]}</option>`).join('')}</select></div>
+  <div><label>Datum auditu</label><input id="qa_date" type="date" value="${today()}"></div>
+  <div style="flex:2"><label>Auditor</label><input id="qa_auditor" placeholder="jméno auditora / firmy"></div>
+  <div style="flex:2"><label>Výsledek</label><input id="qa_result" placeholder="např. vyhovuje / podmíněně / nevyhovuje"></div></div>
+  <div><label>Nálezy (jeden na řádek)</label><textarea id="qa_findings" rows="4" placeholder="každý nález na vlastní řádek – po uložení lze ke každému založit neshodu"></textarea></div>
+  <div class="err" id="qa_err"></div>
+  <div class="row" style="margin-top:12px"><button class="btn" onclick="qmsAuditSave()">Uložit audit</button></div>`);
+}
+function qmsAuditSave(){
+  const g=id=>{const e=document.getElementById(id);return e?e.value:'';};
+  const findings=g('qa_findings').split('\n').map(s=>({desc:s}));
+  const r=qmsAuditCreate({type:g('qa_type'),standard:g('qa_standard'),date:g('qa_date'),auditor:g('qa_auditor'),result:g('qa_result'),findings:findings});
+  if(r.err){document.getElementById('qa_err').textContent=r.err;return;}
+  document.getElementById('dlg').close();render();
+}
+function qmsAuditNcGo(auditId,idx){const r=qmsAuditFindingNc(auditId,idx);if(r.err){alert(r.err);return;}render();}
+function qmsAuditDeleteGo(id){if(!confirm('Opravdu smazat audit? Smazání se zapíše do Historie změn.'))return;const r=qmsAuditDelete(id);if(r.err){alert(r.err);return;}render();}
+/* řízené dokumenty (QMS registr – vlastní kolekce DB.qmsDocs; DB.documents patří firemním souborům) */
+function qmsDocById(id){return (DB.qmsDocs||[]).find(d=>d.id===id)||null;}
+function qmsDocSaveFrom(id){
+  if(!guard('vyrobaPlan'))return;
+  const g=sid=>{const e=document.getElementById(sid);return e?e.value:'';};
+  const name=g('qd_name').trim(),code=g('qd_code').trim();
+  if(!name||!code){alert('Název a kód dokumentu jsou povinné.');return;}
+  const data={name:name,code:code,version:g('qd_version').trim()||'1',validFrom:g('qd_valid').trim(),resp:g('qd_resp').trim(),link:g('qd_link').trim(),nextReview:g('qd_review').trim()};
+  let rec;
+  if(id){rec=qmsDocById(id);if(!rec)return;Object.assign(rec,data);auditLog('Kvalita','upravil',rec.code,'Řízený dokument upraven: '+rec.name+' (verze '+rec.version+').',rec.id);}
+  else{rec=Object.assign({id:uid(),createdBy:currentUserEmail(),createdAt:new Date().toISOString()},data);(DB.qmsDocs=DB.qmsDocs||[]).push(rec);auditLog('Kvalita','vytvořil',rec.code,'Nový řízený dokument: '+rec.name+' (verze '+rec.version+'), platnost od '+(rec.validFrom?fmtDate(rec.validFrom):'—')+', příští revize '+(rec.nextReview?fmtDate(rec.nextReview):'nenastavena')+'.',rec.id);}
+  save();document.getElementById('dlg').close();render();
+}
+function qmsDocDlg(id){
+  if(!guard('vyrobaPlan'))return;
+  const d=id?qmsDocById(id):null;const v=k=>d?esc(d[k]||''):'';
+  openDlg(`<h3>${d?'Řízený dokument '+esc(d.code):'Nový řízený dokument'}</h3>
+  <div class="row"><div style="flex:2"><label>Název *</label><input id="qd_name" value="${v('name')}"></div>
+  <div><label>Kód *</label><input id="qd_code" value="${v('code')}" placeholder="např. QSK-041"></div>
+  <div><label>Verze</label><input id="qd_version" value="${d?v('version'):'1'}"></div></div>
+  <div class="row"><div><label>Platnost od</label><input id="qd_valid" type="date" value="${v('validFrom')}"></div>
+  <div><label>Příští revize</label><input id="qd_review" type="date" value="${v('nextReview')}"></div>
+  <div style="flex:2"><label>Odpovědná osoba</label><input id="qd_resp" value="${v('resp')}"></div>
+  <div style="flex:2"><label>Příloha / odkaz</label><input id="qd_link" value="${v('link')}"></div></div>
+  <p class="hint">„Dokument po revizi" se hlídá jen datem příští revize – aplikace dokument sama nemění ani neblokuje.</p>
+  <div class="row" style="margin-top:12px"><button class="btn" onclick="qmsDocSaveFrom('${id||''}')">Uložit dokument</button>${d?`<button class="btn danger" onclick="qmsDocDeleteGo('${d.id}')">Smazat</button>`:''}</div>`);
+}
+function qmsDocDeleteGo(id){if(!guard('mazani'))return;if(!confirm('Opravdu smazat řízený dokument z registru? Smazání se zapíše do Historie změn.'))return;const d=qmsDocById(id);DB.qmsDocs=DB.qmsDocs.filter(x=>x.id!==id);auditLog('Kvalita','smazal',d?d.code:id,'Řízený dokument smazán z registru: '+(d?d.name:'')+'.',id);save();document.getElementById('dlg').close();render();}
+/* ---------- 8) hygiena a sanitace ---------- */
+function sanPlanCreate(data){
+  if(!guard('vyrobaPlan'))return {err:'Sanitační plán zakládají jen uživatelé s právem „Výroba – upravovat plán“.'};
+  data=data||{};
+  if(!(data.name||'').trim())return {err:'Název úkolu čištění je povinný.'};
+  if(!SAN_FREQS[data.freq])return {err:'Vyberte četnost (denní / týdenní / měsíční).'};
+  const rec={id:uid(),name:data.name.trim(),freq:data.freq,place:(data.place||'').trim(),role:(data.role||'').trim(),active:data.active!==false,createdBy:currentUserEmail(),createdAt:new Date().toISOString()};
+  (DB.sanPlan=DB.sanPlan||[]).push(rec);
+  auditLog('Kvalita','vytvořil',rec.name,'Nový sanitační úkol: '+rec.name+', četnost '+SAN_FREQS[rec.freq]+(rec.place?', pracoviště/kóje/stroj '+rec.place:'')+(rec.role?', odpovědná role '+rec.role:'')+'.',rec.id);
+  save();return {ok:true,rec:rec};
+}
+function sanLogAdd(planId,result,note){
+  if(!guard('vyrobaPlan'))return {err:'Provedení sanitace zapisují jen uživatelé s právem „Výroba – upravovat plán“.'};
+  const p=(DB.sanPlan||[]).find(x=>x.id===planId);if(!p)return {err:'Úkol sanitace nenalezen.'};
+  if(result!=='OK'&&result!=='NOK')return {err:'Výsledek musí být OK nebo NOK.'};
+  const rec={id:uid(),planId:planId,at:new Date().toISOString(),by:currentUserEmail(),result:result,note:(note||'').trim()};
+  (DB.sanLogs=DB.sanLogs||[]).push(rec);
+  auditLog('Kvalita','zapsal',p.name,'Provedení sanitace „'+p.name+'": '+(result==='OK'?'✅ OK':'⛔ NOK')+(rec.note?' – '+rec.note:'')+'.',planId);
+  save();return {ok:true,rec:rec};
+}
+function sanPlanState(p){
+  const logs=(DB.sanLogs||[]).filter(l=>l.planId===p.id);
+  if(!logs.length)return {state:'nesplneno',label:'⚠️ bez záznamu',last:null};
+  const last=logs.slice().sort((a,b)=>String(a.at)<String(b.at)?1:-1)[0];
+  const days=(Date.now()-new Date(last.at).getTime())/864e5;
+  if(last.result==='NOK')return {state:'nesplneno',label:'⛔ poslední NOK',last:last};
+  return days<=SAN_FREQ_DAYS[p.freq]?{state:'splneno',label:'✅ splněno',last:last}:{state:'nesplneno',label:'⚠️ po termínu',last:last};
+}
+function sanPlanDlg(){
+  if(!guard('vyrobaPlan'))return;
+  openDlg(`<h3>🧽 Nový úkol sanitačního plánu</h3>
+  <div class="row"><div style="flex:2"><label>Název úkolu *</label><input id="sp_name" placeholder="např. Denní čištění plnicí linky"></div>
+  <div><label>Četnost *</label><select id="sp_freq">${Object.keys(SAN_FREQS).map(k=>`<option value="${k}">${SAN_FREQS[k]}</option>`).join('')}</select></div>
+  <div style="flex:2"><label>Pracoviště / kóje / stroj</label><input id="sp_place" placeholder="např. KOJE3 / plnicí stroj"></div>
+  <div style="flex:2"><label>Odpovědná role</label><input id="sp_role" placeholder="např. obsluha linky / úklid"></div></div>
+  <div class="err" id="sp_err"></div>
+  <div class="row" style="margin-top:12px"><button class="btn" onclick="sanPlanSave()">Uložit úkol</button></div>`);
+}
+function sanPlanSave(){
+  const g=id=>{const e=document.getElementById(id);return e?e.value:'';};
+  const r=sanPlanCreate({name:g('sp_name'),freq:g('sp_freq'),place:g('sp_place'),role:g('sp_role')});
+  if(r.err){document.getElementById('sp_err').textContent=r.err;return;}
+  document.getElementById('dlg').close();render();
+}
+function sanLogDlg(planId){
+  if(!guard('vyrobaPlan'))return;
+  const p=(DB.sanPlan||[]).find(x=>x.id===planId);if(!p)return;
+  openDlg(`<h3>🧽 Provedení sanitace – ${esc(p.name)}</h3>
+  <div class="row"><div><label>Výsledek *</label><select id="sl_result"><option value="OK">✅ OK – provedeno</option><option value="NOK">⛔ NOK – problém</option></select></div>
+  <div style="flex:2"><label>Poznámka</label><input id="sl_note" placeholder="např. použitý prostředek, zjištěný problém…"></div></div>
+  <div class="err" id="sl_err"></div>
+  <div class="row" style="margin-top:12px"><button class="btn" onclick="sanLogSave('${planId}')">Zapsat provedení</button></div>`);
+}
+function sanLogSave(planId){
+  const g=id=>{const e=document.getElementById(id);return e?e.value:'';};
+  const r=sanLogAdd(planId,g('sl_result'),g('sl_note'));
+  if(r.err){document.getElementById('sl_err').textContent=r.err;return;}
+  document.getElementById('dlg').close();render();
+}
+function swabSaveFrom(){
+  if(!guard('vyrobaPlan'))return;
+  const g=id=>{const e=document.getElementById(id);return e?e.value:'';};
+  const date=g('sw_date')||today(),place=g('sw_place').trim(),result=g('sw_result').trim();
+  if(!place){alert('Místo stěru je povinné.');return;}
+  const rec={id:uid(),date:date,place:place,result:result,by:currentUserEmail(),createdAt:new Date().toISOString()};
+  (DB.swabs=DB.swabs||[]).push(rec);
+  auditLog('Kvalita','zapsal',place,'Nový stěr: '+place+', dne '+fmtDate(date)+', výsledek: '+(result||'—')+'.',rec.id);
+  save();document.getElementById('dlg').close();render();
+}
+function swabDlg(){
+  if(!guard('vyrobaPlan'))return;
+  openDlg(`<h3>🧫 Nový stěr</h3>
+  <div class="row"><div><label>Datum</label><input id="sw_date" type="date" value="${today()}"></div>
+  <div style="flex:2"><label>Místo *</label><input id="sw_place" placeholder="např. pracovní deska KOJE3"></div>
+  <div style="flex:2"><label>Výsledek</label><input id="sw_result" placeholder="např. vyhovuje / nevyhovuje – popis"></div></div>
+  <div class="row" style="margin-top:12px"><button class="btn" onclick="swabSaveFrom()">Uložit stěr</button></div>`);
+}
+function dddSaveFrom(){
+  if(!guard('vyrobaPlan'))return;
+  const g=id=>{const e=document.getElementById(id);return e?e.value:'';};
+  const date=g('dd_date')||today(),company=g('dd_company').trim(),note=g('dd_note').trim();
+  if(!company){alert('Firma DDD je povinná.');return;}
+  const rec={id:uid(),date:date,company:company,note:note,by:currentUserEmail(),createdAt:new Date().toISOString()};
+  (DB.dddLog=DB.dddLog||[]).push(rec);
+  auditLog('Kvalita','zapsal',company,'Nový DDD zásah: '+company+', dne '+fmtDate(date)+(note?', '+note:'')+'.',rec.id);
+  save();document.getElementById('dlg').close();render();
+}
+function dddDlg(){
+  if(!guard('vyrobaPlan'))return;
+  openDlg(`<h3>🐜 Nový DDD zásah</h3>
+  <div class="row"><div><label>Datum</label><input id="dd_date" type="date" value="${today()}"></div>
+  <div style="flex:2"><label>Firma *</label><input id="dd_company" placeholder="název DDD firmy"></div>
+  <div style="flex:2"><label>Poznámka</label><input id="dd_note" placeholder="co bylo provedeno…"></div></div>
+  <div class="row" style="margin-top:12px"><button class="btn" onclick="dddSaveFrom()">Uložit zásah</button></div>`);
+}
+function chemicalSaveFrom(){
+  if(!guard('vyrobaPlan'))return;
+  const g=id=>{const e=document.getElementById(id);return e?e.value:'';};
+  const name=g('ch_name').trim(),sds=g('ch_sds').trim(),place=g('ch_place').trim();
+  if(!name){alert('Název chemického prostředku je povinný.');return;}
+  const rec={id:uid(),name:name,sds:sds,place:place,by:currentUserEmail(),createdAt:new Date().toISOString()};
+  (DB.chemicals=DB.chemicals||[]).push(rec);
+  auditLog('Kvalita','zapsal',name,'Nový chemický prostředek: '+name+(place?', umístění '+place:'')+(sds?', bezpečnostní list: '+sds:'')+'.',rec.id);
+  save();document.getElementById('dlg').close();render();
+}
+function chemicalDlg(){
+  if(!guard('vyrobaPlan'))return;
+  openDlg(`<h3>🧴 Nový chemický prostředek</h3>
+  <div class="row"><div style="flex:2"><label>Název *</label><input id="ch_name" placeholder="název prostředku"></div>
+  <div style="flex:2"><label>Bezpečnostní list (odkaz)</label><input id="ch_sds" placeholder="https://…"></div>
+  <div style="flex:2"><label>Umístění</label><input id="ch_place" placeholder="např. sklad chemie"></div></div>
+  <div class="row" style="margin-top:12px"><button class="btn" onclick="chemicalSaveFrom()">Uložit prostředek</button></div>`);
+}
+
+/* ---------- 9) hodnocení dodavatelů + upozornění kvality (pravidla) ---------- */
+function supplierQcStats(){
+  const per={};
+  (DB.lots||[]).forEach(l=>{
+    if(l.finishedProduct||!l.receiptId)return;
+    const r=(DB.receipts||[]).find(x=>x.id===l.receiptId);if(!r||!r.supplierId)return;
+    const st=per[r.supplierId]=per[r.supplierId]||{total:0,schvaleno:0,karantena:0,zamitnuto:0,ceka:0};
+    st.total++;st[lotQcStatus(l)]++;
+  });
+  const ncPer={};
+  (DB.nonconformities||[]).forEach(n=>{
+    if(!n.lotId)return;const l=lotById(n.lotId);if(!l||!l.receiptId)return;
+    const r=(DB.receipts||[]).find(x=>x.id===l.receiptId);if(!r||!r.supplierId)return;
+    ncPer[r.supplierId]=ncPer[r.supplierId]||new Set();ncPer[r.supplierId].add(n.id);
+    return;
+  });
+  (DB.nonconformities||[]).forEach(n=>{
+    if(n.lotId)return; /* šaržové neshody už jsou započtené výše */
+    let po=null;
+    if(n.prodOrderId)po=prodOrderById(n.prodOrderId);
+    if(!po)return;
+    const sups=new Set();
+    (DB.issues||[]).filter(i=>i.jobId===po.jobId).forEach(i=>{const l=lotById(i.lotId);if(l&&l.receiptId){const r=(DB.receipts||[]).find(x=>x.id===l.receiptId);if(r&&r.supplierId)sups.add(r.supplierId);}});
+    sups.forEach(sid=>{ncPer[sid]=ncPer[sid]||new Set();ncPer[sid].add(n.id);});
+  });
+  return Object.keys(per).map(sid=>{const st=per[sid];return {supplierId:sid,name:supName(sid),total:st.total,schvaleno:st.schvaleno,karantena:st.karantena,zamitnuto:st.zamitnuto,ceka:st.ceka,okPct:st.total?Math.round(1000*st.schvaleno/st.total)/10:0,ncCount:ncPer[sid]?ncPer[sid].size:0};}).sort((a,b)=>b.total-a.total);
+}
+function qcAlerts(){
+  const out=[];const now=Date.now();
+  /* rostoucí trend gramáže */
+  (DB.prodOrders||[]).forEach(po=>{const st=poWeightStats(po);if(st.ok&&st.trend==='rostouci')out.push({level:'warn',icon:'⚖️',text:'Rostoucí trend gramáže u zakázky '+po.number+' (průměr '+fmt(st.avg)+' g, nominál '+fmt(st.nominal)+' g).',poId:po.id});});
+  /* opakující se kategorie neshody ≥3 za 90 dní */
+  const catCnt={};
+  (DB.nonconformities||[]).forEach(n=>{const t=new Date(n.createdAt||n.date||0).getTime();if(now-t<=90*864e5)catCnt[n.category]=(catCnt[n.category]||0)+1;});
+  Object.keys(catCnt).forEach(c=>{if(catCnt[c]>=3)out.push({level:'warn',icon:'🔁',text:'Opakující se kategorie neshody „'+c+'": '+catCnt[c]+' neshod za posledních 90 dní.',poId:''});});
+  /* kalibrace měřidel */
+  const ca=devicesCalibAlerts();
+  ca.expired.forEach(m=>out.push({level:'bad',icon:'📏',text:'Měřidlo '+m.name+' má prošlou kalibraci/ověření ('+fmtDate(m.calibValidTo)+') – nelze ho vybrat u kontrol, které měřidlo vyžadují.',poId:''}));
+  ca.soon.forEach(m=>out.push({level:'warn',icon:'📏',text:'Měřidlu '+m.name+' končí kalibrace/ověření do 30 dní ('+fmtDate(m.calibValidTo)+').',poId:''}));
+  /* zmeškané kontroly */
+  const missed=qcMissedTasks();
+  if(missed.length)out.push({level:'bad',icon:'⏰',text:'Zmeškané průběžné kontroly: '+missed.length+' (první: '+missed[0].task.name+' u zakázky '+missed[0].po.number+').',poId:missed[0].po.id});
+  /* nevyhovující a čekající vzorky */
+  (DB.qmsSamples||[]).forEach(s=>{if(s.verdict==='nevyhovuje')out.push({level:'bad',icon:'🧪',text:'Nevyhovující výsledek vzorku '+s.number+' ('+(SAMPLE_TYPES[s.type]||s.type)+')'+(s.prodOrderId&&prodOrderById(s.prodOrderId)?' u zakázky '+prodOrderById(s.prodOrderId).number:'')+' – výsledek: '+(s.result||'—')+'.',poId:s.prodOrderId||''});});
+  const pendingSamples=(DB.qmsSamples||[]).filter(s=>s.verdict==='ceka').length;
+  if(pendingSamples)out.push({level:'warn',icon:'🧪',text:'Vzorky čekající na výsledek: '+pendingSamples+'.',poId:''});
+  /* reklamace bez opatření po termínu */
+  (DB.complaints||[]).forEach(c=>{if(c.status!=='uzavrena'&&c.dueDate&&c.dueDate<today()&&!(c.action||'').trim())out.push({level:'bad',icon:'📣',text:'Reklamace '+c.number+' ('+c.customer+') je po termínu vyřízení '+fmtDate(c.dueDate)+' a nemá zapsané nápravné opatření.',poId:c.prodOrderId||''});});
+  /* blokované zakázky kvalitou */
+  (DB.prodOrders||[]).filter(po=>po.qcBlock).forEach(po=>out.push({level:'bad',icon:'⛔',text:'Zakázka '+po.number+' je blokovaná kvalitou: '+(po.qcBlock.reason||''),poId:po.id}));
+  /* řízené dokumenty po revizi */
+  (DB.qmsDocs||[]).forEach(d=>{if(d.nextReview&&d.nextReview<today())out.push({level:'warn',icon:'📄',text:'Řízený dokument '+d.code+' ('+d.name+') je po datu příští revize '+fmtDate(d.nextReview)+'.',poId:''});});
+  return out;
+}
+/* ---------- 10) sekce kvality na kartě zakázky ---------- */
+function poQmsHtml(po){
+  const plan=qcPlanOf(po);const tasks=qcTasksOf(po);const missed=qcMissedTasks().filter(x=>x.po.id===po.id).length;
+  const st=poWeightStats(po);const loss=poWeightLoss(po,po.weightPriceManual);
+  const samples=(DB.qmsSamples||[]).filter(s=>s.prodOrderId===po.id);
+  const complaints=(DB.complaints||[]).filter(c=>c.prodOrderId===po.id);
+  const fc=poFinalCheck(po);
+  let h=`<h4>✅ Kvalita zakázky (QMS)</h4>`;
+  if(po.status==='Ve výrobě'&&!plan.length)h+=`<p style="color:var(--mut)">Výrobek nemá vyplněný kontrolní plán průběžných kontrol (pohled Výrobky a technologie). Průběžné kontroly se negenerují.</p>`;
+  if(plan.length||tasks.length){
+    const evBtns=plan.map((pt,pi)=>({pt:pt,pi:pi})).filter(x=>x.pt.type==='zmenaRole'||x.pt.type==='kazdaPaleta').map(x=>`<button class="btn small sec" onclick="qcAddEventGo('${po.id}',${x.pi})">＋ ${esc(x.pt.name)} (událost)</button>`).join(' ');
+    h+=`<p style="margin:4px 0"><b>Průběžné kontroly:</b> ${tasks.filter(t=>t.result).length} zapsaných z ${tasks.length}${missed?` · <span class="pill bad">⏰ ${missed} zmeškaných</span>`:''} ${evBtns}</p>`;
+    if(tasks.length)h+=table(['Kontrolní bod','Typ','Mělo být','Výsledek',''],
+      tasks.slice().sort((a,b)=>String(a.dueAt||'9999')<String(b.dueAt||'9999')?-1:1).map(t=>{const s2=qcTaskState(t);return `<tr><td>${esc(t.name)}${t.critical?' <span class="pill bad">kritická</span>':''}${t.measure?' · '+esc(t.measure):''}${t.gauge?' · 📏 měřidlo':''}${t.tolMin!=null||t.tolMax!=null?' · tolerance '+esc(t.tolMin==null?'—':fmt(t.tolMin))+' až '+esc(t.tolMax==null?'—':fmt(t.tolMax)):''}</td><td>${esc(QC_POINT_TYPES[t.type]||t.type)}</td><td>${t.dueAt?esc(fmtDateTime(t.dueAt)):'<span style="color:var(--mut)">událost</span>'}</td><td>${t.result?('<b>'+esc(t.result)+'</b> '+(t.value!=null?'('+fmt(t.value)+') ':'')+'<span style="color:var(--mut)">'+esc(prodUserName(t.by))+', '+esc(fmtDateTime(t.at))+'</span>'):(s2==='zmeskano'?'<span class="pill bad">⏰ zmeškaná</span>':'<span class="pill warn">čeká</span>')}</td><td>${!t.result?`<button class="btn small" onclick="qcTaskDlg('${po.id}','${t.id}')\">Zapsat výsledek</button>`:''}</td></tr>`;}).join(''));
+  }
+  h+=`<p style="margin:10px 0 4px"><b>Výstupní kontrola:</b> ${fc.result?('<b>'+esc(fc.result)+'</b> · '+esc(prodUserName(fc.by))+', '+esc(fmtDateTime(fc.at))+(fc.overrideReason?' · <span class="pill warn">uvolnil ředitel při NOK: '+esc(fc.overrideReason)+'</span>':'')):'<span style="color:var(--mut)">neuzavřena – bez výsledku OK zakázka nepřejde do stavu „Hotová“.</span>'}</p>`;
+  h+=`<div>${fc.items.map((it,i)=>`<label class="poChk"><input type="checkbox" ${it.done?'checked':''} onchange="poFinalToggle('${po.id}',${i},this.checked)"> ${esc(it.label)}</label>`).join('')}</div>
+  <div class="row" style="margin-top:6px"><div><label>Výsledek výstupní kontroly</label><select id="pfc_result"><option value="OK">OK – vyhovuje</option><option value="NOK">NOK – nevyhovuje</option></select></div><div style="flex:2"><label>Důvod uvolnění při NOK (jen ředitel, povinný)</label><input id="pfc_reason" placeholder="povinné jen při výsledku NOK"></div><div><label>&nbsp;</label><button class="btn small" onclick="poFinalSaveGo('${po.id}')">Uložit výsledek</button></div></div>`;
+  const wWarn=st.ok&&(st.warnAvg||st.trend==='rostouci');
+  h+=`<p style="margin:12px 0 4px"><b>⚖️ Kontrola gramáže:</b> ${st.ok?`nominál ${fmt(st.nominal)} g · tolerance ±${fmt(st.tol)} g · záznamů ${st.count} · průměr <b>${fmt(st.avg)} g</b> · převažování <b>${fmt(st.over)} g (${fmt(st.overPct)} %)</b> · pod tolerancí ${st.below} ks · nad tolerancí ${st.above} ks · trend ${st.trend==='rostouci'?'📈 rostoucí':st.trend==='klesajici'?'📉 klesající':st.trend==='stabilni'?'➡️ stabilní':'málo dat'}${wWarn?' <span class="pill warn">⚠️ průměr mimo toleranci nebo rostoucí trend</span>':''}`:'<span style="color:var(--mut)">výrobek nemá nominální gramáž, nebo zatím nejsou záznamy vážení.</span>'}</p>`;
+  if(st.ok&&loss){
+    h+=loss.price!=null?`<p style="margin:2px 0">💸 Kalkulačka ztrát: vyrobeno ${fmt(loss.qty)} ks × převažování ${fmt(st.over)} g = <b>${fmt(loss.extraKg)} kg</b> materiálu navíc · cena ${fmt(loss.price)} Kč/kg (${loss.source==='soupiska'?'ze soupisky':'ruční vstup'}) = <b>${fmt(loss.cost)} Kč</b> nákladů navíc.</p>`:`<p style="margin:2px 0">💸 Kalkulačka ztrát: vyrobeno ${fmt(loss.qty)} ks × převažování ${fmt(st.over)} g = <b>${fmt(loss.extraKg)} kg</b> materiálu navíc · cena suroviny není k dispozici (soupiska ji nemá) – zadejte ruční cenu níže.</p>`;
+    h+=`<div class="row"><div><label>Ruční cena suroviny (Kč/kg)</label><input id="qw_price" type="number" step="any" min="0" value="${po.weightPriceManual==null?'':po.weightPriceManual}"></div><div><label>&nbsp;</label><button class="btn small sec" onclick="poWeightPriceSave('${po.id}')">Uložit ruční cenu</button></div></div>`;
+  }
+  h+=`<div class="row" style="margin:4px 0"><div><label>Nové vážení (g)</label><input id="qw_g" type="number" step="any" min="0" placeholder="např. 102,8"></div><div><label>&nbsp;</label><button class="btn small" onclick="poWeightAddGo('${po.id}')">Zapsat vážení</button></div></div>`;
+  if((po.weights||[]).length)h+=table(['Čas','Gramáž (g)','Zapsal',''],(po.weights||[]).slice().sort((a,b)=>String(a.at)<String(b.at)?1:-1).slice(0,20).map(w=>`<tr><td>${esc(fmtDateTime(w.at))}</td><td class="num">${fmt(w.grams)}</td><td>${esc(prodUserName(w.by))}</td><td><button class="btn small danger" onclick="poWeightDel('${po.id}','${w.id}')">Smazat</button></td></tr>`).join(''));
+  h+=`<p style="margin:12px 0 4px"><b>🧪 Vzorky a rozbory zakázky (${samples.length}):</b> <button class="btn small sec" onclick="sampleDlg('${po.id}')">＋ Nový vzorek</button></p>`;
+  if(samples.length)h+=table(['Číslo','Typ','Odběr','Laboratoř','Limit','Výsledek','Vyhodnocení'],samples.map(s=>`<tr><td><b>${esc(s.number)}</b></td><td>${esc(SAMPLE_TYPES[s.type]||s.type)}</td><td>${esc(fmtDate(s.takenAt))}</td><td>${esc(s.lab||'—')}</td><td>${esc(s.limit||'—')}</td><td>${esc(s.result||'—')}</td><td>${s.verdict==='vyhovuje'?'<span class="pill ok">vyhovuje</span>':s.verdict==='nevyhovuje'?'<span class="pill bad">⛔ nevyhovuje</span>':'<span class="pill warn">čeká</span>'}</td></tr>`).join(''));
+  if(samples.some(s=>s.verdict==='nevyhovuje'))h+=`<p><span class="pill bad">⛔ Zakázka má nevyhovující výsledek vzorku/rozboru.</span> ${po.qcBlock?'':'<button class="btn small danger" onclick="poQcBlockDlg(\''+po.id+'\')">Blokovat zakázku kvalitou</button>'}</p>`;
+  if(complaints.length)h+=`<p style="margin:8px 0 4px"><b>📣 Reklamace k zakázce (${complaints.length}):</b> ${complaints.map(c=>esc(c.number)+' ('+(COMPLAINT_STATUSES[c.status]||c.status)+', '+fmt(c.cost)+' Kč)').join(' · ')}</p>`;
+  return h;
+}
+/* ---------- 11) rozšíření pohledu Kvalita ---------- */
+function vProdKvalitaExtra(el){
+  qcSyncGen();
+  const alerts=qcAlerts();
+  const missed=qcMissedTasks();const nok7=qcNokRecent();
+  const badSamples=(DB.qmsSamples||[]).filter(s=>s.verdict==='nevyhovuje');
+  const waitSamples=(DB.qmsSamples||[]).filter(s=>s.verdict==='ceka');
+  const weightWarn=(DB.prodOrders||[]).map(po=>({po:po,st:poWeightStats(po)})).filter(x=>x.st.ok&&(x.st.warnAvg||x.st.trend==='rostouci'));
+  const complaints=DB.complaints||[];const recIds=complaintRecurringIds();
+  const supStats=supplierQcStats();
+  const overdueDocs=(DB.qmsDocs||[]).filter(d=>d.nextReview&&d.nextReview<today());
+  const sanStates=(DB.sanPlan||[]).filter(p=>p.active!==false).map(p=>({p:p,st:sanPlanState(p)}));
+  let h=`<div class="card"><h3>🔔 Upozornění kvality (pravidla z reálných dat)</h3>
+  ${alerts.length?alerts.map(a=>`<p style="margin:4px 0"><span class="pill ${a.level==='bad'?'bad':'warn'}">${a.icon}</span> ${esc(a.text)} ${a.poId?`<button class="btn small sec" onclick="prodOrderDlg('${a.poId}')">Otevřít zakázku</button>`:''}</p>`).join(''):'<p style="color:var(--mut)">Žádné aktivní upozornění – pravidla (trend gramáže, opakující se neshody, kalibrace, zmeškané kontroly, vzorky, reklamace po termínu, dokumenty po revizi) nic nehlásí.</p>'}
+  <p style="color:var(--mut)">Souhrn: zmeškané kontroly ${missed.length} · NOK kontroly za 7 dní ${nok7.length} · gramážová varování ${weightWarn.length} · nevyhovující vzorky ${badSamples.length} · čekající vzorky ${waitSamples.length} · reklamace ${complaints.length} (náklady celkem ${fmt(complaints.reduce((s,c)=>s+(+c.cost||0),0))} Kč).</p></div>`;
+  h+=`<div class="card"><h3>⏰ Průběžné kontroly výroby</h3>
+  <p style="color:var(--mut)">Kontrolní úkoly se generují z kontrolního plánu výrobku pro zakázky ve stavu „Ve výrobě“. NOK u kritické kontroly po potvrzení zablokuje zakázku. Měřidlo s prošlou kalibrací u kontroly, která měřidlo vyžaduje, nelze vybrat.</p>
+  ${missed.length?`<h4>Zmeškané kontroly (${missed.length})</h4>`+table(['Zakázka','Kontrolní bod','Mělo být',''],missed.map(x=>`<tr><td><b>${esc(x.po.number)}</b></td><td>${esc(x.task.name)}${x.task.critical?' (kritická)':''}</td><td>${esc(fmtDateTime(x.task.dueAt))}</td><td><button class="btn small" onclick="qcTaskDlg('${x.po.id}','${x.task.id}')">Zapsat výsledek</button></td></tr>`).join('')):'<p style="color:var(--mut)">Žádné zmeškané kontroly.</p>'}
+  ${nok7.length?`<h4>NOK kontroly za posledních 7 dní (${nok7.length})</h4>`+table(['Zakázka','Kontrolní bod','Kdy','Zapsal'],nok7.map(x=>`<tr><td><b>${esc(x.po.number)}</b></td><td>${esc(x.task.name)}</td><td>${esc(fmtDateTime(x.task.at))}</td><td>${esc(prodUserName(x.task.by))}</td></tr>`).join('')):''}</div>`;
+  h+=`<div class="card"><h3>⚖️ Gramáž – varování</h3>
+  ${weightWarn.length?table(['Zakázka','Výrobek','Průměr (g)','Nominál (g)','Převažování','Trend'],weightWarn.map(x=>`<tr><td><b>${esc(x.po.number)}</b></td><td>${esc(prodName(x.po.productId))}</td><td class="num">${fmt(x.st.avg)}</td><td class="num">${fmt(x.st.nominal)}</td><td class="num">${fmt(x.st.over)} g</td><td>${x.st.trend==='rostouci'?'📈 rostoucí':x.st.trend}</td></tr>`).join('')):'<p style="color:var(--mut)">Žádná zakázka nemá průměrnou gramáž mimo toleranci ani rostoucí trend.</p>'}</div>`;
+  h+=`<div class="card"><h3>🧪 Vzorky a laboratorní rozbory</h3>
+  <p><button class="btn small" onclick="sampleDlg('')">＋ Nový vzorek</button></p>
+  ${(DB.qmsSamples||[]).length?table(['Číslo','Typ','Zakázka','Šarže','Odběr','Laboratoř','Výsledek','Vyhodnocení',''],(DB.qmsSamples||[]).slice().sort((a,b)=>String(a.takenAt)<String(b.takenAt)?1:-1).map(s=>{const po=s.prodOrderId?prodOrderById(s.prodOrderId):null;const l=s.lotId?lotById(s.lotId):null;return `<tr><td><b>${esc(s.number)}</b></td><td>${esc(SAMPLE_TYPES[s.type]||s.type)}</td><td>${po?esc(po.number):'—'}</td><td>${l?esc(l.batch||'—'):'—'}</td><td>${esc(fmtDate(s.takenAt))}</td><td>${esc(s.lab||'—')}</td><td>${esc(s.result||'—')}</td><td>${s.verdict==='vyhovuje'?'<span class="pill ok">vyhovuje</span>':s.verdict==='nevyhovuje'?'<span class="pill bad">⛔ nevyhovuje</span>':'<span class="pill warn">čeká</span>'}</td><td><button class="btn small danger" onclick="sampleDeleteGo('${s.id}')">Smazat</button></td></tr>`;}).join('')):'<p style="color:var(--mut)">Zatím žádné vzorky. Retenční vzorky evidují umístění a dobu uchování do.</p>'}</div>`;
+  h+=`<div class="card"><h3>📣 Reklamace zákazníků</h3>
+  <p><button class="btn small" onclick="complaintDlg('')">＋ Nová reklamace</button> <span style="color:var(--mut)">Celkem ${complaints.length} · náklady celkem ${fmt(complaints.reduce((s,c)=>s+(+c.cost||0),0))} Kč · otevřené ${complaints.filter(c=>c.status!=='uzavrena').length}</span></p>
+  ${complaints.length?table(['Číslo','Datum','Zákazník','Popis','Zakázka','Množství','Náklady','Stav',''],complaints.slice().sort((a,b)=>String(a.date)<String(b.date)?1:-1).map(c=>{const po=c.prodOrderId?prodOrderById(c.prodOrderId):null;return `<tr${recIds[c.id]?' class="qcRecur"':''}><td><b>${esc(c.number)}</b>${recIds[c.id]?' <span class="pill warn">🔁 opakující se příčina</span>':''}</td><td>${esc(fmtDate(c.date))}</td><td>${esc(c.customer)}</td><td>${esc(c.desc)}</td><td>${po?esc(po.number):'—'}</td><td class="num">${fmt(c.qty)} ks</td><td class="num">${fmt(c.cost)} Kč</td><td>${esc(COMPLAINT_STATUSES[c.status]||c.status)}</td><td><button class="btn small sec" onclick="complaintDlg('${c.id}')">Detail</button></td></tr>`;}).join('')):'<p style="color:var(--mut)">Zatím žádné reklamace.</p>'}</div>`;
+  h+=`<div class="card"><h3>🏭 Hodnocení dodavatelů ze vstupních kontrol</h3>
+  ${supStats.length?table(['Dodavatel','Šarží celkem','✅ Schváleno','🟡 Karanténa','⛔ Zamítnuto','⏳ Čeká','Podíl schválených','Neshody'],supStats.map(s=>`<tr><td><b>${esc(s.name)}</b></td><td class="num">${s.total}</td><td class="num">${s.schvaleno}</td><td class="num">${s.karantena}</td><td class="num">${s.zamitnuto}</td><td class="num">${s.ceka}</td><td class="num">${fmt(s.okPct)} %</td><td class="num">${s.ncCount}</td></tr>`).join('')):'<p style="color:var(--mut)">Zatím nejsou žádné příjmy se šaržemi a vstupní kontrolou – hodnocení se počítá automaticky z reálných dat, bez ručních známek.</p>'}</div>`;
+  h+=`<div class="card"><h3>🗂️ Audity</h3>
+  <p><button class="btn small" onclick="qmsAuditDlg()">＋ Nový audit</button></p>
+  ${(DB.qmsAudits||[]).length?(DB.qmsAudits||[]).slice().sort((a,b)=>String(a.date)<String(b.date)?1:-1).map(a=>`<h4 style="margin:10px 0 4px">${esc(a.number)} · ${esc(QMS_AUDIT_TYPES[a.type])} / ${esc(QMS_AUDIT_STANDARDS[a.standard])} · ${esc(fmtDate(a.date))} · auditor ${esc(a.auditor||'—')} · výsledek: ${esc(a.result||'—')} <button class="btn small danger" onclick="qmsAuditDeleteGo('${a.id}')">Smazat</button></h4>`+(a.findings&&a.findings.length?table(['Nález','Neshoda / CAPA',''],a.findings.map((f,i)=>`<tr><td>${esc(f.desc)}</td><td>${f.ncId?esc((ncById(f.ncId)||{}).number||'propojeno'):'—'}</td><td>${f.ncId?'':`<button class="btn small sec" onclick="qmsAuditNcGo('${a.id}',${i})">Založit neshodu</button>`}</td></tr>`).join('')):'<p style="color:var(--mut)">Bez nálezů.</p>')).join(''):'<p style="color:var(--mut)">Zatím žádné audity.</p>'}</div>`;
+  h+=`<div class="card"><h3>📄 Řízené dokumenty</h3>
+  <p><button class="btn small" onclick="qmsDocDlg('')">＋ Nový dokument</button> ${overdueDocs.length?`<span class="pill warn">⚠️ po revizi: ${overdueDocs.length}</span>`:''}</p>
+  ${(DB.qmsDocs||[]).length?table(['Kód','Název','Verze','Platnost od','Příští revize','Odpovědná osoba',''],(DB.qmsDocs||[]).map(d=>`<tr><td><b>${esc(d.code)}</b></td><td>${esc(d.name)}</td><td>${esc(d.version)}</td><td>${d.validFrom?esc(fmtDate(d.validFrom)):'—'}</td><td>${d.nextReview?esc(fmtDate(d.nextReview))+(d.nextReview<today()?' <span class="pill warn">po revizi</span>':''):'—'}</td><td>${esc(d.resp||'—')}</td><td><button class="btn small sec" onclick="qmsDocDlg('${d.id}')">Upravit</button></td></tr>`).join('')):'<p style="color:var(--mut)">Registr řízených dokumentů je prázdný (evidence a hlídání termínů revizí – nenahrazuje DMS).</p>'}</div>`;
+  h+=`<div class="card"><h3>🧽 Hygiena, sanitace a bezpečnost potravin</h3>
+  <p><button class="btn small" onclick="sanPlanDlg()">＋ Úkol sanitačního plánu</button> <button class="btn small sec" onclick="swabDlg()">＋ Stěr</button> <button class="btn small sec" onclick="dddDlg()">＋ DDD zásah</button> <button class="btn small sec" onclick="chemicalDlg()">＋ Chemický prostředek</button></p>
+  <h4>Sanitační plán</h4>
+  ${sanStates.length?table(['Úkol','Četnost','Pracoviště / kóje / stroj','Odpovědná role','Stav','Poslední provedení',''],sanStates.map(x=>`<tr><td><b>${esc(x.p.name)}</b></td><td>${esc(SAN_FREQS[x.p.freq])}</td><td>${esc(x.p.place||'—')}</td><td>${esc(x.p.role||'—')}</td><td>${x.st.label}</td><td>${x.st.last?esc(fmtDateTime(x.st.last.at))+' · '+esc(prodUserName(x.st.last.by))+' · '+esc(x.st.last.result):'—'}</td><td><button class="btn small" onclick="sanLogDlg('${x.p.id}')">Zapsat provedení</button></td></tr>`).join('')):'<p style="color:var(--mut)">Sanitační plán zatím nemá úkoly.</p>'}
+  <h4>Stěry</h4>
+  ${(DB.swabs||[]).length?table(['Datum','Místo','Výsledek','Zapsal'],(DB.swabs||[]).slice().sort((a,b)=>String(a.date)<String(b.date)?1:-1).map(s=>`<tr><td>${esc(fmtDate(s.date))}</td><td>${esc(s.place)}</td><td>${esc(s.result||'—')}</td><td>${esc(prodUserName(s.by))}</td></tr>`).join('')):'<p style="color:var(--mut)">Zatím žádné stěry.</p>'}
+  <h4>DDD zásahy</h4>
+  ${(DB.dddLog||[]).length?table(['Datum','Firma','Poznámka'],(DB.dddLog||[]).slice().sort((a,b)=>String(a.date)<String(b.date)?1:-1).map(d=>`<tr><td>${esc(fmtDate(d.date))}</td><td>${esc(d.company)}</td><td>${esc(d.note||'—')}</td></tr>`).join('')):'<p style="color:var(--mut)">Zatím žádné DDD zásahy.</p>'}
+  <h4>Chemické prostředky</h4>
+  ${(DB.chemicals||[]).length?table(['Název','Bezpečnostní list','Umístění'],(DB.chemicals||[]).map(c=>`<tr><td><b>${esc(c.name)}</b></td><td>${c.sds?`<a href="${esc(c.sds)}" target="_blank" rel="noopener">otevřít</a>`:'—'}</td><td>${esc(c.place||'—')}</td></tr>`).join('')):'<p style="color:var(--mut)">Zatím žádné chemické prostředky.</p>'}
+  <h4>🥜 Alergenová matice (výrobky × alergeny)</h4>
+  ${(()=>{const prods=(DB.products||[]).filter(p=>(p.allergens||'').trim());const alls=[...new Set(prods.flatMap(p=>p.allergens.split(/[,;]/).map(s=>s.trim()).filter(Boolean)))];if(!prods.length||!alls.length)return '<p style="color:var(--mut)">Žádný výrobek nemá vyplněný alergenový profil (technologie výrobku).</p>';
+  return table(['Výrobek'].concat(alls),prods.map(p=>{const set=p.allergens.split(/[,;]/).map(s=>s.trim());return `<tr><td><b>${esc(p.name)}</b></td>${alls.map(a=>`<td class="num">${set.indexOf(a)>=0?'⚠️ obsahuje':'—'}</td>`).join('')}</tr>`;}).join(''));})()}
+  </div>`;
+  el.innerHTML+=h;
+}
+/* ---------- 12) kontrolní plán v editoru technologie ---------- */
+let techDlgQc=[];
+function techQcCollect(){
+  const out=[];
+  techDlgQc.forEach((cp,i)=>{
+    const g=sd=>{const e=document.getElementById('techq_'+i+'_'+sd);return e?e.value:'';};
+    const chk=sd=>{const e=document.getElementById('techq_'+i+'_'+sd);return !!e&&e.checked;};
+    const name=g('name').trim();if(!name)return;
+    const type=g('type');
+    out.push({name:name,type:QC_POINT_TYPES[type]?type:'interval',intervalMin:type==='interval'?(+g('interval')||60):0,critical:chk('critical'),measure:g('measure').trim(),tolMin:g('tolmin')===''?null:+g('tolmin'),tolMax:g('tolmax')===''?null:+g('tolmax'),gauge:chk('gauge')});
+  });
+  techDlgQc=out;
+}
+function techQcRender(){
+  const box=document.getElementById('techq_rows');if(!box)return;
+  box.innerHTML=techDlgQc.map((cp,i)=>`<div class="row" style="align-items:flex-end">
+  <div style="flex:2"><label>Kontrolní bod</label><input id="techq_${i}_name" value="${esc(cp.name||'')}"></div>
+  <div><label>Typ</label><select id="techq_${i}_type">${Object.keys(QC_POINT_TYPES).map(k=>`<option value="${k}" ${cp.type===k?'selected':''}>${QC_POINT_TYPES[k]}</option>`).join('')}</select></div>
+  <div><label>Interval (min)</label><input id="techq_${i}_interval" type="number" min="1" value="${cp.intervalMin||60}"></div>
+  <div style="flex:2"><label>Měřená veličina</label><input id="techq_${i}_measure" value="${esc(cp.measure||'')}"></div>
+  <div><label>Tolerance od</label><input id="techq_${i}_tolmin" type="number" step="any" value="${cp.tolMin==null?'':cp.tolMin}"></div>
+  <div><label>Tolerance do</label><input id="techq_${i}_tolmax" type="number" step="any" value="${cp.tolMax==null?'':cp.tolMax}"></div>
+  <div><label><input type="checkbox" id="techq_${i}_critical" ${cp.critical?'checked':''}> kritická</label></div>
+  <div><label><input type="checkbox" id="techq_${i}_gauge" ${cp.gauge?'checked':''}> vyžaduje měřidlo</label></div>
+  <div><button type="button" class="btn danger small" onclick="techQcDel(${i})">✕</button></div></div>`).join('')||'<p style="color:var(--mut);margin:4px 0">Kontrolní plán je prázdný – přidejte kontrolní body tlačítkem níže.</p>';
+}
+function techQcAdd(){techQcCollect();techDlgQc.push({name:'',type:'interval',intervalMin:60,critical:false,measure:'',tolMin:null,tolMax:null,gauge:false});techQcRender();}
+function techQcDel(i){techQcCollect();techDlgQc.splice(i,1);techQcRender();}
 
 /* ================= START ================= */
 if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
