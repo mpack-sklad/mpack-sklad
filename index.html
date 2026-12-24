@@ -704,6 +704,25 @@ td.acts .actsBtn{display:none}
 .hotZero{opacity:.55}
 .hotReason{color:#b3261e;font-size:12.5px}
 .hotPickRow td{vertical-align:top}
+
+/* ===== v35: INTELLIGENCE – plánovač (návrh plánu), ředitel výroby, mapa závodu =====
+   Bloky návrhu plánu na nástěnce: fialový odstín #e4dcf7 s přeruškovaným
+   tmavým rámečkem – text #0c1826 na #e4dcf7 měří sada qa-v35 (≥ 4,5:1).
+   Zóny mapy závodu: světlé odstíny se stavem (volná / běží / porucha),
+   text vždy #0c1826 – kontrasty měří sada qa-v35 (≥ 4,5:1). */
+.gtBlk.gtProp{background:#e4dcf7;border:2px dashed #4a3a75;cursor:default;z-index:2}
+.propPanel{border:2px dashed #4a3a75;background:#f4f1fd}
+.mapBoard{position:relative;width:100%;background:#eef3f9;border:1px solid var(--line2,#b9c9d8);border-radius:12px;overflow:hidden}
+.mapZone{position:absolute;border:2px solid #5b7186;border-radius:10px;background:#e8eef5;color:#0c1826;padding:6px 8px;overflow:hidden;font-size:12.5px;line-height:1.3}
+.mapZone .mapZoneName{font-weight:800;font-size:13.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mapZone .mapZoneState{font-weight:700;display:block}
+.mapZone.z-bezi{background:#cdeeda;border-color:#127a3e}
+.mapZone.z-porucha{background:#f6e3de;border-color:#9c1f14}
+.mapZone.editing{cursor:grab}
+.mapZone .mapRes{position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;background:repeating-linear-gradient(45deg,rgba(12,24,38,.35) 0 3px,transparent 3px 6px)}
+.mapLegend{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:12.5px}
+.mapLegend span{padding:3px 9px;border-radius:999px;border:1px solid var(--line2,#b9c9d8);color:#0c1826}
+.dirKpiRow{display:flex;gap:10px;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -6696,6 +6715,7 @@ function prodEnsure(){
   if(!Array.isArray(DB.shiftPlan))DB.shiftPlan=[]; /* v33: plán směn (zaměstnanec × den → vzor) */
   if(!Array.isArray(DB.leaveRequests))DB.leaveRequests=[]; /* v33: žádosti o dovolenou a absence */
   if(!Array.isArray(DB.attClosings))DB.attClosings=[]; /* v33: měsíční uzávěrky docházky */
+  if(DB.planProposal===undefined)DB.planProposal=null; /* v35: návrh plánu od plánovače (samostatná vrstva nad po.planOps; do zakázek se přepíše až přijetím ředitelem) */
   if(!DB.seq)DB.seq={};
   if(typeof DB.seq.prodOrder!=='number')DB.seq.prodOrder=0;
   if(typeof DB.seq.sample!=='number')DB.seq.sample=0; /* v30 */
@@ -6797,14 +6817,14 @@ function prodFlowHtml(j){
   return '<div class="tl">'+list.slice().reverse().map(a=>`<div class="tlItem"><span class="tlIco">🏭</span><div class="tlWhen">${esc(fmtDateTime(a.ts))} · ${esc(auditAuthorLabel(a))}</div><div class="tlDesc">${esc(a.summary)}</div></div>`).join('')+'</div>';
 }
 /* ================= NAVIGACE MODULU VÝROBA ================= */
-const P_VIEWS=[['pprehled','📊 Přehled výroby'],['pzakazky','🏭 Výrobní zakázky'],['pplan','🗂️ Fázová nástěnka'],['pgantt','🗓 Plánovací nástěnka'],['ptyden','🗓️ Časový přehled'],['pkoje','🔥 Koje a struktura závodu'],['pstroje','⚙️ Zařízení a technologie'],['pvyrobky','🧪 Výrobky a technologie'],['pzamestnanci','👥 Zaměstnanci a kvalifikace'],['pdochazka','🕐 Docházka a směny'],['pcinnosti','⏱️ Činnosti a prostoje'],['pkalkulacka','🧮 Kapacitní kalkulačka'],['pkvalita','✅ Kvalita (QMS)'],['pdohled','🧬 Dohledatelnost'],['pnastaveni','🧰 Nastavení výroby']]; /* v27: nové pohledy základu výroby + QMS + zaměstnanci/činnosti */
+const P_VIEWS=[['pprehled','📊 Přehled výroby'],['preditel','🧭 Ředitel výroby'],['pzakazky','🏭 Výrobní zakázky'],['pplan','🗂️ Fázová nástěnka'],['pgantt','🗓 Plánovací nástěnka'],['ptyden','🗓️ Časový přehled'],['pkoje','🔥 Koje a struktura závodu'],['pmapa','🗺️ Mapa závodu'],['pstroje','⚙️ Zařízení a technologie'],['pvyrobky','🧪 Výrobky a technologie'],['pzamestnanci','👥 Zaměstnanci a kvalifikace'],['pdochazka','🕐 Docházka a směny'],['pcinnosti','⏱️ Činnosti a prostoje'],['pkalkulacka','🧮 Kapacitní kalkulačka'],['pkvalita','✅ Kvalita (QMS)'],['pdohled','🧬 Dohledatelnost'],['pnastaveni','🧰 Nastavení výroby']]; /* v27: nové pohledy základu výroby + QMS + zaměstnanci/činnosti; v35: Ředitel výroby (etapa 07) a Mapa závodu */
 let pview='pprehled';
 let prodFKoje='',prodFMachine='',prodFResp='',prodFCust='',prodFLate=false,prodFUnplanned=false;
 function pgo(v){pview=v;const nv=document.getElementById('mainNav');if(nv)nv.classList.remove('open');render();}
 function renderVyroba(appEl){
   prodEnsure();prodUsersLoad();
   document.getElementById('mainNav').innerHTML='<div class="navHead">Modul Výroba</div>'+P_VIEWS.map(([k,l])=>`<button data-k="${k}" class="${pview===k?'active':''}" onclick="pgo('${k}')">${l}</button>`).join('')+'<button id="navMore" onclick="toggleNavMore()">☰ Více</button>';
-  const fn={pprehled:vProdPrehled,pzakazky:vProdZakazky,pplan:vProdPlan,pgantt:vProdGantt,ptyden:vProdTyden,pkoje:vProdKoje,pstroje:vProdStroje,pvyrobky:vProdVyrobky,pzamestnanci:vProdZamestnanci,pdochazka:vProdDochazka,pcinnosti:vProdCinnosti,pkalkulacka:vProdKalkulacka,pkvalita:vProdKvalita,pdohled:vProdTrace,pnastaveni:vProdNastaveni}[pview]||vProdPrehled;
+  const fn={pprehled:vProdPrehled,preditel:vProdReditel,pzakazky:vProdZakazky,pplan:vProdPlan,pgantt:vProdGantt,ptyden:vProdTyden,pkoje:vProdKoje,pmapa:vProdMapa,pstroje:vProdStroje,pvyrobky:vProdVyrobky,pzamestnanci:vProdZamestnanci,pdochazka:vProdDochazka,pcinnosti:vProdCinnosti,pkalkulacka:vProdKalkulacka,pkvalita:vProdKvalita,pdohled:vProdTrace,pnastaveni:vProdNastaveni}[pview]||vProdPrehled;
   appEl.innerHTML='';fn(appEl);
 }
 function prodFilteredJobs(){
@@ -7104,6 +7124,7 @@ function prodPhasesSaveFrom(taId,msgId){
   save();const m=document.getElementById(msgId);if(m)m.textContent='Uloženo.';
 }
 function vProdNastaveni(el){
+  prodEnsure();mapEnsureLayout(); /* v35: mapa závodu potřebuje doplněné souřadnice kojí */
   el.innerHTML=`<h2>Nastavení výroby</h2>
   <div class="card"><h3>Výrobní fáze (sdílený číselník)</h3>
   <p style="color:var(--mut)">Jedna fáze na řádek, v pořadí toku zakázky (sklad → výroba → expedice). Fáze tvoří sloupce plánovací nástěnky a výběr výrobní fáze na kartě zakázky i obchodního případu. Zakázka, jejíž fáze z číselníku zmizí, se zobrazí v první fázi. Stejný číselník jde upravit i v Nastavení modulu Sklad.</p>
@@ -7126,6 +7147,23 @@ function vProdNastaveni(el){
   <p style="color:var(--mut)">Sada kontrolních bodů výstupní kontroly. Výrobní zakázka smí přejít do stavu „Hotová“ až po uzavření výstupní kontroly s výsledkem OK; ředitel může při NOK uvolnit jen s povinným důvodem (rozhodnutí kvality – materiálová brána skladu tím není dotčena). Jeden bod na řádek. Změna sady se projeví u <b>nově zakládaných</b> zakázek.</p>
   <textarea id="pv_qcfinal" rows="8">${esc(qcFinalTemplate().join('\n'))}</textarea>
   <br><button class="btn" onclick="qcFinalSaveFrom('pv_qcfinal','pv_qcfinalmsg')">Uložit výstupní kontrolu</button> <span class="okmsg" id="pv_qcfinalmsg"></span></div>
+  <div class="card"><h3>🧠 Plánovač a doporučení – prahy (etapa 07 INTELLIGENCE)</h3>
+  <p style="color:var(--mut)">Pevná pravidla, ze kterých plánovač výroby a pohled „Ředitel výroby" počítají návrhy a doporučení. Nejde o učící se AI – jsou to výpočty nad skutečnými daty s těmito prahy; doporučení bez datového základu nevznikne.</p>
+  <div class="row"><div><label>Práh vytížení stroje (%) – doporučení přesunu na alternativní stroj</label><input id="pvai_util" type="number" step="1" min="1" max="100" value="${prodAiSettings().utilHi}"></div>
+  <div><label>Práh zmetkovitosti výrobku (%) – doporučení kontroly technologie</label><input id="pvai_scrap" type="number" step="any" min="0" value="${prodAiSettings().scrapPct}"></div>
+  <div><label>Opakování stejného důvodu prostoje (× za 30 dní) – doporučení řešit příčinu</label><input id="pvai_down" type="number" step="1" min="1" value="${prodAiSettings().downRepeat}"></div></div>
+  <div class="row"><div><label>Termín zakázky do (dnů) + chybějící materiál – urgentní doporučení</label><input id="pvai_mat" type="number" step="1" min="1" value="${prodAiSettings().matDays}"></div>
+  <div><label>Horizont plánovače (dní dopředu)</label><input id="pvai_hor" type="number" step="1" min="1" value="${prodAiSettings().horizonDays}"></div></div>
+  <br><button class="btn" onclick="prodAiSaveFrom()">Uložit prahy</button> <span class="okmsg" id="pvai_msg"></span></div>
+  <div class="card"><h3>🗺️ Mapa závodu – pozice kojí v půdorysu (číselný editor)</h3>
+  <p style="color:var(--mut)">Mřížka půdorysu má ${MAP_COLS} sloupců × ${MAP_ROWS} řádků. Pozici a velikost každé koje jde měnit i tažením přímo v pohledu „Mapa závodu" – tady se zadávají přesné souřadnice (sloupec a řádek od 0, velikost v buňkách, min. 2 × 2). Překrývající se zóny aplikace odmítne.</p>
+  ${(DB.workplaces||[]).length?(DB.workplaces||[]).map(w=>`<div class="row" style="align-items:flex-end;margin-bottom:6px"><div style="flex:2"><label>Koje</label><input value="${esc(w.name)}" disabled></div>
+  <div><label>Sloupec</label><input id="mapx_${w.id}" type="number" step="1" min="0" value="${w.mapX}"></div>
+  <div><label>Řádek</label><input id="mapy_${w.id}" type="number" step="1" min="0" value="${w.mapY}"></div>
+  <div><label>Šířka</label><input id="mapw_${w.id}" type="number" step="1" min="2" value="${w.mapW}"></div>
+  <div><label>Výška</label><input id="maph_${w.id}" type="number" step="1" min="2" value="${w.mapH}"></div>
+  <div><button class="btn small" onclick="mapZoneSave('${w.id}')">Uložit pozici</button> <span class="okmsg" id="map_msg_${w.id}"></span></div></div>`).join(''):'<p style="color:var(--mut)">Zatím žádné koje.</p>'}
+  </div>
   <div class="card"><h3>Výrobní dokumenty – další krok</h3>
   <p style="color:var(--mut)">Digitální formuláře <b>Výrobní předpis</b> (DOK-008 Příloha 4), <b>Výrobní záznam</b> a <b>Kontrola při výrobě</b> (QSK-041 příloha 8) se ke každé zakázce doplní v dalším kroku modulu – včetně předvyplnění koje a stroje z plánu zakázky, tisku a exportu do Excelu v původní podobě vzorů. Do té doby se vyplňují mimo systém; plán výroby, odpovědné osoby a výrobní data (skutečnost) už běží a skutečnost se propisuje do kalkulací.</p></div>`;
 }
@@ -7884,6 +7922,377 @@ function ganttClearPlan(poId){
   ganttSel=null;render();
 }
 
+/* ============================================================
+   v35 – INTELLIGENCE (etapa 07): AI PLÁNOVAČ VÝROBY (návrh plánu),
+   AI ŘEDITEL VÝROBY (briefing, ukazatele, doporučení) a MAPA ZÁVODU.
+   Podle MASTER PROMPTU PRODUCTION PREMIUM a rozhodnutí ředitele
+   z 24. 12. 2026 „komplet všechny body". Jen modul VÝROBA (jen
+   ředitel). „AI" jsou deterministická pravidla a výpočty nad
+   skutečnými daty aplikace – v rozhraní se tak i popisují (návrhy
+   a výpočty systému), žádná simulovaná inteligence, žádná ukázková
+   čísla. Kde data chybí, ukazuje se „chybí data", ne nuly.
+   - Plánovač NIKDY sám nemění plán zakázek: výstup je samostatná
+     vrstva DB.planProposal; do po.planOps se přepíše až výslovným
+     přijetím ředitelem, a to přes stejnou validaci jako ruční
+     přesun (ganttValidate). Tvrdá brána skladu (v28) a brána
+     výstupní kontroly (v30) nejsou dotčené – naplánování není
+     uvolnění do výroby.
+   - Algoritmus plánovače (deterministický): kandidáti = výrobní
+     zakázky ve stavech Naplánovaná / Schválená / Ve výrobě /
+     Kontrola kvality, které nejsou kompletně naplánované. Řazení:
+     termín vzestupně (bez termínu nakonec), při rovnosti větší
+     plánované množství, pak číslo zakázky. Operace se umisťují
+     v pořadí technologie: nejdřív hlavní stroj, alternativní stroj
+     z technologie jen když je na něm volno dřív. Délky počítá
+     stejná funkce jako nástěnka (ganttOpDurMin: výkon + přestavba
+     + sanitace), volné termíny hledá ganttFitInWork (respektuje
+     obsazené bloky i alergenové sanitace – sanitační blok vkládá
+     do návrhu stejně jako nástěnka). Horizont je nastavitelný
+     (výchozí 14 dní); co se do horizontu nevejde, skončí v seznamu
+     nevešlých zakázek s konkrétním důvodem. Každý navržený blok
+     nese zdůvodnění (why). Obsazení směn plánovač neřeší – jen na
+     něj upozorní v poznámkách návrhu.
+   ============================================================ */
+function prodAiSettings(){const d=(DB.settings&&DB.settings.prodAi)||{};return {utilHi:+d.utilHi>0?+d.utilHi:90,scrapPct:+d.scrapPct>0?+d.scrapPct:5,downRepeat:+d.downRepeat>0?+d.downRepeat:3,matDays:+d.matDays>0?+d.matDays:5,horizonDays:+d.horizonDays>0?+d.horizonDays:14};}
+function prodAiSaveFrom(){
+  if(!guard('vyrobaPlan'))return;
+  const g=id=>{const e=document.getElementById(id);return e?+e.value:0;};
+  DB.settings.prodAi={utilHi:g('pvai_util')||90,scrapPct:g('pvai_scrap')||5,downRepeat:g('pvai_down')||3,matDays:g('pvai_mat')||5,horizonDays:g('pvai_hor')||14};
+  auditLog('Výroba','upravil','Nastavení plánovače','Prahy etapy 07 uloženy: vytížení stroje '+DB.settings.prodAi.utilHi+' %, zmetkovitost '+DB.settings.prodAi.scrapPct+' %, opakování prostoje '+DB.settings.prodAi.downRepeat+'×, materiál a termín do '+DB.settings.prodAi.matDays+' dnů, horizont plánovače '+DB.settings.prodAi.horizonDays+' dní.',null);
+  save();const m=document.getElementById('pvai_msg');if(m)m.textContent='Uloženo.';
+}
+/* ---------- jádro plánovače: čistý výpočet nad klonem plánu (DB nemění) ---------- */
+function planProposeCore(fromMs,horizonDays){
+  const horizonEnd=fromMs+horizonDays*864e5;
+  const work=ganttCloneWork();
+  const cand=(DB.prodOrders||[]).filter(po=>['Naplánovaná','Schválená','Ve výrobě','Kontrola kvality'].includes(po.status)&&!ganttFullyPlanned(po));
+  cand.sort((a,b)=>{const da=a.dueDate||'9999-12-31',db=b.dueDate||'9999-12-31';if(da!==db)return da<db?-1:1;const q=(+b.qtyPlanned||0)-(+a.qtyPlanned||0);if(q)return q;return String(a.number)<String(b.number)?-1:(String(a.number)>String(b.number)?1:0);});
+  const blocks=[],unplaced=[],notes=[],failed=new Set(),orderLastEnd={};
+  cand.forEach(po=>{
+    if(po.qcBlock){unplaced.push({poId:po.id,reason:'Zakázka je zablokovaná kontrolou kvality ('+po.qcBlock.reason+') – plánování teď nemá smysl, nejdřív musí ředitel blokaci uvolnit.'});failed.add(po.id);return;}
+    const ops=ganttTechOps(po);
+    if(!ops.length){unplaced.push({poId:po.id,reason:'Výrobek nemá technologické operace – není co plánovat. Doplňte technologii v pohledu „Výrobky a technologie".'});failed.add(po.id);return;}
+    const existing=ganttPlan(po).filter(e=>e.kind!=='sanit');
+    const bal=prodOrderBalance(po);
+    const matFlag=bal.state==='missing'?('📦 čeká na materiál – bilance '+bal.pct+' % (naplánování není uvolnění do výroby, brána skladu v28 platí dál)'):''; /* jen příznak */
+    const mine=[];
+    let fail=null,cursor=fromMs;
+    existing.forEach(e=>{cursor=Math.max(cursor,gT(e.end));});
+    const sorted=ops.slice().sort((a,b)=>a.opIdx-b.opIdx);
+    for(const op of sorted){
+      if(existing.some(e=>e.opIdx===op.opIdx))continue;
+      if(!op.machineId&&!op.altMachineId){fail='Operace „'+op.name+'“ nemá v technologii vyplněný stroj.';break;}
+      let prevEnd=cursor;
+      (work[po.id]||[]).filter(e=>e.kind!=='sanit'&&e.opIdx<op.opIdx).forEach(e=>{prevEnd=Math.max(prevEnd,gT(e.end));});
+      const earliest=Math.max(fromMs,prevEnd);
+      const tries=[];
+      if(op.machineId)tries.push({mid:op.machineId,main:true});
+      if(op.altMachineId&&op.altMachineId!==op.machineId)tries.push({mid:op.altMachineId,main:false});
+      let chosen=null;
+      for(const tr of tries){
+        const m=machineById(tr.mid);if(!m||ganttMachineDown(m))continue;
+        const dur=ganttOpDurMin(po,op,tr.mid);if(dur==null)continue;
+        const fit=ganttFitInWork(work,tr.mid,earliest,dur,po,null);
+        if(!fit)continue;
+        if(fit.start+dur*60000>horizonEnd)continue;
+        if(!chosen||fit.start<chosen.fit.start)chosen={mid:tr.mid,main:tr.main,dur:dur,fit:fit};
+        if(chosen&&chosen.main)break;
+      }
+      if(!chosen){
+        const mMain=op.machineId?machineById(op.machineId):null;
+        const mAlt=op.altMachineId?machineById(op.altMachineId):null;
+        if(mMain&&ganttMachineDown(mMain)&&(!mAlt||ganttMachineDown(mAlt)))fail='Stroj '+mMain.name+' je mimo provoz (stav: '+mMain.status+') a alternativní stroj není k dispozici.';
+        else if(op.machineId&&ganttOpDurMin(po,op,op.machineId)==null&&(!op.altMachineId||ganttOpDurMin(po,op,op.altMachineId)==null))fail='Operaci „'+op.name+'“ nelze naplánovat: stroji chybí výkon (ks/h) pro tento výrobek – doplňte ho na kartě zařízení.';
+        else fail='Plná kapacita strojů v horizontu '+horizonDays+' dní – pro operaci „'+op.name+'“ se nenašel volný termín.';
+        break;
+      }
+      const m=machineById(chosen.mid);
+      const why=[];
+      why.push('pořadí podle termínu zakázky ('+(po.dueDate?fmtDate(po.dueDate):'termín není zadaný')+')');
+      why.push(chosen.main?'hlavní stroj '+m.name+' byl volný':'hlavní stroj obsazený – alternativní stroj '+m.name+' je volný dřív');
+      if(chosen.fit.sanit)why.push('vložena alergenová sanitace '+fmt(+m.sanitationMin||0)+' min před operací');
+      if(matFlag)why.push(matFlag);
+      if(chosen.fit.sanit){const sb={opIdx:-1,kind:'sanit',name:'Sanitace – změna alergenů',machineId:chosen.mid,start:chosen.fit.sanit.start,end:chosen.fit.sanit.end,durMin:+m.sanitationMin||0,locked:false,auto:true,forOpIdx:op.opIdx,workers:0,setupMin:0,manual:false,why:'alergenová sanitace před operací „'+op.name+'“ – předchozí zakázka na stroji '+m.name+' má odlišný alergenový profil'};(work[po.id]=work[po.id]||[]).push(sb);mine.push(sb);blocks.push(Object.assign({poId:po.id},sb));}
+      const entry={opIdx:op.opIdx,name:op.name,machineId:chosen.mid,altMachineId:op.altMachineId||'',workers:op.workers||0,setupMin:ganttSetupMin(chosen.mid),start:gS(chosen.fit.start),end:gS(chosen.fit.start+chosen.dur*60000),durMin:chosen.dur,locked:false,kind:'op',manual:false,why:why.join('; ')};
+      (work[po.id]=work[po.id]||[]).push(entry);mine.push(entry);blocks.push(Object.assign({poId:po.id},entry));
+      cursor=chosen.fit.start+chosen.dur*60000;
+    }
+    if(!fail&&mine.length){
+      const v=ganttValidate(work,po.id);
+      if(v.errors.length)fail='Kontrola plánu návrh pro tuto zakázku odmítla: '+v.errors[0];
+    }
+    if(fail){
+      failed.add(po.id);
+      if(mine.length){const refs=new Set(mine);work[po.id]=(work[po.id]||[]).filter(e=>!refs.has(e));}
+      unplaced.push({poId:po.id,reason:fail});
+      return;
+    }
+    if(mine.length){
+      let lastEnd=0;existing.forEach(e=>{lastEnd=Math.max(lastEnd,gT(e.end));});mine.forEach(e=>{if(e.kind!=='sanit')lastEnd=Math.max(lastEnd,gT(e.end));});
+      orderLastEnd[po.id]=lastEnd;
+      if(po.dueDate&&gS(lastEnd).slice(0,10)>po.dueDate)notes.push({poId:po.id,text:'Zakázka '+po.number+': navržený plán končí '+fmtDateTime(gS(lastEnd))+' – po termínu zakázky ('+fmtDate(po.dueDate)+'). Dřívější začátek ani jiný stroj v horizontu volný není.'});
+    }
+  });
+  const finalBlocks=blocks.filter(b=>!failed.has(b.poId));
+  const dates=new Set();finalBlocks.forEach(b=>{if(b.kind!=='sanit')dates.add(String(b.start).slice(0,10));});
+  dates.forEach(d=>{if(!(DB.shiftPlan||[]).some(x=>x.date===d))notes.push({text:'Na '+fmtDate(d)+' není v plánu směn zapsaný žádný zaměstnanec – plánovač obsazení směn neřeší; zkontrolujte, zda bude mít kdo vyrábět.'});});
+  return {blocks:finalBlocks,unplaced:unplaced,notes:notes};
+}
+function planProposalCreate(){
+  if(!guard('vyrobaPlan'))return {err:'Nemáte právo „Výroba – upravovat plán".'};
+  const S=prodAiSettings();
+  const fromMs=gSnapMs(Date.now());
+  const r=planProposeCore(fromMs,S.horizonDays);
+  DB.planProposal={id:uid(),createdAt:new Date().toISOString(),createdBy:currentUserEmail(),from:gS(fromMs),horizonDays:S.horizonDays,blocks:r.blocks,unplaced:r.unplaced,notes:r.notes};
+  auditLog('Výroba','vytvořil','Návrh plánu','🧠 Plánovač výroby vytvořil návrh plánu (horizont '+S.horizonDays+' dní): '+r.blocks.filter(b=>b.kind!=='sanit').length+' operací pro '+new Set(r.blocks.map(b=>b.poId)).size+' zakázek, nevešlo se '+r.unplaced.length+' zakázek. Návrh sám nic nemění – plán zakázek se změní až přijetím ředitelem.',null);
+  save();
+  return {ok:true,blocks:r.blocks.length,unplaced:r.unplaced.length};
+}
+function planProposalAccept(){
+  if(!guard('vyrobaPlan'))return {err:'Nemáte právo „Výroba – upravovat plán".'};
+  const prop=DB.planProposal;
+  if(!prop||!Array.isArray(prop.blocks)||!prop.blocks.length)return {err:'Žádný návrh plánu k přijetí tu není – nejdřív ho vytvořte tlačítkem „🧠 Navrhnout plán".'};
+  const work=ganttCloneWork();
+  const poIds=[...new Set(prop.blocks.map(b=>b.poId))];
+  poIds.forEach(id=>{const arr=work[id]||(work[id]=[]);prop.blocks.filter(b=>b.poId===id).forEach(b=>{const e={};Object.keys(b).forEach(k=>{if(k!=='poId'&&k!=='why')e[k]=b[k];});arr.push(e);});});
+  for(const id of poIds){
+    const v=ganttValidate(work,id);
+    if(v.errors.length){const po=prodOrderById(id);return {err:'Návrh teď nelze přijmout – plán se mezitím změnil. Zakázka '+(po?po.number:id)+': '+v.errors.join(' ')+' Návrh zůstává uložený; můžete ho zahodit a vytvořit nový.',errors:v.errors};}
+  }
+  ganttApplyWork(work,poIds,'přijat návrh plánu plánovače z '+fmtDateTime(prop.createdAt)+' ('+prop.blocks.filter(b=>b.kind!=='sanit').length+' operací, '+poIds.length+' zakázek).');
+  DB.planProposal=null;
+  auditLog('Výroba','upravil','Návrh plánu','Ředitel přijal návrh plánu plánovače z '+fmtDateTime(prop.createdAt)+' – bloky jsou zapsané v plánech zakázek.',null);
+  save();
+  return {ok:true};
+}
+function planProposalDiscard(){
+  if(!DB.planProposal)return {err:'Žádný návrh plánu tu není.'};
+  const at=DB.planProposal.createdAt;DB.planProposal=null;
+  auditLog('Výroba','smazal','Návrh plánu','Ředitel zahodil návrh plánu plánovače z '+fmtDateTime(at)+' – plány zakázek se nezměnily.',null);
+  save();
+  return {ok:true};
+}
+function planProposalCreateGo(){const r=planProposalCreate();if(r.err){ganttMsgDlg('Návrh plánu se nepodařilo vytvořit',[r.err]);return;}render();}
+function planProposalAcceptGo(){const r=planProposalAccept();if(r.err){ganttMsgDlg('Návrh plánu nelze přijmout',[r.err]);return;}render();}
+function planProposalDiscardGo(){if(!confirm('Opravdu zahodit návrh plánu? Navržené bloky se smažou, plán zakázek se tím nemění.'))return;planProposalDiscard();render();}
+function planProposalPanelHtml(){
+  const p=DB.planProposal;if(!p)return '';
+  const ops=p.blocks.filter(b=>b.kind!=='sanit').length,san=p.blocks.length-ops;
+  const byPo={};p.blocks.forEach(b=>{(byPo[b.poId]=byPo[b.poId]||[]).push(b);});
+  return `<div class="card propPanel"><h3>🧠 Návrh plánu – náhled (návrh zatím nic nemění)</h3>
+  <p style="color:var(--mut)">Vytvořil systém (plánovač výroby) ${esc(fmtDateTime(p.createdAt))} · zadal ${esc(prodUserName(p.createdBy))} · horizont ${p.horizonDays} dní. Navrženo <b>${ops} operací</b>${san?' a '+san+' sanitačních bloků':''} pro <b>${Object.keys(byPo).length} zakázek</b>. Na nástěnce jsou bloky návrhu fialově přeruškované. <b>Plán zakázek se změní, teprve když návrh přijmete</b> – přijetí projde stejnou kontrolou kolizí a pravidel jako ruční přesun.</p>
+  ${Object.keys(byPo).map(id=>{const po=prodOrderById(id);if(!po)return '';return `<p style="margin:6px 0"><b>${esc(po.number)}</b> · ${esc(po.customer||'')} · ${esc(prodName(po.productId))} · termín ${po.dueDate?esc(fmtDate(po.dueDate)):'—'}<br>${byPo[id].slice().sort((a,b)=>gT(a.start)-gT(b.start)).map(b=>'<span style="font-size:13px">'+(b.kind==='sanit'?'🧼 Sanitace':'🗓 '+esc(b.name))+' · '+esc(machineById(b.machineId)?machineById(b.machineId).name:'')+' · '+esc(fmtDateTime(b.start))+' → '+esc(fmtDateTime(b.end))+(b.why?'<br><span style="color:var(--mut)">důvod: '+esc(b.why)+'</span>':'')+'</span>').join('<br>')}</p>`;}).join('')}
+  ${p.unplaced&&p.unplaced.length?'<h4>⚠️ Zakázky, které se do návrhu nevešly ('+p.unplaced.length+')</h4>'+p.unplaced.map(u=>{const po=prodOrderById(u.poId);return '<p style="margin:4px 0">• <b>'+esc(po?po.number:u.poId)+'</b> – '+esc(u.reason)+'</p>';}).join(''):''}
+  ${p.notes&&p.notes.length?'<h4>Poznámky plánovače</h4>'+p.notes.map(n=>'<p style="margin:4px 0">• '+esc(n.text)+'</p>').join(''):''}
+  <div class="row" style="margin-top:8px"><button class="btn" onclick="planProposalAcceptGo()">✔ Přijmout návrh</button><button class="btn danger" onclick="planProposalDiscardGo()">🗑 Zahodit návrh</button></div></div>`;
+}
+/* ---------- AI ředitel výroby: briefing, ukazatele, doporučení ---------- */
+function poCompletedAt(po){ /* datum dokončení zakázky = poslední přechod do Hotová/Expedice v auditu stavových změn */
+  if(!po||!['Hotová','Expedice'].includes(po.status))return '';
+  let best='';
+  auditAll().forEach(a=>{if(a.refId!==po.id||a.module!=='Výroba')return;const s=String(a.summary||'');if(s.indexOf('→ Hotová')>=0||s.indexOf('→ Expedice')>=0){const d=String(a.ts||'').slice(0,10);if(d>best)best=d;}});
+  return best;
+}
+function dirBriefing(){
+  const t=today();const tMs=gT(t);const lim3=gAddDaysStr(t,3);
+  const todayOps=[];
+  (DB.prodOrders||[]).forEach(po=>{(po.planOps||[]).forEach(e=>{if(String(e.start).slice(0,10)===t)todayOps.push({poId:po.id,number:po.number,op:e.name,machineId:e.machineId,start:e.start,end:e.end,kind:e.kind||'op'});});});
+  todayOps.sort((a,b)=>gT(a.start)-gT(b.start));
+  const running=(DB.prodOrders||[]).filter(po=>po.status==='Ve výrobě').map(po=>({poId:po.id,number:po.number}));
+  const atRisk=(DB.prodOrders||[]).filter(po=>{if(['Hotová','Expedice'].includes(po.status))return false;if(!po.dueDate||po.dueDate>lim3)return false;const started=['Ve výrobě','Kontrola kvality'].includes(po.status);return !(started&&ganttFullyPlanned(po));})
+    .map(po=>({poId:po.id,number:po.number,dueDate:po.dueDate,status:po.status,planned:ganttFullyPlanned(po),overdue:po.dueDate<t}));
+  const waitMat=(DB.prodOrders||[]).filter(po=>!['Hotová','Expedice'].includes(po.status)).map(po=>({po:po,b:prodOrderBalance(po)})).filter(x=>x.b.state==='missing').map(x=>({poId:x.po.id,number:x.po.number,pct:x.b.pct,dueDate:x.po.dueDate||''}));
+  const waitQc=(DB.prodOrders||[]).filter(po=>!['Hotová','Expedice'].includes(po.status)&&(po.qcBlock||po.status==='Kontrola kvality')).map(po=>({poId:po.id,number:po.number,reason:po.qcBlock?('blokace kvality: '+po.qcBlock.reason):'probíhá kontrola kvality (stav zakázky „Kontrola kvality")'}));
+  const downMachines=(DB.machines||[]).filter(m=>ganttMachineDown(m)).map(m=>{const ops=[];(DB.prodOrders||[]).forEach(po=>{if(['Hotová','Expedice'].includes(po.status))return;(po.planOps||[]).forEach(e=>{if(e.machineId===m.id&&e.kind!=='sanit'&&gT(e.end)>=tMs)ops.push({poId:po.id,number:po.number,op:e.name,start:e.start});});});return {machineId:m.id,name:m.name,status:m.status,ops:ops};});
+  return {date:t,todayOps:todayOps,running:running,atRisk:atRisk,waitMat:waitMat,waitQc:waitQc,downMachines:downMachines,openCalls:termCallsOpen(),missed:qcMissedTasks()};
+}
+function dirUtilWindow(fromDateStr,days){ /* vytížení strojů v okně: naplánované minuty operací (bez sanitací) / kapacita z týdenní kapacity stroje */
+  const fromMs=gT(fromDateStr),toMs=fromMs+days*864e5;
+  return (DB.machines||[]).filter(m=>(m.type||'stroj')==='stroj').map(m=>{
+    let min=0;(DB.prodOrders||[]).forEach(po=>{(po.planOps||[]).forEach(e=>{if(e.machineId!==m.id||e.kind==='sanit')return;const s=Math.max(gT(e.start),fromMs),en=Math.min(gT(e.end),toMs);if(en>s)min+=(en-s)/60000;});});
+    const capMin=(+m.weekCapacityH||0)*60*days/7;
+    return {machineId:m.id,name:m.name,plannedMin:Math.round(min),capMin:Math.round(capMin),pct:capMin>0?Math.round(min/capMin*1000)/10:null};
+  });
+}
+function dirKpis(days){
+  const toD=today(),fromD=gAddDaysStr(toD,-(days-1));
+  const inW=d=>!!d&&d>=fromD&&d<=toD;
+  const util=dirUtilWindow(fromD,days);
+  const poByJob={};(DB.prodOrders||[]).forEach(po=>{poByJob[po.jobId]=po;});
+  const perf=[],ontime={done:0,onTime:0,late:0,bezTerminu:0};
+  (DB.prodOrders||[]).forEach(po=>{const ca=poCompletedAt(po);if(!ca||!inW(ca))return;
+    perf.push({poId:po.id,number:po.number,planned:+po.qtyPlanned||0,made:poQtyMade(po),pct:(+po.qtyPlanned||0)>0?Math.round(poQtyMade(po)/po.qtyPlanned*1000)/10:null,completedAt:ca,dueDate:po.dueDate||''});
+    ontime.done++;if(!po.dueDate)ontime.bezTerminu++;else if(ca<=po.dueDate)ontime.onTime++;else ontime.late++;});
+  const rate=(s,p)=>(s+p)>0?Math.round(s/(s+p)*1000)/10:null;
+  let scr=0,prod=0;const byProd={},byMach={};
+  (DB.prodRecords||[]).forEach(r=>{if(!inW(r.date))return;const q=+r.qtyMade||0;prod+=q;const j=jobById(r.jobId);if(j){const k=j.productId||'';(byProd[k]=byProd[k]||{productId:k,scrap:0,produced:0}).produced+=q;}});
+  (DB.prodOrders||[]).forEach(po=>{(po.scraps||[]).forEach(s=>{if(!inW(String(s.at||'').slice(0,10)))return;const q=+s.qty||0;scr+=q;const k=po.productId||'';(byProd[k]=byProd[k]||{productId:k,scrap:0,produced:0}).scrap+=q;const mk=s.machineId||'';const g=byMach[mk]=byMach[mk]||{machineId:mk,scrap:0,produced:0,poIds:new Set()};g.scrap+=q;g.poIds.add(po.id);});});
+  Object.values(byMach).forEach(g=>{let p=0;(DB.prodRecords||[]).forEach(r=>{if(!inW(r.date))return;const po=poByJob[r.jobId];if(po&&g.poIds.has(po.id))p+=(+r.qtyMade||0);});g.produced=p;delete g.poIds;});
+  const scrapByProduct=Object.values(byProd).filter(g=>g.scrap>0||g.produced>0).map(g=>({productId:g.productId,name:prodName(g.productId),scrap:g.scrap,produced:g.produced,rate:rate(g.scrap,g.produced)})).sort((a,b)=>(b.rate||0)-(a.rate||0));
+  const scrapByMachine=Object.values(byMach).map(g=>({machineId:g.machineId,name:g.machineId?(machineById(g.machineId)?machineById(g.machineId).name:g.machineId):'neuvedeno (ruční zápis zmetků bez stroje)',scrap:g.scrap,produced:g.produced,rate:rate(g.scrap,g.produced)})).sort((a,b)=>(b.rate||0)-(a.rate||0));
+  const downMap={};
+  let prodMin=0,totalMin=0;
+  (DB.workLogs||[]).forEach(w=>{if(!inW(w.date)||!w.to)return;const m=workLogMinutes(w);totalMin+=m;if(w.type==='výroba')prodMin+=m;
+    if(w.type==='prostoj'||w.type==='porucha'){const k=w.downtimeReason||'neuvedený důvod';const g=downMap[k]=downMap[k]||{reason:k,min:0,count:0};g.min+=m;g.count++;}});
+  const downtimeTop=Object.values(downMap).sort((a,b)=>b.min-a.min);
+  return {from:fromD,to:toD,util:util,perf:perf,ontime:ontime,scrapTotal:{scrap:scr,produced:prod,rate:rate(scr,prod)},scrapByProduct:scrapByProduct,scrapByMachine:scrapByMachine,downtimeTop:downtimeTop,prodShare:totalMin>0?Math.round(prodMin/totalMin*1000)/10:null};
+}
+function dirRecommendations(){
+  const S=prodAiSettings();const out=[];
+  const utilNext=dirUtilWindow(today(),7);
+  utilNext.forEach(u=>{
+    if(u.pct==null||u.pct<=S.utilHi)return;
+    let queue=0,altName='';
+    (DB.prodOrders||[]).filter(po=>!['Hotová','Expedice'].includes(po.status)&&!ganttFullyPlanned(po)).forEach(po=>{ganttTechOps(po).forEach(op=>{if(op.machineId===u.machineId&&op.altMachineId&&machineById(op.altMachineId)&&!ganttMachineDown(machineById(op.altMachineId))&&!ganttOpEntry(po,op.opIdx)){queue++;if(!altName)altName=machineById(op.altMachineId).name;}});});
+    if(queue>0&&altName)out.push({icon:'⚙️',text:'Stroj '+u.name+' je na příštích 7 dní naplánovaný na '+fmt(u.pct)+' % své týdenní kapacity (práh '+S.utilHi+' %) a ve frontě čeká '+queue+' nenaplánovaných operací, které zvládne i alternativní stroj.',hint:'Zvažte přesun části operací na alternativní stroj '+altName+' – plánovač ho při návrhu plánu použije sám, když je hlavní stroj obsazený.',machineId:u.machineId});
+  });
+  const k30=dirKpis(30);
+  k30.scrapByProduct.forEach(r=>{if(r.rate!=null&&r.rate>S.scrapPct)out.push({icon:'🗑️',text:'Zmetkovitost výrobku '+r.name+' je za posledních 30 dní '+fmt(r.rate)+' % (práh '+S.scrapPct+' %): '+fmt(r.scrap)+' zmetků při výrobě '+fmt(r.produced)+' ks.',hint:'Zkontrolujte technologii a kvalitu výroby tohoto výrobku – kontrolní body, nastavení stroje, vstupní materiál.',productId:r.productId});});
+  k30.downtimeTop.forEach(d=>{if(d.count>=S.downRepeat)out.push({icon:'⏸️',text:'Důvod prostoje „'+d.reason+'“ se za posledních 30 dní opakoval '+d.count+'× (celkem '+fmt(d.min)+' min) – práh pro doporučení je '+S.downRepeat+' opakování.',hint:'Řešte příčinu, ne jen následek: opakovaný prostoj se vyplatí odstranit jednou pořádně (údržba, organizace práce, materiál).'});});
+  const lim=gAddDaysStr(today(),S.matDays);
+  (DB.prodOrders||[]).filter(po=>!['Hotová','Expedice'].includes(po.status)&&po.dueDate&&po.dueDate<=lim).forEach(po=>{const b=prodOrderBalance(po);if(b.state==='missing')out.push({icon:'📦',text:'Zakázka '+po.number+' má termín '+fmtDate(po.dueDate)+' (do '+S.matDays+' dnů) a materiálovou bilanci jen '+b.pct+' % – v soupisce chybí '+b.lines.filter(l=>!l.ok).length+' položek.',hint:'Urgentně doobjednejte chybějící materiál – bez 100% bilance zakázka neprojde ani tvrdou bránou skladu (v28) a termín ohrozí.',poId:po.id});});
+  return out;
+}
+let dirDays=7;
+function dirSetDays(d){dirDays=d;render();}
+function vProdReditel(el){
+  prodEnsure();
+  const b=dirBriefing();const k=dirKpis(dirDays);const recs=dirRecommendations();
+  const poBtn=id=>`<button class="btn small sec" onclick="prodOrderDlg('${id}')">Detail zakázky</button>`;
+  el.innerHTML=`<h2>🧭 Ředitel výroby – denní briefing a doporučení</h2>
+  <p style="color:var(--mut)">Výpočty systému nad skutečnými daty aplikace (etapa 07 INTELLIGENCE): briefing pro dnešek (${esc(fmtDate(b.date))}), ukazatele za zvolené období a doporučení z pevných pravidel s prahy z Nastavení výroby. Žádné odhady – kde data chybí, píše se „chybí data".</p>
+  <div class="card"><h3>☀️ Dnešní briefing</h3>
+  <h4>Dnes se vyrábí</h4>
+  ${b.todayOps.length?table(['Čas','Zakázka','Operace / blok','Stroj'],b.todayOps.map(o=>{const m=machineById(o.machineId);return `<tr><td>${gHM(gT(o.start))}–${gHM(gT(o.end))}</td><td><b>${esc(o.number)}</b></td><td>${o.kind==='sanit'?'🧼 ':''}${esc(o.op)}</td><td>${esc(m?m.name:'—')}</td></tr>`;}).join('')):'<p style="color:var(--mut)">Na dnešek není naplánovaná žádná operace.</p>'}
+  ${b.running.length?'<p>Ve stavu „Ve výrobě" je právě teď '+b.running.length+' zakázek: '+b.running.map(r=>'<b>'+esc(r.number)+'</b>').join(', ')+'.</p>':'<p style="color:var(--mut)">Žádná zakázka není ve stavu „Ve výrobě".</p>'}
+  <h4>🔴 Hrozí termínem (do 3 dnů, není hotovo ani rozjeté s kompletním plánem)</h4>
+  ${b.atRisk.length?b.atRisk.map(r=>`<p style="margin:4px 0">• <b>${esc(r.number)}</b> – termín ${esc(fmtDate(r.dueDate))}${r.overdue?' <span class="pill bad">po termínu</span>':''} · stav ${esc(r.status)} · plán ${r.planned?'kompletní':'neúplný'} ${poBtn(r.poId)}</p>`).join(''):'<p style="color:var(--mut)">Žádná zakázka termínem nehrozí.</p>'}
+  <h4>📦 Čeká na materiál (bilance pod 100 %)</h4>
+  ${b.waitMat.length?b.waitMat.map(r=>`<p style="margin:4px 0">• <b>${esc(r.number)}</b> – bilance ${fmt(r.pct)} %${r.dueDate?' · termín '+esc(fmtDate(r.dueDate)):''} ${poBtn(r.poId)}</p>`).join(''):'<p style="color:var(--mut)">Všechny otevřené zakázky s kusovníkem mají materiál krytý na 100 %.</p>'}
+  <h4>✅ Čeká na kvalitu</h4>
+  ${b.waitQc.length?b.waitQc.map(r=>`<p style="margin:4px 0">• <b>${esc(r.number)}</b> – ${esc(r.reason)} ${poBtn(r.poId)}</p>`).join(''):'<p style="color:var(--mut)">Žádná zakázka nečeká na kvalitu.</p>'}
+  <h4>🔧 Stroje mimo provoz a jejich dopad na plán</h4>
+  ${b.downMachines.length?b.downMachines.map(d=>`<p style="margin:4px 0">• <b>${esc(d.name)}</b> – stav ${esc(d.status)}${d.ops.length?'; dotčené naplánované operace: '+d.ops.map(o=>esc(o.number)+' / '+esc(o.op)+' ('+esc(fmtDateTime(o.start))+')').join('; '):'; žádná naplánovaná operace se ho netýká'}</p>`).join(''):'<p style="color:var(--mut)">Všechny stroje jsou provozuschopné.</p>'}
+  <h4>📞 Otevřená volání z terminálů (${b.openCalls.length}) · ⏰ Zmeškané kontroly (${b.missed.length})</h4>
+  ${b.openCalls.length?b.openCalls.map(c=>`<p style="margin:4px 0">• ${esc(TERM_CALL_TYPES[c.type]||c.type)} – ${esc(machineById(c.machineId)?machineById(c.machineId).name:'')} · ${esc(fmtDateTime(c.at))}</p>`).join(''):'<p style="color:var(--mut)">Žádná otevřená volání.</p>'}
+  ${b.missed.length?b.missed.map(x=>`<p style="margin:4px 0">• ⏰ <b>${esc(x.po.number)}</b> – ${esc(x.task.name)} (mělo být ${esc(fmtDateTime(x.task.dueAt))}) ${poBtn(x.po.id)}</p>`).join(''):'<p style="color:var(--mut)">Žádné zmeškané průběžné kontroly.</p>'}
+  </div>
+  <div class="card"><h3>💡 Doporučení systému (${recs.length})</h3>
+  <p style="color:var(--mut)">Doporučení vzniká jen z dat a pevného pravidla (fakt + důvod + co s tím). Prahy se nastavují v Nastavení výroby (vytížení ${prodAiSettings().utilHi} %, zmetkovitost ${prodAiSettings().scrapPct} %, opakování prostoje ${prodAiSettings().downRepeat}×, materiál do ${prodAiSettings().matDays} dnů před termínem).</p>
+  ${recs.length?recs.map(r=>`<p style="margin:6px 0">${r.icon} ${esc(r.text)}<br><span style="color:var(--mut)">${esc(r.hint)}</span>${r.poId?' '+poBtn(r.poId):''}</p>`).join(''):'<p style="color:var(--mut)">Žádné doporučení – žádné pravidlo teď není splněné.</p>'}
+  </div>
+  <div class="card"><h3>📈 Ukazatele za období</h3>
+  <div class="row" style="align-items:center"><span class="gtSeg">${[7,30].map(d=>`<button class="${dirDays===d?'active':''}" onclick="dirSetDays(${d})">${d} dní</button>`).join('')}</span><span style="color:var(--mut)">${esc(fmtDate(k.from))} – ${esc(fmtDate(k.to))}</span></div>
+  <h4>Vytížení strojů (naplánované hodiny operací / kapacita z týdenní kapacity stroje)</h4>
+  ${table(['Stroj','Naplánováno','Kapacita','Vytížení'],k.util.map(u=>`<tr><td><b>${esc(u.name)}</b></td><td class="num">${fmt(Math.round(u.plannedMin/6)/10)} h</td><td class="num">${u.capMin>0?fmt(Math.round(u.capMin/6)/10)+' h':'—'}</td><td>${u.pct==null?'<span style="color:var(--mut)">chybí data (týdenní kapacita)</span>':'<b>'+fmt(u.pct)+' %</b>'}</td></tr>`).join(''))}
+  <h4>Skutečný výkon vs. plán u dokončených zakázek (${k.perf.length})</h4>
+  ${k.perf.length?table(['Zakázka','Dokončeno','Plán (ks)','Vyrobeno (ks)','Plnění'],k.perf.map(p=>`<tr><td><b>${esc(p.number)}</b></td><td>${esc(fmtDate(p.completedAt))}</td><td class="num">${fmt(p.planned)}</td><td class="num">${fmt(p.made)}</td><td>${p.pct==null?'<span style="color:var(--mut)">chybí data</span>':'<b>'+fmt(p.pct)+' %</b>'}</td></tr>`).join('')):'<p style="color:var(--mut)">V období nebyla dokončená žádná výrobní zakázka.</p>'}
+  <h4>Plnění termínů (dokončené zakázky v období)</h4>
+  <p>${k.ontime.done?('dokončeno '+k.ontime.done+' zakázek · včas <b>'+k.ontime.onTime+'</b> · po termínu <b>'+k.ontime.late+'</b>'+(k.ontime.bezTerminu?' · bez termínu '+k.ontime.bezTerminu:'')):'<span style="color:var(--mut)">chybí data – v období nebyla dokončená žádná zakázka</span>'}</p>
+  <h4>Zmetkovitost (zmetky / (vyrobeno + zmetky))</h4>
+  <p>Celkem: ${k.scrapTotal.rate==null?'<span style="color:var(--mut)">chybí data</span>':'<b>'+fmt(k.scrapTotal.rate)+' %</b> ('+fmt(k.scrapTotal.scrap)+' zmetků při výrobě '+fmt(k.scrapTotal.produced)+' ks)'}</p>
+  ${k.scrapByProduct.length?table(['Výrobek','Zmetky (ks)','Vyrobeno (ks)','Zmetkovitost'],k.scrapByProduct.map(r=>`<tr><td>${esc(r.name)}</td><td class="num">${fmt(r.scrap)}</td><td class="num">${fmt(r.produced)}</td><td>${r.rate==null?'<span style="color:var(--mut)">chybí data</span>':'<b>'+fmt(r.rate)+' %</b>'}</td></tr>`).join('')):''}
+  ${k.scrapByMachine.length?table(['Stroj (u zmetků z terminálu)','Zmetky (ks)','Vyrobeno na zakázkách (ks)','Zmetkovitost'],k.scrapByMachine.map(r=>`<tr><td>${esc(r.name)}</td><td class="num">${fmt(r.scrap)}</td><td class="num">${fmt(r.produced)}</td><td>${r.rate==null?'<span style="color:var(--mut)">chybí data</span>':'<b>'+fmt(r.rate)+' %</b>'}</td></tr>`).join('')):''}
+  <h4>Nejčastější důvody prostojů (z uzavřených záznamů činností)</h4>
+  ${k.downtimeTop.length?table(['Důvod','Počet','Celkem'],k.downtimeTop.map(d=>`<tr><td>${esc(d.reason)}</td><td class="num">${fmt(d.count)}×</td><td class="num">${fmt(d.min)} min</td></tr>`).join('')):'<p style="color:var(--mut)">V období nejsou evidované žádné prostoje.</p>'}
+  <h4>Podíl produktivního času lidí</h4>
+  <p>${k.prodShare==null?'<span style="color:var(--mut)">chybí data – v období nejsou uzavřené záznamy činností</span>':'<b>'+fmt(k.prodShare)+' %</b> času uzavřených činností byla výroba (zbytek přestavby, sanitace, prostoje a ostatní typy)'}</p>
+  </div>`;
+}
+/* ---------- Mapa závodu: půdorys kojí z reálných dat ---------- */
+const MAP_COLS=24,MAP_ROWS=18,MAP_DEF_W=6,MAP_DEF_H=5;
+function mapEnsureLayout(){ /* výchozí umístění kojí do mřížky – jen doplnění chybějících souřadnic, žádná data se nevymýšlejí */
+  (DB.workplaces||[]).forEach(w=>{
+    if(typeof w.mapX==='number'&&typeof w.mapY==='number'&&+w.mapW>0&&+w.mapH>0)return;
+    const taken=(DB.workplaces||[]).filter(x=>x!==w&&typeof x.mapX==='number'&&+x.mapW>0);
+    let placed=false;
+    for(let y=0;y+MAP_DEF_H<=MAP_ROWS&&!placed;y++)for(let x=0;x+MAP_DEF_W<=MAP_COLS&&!placed;x++){
+      if(!taken.some(t=>x<t.mapX+(+t.mapW||MAP_DEF_W)&&x+MAP_DEF_W>t.mapX&&y<t.mapY+(+t.mapH||MAP_DEF_H)&&y+MAP_DEF_H>t.mapY)){w.mapX=x;w.mapY=y;w.mapW=MAP_DEF_W;w.mapH=MAP_DEF_H;placed=true;}
+    }
+    if(!placed){w.mapX=0;w.mapY=0;w.mapW=MAP_DEF_W;w.mapH=MAP_DEF_H;}
+  });
+}
+function mapZoneOverlap(id,x,y,w,h){return (DB.workplaces||[]).some(t=>t.id!==id&&typeof t.mapX==='number'&&x<t.mapX+(+t.mapW||MAP_DEF_W)&&x+w>t.mapX&&y<t.mapY+(+t.mapH||MAP_DEF_H)&&y+h>t.mapY);}
+function mapKojeState(w){
+  const ms=(DB.machines||[]).filter(m=>m.koje===w.name);
+  const fault=ms.find(m=>m.status==='Porucha');
+  if(fault)return {key:'porucha',icon:'🔧',label:'Porucha stroje '+fault.name};
+  if((w.status||'')==='Porucha')return {key:'porucha',icon:'🔧',label:'Koje hlásí poruchu'};
+  const mids=new Set(ms.map(m=>m.id));
+  const run=(DB.prodOrders||[]).find(po=>po.status==='Ve výrobě'&&(po.planOps||[]).some(e=>e.kind!=='sanit'&&mids.has(e.machineId)));
+  if(run)return {key:'bezi',icon:'▶',label:'Běží zakázka '+run.number};
+  const runJob=(DB.jobs||[]).find(j=>j.koje===w.name&&j.status!=='Uzavřená'&&prodPhaseOf(j)==='Ve výrobě');
+  if(runJob){const po=prodOrderForJob(runJob.id);return {key:'bezi',icon:'▶',label:'Běží zakázka '+(po?po.number:runJob.number)};}
+  if((w.status||'')==='Ve výrobě')return {key:'bezi',icon:'▶',label:'Ve výrobě'};
+  return {key:'volna',icon:'⚪',label:'Volná'};
+}
+let mapEdit=false,mapDrag=null;
+function vProdMapa(el){
+  prodEnsure();mapEnsureLayout();
+  const canEdit=can('vyrobaPlan');
+  const cellH=30,boardH=MAP_ROWS*cellH;
+  const zones=(DB.workplaces||[]).map(w=>{
+    const st=mapKojeState(w);const ms=(DB.machines||[]).filter(m=>m.koje===w.name);
+    const left=(w.mapX/MAP_COLS*100),top=(w.mapY/MAP_ROWS*100),width=(w.mapW/MAP_COLS*100),height=(w.mapH/MAP_ROWS*100);
+    return `<div class="mapZone z-${st.key} ${mapEdit&&canEdit?'editing':''}" data-wid="${w.id}" style="left:${left}%;top:${top}%;width:${width}%;height:${height}%" ${mapEdit&&canEdit?`onmousedown="mapZoneDown(event,'${w.id}','move')"`:''} title="${esc(w.name+' – '+st.label)}">
+    <span class="mapZoneName">${esc(w.name)}</span>
+    <span class="mapZoneState">${st.icon} ${esc(st.label)}</span>
+    <span>${ms.length?ms.map(m=>esc(m.name)+(m.status==='Porucha'?' 🔧':'')).join(', '):'bez strojů'}</span>
+    ${mapEdit&&canEdit?`<span class="mapRes" onmousedown="mapZoneDown(event,'${w.id}','resize')"></span>`:''}
+    </div>`;}).join('');
+  el.innerHTML=`<h2>🗺️ Mapa závodu</h2>
+  <p style="color:var(--mut)">Půdorys kojí se stavem z reálných dat: která koje právě vyrábí (a jakou zakázku), kde je porucha stroje a které koje jsou volné. Rozložení je mřížka ${MAP_COLS} × ${MAP_ROWS} buněk – ${canEdit?'v režimu úprav přesunete koji tažením a velikost změníte tažením pravého dolního rohu; přesné souřadnice jdou zadat i číselně v Nastavení výroby.':'rozložení mění ředitel (režim úprav tady, nebo číselně v Nastavení výroby).'} Žádné další grafické efekty – mapa má být přehledná z dálky.</p>
+  ${canEdit?`<div class="row" style="margin-bottom:10px"><button class="btn ${mapEdit?'':'sec'}" onclick="mapEdit=!mapEdit;render()">${mapEdit?'✔ Hotovo – ukončit úpravy':'✋ Upravit rozložení'}</button>${mapEdit?'<span style="color:var(--mut)">Tažením zóny měníte pozici, tažením rohu velikost. Překrývající se umístění aplikace odmítne.</span>':''}</div>`:''}
+  ${(DB.workplaces||[]).length?`<div class="mapBoard" id="mapBoard" style="height:${boardH}px">${zones}</div>
+  <div class="mapLegend"><span style="background:#cdeeda">▶ běží zakázka</span><span style="background:#f6e3de">🔧 porucha</span><span style="background:#e8eef5">⚪ volná</span><span>mřížka ${MAP_COLS} × ${MAP_ROWS} buněk</span></div>`:'<div class="empty">Zatím nejsou založené žádné koje – založte je v pohledu „Koje a struktura závodu".</div>'}`;
+}
+function mapZoneDown(ev,id,mode){
+  if(!mapEdit||ev.button!==0)return;
+  const z=ev.target&&ev.target.closest?ev.target.closest('.mapZone'):null;if(!z)return;
+  const board=document.getElementById('mapBoard');if(!board)return;
+  const w=(DB.workplaces||[]).find(x=>x.id===id);if(!w)return;
+  mapDrag={id:id,mode:mode||'move',el:z,board:board,x0:ev.clientX,y0:ev.clientY,orig:{x:w.mapX,y:w.mapY,w:+w.mapW||MAP_DEF_W,h:+w.mapH||MAP_DEF_H},moved:false};
+  document.addEventListener('mousemove',mapDragMove);
+  document.addEventListener('mouseup',mapDragUp);
+  ev.preventDefault();ev.stopPropagation();
+}
+function mapDragMove(ev){
+  if(!mapDrag)return;
+  const rect=mapDrag.board.getBoundingClientRect();
+  const dx=(ev.clientX-mapDrag.x0)/(rect.width/MAP_COLS),dy=(ev.clientY-mapDrag.y0)/(rect.height/MAP_ROWS);
+  if(Math.abs(dx)<0.2&&Math.abs(dy)<0.2&&!mapDrag.moved)return;
+  mapDrag.moved=true;mapDrag.dx=dx;mapDrag.dy=dy;
+  if(mapDrag.mode==='resize')mapDrag.el.style.width=Math.max(8,(mapDrag.orig.w+dx)/MAP_COLS*100)+'%';
+  else{mapDrag.el.style.left=((mapDrag.orig.x+dx)/MAP_COLS*100)+'%';mapDrag.el.style.top=((mapDrag.orig.y+dy)/MAP_ROWS*100)+'%';}
+}
+function mapDragUp(ev){
+  document.removeEventListener('mousemove',mapDragMove);
+  document.removeEventListener('mouseup',mapDragUp);
+  const d=mapDrag;mapDrag=null;if(!d)return;
+  if(!d.moved){render();return;}
+  const w=(DB.workplaces||[]).find(x=>x.id===d.id);if(!w){render();return;}
+  let nx=d.orig.x,ny=d.orig.y,nw=d.orig.w,nh=d.orig.h;
+  if(d.mode==='resize'){nw=Math.min(MAP_COLS-nx,Math.max(2,Math.round(d.orig.w+(d.dx||0))));nh=Math.min(MAP_ROWS-ny,Math.max(2,Math.round(d.orig.h+(d.dy||0))));}
+  else{nx=Math.min(MAP_COLS-nw,Math.max(0,Math.round(d.orig.x+(d.dx||0))));ny=Math.min(MAP_ROWS-nh,Math.max(0,Math.round(d.orig.y+(d.dy||0))));}
+  if(mapZoneOverlap(d.id,nx,ny,nw,nh)){alert('Koje by se překrývala se sousední zónou – umístění se neuložilo.');render();return;}
+  w.mapX=nx;w.mapY=ny;w.mapW=nw;w.mapH=nh;
+  auditLog('Výroba','upravil',w.name,'Mapa závodu: koje umístěna na pozici sloupec '+nx+', řádek '+ny+', velikost '+nw+' × '+nh+' buněk.',w.id);
+  save();render();
+}
+function mapZoneSave(id){ /* číselný editor pozice koje (Nastavení výroby) – stejná data jako tažení na mapě */
+  if(!guard('vyrobaPlan'))return;
+  const w=(DB.workplaces||[]).find(x=>x.id===id);if(!w)return;
+  const g=s=>{const e=document.getElementById(s);return e?+e.value:NaN;};
+  const x=g('mapx_'+id),y=g('mapy_'+id),ww=g('mapw_'+id),hh=g('maph_'+id);
+  const msg=document.getElementById('map_msg_'+id);
+  const bad=t=>{if(msg)msg.textContent=t;else alert(t);};
+  if(!(x>=0&&x<MAP_COLS)||!(y>=0&&y<MAP_ROWS)||!(ww>=2&&ww<=MAP_COLS)||!(hh>=2&&hh<=MAP_ROWS)||x+ww>MAP_COLS||y+hh>MAP_ROWS)return bad('Pozice musí být uvnitř mřížky '+MAP_COLS+' × '+MAP_ROWS+' a velikost aspoň 2 × 2 buňky.');
+  if(mapZoneOverlap(id,x,y,ww,hh))return bad('Koje by se překrývala se sousední zónou.');
+  w.mapX=x;w.mapY=y;w.mapW=ww;w.mapH=hh;
+  auditLog('Výroba','upravil',w.name,'Mapa závodu (číselný editor): pozice sloupec '+x+', řádek '+y+', velikost '+ww+' × '+hh+' buněk.',id);
+  save();if(msg)msg.textContent='Uloženo.';render();
+}
+
 /* ---------- pohled: Plánovací nástěnka (Gantt) ---------- */
 function ganttRangeDays(){return {den:1,d3:3,tyden:7,d14:14}[ganttRange]||7;}
 function ganttPxH(){return {den:46,d3:26,tyden:13,d14:8}[ganttRange]||13;}
@@ -8109,6 +8518,16 @@ function vProdGantt(el){
       ${e.kind!=='sanit'?`<span class="gtRes" onmousedown="ganttBlkDown(event,'${po.id}',${pIdx},'resize')"></span>`:''}
     </div>`;
   };
+  const propBlk=(b)=>{ /* v35: náhled bloku návrhu plánu – jen zobrazení, tažením se nehýbe */
+    const s=gT(b.start),en=gT(b.end);if(en<=rangeStart||s>=rangeEnd)return '';
+    const x=Math.max(0,(s-rangeStart)/3600000*pxH),w=Math.max(14,(Math.min(en,rangeEnd)-Math.max(s,rangeStart))/3600000*pxH-2);
+    const po=prodOrderById(b.poId);
+    return `<div class="gtBlk gtProp" style="left:${x}px;width:${w}px"
+      title="${esc('NÁVRH PLÁNU (zatím nepřijatý): '+(po?po.number:'')+' · '+b.name+' · '+fmtDateTime(b.start)+' → '+fmtDateTime(b.end)+(b.why?' · '+b.why:''))}">
+      <span class="gtBlkTx">🧠 ${esc(po?po.number:'')} · ${esc(b.name)}</span>
+      <span class="gtBlkSub">${gHM(s)}–${gHM(en)} · návrh plánovače</span>
+    </div>`;
+  };
   let headCells='',gridCols='';
   for(let d=0;d<days;d++){
     const ms=rangeStart+d*86400000;const dt=new Date(ms);const dow=dt.getDay();
@@ -8126,6 +8545,7 @@ function vProdGantt(el){
         if(gS(ms).slice(0,10)===today())cells+=`<div class="gtTodayCol" style="left:${d*24*pxH}px;width:${24*pxH}px"></div>`;}
       let blks='';
       (DB.prodOrders||[]).forEach(po=>{ganttPlan(po).forEach((e,pIdx)=>{if(e.machineId===m.id)blks+=blkHtml(po,e,pIdx);});});
+      if(DB.planProposal&&Array.isArray(DB.planProposal.blocks))DB.planProposal.blocks.forEach(b=>{if(b.machineId===m.id)blks+=propBlk(b);}); /* v35: náhled návrhu plánu */
       h+=`<div class="gtRow" data-mid="${m.id}"><div class="gtLab"><b>${esc(m.name)}</b> ${machineStatusPill(m)}<div class="gtLabSub">${esc(m.koje||'bez koje')}${m.perfNominal?' · '+fmt(m.perfNominal)+' ks/h':''}</div></div>
       <div class="gtLane" data-mid="${m.id}" style="width:${totalW}px">${cells}${down?`<div class="gtDownBand" style="left:0;width:${totalW}px"></div><span class="gtDownLab" style="left:8px">⛔ ${esc(m.status||'Odstávka')} – stroj nelze plánovat</span>`:''}${blks}</div></div>`;
     });
@@ -8139,6 +8559,7 @@ function vProdGantt(el){
     (side.nenaplanovane.length?`<div class="gtGrpT">🗓 Nenaplánované (${side.nenaplanovane.length})</div>`+side.nenaplanovane.map(po=>ganttCardHtml(po,'')).join(''):'');
   el.innerHTML=`<h2>🗓 Plánovací nástěnka výroby</h2>
   <p style="color:var(--mut)">Interaktivní plán výroby (Gantt): řádky jsou stroje v kójích, bloky jsou naplánované operace výrobních zakázek. ${canEdit?'Blok přesunete <b>tažením myší</b> (i na jiný stroj), délku měníte <b>tažením pravé hrany</b>; zakázku z levého panelu přetáhněte na plochu, nebo ji naplánujte tlačítkem. Každý přesun projde kontrolou kolizí, odstávek, návazností, kapacity kóje a alergenových sanitací – neplatný přesun se zamítne s důvodem a návrhem náhradního termínu.':'Plán mění jen uživatelé s právem „Výroba – upravovat plán“. Dvojklik na blok otevře kartu zakázky.'} <b>Naplánování není uvolnění do výroby</b> – dál platí tvrdá brána skladu (v28).</p>
+  ${planProposalPanelHtml()}
   <div class="gtWrap">
     <div class="gtSide"><h3>📥 K naplánování</h3>
     ${sideHtml||'<div class="empty">Všechny otevřené výrobní zakázky mají kompletní plán. 🎉</div>'}
@@ -8151,6 +8572,7 @@ function vProdGantt(el){
         <button class="btn small sec" onclick="ganttShift(1)">›</button>
         <b>${esc(fmtDate(ganttStartDate))} – ${esc(fmtDate(gAddDaysStr(ganttStartDate,days-1)))}</b>
         <button class="btn small sec" onclick="ganttUndoLast()" ${ganttUndoStack.length?'':'disabled'}>↩ Zpět (${ganttUndoStack.length})</button>
+        ${canEdit?`<button class="btn small" onclick="planProposalCreateGo()">🧠 Navrhnout plán</button>`:''}
       </div>
       ${groups.length?`<div class="gtScroll" ondragover="event.preventDefault()" ondrop="ganttBoardDrop(event)"><div class="gtBoard" id="gtBoard" style="width:${labelW+totalW}px">
         <div class="gtRow head"><div class="gtLab">Stroj / čas</div><div class="gtLane" style="width:${totalW}px;height:${ganttRange==='den'?44:24}px">${headCells}${gridCols}</div></div>
