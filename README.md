@@ -1,5 +1,38 @@
 # M-PACK SKLAD – WMS AI PREMIUM (vlastní kód, mimo Lovable)
 
+## Souběžná práce více uživatelů: optimistické zamykání revizí (v31)
+Verze 31 dokončuje **zbytek etapy 01 (Stabilizace a bezpečnost)** podle přijatého pořadí vývoje a pokynu ředitele z 24. 12. 2026 „Pokračuj komplet všechny body“. Dosud se celý stav aplikace (jeden JSON dokument v Supabase tabulce `public.app_state`, řádek `id=1`) ukládal prostým přepsáním – dva uživatelé ukládající současně si mohli vzájemně přepsat práci a v24 konflikt jen zpětně hlásila. Nově platí: **k tichému přepsání cizí práce nesmí dojít nikdy.** Žádná změna schématu Supabase nebyla potřeba – vše běží nad stávající tabulkou. Testy: `qa-v31/test-v31.mjs` (**278 kontrol** – statika vč. bajtové shody CSS v30 jako prefixu, kontrasty ≥ 4,5:1, runtime regrese v22–v30 a scénáře dvou simulovaných klientů nad mock REST vrstvou) – vše prochází, `node --check` OK. Cache service workeru: `mpack-sklad-v31`. Pozn.: starší sady hlásí jen dříve zdokumentovaná záměrně překonaná tvrzení (qa-v30 1× cache, qa-v29 1× cache, qa-v28 1× cache, qa-v27 7×, qa-v26 5×, qa-v25 8×) – žádná nová regrese; testy synchronizace Raynetu 34/34, 33/33, 41/41.
+
+### Revize stavu (metadata v kořenu JSON)
+- Každý uložený stav nese v kořenu dokumentu metadata **`_rev`** (číslo revize, při každém úspěšném uložení +1), **`_lastBy`** (e-mail autora posledního uložení) a **`_lastAt`** (čas uložení).
+- Migrace starých stavů: stav bez `_rev` se načte beze ztráty dat a jeho revize se bere jako „zatím není“ (klient si pamatuje token `baseRev = null`); první uložení pak podmíněně založí revizi 1 (viz níže). Chybějící metadata se doplní při prvním uložení.
+
+### Podmíněné uložení (compare-and-swap)
+- Uložení je **PATCH na `app_state` s filtrem `id=eq.1` + podmínkou na revizi**, kterou klient načetl (`baseRev`):
+  - běžně `data->>_rev=eq.<baseRev>` (filtr nad JSONB),
+  - pro staré stavy bez revize `data->_rev=is.null`,
+  - úplně první uložení (řádek na serveru ještě neexistuje) je prostý **POST (INSERT)**; když řádek mezitím založil někdo jiný, server vrátí **409** a jde o konflikt.
+- Podmíněný update, který **nezasáhne žádný řádek**, znamená „mezitím uložil někdo jiný“ → uložení se **neprovede** a otevře se dialog konfliktu. Úspěšný update vrátí řádek a klient si posune `baseRev` na novou revizi.
+- **Použitý mechanismus a záloha:** primární je filtr nad JSONB (`data->_rev`/`data->>_rev`), protože revize je součástí samotného dokumentu a nevyžaduje žádnou změnu schématu. Kdyby ho PostgREST v naší konfiguraci odmítl (HTTP 400), klient **jednou automaticky přejde na záložní podmínku přes skutečný sloupec `updated_at`** (token z posledního načtení/uložení) a po zbytek relace používá ji. Obě varianty jsou compare-and-swap nad stejnou tabulkou – podmínka se vyhodnocuje atomicky na serveru v rámci jednoho UPDATE, takže se dva klienti nemohou „prostřídat“ mezi kontrolou a zápisem.
+
+### Dialog konfliktu – krok za krokem
+1. Uložení narazí (podmínka nesedí / 409) → aplikace načte ze serveru, **kdo a kdy** data změnil, a otevře dialog: „Data mezitím změnil(a) **\<jméno\>** v čase **\<čas\>**. Vaše změny nejsou uložené.“ Moje změny zůstávají v zařízení nedotčené; dokud je konflikt otevřený, další ukládání je zablokované (stav synchronizace ukazuje konflikt), aby se nic nepřepsalo omylem.
+2. **Stáhnout moje změny jako zálohu (JSON)** – stáhne se soubor s mým neuloženým stavem; teprve pak dává smysl načíst novou verzi.
+3. **Načíst novou verzi** – moje změny se zahodí **až po výslovném potvrzení** (druhý krok dialogu s varováním a možností se vrátit / nejdřív stáhnout zálohu). Po načtení aplikace pokračuje se serverovou revizí.
+4. **Jen ředitel: Přepsat mou verzí** – s varováním a **povinným důvodem**. Přepis se zapíše do historie změn (audit: akce „přepsal“, autor ředitel, důvod i to, čí změna se přepsala) a je součástí uložených dat i jejich metadat (`_lastBy`). Technicky se pokračuje od serverové revize, takže další uložení zapíše `serverRev + 1`.
+5. Dialog lze i jen zavřít („rozhodnu později“) – data zůstávají neuložená v zařízení, konflikt dál blokuje ukládání a při dalším pokusu o uložení se dialog vrátí.
+
+### Průběžná kontrola cizích změn
+- Klient každých **60 s** a při **návratu okna do popředí** ověří lehkým dotazem jen metadata řádku (`updated_at`, `updated_by` – ne celý stav).
+- Je-li na serveru novější verze a uživatel **nemá rozpracované změny** (a nemá otevřený dialog ani neupravuje formulář), pohled se **sám obnoví** na nová data a přijde nenápadné oznámení „Data aktualizoval(a) … – zobrazuji aktuální verzi.“
+- Má-li uživatel **rozpracované změny**, jeho práce se **nikdy sama nezahodí**: objeví se výrazný pruh „Kolega mezitím změnil data v cloudu…“ a řešení proběhne až při jeho uložení konfliktní cestou výše.
+- V horní liště je u stavu uložení trvale vidět **„Poslední změna: \<jméno\> · \<čas\>“** z metadat.
+- **Offline režim** zůstává jako dosud: práce se ukládá lokálně a po připojení se její odeslání řídí stejnými pravidly – včetně toho, že při mezitím změněném serveru projde konfliktním dialogem (ověření offline výdejů z v23/v24 zůstává).
+
+### Poctivě: co to je a co to není
+- Jde o **optimistické zamykání nad jedním JSON dokumentem**, ne o relační transakce. Chrání to spolehlivě před vzájemným přepsáním celého stavu a vynucuje lidské rozhodnutí při konfliktu; neumí to ale automaticky slučovat dvě nezávislé úpravy různých záznamů (konflikt se řeší na úrovni celého dokumentu: načíst novou verzi / záloha / ředitelský přepis).
+- Případná budoucí migrace na relační schéma (řádky na záznam, transakce, zamykání na úrovni záznamu) by přinesla jemnější konflikty a slučování po záznamech, souběžné ukládání bez celodokumentových konfliktů a dotazy nad daty bez načítání celého stavu. Do té doby je revizní CAS nad `app_state` plně postačující a nevyžaduje žádný zásah do databáze.
+
 ## Dokončení etapy 02 – M-PACK QUALITY: kompletní QMS (v30)
 Verze 30 dokončuje **celou etapu 02 M-PACK QUALITY** podle přijatého pořadí vývoje a pokynu ředitele z 24. 12. 2026 „Pokračuj komplet všechny body“ – ne po dílech. Vše jen v modulu VÝROBA (**jen pro ředitel**), jen nad reálnými daty aplikace; kde data chybí, píše se „chybí data“, nikdy ukázková čísla. Na základ QMS z v27 (vstupní kontrola šarží, checklist uvolnění linky, blokace, základní neshody, měřidla) navazuje: Testy: `qa-v30/test-v30.mjs` (**224 kontrol** – statika vč. bajtové shody CSS v29 jako prefixu, kontrasty ≥ 4,5:1, runtime regrese v22–v29 a všechny nové QMS toky) – vše prochází, `node --check` OK. Cache service workeru: `mpack-sklad-v30`. Pozn.: starší sady hlásí jen dříve zdokumentovaná záměrně překonaná tvrzení (qa-v29 1× cache, qa-v28 1× cache, qa-v27 7×, qa-v26 5× – změny z v27/v28) – žádná nová regrese.
 
