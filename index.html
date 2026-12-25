@@ -14465,6 +14465,9 @@ function akvEnsure(){
     if(!p.firmState)p.firmState=p.optOut?'odmitnuty':'novy';
     if(typeof p.optOut!=='boolean')p.optOut=(p.firmState==='odmitnuty');
     if(!p.permission)p.permission='verejny';
+    if(p.pitch==null)p.pitch='';
+    if(p.arguments==null)p.arguments='';
+    if(p.scoreJustification==null)p.scoreJustification='';
     if(!p.country)p.country='';
     if(!p.language)p.language=akvLangOf(p);
     akvRecalcScore(p);
@@ -14548,7 +14551,9 @@ function akvComputeScore(p){
 function akvRecalcScore(p){
   if(p.scoreFromBatch&&p.scoreParts&&typeof p.scoreParts==='object'){
     const cl=(v,m)=>Math.max(0,Math.min(m,+v||0));
-    p.scoreParts={tech:cl(p.scoreParts.tech,30),fit:cl(p.scoreParts.fit,25),volume:cl(p.scoreParts.volume,20),signal:cl(p.scoreParts.signal,15),geo:cl(p.scoreParts.geo,10)};
+    const sp=p.scoreParts;
+    const pick=(a,b)=>a!=null?a:b; /* v38: tolerance na alternativní klíče výzkumného agenta (technology/productsPackaging/geography); total a justification se do výpočtu nepočítají */
+    p.scoreParts={tech:cl(pick(sp.tech,sp.technology),30),fit:cl(pick(sp.fit,sp.productsPackaging),25),volume:cl(sp.volume,20),signal:cl(sp.signal,15),geo:cl(pick(sp.geo,sp.geography),10)};
     p.scoreReasons={tech:'složka z denní dávky (výzkumný agent)',fit:'složka z denní dávky (výzkumný agent)',volume:'složka z denní dávky (výzkumný agent)',signal:'složka z denní dávky (výzkumný agent)',geo:'složka z denní dávky (výzkumný agent)'};
   }else{
     const c=akvComputeScore(p);p.scoreParts=c.parts;p.scoreReasons=c.reasons;
@@ -14578,7 +14583,7 @@ function akvImportParse(text){
 function akvNormSignal(s){
   if(!s||typeof s!=='object')return null;
   const type=AKV_SIGNAL_TYPES.some(x=>x[0]===s.type)?s.type:'jiny';
-  return {id:uid(),type:type,text:String(s.text||s.popis||'').trim(),source:String(s.source||'').trim(),date:String(s.date||'').slice(0,10)||today()};
+  return {id:uid(),type:type,text:String(s.text||s.popis||s.description||'').trim(),source:String(s.source||'').trim(),date:String(s.date||'').slice(0,10)||today()};
 }
 function akvNormContact(c){
   if(!c||typeof c!=='object')return null;
@@ -14602,14 +14607,17 @@ function akvImportPreview(text){
 }
 function akvRowToProspect(r,batch,opts){
   const contacts=Array.isArray(r.contacts)?r.contacts.map(akvNormContact).filter(Boolean):[];
+  const contactStr=String(r.contact||'').trim()||(typeof r.contacts==='string'?String(r.contacts).trim():''); /* v38: kontakty dodané jako řetězec se neztratí */
   const signals=Array.isArray(r.signals)?r.signals.map(akvNormSignal).filter(Boolean):[];
   const p={id:uid(),name:String(r.name||'').trim(),ico:String(r.ico||'').trim(),address:String(r.address||'').trim(),
     country:String(r.country||'').trim(),language:'',industry:String(r.industry||'').trim(),web:String(r.web||'').trim(),
     email:String(r.email||'').trim(),phone:String(r.phone||'').trim(),
-    contact:contacts.length?(contacts[0].name||''):String(r.contact||'').trim(),contacts:contacts,
+    contact:contacts.length?(contacts[0].name||''):contactStr,contacts:contacts,
     products:String(r.products||'').trim(),packaging:String(r.packaging||'').trim(),sizeNote:String(r.sizeNote||r.size||'').trim(),
     need:String(r.need||'').trim(),opportunities:String(r.opportunities||r.whyFit||'').trim(),risks:String(r.risks||'').trim(),
     whyFit:String(r.whyFit||r.opportunities||'').trim(),
+    pitch:String(r.pitch||'').trim(),arguments:String(r.arguments||'').trim(),
+    scoreJustification:(r.scoreParts&&typeof r.scoreParts==='object'&&r.scoreParts.justification!=null)?String(r.scoreParts.justification).trim():(r.scoreJustification!=null?String(r.scoreJustification).trim():''),
     source:String(r.source||'').trim()||(opts&&opts.source)||'',verifiedAt:String(r.verifiedAt||'').slice(0,10),
     signals:signals,scoreParts:(r.scoreParts&&typeof r.scoreParts==='object')?r.scoreParts:null,scoreFromBatch:!!(r.scoreParts&&typeof r.scoreParts==='object'),scoreReasons:null,
     phase:'nalezeny',firmState:'novy',optOut:false,optOutAt:'',
@@ -14789,6 +14797,7 @@ function akvProspectFromData(data,status){
     products:String(data.products||'').trim(),packaging:String(data.packaging||'').trim(),sizeNote:String(data.sizeNote||'').trim(),
     need:String(data.need||'').trim(),opportunities:String(data.opportunities||data.whyFit||'').trim(),risks:String(data.risks||'').trim(),
     whyFit:String(data.whyFit||data.opportunities||'').trim(),
+    pitch:String(data.pitch||'').trim(),arguments:String(data.arguments||'').trim(),scoreJustification:'',
     source:String(data.source||'').trim(),verifiedAt:String(data.verifiedAt||'').slice(0,10),
     signals:[],scoreParts:null,scoreReasons:null,phase:'nalezeny',firmState:data.firmState||'novy',optOut:false,optOutAt:'',
     permission:['vyjimka','souhlas','verejny','bez'].includes(data.permission)?data.permission:'verejny',
@@ -15168,7 +15177,13 @@ function akvDetail(id){
   +'<div style="color:var(--mut);margin-top:3px">'+esc(p.industry||'—')+' · '+akvCountryHtml(p.country)+(p.ico?' · IČO '+esc(p.ico):'')+akvRaynetBadge(p)+'</div>'
   +'<div style="margin-top:8px">'+akvPhasePill(p)+' <span class="pill info">'+esc(akvFirmStateLabel(p.firmState))+'</span> '+akvPermPill(p)+'</div></div>'
   +akvScoreRing(p)+'</div>'
-  +'<div class="card" style="margin:12px 0"><h4 style="margin-top:0">📊 Skóre potenciálu – z čeho se skládá</h4>'+akvScoreBreakdown(p)+'</div>'
+  +'<div class="card" style="margin:12px 0"><h4 style="margin-top:0">📊 Skóre potenciálu – z čeho se skládá</h4>'+akvScoreBreakdown(p)
+  +(p.scoreJustification?'<div style="margin-top:10px"><b>Zdůvodnění skóre (výzkumný agent):</b> '+esc(p.scoreJustification)+'</div>':'')
+  +'</div>'
+  +((p.pitch||p.arguments)?'<div class="card" style="margin:0 0 12px"><h4 style="margin-top:0">🎯 Popis firmy a důvody k oslovení</h4>'
+  +(p.pitch?'<div><b>Krátký popis firmy:</b> '+esc(p.pitch)+'</div>':'')
+  +(p.arguments?'<div style="margin-top:6px"><b>Argumenty pro oslovení:</b> '+esc(p.arguments)+'</div>':'')
+  +'</div>':'')
   +'<div class="kvgrid">'
   +'<div><b>Sídlo:</b> '+esc(p.address||'—')+'</div>'
   +'<div><b>Web:</b> '+(p.web?'<a href="'+esc(p.web)+'" target="_blank" rel="noopener">'+esc(p.web)+'</a>':'—')+'</div>'
@@ -15347,7 +15362,7 @@ function vAkvDavka(el){
   +'<p style="color:var(--mut)">Výzkumný agent dodá denní dávku jako JSON (cíl '+fmt(st.dailyTarget)+' firem). <b>Na telefonu a v aplikaci (APK) stačí JSON vložit do pole níže</b> – výběr souboru je jen doplněk, protože ve WebView nemusí být dostupný. Import nejdřív ukáže náhled (nové / duplicity / opt-out) a zapíše se až po vašem potvrzení. Firmy na opt-out seznamu se vždy přeskočí.</p>'
   +'<div class="card"><label>JSON dávky – vložte text</label><textarea id="akv_imp_text" rows="10" placeholder=\'[{"name":"…","ico":"…","country":"DE","industry":"…","products":"…","packaging":"doypacky","email":"…","source":"https://…"}]\'>'+esc(akvImpText)+'</textarea>'
   +'<div class="row"><div><label>Nebo soubor .json</label><input type="file" id="akv_imp_file" accept=".json,application/json"></div><div><label>Zdroj dávky (nepovinné, doplní se firmám bez vlastního zdroje)</label><input id="akv_imp_source" placeholder="např. Veletrh: … / Denní rešerše"></div></div>'
-  +'<p style="color:var(--mut);font-size:12.5px">Povinné pole řádku: <b>name</b>. Podporovaná pole: name, ico, address, country, language, industry, web, email, phone, contact, sizeNote, products, packaging, need, opportunities (whyFit), risks, contacts [{dept, name, email, phone}], signals [{type, text, source, date}], scoreParts {tech, fit, volume, signal, geo}, permission (vyjimka/souhlas/verejny/bez), owner, nextStep, nextContactDate, source, verifiedAt.</p>'
+  +'<p style="color:var(--mut);font-size:12.5px">Povinné pole řádku: <b>name</b>. Podporovaná pole: name, ico, address, country, language, industry, web, email, phone, contact, sizeNote, products, packaging, need, opportunities (whyFit), risks, contacts [{dept, name, email, phone}], signals [{type, text (i description), source, date}], scoreParts {tech (i technology), fit (i productsPackaging), volume, signal, geo (i geography), justification}, pitch, arguments, permission (vyjimka/souhlas/verejny/bez), owner, nextStep, nextContactDate, source, verifiedAt.</p>'
   +'<div class="dlgBtns"><button class="btn" onclick="akvImpPreviewUi()">🔍 Zobrazit náhled</button>'+(akvImpPreview?'<button class="btn" onclick="akvImpCommitUi()">✅ Potvrdit import ('+fmt(akvImpPreview.newRows.length)+' nových)</button>':'')+'</div>'
   +(akvImpPreview?'<div class="card" style="background:#f2f6fa"><b>Náhled:</b> '+akvImpPreviewText()+'</div>':'')
   +'</div>'
@@ -15362,9 +15377,13 @@ function akvImpPreviewText(){
 function akvImpReadSource(){
   const ta=document.getElementById('akv_imp_text');
   const f=document.getElementById('akv_imp_file');
+  /* v38 oprava: neprázdný text v poli má přednost. Dřív vybraný soubor náhled trvale
+     blokoval – FileReader onload zavolal akvImpPreviewUi, která znovu narazila na
+     tentýž vybraný soubor a vrátila null (nekonečná smyčka, náhled se nikdy nespustil). */
+  if(ta&&String(ta.value||'').trim())return ta.value;
   if(f&&f.files&&f.files[0]){
     const rd=new FileReader();
-    rd.onload=()=>{akvImpText=String(rd.result||'');ta.value=akvImpText;akvImpPreviewUi();};
+    rd.onload=()=>{akvImpText=String(rd.result||'');if(ta)ta.value=akvImpText;try{f.value='';}catch(e){}akvImpPreviewUi();};
     rd.readAsText(f.files[0]);
     return null;
   }
@@ -15398,7 +15417,9 @@ function vAkvFronta(el){
   +'<div><label>&nbsp;</label><button class="btn akvBigBtn" onclick="akvApproveAllUi()">✅ Schválit vše ('+fmt(shown.filter(p=>!akvGateReason(p)).length)+' lze schválit)</button></div></div></div>'
   +(shown.length?table(['','Firma','Země / jazyk','Skóre','Oprávnění','Náhled nabídky',''],shown.map(p=>{
     const gate=akvGateReason(p);
-    return '<tr><td><input type="checkbox" class="akvSel" value="'+p.id+'" '+(gate?'disabled':'')+'></td><td><b>'+esc(p.name)+'</b>'+akvRaynetBadge(p)+'<br><span style="color:var(--mut);font-size:12.5px">'+esc(p.industry||'—')+'</span></td><td>'+akvCountryHtml(p.country)+'<br><span style="color:var(--mut);font-size:12.5px">'+({cz:'čeština',de:'němčina',en:'angličtina'}[p.language]||'čeština')+'</span></td><td style="min-width:150px">'+akvScoreBar(p,true)+'</td><td>'+akvPermPill(p)+(gate?'<br><span style="color:var(--bad);font-size:12.5px;font-weight:700">⛔ '+esc(gate)+'</span>':'')+'</td><td><details><summary>Zobrazit nabídku</summary><div class="akvOffer" style="max-width:460px">'+esc(p.offerText||akvGenOffer(p))+'</div></details></td><td style="white-space:nowrap"><button class="btn small" onclick="akvApproveOneUi(\''+p.id+'\')" '+(gate?'disabled':'')+'>Schválit</button> <button class="btn small sec" onclick="akvExcludeUi(\''+p.id+'\')">Vyřadit</button> <button class="btn small sec" onclick="akvDetail(\''+p.id+'\')">Detail</button></td></tr>';
+    return '<tr><td><input type="checkbox" class="akvSel" value="'+p.id+'" '+(gate?'disabled':'')+'></td><td><b>'+esc(p.name)+'</b>'+akvRaynetBadge(p)+'<br><span style="color:var(--mut);font-size:12.5px">'+esc(p.industry||'—')+'</span></td><td>'+akvCountryHtml(p.country)+'<br><span style="color:var(--mut);font-size:12.5px">'+({cz:'čeština',de:'němčina',en:'angličtina'}[p.language]||'čeština')+'</span></td><td style="min-width:150px">'+akvScoreBar(p,true)+'</td><td>'+akvPermPill(p)+(gate?'<br><span style="color:var(--bad);font-size:12.5px;font-weight:700">⛔ '+esc(gate)+'</span>':'')+'</td><td><details><summary>Zobrazit nabídku</summary><div class="akvOffer" style="max-width:460px">'+esc(p.offerText||akvGenOffer(p))+'</div></details>'
+    +((p.pitch||p.arguments)?'<details><summary>Popis a argumenty</summary><div style="max-width:460px">'+(p.pitch?'<div><b>Krátký popis firmy:</b> '+esc(p.pitch)+'</div>':'')+(p.arguments?'<div style="margin-top:4px"><b>Argumenty pro oslovení:</b> '+esc(p.arguments)+'</div>':'')+'</div></details>':'')
+    +'</td><td style="white-space:nowrap"><button class="btn small" onclick="akvApproveOneUi(\''+p.id+'\')" '+(gate?'disabled':'')+'>Schválit</button> <button class="btn small sec" onclick="akvExcludeUi(\''+p.id+'\')">Vyřadit</button> <button class="btn small sec" onclick="akvDetail(\''+p.id+'\')">Detail</button></td></tr>';
   }).join('')):'<div class="empty">Fronta je prázdná. Nové firmy se sem dostanou importem denní dávky.</div>');
 }
 function akvApproveResultAlert(r){
