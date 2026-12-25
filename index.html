@@ -815,6 +815,7 @@ td.acts .actsBtn{display:none}
 </header>
 <div id="offlineBar" style="display:none">📴 Offline režim – pracujete s daty z tohoto zařízení. Operace (příjem, výdej, spotřeba…) můžete dokončit; změny se ukládají jen v zařízení a po přihlášení se před odesláním do cloudu ověří proti aktuálním zásobám.</div>
 <div id="unsyncedBar" style="display:none">⚠️ <b>Změny se nepodařilo uložit do cloudu</b> – jsou uložené jen v tomto zařízení. Nic se samo nepřepíše: po obnovení spojení a přihlášení se vám nabídne jejich ověření a odeslání, případně rozhodnutí o konfliktu.</div>
+<div id="errBar" style="display:none;background:#fbe3e3;color:#7a1f1f;padding:10px 14px;font-size:14px;text-align:center;border-bottom:1px solid #e0a8a8"></div>
 <div id="noticeToast" style="display:none" role="status"></div>
 <datalist id="matDatalist"></datalist>
 <div id="authScreen" style="display:none"></div>
@@ -898,12 +899,12 @@ function fixSettings(s){s=s||(typeof DB!=='undefined'&&DB.settings);if(!s)return
 }
 function emptyDB(){return {settings:Object.assign({},SUPPLIER_DEFAULTS,{tolerance:5,worker:'',modules:{sklad:true,kalkulant:false,vyroba:false,office:false,kalendar:false}}),
  materials:[],suppliers:[],positions:[],centers:[],products:[],boms:[],orders:[],jobs:[],lots:[],receipts:[],issues:[],consumptions:[],reservations:[],dispatches:[],customers:[],audit:[],auditArchive:[],documents:[],sales:null,seedImport:null,seedWarehouses:null,warehouses:[],rackPositions:[],rackStock:[],rackMoves:[],seedPositions:null,transfers:[],workplaces:[],machines:[],prodRecords:[],prodOrders:[],nonconformities:[],sections:[],employees:[],workLogs:[],termCalls:[],attendance:[],shiftPatterns:[],shiftPlan:[],leaveRequests:[],attClosings:[],inventories:[],qmsSamples:[],complaints:[],qmsAudits:[],qmsDocs:[],sanPlan:[],sanLogs:[],swabs:[],dddLog:[],chemicals:[],prospects:[],prospectBatches:[],competitors:[],fairs:[],seq:{order:0,job:0,receipt:0,issue:0,dispatch:0,transfer:0,inv:0,prodOrder:0,nc:0,sample:0,complaint:0,qmsAudit:0,prospectBatch:0}};}
-function loadCache(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.settings){const db=Object.assign(emptyDB(),d);fixSettings(db.settings);return db;}}catch(e){}return emptyDB();}
+function loadCache(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.settings){const db=Object.assign(emptyDB(),d);fixSettings(db.settings);return db;}}catch(e){logErr('Načtení lokální cache',e);}return emptyDB();}
 let DB=emptyDB();
 function save(){
-  try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){}
+  try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){logErr('Lokální uložení stavu',e);}
   if(offlineMode){ /* v23 (audit A5/bod 34): offline změny se značí – po přihlášení se nabídne jejich ověření a odeslání */
-    try{localStorage.setItem(OFFLINE_DIRTY_KEY,new Date().toISOString());}catch(e){}
+    try{localStorage.setItem(OFFLINE_DIRTY_KEY,new Date().toISOString());}catch(e){logErr('Označení offline změn',e);}
     return;
   }
   if(!cloudMode)return;
@@ -913,10 +914,10 @@ function save(){
 }
 const OFFLINE_DIRTY_KEY='mpack-sklad-offline-dirty';
 function offlineChangesPending(){try{return localStorage.getItem(OFFLINE_DIRTY_KEY);}catch(e){return null;}}
-function clearOfflineDirty(){try{localStorage.removeItem(OFFLINE_DIRTY_KEY);}catch(e){}}
+function clearOfflineDirty(){try{localStorage.removeItem(OFFLINE_DIRTY_KEY);}catch(e){logErr('Čištění příznaku offline změn',e);}}
 /* v24 (audit B3): výpadek spojení BĚHEM práce – neuložené změny se označí stejně jako startovní offline změny
    (příznak + nepřehlédnutelný pruh). Při příštím přihlášení je boot nabídne k ověření/odeslání a NIKDY je tiše nepřepíše. */
-function markUnsynced(){try{localStorage.setItem(OFFLINE_DIRTY_KEY,new Date().toISOString());}catch(e){}const b=document.getElementById('unsyncedBar');if(b)b.style.display='block';}
+function markUnsynced(){try{localStorage.setItem(OFFLINE_DIRTY_KEY,new Date().toISOString());}catch(e){logErr('Označení neuložených změn',e);}const b=document.getElementById('unsyncedBar');if(b)b.style.display='block';}
 function clearUnsynced(){clearOfflineDirty();const b=document.getElementById('unsyncedBar');if(b)b.style.display='none';}
 function offlineVerify(localDb,cloudDb){ /* ověření offline změn proti cloudovým zásobám před odesláním: výdeje, které už v cloudu nejde provést, jsou konflikty */
   const conflicts=[];
@@ -967,9 +968,45 @@ async function sb(path,opts,retry){
   if(r.status===401&&retry!==false&&session&&session.refresh_token){if(await authRefresh())return sb(path,opts,false);}
   return r;
 }
+/* v40 (audit B2): stránkované načítání velkých seznamů z PostgREST. Výchozí
+   limit PostgREST je 1 000 řádků na odpověď – bez stránkování aplikace tiše
+   viděla jen část obchodních případů (3 138) a firem (2 259). sbLoadAll
+   stahuje stránky po SB_PAGE řádcích (hlavičky Range + Prefer: count=exact),
+   dokud nemá všechny řádky podle Content-Range. Výsledek nese diagnostiku
+   (rows/total/complete/status/error); když data nejsou kompletní, volající
+   to přes sbDiagNote viditelně ukáže uživateli a chybu zaloguje – nikdy se
+   tiše nepokračuje s částí dat. Chování při chybě sítě se nemění: první
+   stránka s HTTP 404/chybou vrátí error:true (volající drží dosavadní
+   „tabulka není / načítá se" stavy), chyba na další stránce hází výjimku. */
+const SB_PAGE=1000;
+let sbLoadDiag={};
+async function sbLoadAll(path){
+  const rows=[];let total=null;let offset=0;let status=0;
+  while(true){
+    const r=await sb(path,{headers:{'Range-Unit':'items','Range':offset+'-'+(offset+SB_PAGE-1),'Prefer':'count=exact'}});
+    status=r.status;
+    if(offset===0&&(status===404||!r.ok))return {rows:[],total:0,complete:false,status:status,error:true};
+    if(!r.ok)throw new Error('load');
+    const cr=r.headers&&r.headers.get?r.headers.get('content-range'):null;
+    if(cr){const m=/\/(\d+)\s*$/.exec(cr);if(m)total=parseInt(m[1],10);}
+    const page=await r.json();
+    if(Array.isArray(page))rows.push(...page);
+    if(!Array.isArray(page)||page.length===0)break;
+    if(total!=null){if(rows.length>=total)break;}
+    else if(page.length<SB_PAGE)break;
+    offset+=SB_PAGE;
+    if(offset>200000)break; /* pojistka proti nekonečné smyčce */
+  }
+  const complete=total==null?true:rows.length>=total;
+  return {rows:rows,total:total==null?rows.length:total,complete:complete,status:status,error:false};
+}
+function sbDiagNote(key,label){
+  const d=sbLoadDiag[key];if(!d||d.complete)return '';
+  return '⚠️ '+label+': načteno jen '+fmt(d.loaded)+' z '+fmt(d.total)+' záznamů – data nejsou kompletní. Kontaktujte prosím správce.';
+}
 function setSession(d){
   session={access_token:d.access_token,refresh_token:d.refresh_token,expires_at:Date.now()+((d.expires_in||3600)*1000),user:{email:(d.user&&d.user.email)||''}};
-  try{localStorage.setItem(SES_KEY,JSON.stringify(session));}catch(e){}
+  try{localStorage.setItem(SES_KEY,JSON.stringify(session));}catch(e){logErr('Uložení relace přihlášení',e);}
 }
 async function authRefresh(){
   if(!session||!session.refresh_token)return false;
@@ -1027,7 +1064,7 @@ function parseHashParams(){
   const h=(location.hash||'').replace(/^#/,'');
   if(!h)return null;
   const p={};
-  h.split('&').forEach(kv=>{const i=kv.indexOf('=');if(i>0){try{p[decodeURIComponent(kv.slice(0,i))]=decodeURIComponent(kv.slice(i+1).replace(/\+/g,' '));}catch(e){}}});
+  h.split('&').forEach(kv=>{const i=kv.indexOf('=');if(i>0){try{p[decodeURIComponent(kv.slice(0,i))]=decodeURIComponent(kv.slice(i+1).replace(/\+/g,' '));}catch(e){logErr('Čtení parametrů z URL',e);}}});
   return Object.keys(p).length?p:null;
 }
 /* Návrat z e-mailu pro obnovu hesla: Supabase přesměruje zpět s fragmentem
@@ -1082,7 +1119,7 @@ async function doSetNewPassword(){
     document.getElementById('newpw_body').innerHTML=`<div class="alert ok">Heslo bylo změněno.</div><div class="row"><button class="btn" onclick="boot()">Pokračovat do aplikace</button></div>`;
   }catch(e){if(err)err.textContent=e.message;}
 }
-function doLogout(){session=null;try{localStorage.removeItem(SES_KEY);}catch(e){}location.reload();}
+function doLogout(){session=null;try{localStorage.removeItem(SES_KEY);}catch(e){logErr('Odhlášení – smazání relace',e);}location.reload();}
 /* ================= SCHVALOVÁNÍ PŘÍSTUPŮ (schvaluje osobně ředitel) ================= */
 async function checkAccess(){
   const email=session&&session.user?session.user.email:'';if(!email)return 'error';
@@ -1160,7 +1197,7 @@ function enterOffline(){
 async function seedCustomers(){
   if(custSeedTried)return false;custSeedTried=true;
   if(DB.customers&&DB.customers.length)return false;
-  try{const r=await fetch('customers.json');if(r.ok){const arr=await r.json();if(Array.isArray(arr)&&arr.length){DB.customers=arr;return true;}}}catch(e){}
+  try{const r=await fetch('customers.json');if(r.ok){const arr=await r.json();if(Array.isArray(arr)&&arr.length){DB.customers=arr;return true;}}}catch(e){logErr('Načtení lokálního seznamu zákazníků',e);}
   return false;
 }
 async function cloudLoadRow(){
@@ -1243,7 +1280,7 @@ async function cloudSave(){
       localDirty=false;remoteNewer=false;hideRemoteBar();
       setSync('saved');clearUnsynced();
     }
-  }catch(e){setSync('error');markUnsynced();}
+  }catch(e){logErr('Uložení do cloudu',e);setSync('error');markUnsynced();} /* v40 (audit B3): chyba uložení se loguje (viditelné ohlášení řeší pruh neuložených změn + stav synchronizace) */
   saveInFlight=false;
   if(conflict){await onSaveConflict();return;}
   if(savePending){savePending=false;cloudSave();}
@@ -1253,7 +1290,7 @@ async function onSaveConflict(){
   try{
     const row=await cloudLoadRow();
     if(row&&row.data)pendingConflict={serverRev:stateRevOf(row.data),serverBy:row.updated_by||'',serverAt:row.updated_at||'',serverData:row.data};
-  }catch(e){}
+  }catch(e){logErr('Řešení konfliktu uložení – načtení serverové verze',e);}
   if(!pendingConflict)pendingConflict={serverRev:baseRev,serverBy:'',serverAt:'',serverData:null};
   showConflictDialog();
 }
@@ -1306,9 +1343,9 @@ function conflictBackup(){
       a.href=URL.createObjectURL(blob);
       a.download='mpack-sklad-moje-zmeny-'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.json';
       document.body.appendChild(a);a.click();a.remove();
-      setTimeout(()=>{try{URL.revokeObjectURL(a.href);}catch(e){}},4000);
+      setTimeout(()=>{try{URL.revokeObjectURL(a.href);}catch(e){logErr('Uvolnění URL stahování',e);}},4000);
     }
-  }catch(e){}
+  }catch(e){logErr('Stažení souboru',e);}
   showNotice('Záloha vašich změn byla stažena. Teď můžete bezpečně načíst novou verzi z cloudu.');
 }
 async function conflictLoadNew(){
@@ -1320,7 +1357,7 @@ async function conflictLoadNew(){
     baseRev=pc.serverRev;serverRowExists=true;
     lastUpdatedAt=pc.serverAt;lastUpdatedBy=pc.serverBy;
     localDirty=false;remoteNewer=false;hideRemoteBar();
-    try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){}
+    try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){logErr('Lokální uložení stavu',e);}
     setSync('saved');render();
   }else{
     await reloadFromCloud();
@@ -1362,7 +1399,7 @@ async function checkRemoteRev(){
     }else{
       remoteNewer=true;showRemoteBar(); /* rozpracovanou práci nikdy sama nepřepisuji */
     }
-  }catch(e){}
+  }catch(e){logErr('Kontrola novější verze dat na serveru',e);}
 }
 function startRevWatch(){
   if(revCheckStarted)return;revCheckStarted=true;
@@ -1371,7 +1408,7 @@ function startRevWatch(){
 }
 async function reloadFromCloud(){
   try{const row=await cloudLoadRow();
-    if(row&&row.data&&row.data.settings){DB=Object.assign(emptyDB(),row.data);fixSettings();lastUpdatedAt=row.updated_at;lastUpdatedBy=row.updated_by||'';baseRev=stateRevOf(row.data);serverRowExists=true;localDirty=false;remoteNewer=false;pendingConflict=null;hideRemoteBar();try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){}setSync('saved');}
+    if(row&&row.data&&row.data.settings){DB=Object.assign(emptyDB(),row.data);fixSettings();lastUpdatedAt=row.updated_at;lastUpdatedBy=row.updated_by||'';baseRev=stateRevOf(row.data);serverRowExists=true;localDirty=false;remoteNewer=false;pendingConflict=null;hideRemoteBar();try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){logErr('Lokální uložení stavu',e);}setSync('saved');}
   }catch(e){setSync('error');}
   render();
 }
@@ -1379,7 +1416,7 @@ async function boot(){
   /* Návrat z e-mailu pro obnovu hesla má přednost před běžným startem:
      s type=recovery se rovnou nepřihlašuje, nejdřív se nastaví nové heslo. */
   if(handleRecoveryReturn())return;
-  try{const s=JSON.parse(localStorage.getItem(SES_KEY));if(s&&s.access_token)session=s;}catch(e){}
+  try{const s=JSON.parse(localStorage.getItem(SES_KEY));if(s&&s.access_token)session=s;}catch(e){logErr('Obnovení relace přihlášení',e);}
   if(session&&session.expires_at&&session.expires_at<Date.now()+30000){if(!await authRefresh())session=null;}
   if(!session){showAuth();return;}
   /* Brána přístupů: bez schválení ředitelem se nenačtou žádná data (ani z cache). */
@@ -1399,7 +1436,7 @@ async function boot(){
   /* v23 (audit A5/bod 34): offline dokončené operace – po přihlášení se ověří proti cloudovým zásobám a teprve pak odešlou */
   const offWhen=offlineChangesPending();
   if(offWhen&&row&&row.data&&row.data.settings){
-    let localOff=null;try{localOff=JSON.parse(localStorage.getItem(KEY));}catch(e){}
+    let localOff=null;try{localOff=JSON.parse(localStorage.getItem(KEY));}catch(e){logErr('Čtení offline dat při startu',e);}
     if(localOff&&localOff.settings){
       const conflicts=offlineVerify(localOff,row.data);
       const warnings=offlineWarnings(localOff,row.data);
@@ -1414,7 +1451,7 @@ async function boot(){
       }else if(confirm('V zařízení jsou změny provedené OFFLINE ('+fmtDateTime(offWhen)+'). Prošly ověřením proti aktuálním zásobám v cloudu (výdeje sedí).'+(warnings.length?'\n\nUpozornění:\n'+warnings.join('\n'):'')+'\n\nOK = odeslat offline změny do cloudu (nahradí cloudový stav stavem z tohoto zařízení)\nStorno = offline změny zahodit a pokračovat cloudovými daty')){
         DB=Object.assign(emptyDB(),localOff);fixSettings();lastUpdatedAt=row.updated_at;
         clearOfflineDirty();
-        try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){}
+        try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){logErr('Lokální uložení stavu',e);}
         document.getElementById('userBox').innerHTML=`<span>${esc(session.user&&session.user.email||'')}</span><button onclick="doLogout()">Odhlásit</button>`;
         setSync('saved');showHub();raynetMasterLoad();
         cloudSave();
@@ -1432,7 +1469,7 @@ async function boot(){
   const seededPos=await seedPositionsImport(); /* jednorázový import pozic regálů a jejich obsahu (positions-seed.json, v18) */
   const seededGar=await seedGaranceFill(); /* jednorázové doplnění garance (šarže/expirace) ze seedu do prázdných polí (v20) */
   const rackMig=rackUnitMigrate(); /* jednorázový převod množství regálů na hodnotu + jednotku (v19) */
-  try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){}
+  try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){logErr('Lokální uložení stavu',e);}
   document.getElementById('userBox').innerHTML=`<span>${esc(session.user&&session.user.email||'')}</span><button onclick="doLogout()">Odhlásit</button>`;
   setSync('saved');
   /* v24 (audit B6): je-li dostupný jen modul Sklad (ostatní vypnuté), jde se po přihlášení rovnou do skladu –
@@ -1494,6 +1531,39 @@ function guard(p){
   const lbl=(PERM_DEFS.find(d=>d[0]===p)||[])[1]||p;
   alert('Na tuto akci nemáte oprávnění – chybí právo „'+lbl+'“. Práva nastavuje ředitel v sekci Přístupy.');
   return false;
+}
+/* v40 (audit A2): systémové a destruktivní akce Nastavení smí provést jen ředitel.
+   Hlídá se přímo ve funkcích (ne jen skrytím tlačítek), takže nepomůže ani přímé
+   zavolání z konzole prohlížeče. */
+function requireDirector(){
+  if(isDirectorUser())return true;
+  alert('Tuto akci může provést jen ředitel. Přihlaste se prosím účtem ředitele, nebo ho o provedení požádejte.');
+  return false;
+}
+/* v40 (audit B3): centrální hlášení chyb. Dřív chyby na kritických cestách tiše
+   polykal prázdný catch blok – brána výroby, ukládání i synchronizace mohly
+   přestat fungovat, aniž by se to kdokoli dozvěděl. logErr chybu vždy zapíše
+   do konzole, zvýší počítadlo chyb a (poprvé pro daný kontext) ji zapíše do
+   auditu; s volbou user:true navíc ukáže viditelný pruh #errBar. Sama nikdy
+   nesmí shodit volající kód, proto je celá v pojistkách. */
+let errLogCount=0;const errAuditSeen={};
+function logErr(context,e,opts){
+  errLogCount++;
+  const msg=String((e&&e.message)||e||'neznámá chyba');
+  try{console.error('[M-PACK] '+context+':',e);}catch(_){}
+  if(!errAuditSeen[context]){
+    errAuditSeen[context]=1;
+    try{if(typeof DB!=='undefined'&&DB&&DB.settings)auditLog('Systém','chyba',context,msg.slice(0,300),'');}catch(_){}
+  }
+  if(opts&&opts.user)showErrBar(context,msg);
+  return errLogCount;
+}
+function showErrBar(context,msg){
+  try{
+    const b=document.getElementById('errBar');if(!b)return;
+    b.innerHTML='⚠️ <b>Došlo k chybě: '+esc(context)+'</b> – '+esc(msg)+' Chyba byla zapsána do historie změn. Zkuste akci prosím zopakovat; pokud se chyba opakuje, kontaktujte správce. <button class="btn small sec" onclick="document.getElementById(\'errBar\').style.display=\'none\'">Skrýt</button>';
+    b.style.display='block';
+  }catch(_){}
 }
 
 /* ================= AUDIT – HISTORIE ZMĚN ================= */
@@ -1581,7 +1651,7 @@ function recordSummary(coll,r){
       case 'consumptions':return 'zakázka '+(jobById(r.jobId)||{}).number+', materiál '+(mat(r.materialId)||{}).name+', '+r.type+' '+r.qty;
       case 'dispatches':return r.number+', zákazník '+r.customer+', '+r.qty+' ks';
     }
-  }catch(e){}
+  }catch(e){logErr('Sestavení popisu záznamu',e);}
   return r.number||r.name||r.code||'';
 }
 function diffSummary(oldObj,newObj,keys,labels){
@@ -1904,7 +1974,7 @@ async function dlViewFile(receiptId){
 }
 async function dlDeleteStoredFile(r){
   if(!r.dlFilePath)return;
-  try{await sb('/storage/v1/object/dodaci-listy/'+r.dlFilePath.split('/').map(encodeURIComponent).join('/'),{method:'DELETE'});}catch(e){}
+  try{await sb('/storage/v1/object/dodaci-listy/'+r.dlFilePath.split('/').map(encodeURIComponent).join('/'),{method:'DELETE'});}catch(e){logErr('Smazání souboru dodacího listu z úložiště',e);}
 }
 
 /* === QR LIB START === */
@@ -2255,8 +2325,8 @@ function aiIssueLot(lotId){ /* AI akce: otevře Výdej s předvybranou šarží 
 /* ================= v24: POUŽITELNOST (audit použitelnosti 15. 12. 2026) ================= */
 let _debT={};
 function liveQ(inp,setFn){ /* Z2: živé hledání při psaní (krátké zpoždění) – po překreslení vrátí fokus i pozici kurzoru do pole, aby šlo psát dál */
-  if(!inp||!inp.id)return;const id=inp.id,val=inp.value;let pos=val.length;try{pos=inp.selectionStart||val.length;}catch(e){}
-  clearTimeout(_debT[id]);_debT[id]=setTimeout(()=>{setFn(val);render();const el=document.getElementById(id);if(el){el.focus();try{el.setSelectionRange(pos,pos);}catch(e){}}},280);
+  if(!inp||!inp.id)return;const id=inp.id,val=inp.value;let pos=val.length;try{pos=inp.selectionStart||val.length;}catch(e){logErr('Vyhledávací pole – pozice kurzoru',e);}
+  clearTimeout(_debT[id]);_debT[id]=setTimeout(()=>{setFn(val);render();const el=document.getElementById(id);if(el){el.focus();try{el.setSelectionRange(pos,pos);}catch(e){logErr('Vyhledávací pole – pozice kurzoru',e);}}},280);
 }
 const listLimits={};
 function listLimit(key){return listLimits[key]||100;}
@@ -2438,7 +2508,7 @@ function isAdminUser(){return !!(session&&session.user&&session.user.email===ADM
 function render(){
   if(accessState&&accessState!=='approved'&&!offlineMode)return; /* neschválený uživatel – nic se nevykreslí (ani rozcestník) */
   updateChrome();
-  try{poWhSyncAll();}catch(e){} /* v28: tvrdá brána sklad → výroba – pozbytí platnosti potvrzení skladu se vyhodnocuje při každém vykreslení (živá bilance) */
+  try{poWhSyncAll();}catch(e){logErr('Brána výroby – kontrola potvrzení skladu',e,{user:true});} /* v28: tvrdá brána sklad → výroba – pozbytí platnosti potvrzení skladu se vyhodnocuje při každém vykreslení (živá bilance); v40 (audit B3): chyba se nesmí spolknout tiše – log + viditelný pruh */
   const scanB=document.getElementById('scanBtn'),aiB=document.getElementById('aiBtn');
   if(currentModule==='hub'){
     document.getElementById('mainNav').innerHTML='';
@@ -2561,7 +2631,7 @@ function downloadUnpricedCsv(){
   const lines=[['Kód','Název','Sklad','Množství','Jednotka'].join(';')].concat(sv.unpriced.map(u=>[u.sku||'',u.name||'',u.sklad||'',String(u.qty).replace('.',','),u.unit||''].map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(';')));
   const blob=new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='materialy-bez-nakupni-ceny.csv';document.body.appendChild(a);a.click();a.remove();
-  setTimeout(()=>{try{URL.revokeObjectURL(a.href);}catch(e){}},2000);
+  setTimeout(()=>{try{URL.revokeObjectURL(a.href);}catch(e){logErr('Uvolnění URL stahování',e);}},2000);
 }
 function vPrehled(el){
   const sv=stockValueData();const value=sv.total;
@@ -3959,7 +4029,7 @@ function downloadBlobFile(name,blob){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
   if(document.body)document.body.appendChild(a);
   a.click();if(a.remove)a.remove();
-  setTimeout(()=>{try{URL.revokeObjectURL(a.href);}catch(e){}},4000);
+  setTimeout(()=>{try{URL.revokeObjectURL(a.href);}catch(e){logErr('Uvolnění URL stahování',e);}},4000);
 }
 function aoaToCsvText(aoa){
   const cell=v=>{const s=v==null?'':String(v);return /[";\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
@@ -5058,7 +5128,7 @@ async function startScanCamera(){
   scanRunning=true;
   const tick=async()=>{
     if(!scanRunning)return;
-    try{const codes=await scanDetector.detect(vid);if(codes&&codes.length){onScanValue(codes[0].rawValue);return;}}catch(e){}
+    try{const codes=await scanDetector.detect(vid);if(codes&&codes.length){onScanValue(codes[0].rawValue);return;}}catch(e){logErr('Skenování čárových kódů',e);}
     requestAnimationFrame(tick);
   };
   tick();
@@ -6140,8 +6210,8 @@ function companyStateHtml(c){const m=companyStateMeta(c.state);return m?`<span s
 function companyRoleLabel(role){return role?(COMPANY_ROLE[role]||role):'';}
 let raynetActivities=null,raynetTasks=null; /* aktivity a úkoly z Raynetu (tabulky raynet_activities / raynet_tasks); null = zatím nenačteno nebo tabulky v databázi nejsou */
 async function raynetActsLoad(){
-  try{const ra=await sb('/rest/v1/raynet_activities?select=*&order=scheduled_from.desc.nullslast');if(ra.ok)raynetActivities=await ra.json();}catch(e){/* tabulka zatím není – přehled aktivit se prostě nezobrazí */}
-  try{const rt=await sb('/rest/v1/raynet_tasks?select=*&order=deadline.asc.nullslast');if(rt.ok)raynetTasks=await rt.json();}catch(e){/* dtto */}
+  try{const ra=await sbLoadAll('/rest/v1/raynet_activities?select=*&order=scheduled_from.desc.nullslast');if(!ra.error)raynetActivities=ra.rows;}catch(e){logErr('Načtení aktivit z Raynetu',e);} /* tabulka zatím není – přehled aktivit se prostě nezobrazí; v40: stránkování (B2) + logování (B3) */
+  try{const rt=await sbLoadAll('/rest/v1/raynet_tasks?select=*&order=deadline.asc.nullslast');if(!rt.error)raynetTasks=rt.rows;}catch(e){logErr('Načtení úkolů z Raynetu',e);} /* dtto */
 }
 /* Přehled aktivit a úkolů z Raynetu k jedné firmě nebo jednomu obchodnímu případu (podle Raynet ID). */
 function raynetActsHtml(companyId,caseId){
@@ -6182,15 +6252,16 @@ function raynetFilter(){const q=document.getElementById('rn_q');const ph=documen
 function raynetSyncInfo(){
   const elx=document.getElementById('rn_sync');if(!elx)return;
   const times=(raynetRows||[]).map(r=>r.synced_at).filter(Boolean).sort();
-  elx.textContent=(times.length?('Poslední synchronizace z Raynetu: '+new Date(times[times.length-1]).toLocaleString('cs-CZ')+'. '):'Zatím neproběhla žádná synchronizace z Raynetu. ')+(raynetMsg||'');
+  elx.textContent=(times.length?('Poslední synchronizace z Raynetu: '+new Date(times[times.length-1]).toLocaleString('cs-CZ')+'. '):'Zatím neproběhla žádná synchronizace z Raynetu. ')+(raynetMsg||'')+(sbDiagNote('cases','Obchodní případy z Raynetu')?' '+sbDiagNote('cases','Obchodní případy z Raynetu'):''); /* v40 (audit B2): viditelná diagnostika nekompletního načtení */
 }
 async function raynetLoad(){
   const box=document.getElementById('rnBox');
   try{
-    const r=await sb('/rest/v1/raynet_cases?select=*&order=raynet_updated_at.desc.nullslast');
-    if(r.status===404){raynetRows=[];if(box)box.innerHTML='<div class="empty">Tabulka <b>raynet_cases</b> zatím v databázi není. Správce musí v Supabase spustit aktualizovaný soubor <b>supabase-setup.sql</b> a nasadit synchronizační funkci (postup je v README).</div>';raynetSyncInfo();return;}
-    if(!r.ok)throw new Error('load');
-    raynetRows=await r.json();
+    const res=await sbLoadAll('/rest/v1/raynet_cases?select=*&order=raynet_updated_at.desc.nullslast'); /* v40 (audit B2): stránkování – dřív se bez varování načetlo nejvýš 1 000 řádků */
+    if(res.status===404){raynetRows=[];if(box)box.innerHTML='<div class="empty">Tabulka <b>raynet_cases</b> zatím v databázi není. Správce musí v Supabase spustit aktualizovaný soubor <b>supabase-setup.sql</b> a nasadit synchronizační funkci (postup je v README).</div>';raynetSyncInfo();return;}
+    if(res.error)throw new Error('load');
+    raynetRows=res.rows;sbLoadDiag.cases={loaded:res.rows.length,total:res.total,complete:res.complete};
+    if(!res.complete)logErr('Načtení případů z Raynetu – nekompletní data',new Error('načteno '+res.rows.length+' z '+res.total+' záznamů'));
   }catch(e){raynetRows=[];if(box)box.innerHTML='<p class="err">Případy z Raynetu se nepodařilo načíst. Zkuste tlačítko Aktualizovat.</p>';return;}
   const sel=document.getElementById('rn_phase');
   if(sel){const cur=sel.value;sel.innerHTML='<option value="">— všechny fáze —</option>'+[...new Set(raynetRows.map(r=>r.phase).filter(Boolean))].map(ph=>`<option ${cur===ph?'selected':''}>${esc(ph)}</option>`).join('');}
@@ -6323,12 +6394,12 @@ let custQuery='';
 let raynetCompanies=null,raynetProducts=null; /* kmenová data z Raynetu (tabulky raynet_companies / raynet_products); null = zatím nenačteno/nedostupné */
 async function raynetMasterLoad(){
   try{
-    const rc=await sb('/rest/v1/raynet_companies?select=*&order=name.asc');
-    if(rc.ok)raynetCompanies=await rc.json();
-    const rp=await sb('/rest/v1/raynet_products?select=*&order=name.asc');
-    if(rp.ok)raynetProducts=await rp.json();
+    const rc=await sbLoadAll('/rest/v1/raynet_companies?select=*&order=name.asc'); /* v40 (audit B2): stránkování – dřív se bez varování načetlo nejvýš 1 000 z 2 259 firem */
+    if(!rc.error){raynetCompanies=rc.rows;sbLoadDiag.companies={loaded:rc.rows.length,total:rc.total,complete:rc.complete};if(!rc.complete)logErr('Načtení firem z Raynetu – nekompletní data',new Error('načteno '+rc.rows.length+' z '+rc.total+' záznamů'));}
+    const rp=await sbLoadAll('/rest/v1/raynet_products?select=*&order=name.asc');
+    if(!rp.error)raynetProducts=rp.rows;
     raynetActsLoad(); /* aktivity a úkoly z Raynetu – při nedostupnosti tabulek zůstane null a přehledy se nezobrazí */
-  }catch(e){/* tabulky nejsou – zůstává lokální fallback */}
+  }catch(e){logErr('Načtení kmenových dat z Raynetu',e);} /* tabulky nejsou – zůstává lokální fallback; v40 (audit B3): chyba se aspoň zaloguje */
   custListCount=-1;
   if(accessState==='approved')render();
 }
@@ -6351,7 +6422,7 @@ function supplierOptionsHtml(selectedId){
   return (local+rnHtml)||'<option value="">— nejdřív založte dodavatele —</option>';
 }
 function custSourceNote(){
-  if(raynetCompanies&&raynetCompanies.length){const t=maxSynced(raynetCompanies);return 'Zdroj dat: Raynet CRM'+(t?', poslední synchronizace '+new Date(t).toLocaleString('cs-CZ'):'')+'. Údaje firem a kontaktů se upravují v Raynetu.';}
+  if(raynetCompanies&&raynetCompanies.length){const t=maxSynced(raynetCompanies);return 'Zdroj dat: Raynet CRM'+(t?', poslední synchronizace '+new Date(t).toLocaleString('cs-CZ'):'')+'. Údaje firem a kontaktů se upravují v Raynetu.'+(sbDiagNote('companies','Firmy z Raynetu')?' '+sbDiagNote('companies','Firmy z Raynetu'):'');} /* v40 (audit B2): viditelná diagnostika nekompletního načtení firem */
   return 'Zdroj dat: lokální seznam z prvotního importu (customers.json) – tabulky Raynetu v databázi zatím nejsou dostupné nebo jsou prázdné. Po nasazení synchronizace (viz README) se zákazníci budou brát přímo z Raynetu.';
 }
 function custKey(c){return c.raynetId!=null?('rn'+c.raynetId):('nm'+(c.name||''));}
@@ -6516,7 +6587,7 @@ function vUkoly(el){let T=computeTasks();
   ${t.due?' <span class="pill '+(!t.done&&t.due<today()?'bad':'wait')+'">termín '+esc(fmtDate(t.due))+'</span>':''}${lateD>=escD?' <span class="pill bad">ESKALACE – po termínu '+lateD+' dní (vidí vedoucí i ředitel)</span>':''}${t.responsible?' <span style="color:var(--mut)">· '+esc(t.responsible)+'</span>':''} <span style="color:var(--mut)">· případ</span> <button class="btn small sec" onclick="caseTaskOpenCase('${jsq(t.caseRef)}')">${esc(caseLabelForRef(t.caseRef))} →</button></div>`;};
   const roleGroups=['skladnik','vedouci','obchodnik','reditel'].map(rk=>{const items=T.filter(t=>t.role===rk);if(!items.length)return '';
     return `<h3 style="margin:12px 0 4px">${TASK_ROLE_LABELS[rk]} (${items.length})</h3>`+items.map(t=>`<div class="alert ${t.esc?'bad':''}">📌 ${esc(t.text)} <a href="#" onclick="go('${t.view}');return false">Otevřít →</a></div>`).join('');}).join('');
-  el.innerHTML=`<h2>Úkoly skladu</h2><div class="card"><div class="row" style="margin-bottom:8px"><div><label>Zobrazit úkoly</label><select onchange="taskRoleFilter=this.value;try{localStorage.setItem('mpack-taskfilter',this.value)}catch(e){}render()"><option value="">Všechny role</option><option value="mine" ${taskRoleFilter==='mine'?'selected':''}>Jen moje (role: ${esc(TASK_ROLE_LABELS[myRoleKey]||myRoleKey)})</option>${Object.keys(TASK_ROLE_LABELS).map(rk=>`<option value="${rk}" ${taskRoleFilter===rk?'selected':''}>${esc(TASK_ROLE_LABELS[rk])}</option>`).join('')}</select></div></div>${T.length?roleGroups:'<p class="okmsg">✅ Žádné otevřené úkoly skladu pro zvolený filtr.</p>'}<p style="color:var(--mut)">Úkoly se odvozují automaticky z dat: dnešní dodávky, nedokončené příjmy, plánované expedice, opožděné objednávky, čekající schválení nadspotřeby a zablokované šarže. Úkol po termínu se po ${escD} dnech ukáže i vedoucímu jako ESKALACE a po ${escD*2} dnech i řediteli (počet dní se nastavuje v Nastavení skladu).</p></div>
+  el.innerHTML=`<h2>Úkoly skladu</h2><div class="card"><div class="row" style="margin-bottom:8px"><div><label>Zobrazit úkoly</label><select onchange="taskRoleFilter=this.value;try{localStorage.setItem('mpack-taskfilter',this.value)}catch(e){logErr('Úkoly – uložení filtru zobrazení',e);}render()"><option value="">Všechny role</option><option value="mine" ${taskRoleFilter==='mine'?'selected':''}>Jen moje (role: ${esc(TASK_ROLE_LABELS[myRoleKey]||myRoleKey)})</option>${Object.keys(TASK_ROLE_LABELS).map(rk=>`<option value="${rk}" ${taskRoleFilter===rk?'selected':''}>${esc(TASK_ROLE_LABELS[rk])}</option>`).join('')}</select></div></div>${T.length?roleGroups:'<p class="okmsg">✅ Žádné otevřené úkoly skladu pro zvolený filtr.</p>'}<p style="color:var(--mut)">Úkoly se odvozují automaticky z dat: dnešní dodávky, nedokončené příjmy, plánované expedice, opožděné objednávky, čekající schválení nadspotřeby a zablokované šarže. Úkol po termínu se po ${escD} dnech ukáže i vedoucímu jako ESKALACE a po ${escD*2} dnech i řediteli (počet dní se nastavuje v Nastavení skladu).</p></div>
   <div class="card"><h3 style="margin-top:0">Úkoly k obchodním případům</h3>
   ${ctOpen.length?ctOpen.map(ctRow).join(''):'<p class="okmsg">✅ Žádné otevřené úkoly k případům.</p>'}
   ${ctDone.length?`<p style="color:var(--mut);margin:8px 0 0">Hotové úkoly (${ctDone.length}):</p>`+ctDone.map(ctRow).join(''):''}
@@ -6608,8 +6679,8 @@ function accSalespersonSelect(idx,current,disabled,idPrefix){
 async function pristupyLoad(){
   const box=document.getElementById('accBox');if(!box)return;
   try{
-    if(sCases===null){try{await salesCasesLoad();}catch(e){}}
-    if(raynetRows===null){try{await raynetLoad();}catch(e){}}
+    if(sCases===null){try{await salesCasesLoad();}catch(e){logErr('Načtení obchodních případů (rozcestník)',e);}} /* v40 (audit B3) */
+    if(raynetRows===null){try{await raynetLoad();}catch(e){logErr('Načtení případů z Raynetu (rozcestník)',e);}} /* v40 (audit B3) */
     let r=await sb('/rest/v1/access_list?select=email,approved,requested_at,approved_by,role,perms&order=requested_at.asc');
     if(r.status===400)r=await sb('/rest/v1/access_list?select=email,approved,requested_at,approved_by&order=requested_at.asc'); /* sloupce role/perms zatím nejsou – spusťte supabase-setup.sql sekce 5 */
     if(!r.ok)throw new Error('load');
@@ -6720,6 +6791,15 @@ function rackCustSettingsHtml(){
   <div class="row" style="margin-top:10px"><div><label>Původní zápis (ruční mapování)</label><input id="rcust_from" placeholder="např. spak"></div><div><label>Jednotný název</label><input id="rcust_to" placeholder="např. SPAK Foods"></div><div><label>&nbsp;</label><button class="btn sec" onclick="rackCustMapAdd()">Přidat mapování</button></div></div>`;
 }
 function vNastaveni(el){const s=DB.settings;
+  if(!isDirectorUser()){ /* v40 (audit A2): neředitel vidí jen bezpečnou část – žádné údaje firmy k úpravě, žádné moduly, import ani nebezpečná zóna */
+    el.innerHTML=`<h2>Nastavení</h2>
+  <div class="card"><h3>🔒 Nastavení může měnit jen ředitel</h3>
+  <p style="color:var(--mut)">Údaje firmy, přepínání modulů aplikace, import zálohy ani mazání dat nejsou pro váš účet dostupné. Potřebujete-li něco změnit, požádejte prosím ředitele – jemu se nastavení zobrazí v plném rozsahu.</p></div>
+  <div class="card"><h3>Záloha dat</h3><p style="color:var(--mut)">Stažení zálohy (export dat) smí provést každý schválený uživatel – záloha nic nemaže ani nepřepisuje.</p>
+  <p style="color:var(--mut)">${backupInfoText()}</p>
+  <div class="row"><button class="btn sec" onclick="exportData()">⬇️ Export dat (JSON)</button></div></div>`;
+    return;
+  }
   el.innerHTML=`<h2>Nastavení</h2>
   <div class="card"><h3>Údaje firmy (pro dodací listy a objednávky)</h3>
   <div class="row"><div><label>Název firmy</label><input id="set_company" value="${esc(s.company)}"></div><div><label>Adresa</label><input id="set_address" value="${esc(s.address)}"></div>
@@ -6758,23 +6838,23 @@ function vNastaveni(el){const s=DB.settings;
   <span><label>Import zálohy</label><input type="file" id="impFile" accept=".json" onchange="importData(event)"></span></div></div>
   <div class="card"><h3>Nebezpečná zóna</h3><button class="btn danger" onclick="wipeData()">Smazat všechna data aplikace</button></div>`;
 }
-function settingsSave(){DB.settings.company=document.getElementById('set_company').value.trim()||'M-pack, s. r. o.';DB.settings.address=document.getElementById('set_address').value.trim();DB.settings.ico=document.getElementById('set_ico').value.trim();DB.settings.dic=document.getElementById('set_dic').value.trim();DB.settings.phone=document.getElementById('set_phone').value.trim();DB.settings.email=document.getElementById('set_email').value.trim();DB.settings.web=document.getElementById('set_web').value.trim();DB.settings.addressShort=document.getElementById('set_addrshort').value.trim();DB.settings.tolerance=+document.getElementById('set_tol').value||0;DB.settings.worker=document.getElementById('set_worker').value.trim();
+function settingsSave(){if(!requireDirector())return; /* v40 (audit A2): nastavení smí měnit jen ředitel – hlídá se i při přímém zavolání funkce */ DB.settings.company=document.getElementById('set_company').value.trim()||'M-pack, s. r. o.';DB.settings.address=document.getElementById('set_address').value.trim();DB.settings.ico=document.getElementById('set_ico').value.trim();DB.settings.dic=document.getElementById('set_dic').value.trim();DB.settings.phone=document.getElementById('set_phone').value.trim();DB.settings.email=document.getElementById('set_email').value.trim();DB.settings.web=document.getElementById('set_web').value.trim();DB.settings.addressShort=document.getElementById('set_addrshort').value.trim();DB.settings.tolerance=+document.getElementById('set_tol').value||0;DB.settings.worker=document.getElementById('set_worker').value.trim();
   const escEl=document.getElementById('set_esc');if(escEl)DB.settings.escDays=Math.max(1,+escEl.value||3);
   const ptEl=document.getElementById('set_pricetol');if(ptEl)DB.settings.priceTolPct=Math.max(0,+ptEl.value||0);
   const ocrEl=document.getElementById('set_ocr');if(ocrEl)DB.settings.ocrLang=ocrEl.value;
   const rpEl=document.getElementById('set_reqphoto');if(rpEl)DB.settings.receiptRequirePhoto=rpEl.checked;
   const rlEl=document.getElementById('set_reqlabels');if(rlEl)DB.settings.receiptRequireLabels=rlEl.checked;const plEl=document.getElementById('set_places');if(plEl){const pls=plEl.value.split('\n').map(x=>x.trim()).filter(Boolean);DB.settings.places=pls.length?[...new Set(pls)]:['M-Pack','Sklad ELKO'];}save();document.getElementById('set_msg').textContent='Uloženo.';}
-function modulesSave(){fixSettings(DB.settings);const g=id=>{const e=document.getElementById(id);return !!(e&&e.checked);};DB.settings.modules.sklad=true;DB.settings.modules.kalkulant=g('mod_kalkulant');DB.settings.modules.vyroba=g('mod_vyroba');DB.settings.modules.office=g('mod_office');DB.settings.modules.kalendar=g('mod_kalendar');if(!DB.settings.moduleDirectorOnly||typeof DB.settings.moduleDirectorOnly!=='object')DB.settings.moduleDirectorOnly={};DB.settings.moduleDirectorOnly.vyroba=g('mod_vyroba_dir');DB.settings.modules.akvizice=g('mod_akvizice');DB.settings.moduleDirectorOnly.akvizice=g('mod_akvizice_dir');save();const m=document.getElementById('mod_msg');if(m)m.textContent='Uloženo.';} /* v22: přepínač modulů rozcestníku; v27: + viditelnost Výroby jen pro ředitele; v37: + Akvizice */
+function modulesSave(){if(!requireDirector())return; /* v40 (audit A2): přepínání modulů smí jen ředitel */ fixSettings(DB.settings);const g=id=>{const e=document.getElementById(id);return !!(e&&e.checked);};DB.settings.modules.sklad=true;DB.settings.modules.kalkulant=g('mod_kalkulant');DB.settings.modules.vyroba=g('mod_vyroba');DB.settings.modules.office=g('mod_office');DB.settings.modules.kalendar=g('mod_kalendar');if(!DB.settings.moduleDirectorOnly||typeof DB.settings.moduleDirectorOnly!=='object')DB.settings.moduleDirectorOnly={};DB.settings.moduleDirectorOnly.vyroba=g('mod_vyroba_dir');DB.settings.modules.akvizice=g('mod_akvizice');DB.settings.moduleDirectorOnly.akvizice=g('mod_akvizice_dir');save();const m=document.getElementById('mod_msg');if(m)m.textContent='Uloženo.';} /* v22: přepínač modulů rozcestníku; v27: + viditelnost Výroby jen pro ředitele; v37: + Akvizice */
 const BACKUP_KEY='mpack-sklad-last-backup';
 function backupInfoText(){ /* v23 (audit C5): připomínka zálohy – bez pravidelné JSON zálohy není cesta zpět po chybě uživatele s právem mazání */
-  let last=null;try{last=localStorage.getItem(BACKUP_KEY);}catch(e){}
+  let last=null;try{last=localStorage.getItem(BACKUP_KEY);}catch(e){logErr('Čtení data poslední zálohy',e);}
   if(!last)return '⚠️ Z tohoto zařízení zatím nebyla stažena žádná JSON záloha. Doporučujeme zálohovat aspoň 1× za 14 dní.';
   const days=Math.floor((Date.now()-new Date(last).getTime())/864e5);
   return (days>14?'⚠️ Poslední JSON záloha z tohoto zařízení je stará '+days+' dní – stáhněte novou.':'✅ Poslední JSON záloha z tohoto zařízení: '+fmtDateTime(last)+' (před '+days+' dny).');
 }
-function exportData(){const blob=new Blob([JSON.stringify(DB,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='mpack-sklad-zaloha-'+today()+'.json';a.click();URL.revokeObjectURL(a.href);try{localStorage.setItem(BACKUP_KEY,new Date().toISOString());}catch(e){}}
-function importData(ev){const f=ev.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const d=JSON.parse(rd.result);if(!d.settings)throw 0;DB=Object.assign(emptyDB(),d);fixSettings();save();render();alert('Záloha byla načtena.');}catch(e){alert('Soubor není platná záloha.');}};rd.readAsText(f);}
-function wipeData(){if(confirm('Opravdu smazat VŠECHNA data skladu? Smažou se i ze sdíleného cloudu pro všechny uživatele. Bez stažené zálohy je nepůjde obnovit.')){DB=emptyDB();save();render();}}
+function exportData(){const blob=new Blob([JSON.stringify(DB,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='mpack-sklad-zaloha-'+today()+'.json';a.click();URL.revokeObjectURL(a.href);try{localStorage.setItem(BACKUP_KEY,new Date().toISOString());}catch(e){logErr('Uvolnění URL stahování',e);}}
+function importData(ev){if(!requireDirector())return; /* v40 (audit A2): import zálohy přepisuje celý sdílený stav – smí jen ředitel */ const f=ev.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const d=JSON.parse(rd.result);if(!d.settings)throw 0;DB=Object.assign(emptyDB(),d);fixSettings();save();render();alert('Záloha byla načtena.');}catch(e){alert('Soubor není platná záloha.');}};rd.readAsText(f);}
+function wipeData(){if(!requireDirector())return; /* v40 (audit A2): smazání všech dat vč. cloudu smí jen ředitel */ if(confirm('Opravdu smazat VŠECHNA data skladu? Smažou se i ze sdíleného cloudu pro všechny uživatele. Bez stažené zálohy je nepůjde obnovit.')){DB=emptyDB();save();render();}}
 
 
 /* ============================================================
@@ -6861,7 +6941,7 @@ async function prodUsersLoad(){
   try{
     const r=await sb('/rest/v1/access_list?select=email,approved,role,perms&order=email.asc');
     if(r.ok){const rows=await r.json();rows.filter(x=>x.approved).forEach(x=>{if(x.perms&&x.perms.displayName)userNamesCache[x.email]=x.perms.displayName;list.push({email:x.email,name:userDisplayName(x.email)});});}
-  }catch(e){}
+  }catch(e){logErr('Načtení seznamu uživatelů',e);}
   if(!list.length){
     const seen={};(DB.audit||[]).forEach(a=>{if(a.user&&a.user.indexOf('@')>0)seen[a.user]=1;});
     const me=currentUserEmail();if(me)seen[me]=1;
@@ -7045,7 +7125,7 @@ function vProdKoje(el){
   <p style="color:var(--mut)">Zakázky bez přiřazené koje: ${DB.jobs.filter(j=>!j.koje).length} – přiřazují se v plánu zakázky (detail zakázky na nástěnce).</p></div>
   <div class="card"><h3>🪧 Karty kojí a pracovišť</h3>
   <p style="color:var(--mut)">Každá koje má vlastní QR kód (obsah „KOJE:název“ – stejný formát jako štítky skladu), aktuální zakázku, vybavení, max. počet pracovníků, povolené technologie a alergenová omezení.</p>
-  ${DB.workplaces.map(w=>{const cj=kojeCurrentJob(w);const eq=DB.machines.filter(m=>m.koje===w.name);let qr='';try{qr=qrSVG('KOJE:'+w.name);}catch(e){}
+  ${DB.workplaces.map(w=>{const cj=kojeCurrentJob(w);const eq=DB.machines.filter(m=>m.koje===w.name);let qr='';try{qr=qrSVG('KOJE:'+w.name);}catch(e){logErr('Vykreslení QR kódu koje',e);}
     return `<div class="card" style="background:var(--card2,#eef3f9);margin-bottom:10px"><div style="display:flex;gap:14px;flex-wrap:wrap">
     <div style="width:92px">${qr?`<div style="width:92px;height:92px">${qr}</div>`:''}<div style="font-size:11px;color:var(--mut);text-align:center">KOJE:${esc(w.name)}</div></div>
     <div style="flex:2;min-width:260px"><h4 style="margin:2px 0">${esc(w.name)} ${kojeStatusPill(w)}</h4>
@@ -7472,7 +7552,7 @@ function poWhSync(po){ /* promítne pozbytí platnosti do dat: označí potvrzen
   if(changed)save();
   return changed;
 }
-function poWhSyncAll(){if(typeof DB==='undefined'||!Array.isArray(DB.prodOrders))return;(DB.prodOrders||[]).forEach(po=>{try{poWhSync(po);}catch(e){}});}
+function poWhSyncAll(){if(typeof DB==='undefined'||!Array.isArray(DB.prodOrders))return;(DB.prodOrders||[]).forEach(po=>{try{poWhSync(po);}catch(e){logErr('Brána výroby – zakázka '+(po.number||po.id||''),e,{user:true});}});} /* v40 (audit B3): chyba u jedné zakázky se zaloguje a ukáže, ne tiše spolkne */
 function poWhPillHtml(po){
   if(!po||!po.whConfirm)return '';
   if(po.whConfirm.status==='zruseno')return ' <span class="pill wait">potvrzení skladu zrušeno</span>';
@@ -8793,7 +8873,7 @@ function devicesCalibAlerts(){const list=(DB.machines||[]).filter(m=>(m.type||'s
   return {expired:list.filter(m=>deviceCalibState(m)==='expired'),soon:list.filter(m=>deviceCalibState(m)==='soon')};}
 function deviceDlg(id){
   const m=machineById(id);if(!m)return;
-  let qr='';try{qr=qrSVG('ZAR:'+id);}catch(e){}
+  let qr='';try{qr=qrSVG('ZAR:'+id);}catch(e){logErr('Vykreslení QR kódu zařízení',e);}
   const cal=deviceCalibState(m);
   openDlg(`<div class="rnCrumb">⚙️ Výroba · karta zařízení</div>
   <div class="rnTitle">${esc(m.name)}</div>
@@ -9627,7 +9707,7 @@ function planActualCompute(calc,job,db){
 /* AI ŘEDITEL (kap. 29): předdefinované otázky počítané z reálných dat modulu.
    Žádné volné odpovědi – každá odpověď nese zdroj dat a období. */
 function directorCompute(sales,todayStr){
-  const calcs=(sales.calculations||[]).map(c=>{let r=null;try{r=calcComputeAll(c);}catch(e){}return {c:c,r:r};}).filter(x=>x.r&&x.r.price!=null);
+  const calcs=(sales.calculations||[]).map(c=>{let r=null;try{r=calcComputeAll(c);}catch(e){logErr('Výpočet kalkulace',e);}return {c:c,r:r};}).filter(x=>x.r&&x.r.price!=null);
   const APPROVED=['schvalena','nabidka','odeslana','ceka','vyjednavani','prijata','zakazka'];
   const OPEN=['poptavka','rozpracovana','uplnost','kontrola_ai','ke_schvaleni','schvalena','nabidka','odeslana','ceka','vyjednavani'];
   const dates=calcs.map(x=>String(x.c.createdAt||'').slice(0,10)).filter(Boolean).sort();
@@ -9785,7 +9865,7 @@ function salesOwnersList(){
   const add=n=>{n=String(n||'').trim();if(n)set.add(n);};
   (sCases||[]).forEach(r=>add(r.owner_name));
   (raynetRows||[]).forEach(r=>add(r.owner_name));
-  try{S().ownCases.forEach(oc=>{add(oc.owner);add(oc.ownerName);});S().calculations.forEach(c=>add(c.salesperson));}catch(e){}
+  try{S().ownCases.forEach(oc=>{add(oc.owner);add(oc.ownerName);});S().calculations.forEach(c=>add(c.salesperson));}catch(e){logErr('Sestavení seznamu obchodníků',e);}
   return [...set].sort((a,b)=>a.localeCompare(b,'cs'));
 }
 function canViewAllSales(){return can('obchodViewAll');}
@@ -10602,9 +10682,10 @@ function emailDraft(id){
 let sCases=null;
 let sCaseStatusFilter='active';
 async function salesCasesLoad(){
-  try{const r=await sb('/rest/v1/raynet_cases?select=*&order=raynet_updated_at.desc.nullslast');
-    if(r.ok)sCases=await r.json();else sCases=[];
-  }catch(e){sCases=[];}
+  try{const res=await sbLoadAll('/rest/v1/raynet_cases?select=*&order=raynet_updated_at.desc.nullslast'); /* v40 (audit B2): stránkování – dřív se bez varování načetlo nejvýš 1 000 řádků */
+    if(!res.error){sCases=res.rows;sbLoadDiag.cases={loaded:res.rows.length,total:res.total,complete:res.complete};if(!res.complete)logErr('Načtení obchodních případů – nekompletní data',new Error('načteno '+res.rows.length+' z '+res.total+' záznamů'));}
+    else sCases=[];
+  }catch(e){sCases=[];logErr('Načtení obchodních případů z Raynetu',e);}
   if(currentModule==='obchod'&&sview==='pripady')salesCasesRender();
 }
 function salesCasesRender(){
@@ -10615,7 +10696,8 @@ function salesCasesRender(){
   const scNames=salesScopeNames();
   if(scNames)list=list.filter(r=>scNames.has(r.owner_name||''));
   if(!list.length){box.innerHTML='<div class="empty">'+(salesScopeActive()?'Žádné případy v aktuálním rozsahu obchodníka – filtr „Obchodník / Moje případy" skrývá případy ostatních vlastníků.':'V tomto stavu nejsou žádné obchodní případy – zkuste jiný filtr stavu.')+'</div>';return;}
-  box.innerHTML=(sCaseView==='nastinka'?salesBoardHtml(list):table(CASE_LIST_HEADS,list.map(r=>caseRowHtml(r,'obchod')).join('')))+caseListFootHtml(sCases);
+  const diag40=sbDiagNote('cases','Obchodní případy z Raynetu'); /* v40 (audit B2): viditelná diagnostika nekompletního načtení */
+  box.innerHTML=(diag40?'<div class="alert warn">'+diag40+'</div>':'')+(sCaseView==='nastinka'?salesBoardHtml(list):table(CASE_LIST_HEADS,list.map(r=>caseRowHtml(r,'obchod')).join('')))+caseListFootHtml(sCases);
 }
 function vSPripady(el){
   const on=S().settings.raynetSyncEnabled;
@@ -12247,7 +12329,7 @@ function qcGenTasks(po,nowMs){ /* generuje úkoly průběžných kontrol pro zak
   });
   return added;
 }
-function qcSyncGen(){let ch=0;(DB.prodOrders||[]).forEach(po=>{try{ch+=qcGenTasks(po);}catch(e){}});if(ch)save();return ch;}
+function qcSyncGen(){let ch=0;(DB.prodOrders||[]).forEach(po=>{try{ch+=qcGenTasks(po);}catch(e){logErr('QMS – generování kontrolních úkolů (zakázka '+(po.number||po.id||'')+')',e);}});if(ch)save();return ch;} /* v40 (audit B3): chyba generování úkolů se zaloguje, ne spolkne */
 function qcTaskState(t,nowMs){if(!t)return 'ceka';if(t.result)return 'splneno';if(t.dueAt&&Date.parse(t.dueAt)<(nowMs||Date.now()))return 'zmeskano';return 'ceka';}
 function qcTaskPill(t){const s=qcTaskState(t);if(s==='splneno')return t.result==='OK'?'<span class="pill ok">✓ splněno – OK</span>':'<span class="pill bad">✓ splněno – NOK</span>';if(s==='zmeskano')return '<span class="pill bad">⏰ ZMEŠKANÁ</span>';return '<span class="pill wait">čeká</span>';}
 function qcMissedTasks(){const out=[];(DB.prodOrders||[]).forEach(po=>{qcTasksOf(po).forEach(t=>{if(qcTaskState(t)==='zmeskano')out.push({po:po,task:t});});});return out;}
@@ -13235,7 +13317,7 @@ function renderTerminal(el){
     return;
   }
   /* krok 4: obrazovka stroje */
-  try{qcSyncGen();}catch(e){}
+  try{qcSyncGen();}catch(e){logErr('QMS – generování kontrolních úkolů',e);}
   const orders=termOrdersForMachine(termMachineId);
   let po=orders.find(x=>x.id===termPoId)||null;
   if(!po&&orders.length===1){po=orders[0];termPoId=po.id;}
@@ -15029,8 +15111,8 @@ function akvInvestOpportunities(){
   const kf=known.map(x=>foldStr(x||'')).filter(Boolean);
   const cnt={};
   const add=t=>{t=String(t||'').trim();if(!t)return;const f=foldStr(t);if(kf.some(k=>k&&(f.indexOf(k)>=0||k.indexOf(f)>=0)))return;cnt[t]=(cnt[t]||0)+1;};
-  try{S().inquiries.forEach(i=>{add(i.productName);add(i.serviceType);});}catch(e){}
-  try{S().ownCases.forEach(oc=>(oc.items||[]).forEach(it=>add(it.name||it.productName||'')));}catch(e){}
+  try{S().inquiries.forEach(i=>{add(i.productName);add(i.serviceType);});}catch(e){logErr('Našeptávání z poptávek',e);}
+  try{S().ownCases.forEach(oc=>(oc.items||[]).forEach(it=>add(it.name||it.productName||'')));}catch(e){logErr('Našeptávání z vlastních případů',e);}
   return Object.keys(cnt).map(k=>({term:k,count:cnt[k]})).sort((a,b)=>b.count-a.count||String(a.term).localeCompare(String(b.term),'cs'));
 }
 
@@ -15336,7 +15418,7 @@ function akvPhaseMoveUi(id,dir){
   if(r&&r.error)return alert('⛔ '+r.error);
   save();render();
 }
-function akvDragStart(ev,id){akvDragId=id;try{ev.dataTransfer.setData('text/plain',id);ev.dataTransfer.effectAllowed='move';}catch(e){}}
+function akvDragStart(ev,id){akvDragId=id;try{ev.dataTransfer.setData('text/plain',id);ev.dataTransfer.effectAllowed='move';}catch(e){logErr('Přetažení karty firmy (drag & drop)',e);}}
 function akvDropPhase(ev,phase){
   ev.preventDefault();
   const id=akvDragId||(function(){try{return ev.dataTransfer.getData('text/plain');}catch(e){return ''}})();
@@ -15387,7 +15469,7 @@ function akvImpReadSource(){
   if(ta&&String(ta.value||'').trim())return ta.value;
   if(f&&f.files&&f.files[0]){
     const rd=new FileReader();
-    rd.onload=()=>{akvImpText=String(rd.result||'');if(ta)ta.value=akvImpText;try{f.value='';}catch(e){}akvImpPreviewUi();};
+    rd.onload=()=>{akvImpText=String(rd.result||'');if(ta)ta.value=akvImpText;try{f.value='';}catch(e){logErr('Import dávky – vyprázdnění výběru souboru',e);}akvImpPreviewUi();};
     rd.readAsText(f.files[0]);
     return null;
   }
