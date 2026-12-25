@@ -1988,6 +1988,13 @@ function dlStoragePath(receiptId,fileName){
 function dlSignRequest(path){ /* tvar volání podepsané URL pro Storage REST */
   return {method:'POST',url:'/storage/v1/object/sign/dodaci-listy/'+path.split('/').map(encodeURIComponent).join('/'),body:{expiresIn:3600}};
 }
+function sbSignedOpenUrl(signedURL){ /* v43: Supabase v odpovědi podpisu vrací signedURL relativní k bázi Storage (začíná /object/sign/…). Otevíraná absolutní URL proto MUSÍ být SB_URL + '/storage/v1' + signedURL. Původní SB_URL+signedURL mířila na kořen projektu mimo Storage a brána Supabase odpovídala 404 {"error":"requested path is invalid"} – neotevřel se žádný soubor z archivu (OFFICE, případy, příjemky ani znalosti), ačkoli nahrávání i podpis fungovaly. Helper je jediný zdroj pravdy pro skládání otevírané URL; snese i už absolutní URL nebo signedURL s prefixem /storage/v1. */
+  if(!signedURL)return '';
+  const s=String(signedURL);
+  if(/^https?:\/\//i.test(s))return s;
+  if(s.indexOf('/storage/v1/')===0)return SB_URL+s;
+  return SB_URL+'/storage/v1'+(s.charAt(0)==='/'?s:'/'+s);
+}
 /* === DL ARCHIVE END === */
 let dlFileMem={}; /* id příjemky -> File (žije jen v paměti stránky; po nahrání do Storage se maže) */
 async function dlUploadToStorage(receiptId,file){
@@ -2005,7 +2012,7 @@ async function dlViewFile(receiptId){
     const resp=await sb(req.url,{method:req.method,body:JSON.stringify(req.body)});
     if(!resp.ok)throw new Error('sign');
     const d=await resp.json();
-    if(d.signedURL)window.open(SB_URL+d.signedURL,'_blank');
+    if(d.signedURL)window.open(sbSignedOpenUrl(d.signedURL),'_blank');
     else throw new Error('sign');
   }catch(e){alert('Originál dodacího listu se nepodařilo otevřít (archiv může být nedostupný, nebo chybí oprávnění).');}
 }
@@ -11942,7 +11949,7 @@ async function docViewFile(id){
     const resp=await sb(req.url,{method:req.method,body:JSON.stringify(req.body)});
     if(!resp.ok)throw new Error('sign');
     const j=await resp.json();
-    if(j.signedURL)window.open(SB_URL+j.signedURL,'_blank');else throw new Error('sign');
+    if(j.signedURL)window.open(sbSignedOpenUrl(j.signedURL),'_blank');else throw new Error('sign');
   }catch(e){alert('Soubor se nepodařilo otevřít (archiv může být nedostupný, nebo chybí oprávnění).');}
 }
 function docDelete(id){
@@ -12179,7 +12186,7 @@ async function kbViewFile(id){
     const resp=await sb(req.url,{method:req.method,body:JSON.stringify(req.body)});
     if(!resp.ok)throw new Error('sign');
     const j=await resp.json();
-    if(j.signedURL)window.open(SB_URL+j.signedURL,'_blank');else throw new Error('sign');
+    if(j.signedURL)window.open(sbSignedOpenUrl(j.signedURL),'_blank');else throw new Error('sign');
   }catch(e){alert('Soubor se nepodařilo otevřít (archiv může být nedostupný, nebo chybí oprávnění).');}
 }
 async function kbSave(e){
@@ -15944,7 +15951,7 @@ async function ofcViewPath(path){ /* otevření konkrétní (i starší) verze s
     const resp=await sb(req.url,{method:req.method,body:JSON.stringify(req.body)});
     if(!resp.ok)throw new Error('sign');
     const j=await resp.json();
-    if(j.signedURL)window.open(SB_URL+j.signedURL,'_blank');else throw new Error('sign');
+    if(j.signedURL)window.open(sbSignedOpenUrl(j.signedURL),'_blank');else throw new Error('sign');
   }catch(e){alert('Soubor se nepodařilo otevřít (archiv může být nedostupný, nebo chybí oprávnění).');}
 }
 /* ---------- pohledy modulu OFFICE ---------- */
