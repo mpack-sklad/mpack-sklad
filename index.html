@@ -14498,6 +14498,8 @@ function akvSettings(){
   return a;
 }
 function akvCloseDlg(){const d=document.getElementById('dlg');if(d&&d.open)d.close();}
+function akvOpenDlg(){const d=document.getElementById('dlg');if(d&&!d.open)d.showModal();} /* v39: jediny zpusob otevreni Hunter dialogu – modal pres showModal, s pojistkou proti dvojimu otevreni */
+function fmtMoney(v){return fmt(+v||0)+' Kč';} /* v39: chybel – pouziva ho Reaktivace a Podobni zakaznici */
 function akvById(id){akvEnsure();return DB.prospects.find(p=>p.id===id)||null;}
 function akvBatchById(id){akvEnsure();return DB.prospectBatches.find(b=>b.id===id)||null;}
 function akvNormIco(v){return String(v||'').replace(/\D/g,'');}
@@ -14829,7 +14831,7 @@ function akvUpdateProspect(id,data){
   const ex=DB.prospects.find(x=>x.id!==id&&akvKeyOf(x)===key);
   if(ex&&ex.optOut)return {error:'Firma s tímto IČO/názvem je v opt-out registru – úprava by vytvořila duplicitu.'};
   if(ex)return {error:'Jiná firma v adresáři už má stejné IČO/název: „'+ex.name+'“. Duplicita není povolena.'};
-  ['name','ico','address','country','industry','web','email','phone','contact','products','packaging','sizeNote','need','opportunities','risks','source','verifiedAt','owner','nextStep','nextContactDate'].forEach(k=>{p[k]=String(data[k]||'').trim();});
+  ['name','ico','address','country','industry','web','email','phone','contact','products','packaging','sizeNote','need','opportunities','risks','source','verifiedAt','owner','nextStep','nextContactDate','pitch','arguments'].forEach(k=>{p[k]=String(data[k]||'').trim();});
   p.whyFit=p.opportunities;
   if(Array.isArray(data.contacts))p.contacts=data.contacts.map(akvNormContact).filter(Boolean);
   if(['vyjimka','souhlas','verejny','bez'].includes(data.permission))p.permission=data.permission;
@@ -15225,13 +15227,13 @@ function akvDetail(id){
   +'<h4>📁 Obchodní případ</h4>'
   +(p.caseId?(()=>{const c=(S().ownCases||[]).find(x=>x.id===p.caseId);return '<p>'+(c?'<b>'+esc(c.number)+'</b> – '+esc(c.name):'Případ byl založen.')+(p.inquiryId?' · poptávka v evidenci poptávek':'')+'</p><p style="color:var(--mut);font-size:12.5px">Interní případ v aplikaci. Do Raynetu se nezapisuje – zápis do Raynetu by vyžadoval rozšíření integrace (dnes je Raynet jen pro čtení).</p>';})():'<p style="color:var(--mut)">Zatím bez případu.</p><button class="btn sec" onclick="akvCaseUi(\''+p.id+'\')">📁 Vytvořit případ + poptávku</button>')
   +'<h4>🕘 Historie změn profilu</h4>'
-  +((p.history&&p.history.length)?'<div class="akvTl">'+p.history.slice(-12).reverse().map(h=>'<div class="akvTlItem"><div class="akvTlDate">'+esc(String(h.at||'').slice(0,10))+'</div><div>'+esc(h.what||'')+'</div></div>').join('')+'</div>':'<p style="color:var(--mut)">Zatím bez změn.</p>')
+  +((p.history&&p.history.length)?'<div class="akvTl">'+p.history.slice(-12).reverse().map(h=>'<div class="akvTlItem"><div class="akvTlDate">'+esc(String(h.at||'').slice(0,10))+'</div><div>'+esc(h.text||h.what||'')+'</div></div>').join('')+'</div>':'<p style="color:var(--mut)">Zatím bez změn.</p>')
   +'<div class="dlgBtns" style="margin-top:14px"><button class="btn sec" onclick="akvDlg(\''+p.id+'\')">✏️ Upravit profil</button>'
   +(!p.optOut?'<button class="btn sec" style="color:var(--bad)" onclick="akvOptOutUi(\''+p.id+'\')">🚫 Firma odmítla (opt-out)</button>':'')
-  +'<button class="btn sec" onclick="closeDlg();render()">Zavřít</button>'
+  +'<button class="btn sec" onclick="akvCloseDlg();render()">Zavřít</button>'
   +'<button class="btn danger" onclick="akvDelUi(\''+p.id+'\')">Smazat kartu</button></div>'
   +'</div>';
-  dlg.style.display='flex';
+  akvOpenDlg();
 }
 function akvPrepareUi(id){const r=akvPrepareOffer(id);if(!r||r.error)return alert('⛔ '+((r&&r.error)||'Nabídku se nepodařilo připravit.'));save();akvDetail(id);render();}
 function akvApproveUi(id){
@@ -15276,12 +15278,12 @@ function akvCaseUi(id){
 }
 function akvOptOutUi(id){
   if(!confirm('Opravdu zaznamenat, že firma odmítla další oslovení? Firma se už nikdy nedostane do dávky ani nabídky (opt-out je trvalý).'))return;
-  akvOptOut(id);save();closeDlg();render();
+  akvOptOut(id);save();akvCloseDlg();render();
 }
 function akvDelUi(id){
   const p=DB.prospects.find(x=>x.id===id);if(!p)return;
   if(!confirm('Smazat kartu firmy „'+p.name+'“? (Historie firmy se ztratí; opt-out firmy mažte jen výjimečně.)'))return;
-  akvDel(id);save();closeDlg();render();
+  akvDel(id);save();akvCloseDlg();render();
 }
 /* ---------- úprava / ruční přidání firmy ---------- */
 function akvDlg(id){
@@ -15301,24 +15303,26 @@ function akvDlg(id){
   +'<label>Používané druhy obalů</label><textarea id="akv_f_packaging" rows="2" placeholder="např. doypacky, sáčky, krabičky…">'+v('packaging')+'</textarea>'
   +'<label>Předpokládaná potřeba externího balení</label><textarea id="akv_f_need" rows="2">'+v('need')+'</textarea>'
   +'<label>Příležitosti ke spolupráci / proč se firma hodí pro M-Pack</label><textarea id="akv_f_opp" rows="2">'+esc(p?(p.opportunities||p.whyFit||''):'')+'</textarea>'
+  +'<label>Krátký popis firmy (pitch)</label><textarea id="akv_f_pitch" rows="2" placeholder="Čím se firma přesně zabývá, co vyrábí, jak je velká…">'+v('pitch')+'</textarea>'
+  +'<label>Argumenty pro oslovení</label><textarea id="akv_f_arguments" rows="3" placeholder="Extrémně silné, konkrétní důvody, proč právě této firmě nabídku poslat…">'+v('arguments')+'</textarea>'
   +'<label>Konkurence / rizika</label><textarea id="akv_f_risks" rows="2">'+v('risks')+'</textarea>'
   +'<div class="row"><div><label>Doporučený další krok</label><input id="akv_f_next" value="'+v('nextStep')+'"></div><div><label>Termín dalšího kontaktu</label><input type="date" id="akv_f_nextdate" value="'+(p?esc(p.nextContactDate||''):'')+'"></div></div>'
   +'<div class="row"><div><label>Zdroj (odkaz)</label><input id="akv_f_source" value="'+v('source')+'"></div><div><label>Datum ověření údajů</label><input type="date" id="akv_f_verified" value="'+(p?esc(p.verifiedAt||p.foundDate||today()):today())+'"></div></div>'
   +'<div class="row"><div><label>Oprávnění k oslovení</label><select id="akv_f_perm">'+AKV_PERMISSIONS.map(([k,l])=>'<option value="'+k+'" '+((p?p.permission:'verejny')===k?'selected':'')+'>'+l+'</option>').join('')+'</select></div><div><label>Stav firmy</label><select id="akv_f_state">'+AKV_FIRM_STATES.map(([k,l])=>'<option value="'+k+'" '+((p?p.firmState:'novy')===k?'selected':'')+'>'+l+'</option>').join('')+'</select></div></div>'
   +'<p style="color:var(--mut);font-size:12.5px">Zveřejněný firemní e-mail sám o sobě neznamená souhlas s obchodní nabídkou – proto je oprávnění povinné a firma „bez oprávnění“ nebo „k prověření“ se do schválené dávky nedostane. Duplicity podle IČO a názvu aplikace hlídá.</p>'
-  +'<div class="dlgBtns"><button class="btn" onclick="akvSaveDlg(\''+(p?p.id:'')+'\')">Uložit</button><button class="btn sec" onclick="closeDlg()">Zrušit</button></div></div>';
-  dlg.style.display='flex';
+  +'<div class="dlgBtns"><button class="btn" onclick="akvSaveDlg(\''+(p?p.id:'')+'\')">Uložit</button><button class="btn sec" onclick="akvCloseDlg()">Zrušit</button></div></div>';
+  akvOpenDlg();
 }
 function akvSaveDlg(id){
   const g=x=>{const e=document.getElementById(x);return e?e.value.trim():'';};
   const contacts=g('akv_f_contacts').split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const[a,b,c,d]=l.split('|').map(s=>(s||'').trim());return{dept:a||'',name:b||'',email:c||'',phone:d||''};});
-  const data={name:g('akv_f_name'),ico:g('akv_f_ico'),address:g('akv_f_address'),country:g('akv_f_country').toUpperCase(),industry:g('akv_f_industry'),web:g('akv_f_web'),language:document.getElementById('akv_f_lang').value,email:g('akv_f_email'),phone:g('akv_f_phone'),contact:g('akv_f_contact'),contacts,sizeNote:g('akv_f_size'),owner:g('akv_f_owner'),products:g('akv_f_products'),packaging:g('akv_f_packaging'),need:g('akv_f_need'),opportunities:g('akv_f_opp'),risks:g('akv_f_risks'),nextStep:g('akv_f_next'),nextContactDate:document.getElementById('akv_f_nextdate').value,source:g('akv_f_source'),verifiedAt:document.getElementById('akv_f_verified').value,permission:document.getElementById('akv_f_perm').value,firmState:document.getElementById('akv_f_state').value};
+  const data={name:g('akv_f_name'),ico:g('akv_f_ico'),address:g('akv_f_address'),country:g('akv_f_country').toUpperCase(),industry:g('akv_f_industry'),web:g('akv_f_web'),language:document.getElementById('akv_f_lang').value,email:g('akv_f_email'),phone:g('akv_f_phone'),contact:g('akv_f_contact'),contacts,sizeNote:g('akv_f_size'),owner:g('akv_f_owner'),products:g('akv_f_products'),packaging:g('akv_f_packaging'),need:g('akv_f_need'),opportunities:g('akv_f_opp'),pitch:g('akv_f_pitch'),arguments:g('akv_f_arguments'),risks:g('akv_f_risks'),nextStep:g('akv_f_next'),nextContactDate:document.getElementById('akv_f_nextdate').value,source:g('akv_f_source'),verifiedAt:document.getElementById('akv_f_verified').value,permission:document.getElementById('akv_f_perm').value,firmState:document.getElementById('akv_f_state').value};
   if(!data.name)return alert('Vyplňte název firmy.');
-  if(id){const ur=akvUpdateProspect(id,data);if(ur&&ur.error)return alert('⛔ '+ur.error);save();closeDlg();akvDetail(id);render();}
+  if(id){const ur=akvUpdateProspect(id,data);if(ur&&ur.error)return alert('⛔ '+ur.error);save();akvCloseDlg();akvDetail(id);render();}
   else{
     const r=akvAddManual(data);
     if(r.error)return alert('⛔ '+r.error);
-    save();closeDlg();render();alert('Firma přidána do adresáře. Skóre potenciálu: '+akvScore(r.prospect)+'.');
+    save();akvCloseDlg();render();alert('Firma přidána do adresáře. Skóre potenciálu: '+akvScore(r.prospect)+'.');
   }
 }
 
