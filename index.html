@@ -824,6 +824,17 @@ table.akvTblOdeslani th:nth-child(3),table.akvTblOdeslani td:nth-child(3){displa
 table.akvTblOdeslani td:nth-child(4){min-width:0!important}
 }
 </style>
+<style id="v42style">
+/* ===== v42 (25. 12. 2026): modul OFFICE – centrum dokumentů firmy =====
+   Samostatný blok stylů; hlavní blok <style> i blok v41style zůstávají beze změny.
+   Seznam dokumentů nesmí na mobilu (≤760 px) přetékat vodorovně: tabulka dokumentů
+   (třída ofcTbl) na úzké obrazovce skrývá sloupce Jazyk, Verze a Nahrál – vše je
+   v detailu dokumentu – a dlouhé názvy dokumentů a souborů se lámou. */
+.ofcWrap,.ofcWrap b,.ofcWrap span{overflow-wrap:anywhere}
+@media(max-width:760px){
+table.ofcTbl th:nth-child(3),table.ofcTbl td:nth-child(3),table.ofcTbl th:nth-child(4),table.ofcTbl td:nth-child(4),table.ofcTbl th:nth-child(6),table.ofcTbl td:nth-child(6){display:none}
+}
+</style>
 </head>
 <body>
 <header>
@@ -883,6 +894,7 @@ function moduleAvailable(id){ /* dostupnost modulu pro render() – hlídá i hl
   if(id==='sklad')return moduleOn('sklad');
   if(id==='obchod')return moduleOn('kalkulant')||(sview==='skalendar'&&moduleOn('kalendar')); /* kalendář je pohled uvnitř modulu Obchod */
   if(id==='vyroba')return moduleUserOn('vyroba');
+  if(id==='office')return moduleUserOn('office'); /* v42: OFFICE – centrum dokumentů firmy, od v42 zapnuté rozhodnutím ředitele */
   if(id==='akvizice')return moduleUserOn('akvizice'); /* v37: Akvizice – samostatný modul, zatím jen pro ředitele */
   if(id==='terminal')return termCanUse(); /* v32: terminál má vlastní oprávnění, ne příznak modulu */
   if(id==='tv')return tvCanUse(); /* v36: živé nástěnky (TV režim) – vlastní oprávnění jako terminál */
@@ -913,6 +925,7 @@ function fixSettings(s){s=s||(typeof DB!=='undefined'&&DB.settings);if(!s)return
   if(typeof s.moduleDirectorOnly.vyroba!=='boolean')s.moduleDirectorOnly.vyroba=true; /* Výroba se od 24. 12. 2026 připravuje jen pro ředitele */
   if(typeof s.modules.akvizice!=='boolean')s.modules.akvizice=false; /* v37: modul Akvizice – samostatný adresář firem, pro všechny zatím vypnutý */
   if(typeof s.moduleDirectorOnly.akvizice!=='boolean')s.moduleDirectorOnly.akvizice=true; /* v37: Akvizice je od 25. 12. 2026 zapnutá jen pro ředitele (stejný model jako Výroba v27) */
+  if(!s.officeOpenedV42){s.officeOpenedV42=true;s.modules.office=true;} /* v42: ředitel 25. 12. 2026 výslovně nařídil modul OFFICE otevřít – jednorázová migrace ho zapne i na stávajících uložených (cloudových) datech. Příznak officeOpenedV42 ve stavu zajistí, že pozdější rozhodnutí ředitele (vypnutí v Nastavení modulů) už migrace nikdy nepřepíše. */
   if(!Array.isArray(s.qcChecklist)||!s.qcChecklist.length)s.qcChecklist=QC_CHECKLIST_DEFAULT.slice();
   if(!Array.isArray(s.qcFinalChecklist)||!s.qcFinalChecklist.length)s.qcFinalChecklist=QC_FINAL_CHECKLIST_DEFAULT.slice(); /* v30: sada výstupní kontroly */ /* v27: předvýrobní checklist uvolnění linky (QMS) – upravitelný v Nastavení výroby */
   if(!Array.isArray(s.empPositions)||!s.empPositions.length)s.empPositions=EMP_POSITIONS_DEFAULT.slice(); /* v27: číselník pracovních pozic */
@@ -1486,7 +1499,7 @@ async function boot(){
   }
   const fresh=!(row&&row.data&&row.data.settings);
   if(!fresh){DB=Object.assign(emptyDB(),row.data);fixSettings();lastUpdatedAt=row.updated_at;lastUpdatedBy=row.updated_by||'';}
-  else{DB=emptyDB();lastUpdatedAt=row?row.updated_at:null;lastUpdatedBy=row?(row.updated_by||''):'';}
+  else{DB=emptyDB();fixSettings();lastUpdatedAt=row?row.updated_at:null;lastUpdatedBy=row?(row.updated_by||''):'';} /* v42: i čerstvý stav (bez řádku v cloudu) musí projít fixSettings – jinak by se na něm neaplikovaly migrace nastavení (vč. zapnutí OFFICE) ani výchozí číselníky; ostatní větve bootu fixSettings volají */
   const seeded=await seedCustomers();
   const seededMat=await seedMaterialsImport(); /* jednorázový počáteční import materiálů ze seedu (materials-seed.json) */
   const seededWh=await seedWarehousesImport(); /* jednorázový import číselníku skladů (warehouses-seed.json) */
@@ -2417,7 +2430,7 @@ const MODULES=[
   {id:'vyroba',icon:'🏭',name:'M-PACK VÝROBA',desc:'Plán výroby a řízení výrobních zakázek: nástěnka výrobních fází, koje a stroje, odpovědné osoby a výrobní data pro kalkulace.',active:true},
   {id:'terminal',icon:'🖥️',name:'VÝROBNÍ TERMINÁL',desc:'Jednoduchá dotyková obrazovka pro obsluhu u stroje: zahájení a ukončení výroby, vyrobené kusy, zmetky, poruchy a přivolání pomoci. Běží nad stejnými daty výroby – žádná zvláštní evidence.',active:true},
   {id:'akvizice',icon:'🎯',name:'M-PACK AI SALES HUNTER 360°',desc:'Virtuální akviziční obchodník: denní dávky ověřených firem z celé Evropy, skóre potenciálu, signály příležitostí, pipeline, vícejazyčné nabídky a schvalování ředitelem. Samostatný modul, zatím jen pro ředitele.',active:true},
-  {id:'office',icon:'🗂️',name:'M-PACK OFFICE',desc:'Kancelář: dokumenty, fakturace a administrativa firmy. Modul se připravuje.',active:false}
+  {id:'office',icon:'🗂️',name:'M-PACK OFFICE',desc:'Centrum dokumentů firmy: prezentace, firemní profil, certifikáty, smlouvy a ceníky na jednom místě, s verzemi a schvalováním ředitele. Dokumenty schválené a označené „pro Huntera" používá Sales Hunter jako přílohy nabídek – OFFICE je jejich jediný zdroj.',active:true}
 ];
 let currentModule='hub'; /* 'hub' = rozcestník modulů, 'sklad' = modul skladu */
 function showHub(){currentModule='hub';render();}
@@ -2430,6 +2443,7 @@ function updateChrome(){
   else if(currentModule==='vyroba'){t.innerHTML='M-PACK <span>VÝROBA</span>';if(s)s.textContent='M-PACK 360° · modul VÝROBA · plán výroby';}
   else if(currentModule==='terminal'){t.innerHTML='VÝROBNÍ <span>TERMINÁL</span>';if(s)s.textContent='M-PACK 360° · obsluha u stroje';}
   else if(currentModule==='akvizice'){t.innerHTML='M-PACK <span>SALES HUNTER 360°</span>';if(s)s.textContent='M-PACK 360° · modul SALES HUNTER 360° · adresář firem';}
+  else if(currentModule==='office'){t.innerHTML='M-PACK <span>OFFICE</span>';if(s)s.textContent='M-PACK 360° · modul OFFICE · centrum dokumentů firmy';}
   else if(currentModule==='tv'){t.innerHTML='ŽIVÉ <span>NÁSTĚNKY</span>';if(s)s.textContent='M-PACK 360° · velké obrazovky';}
   else if(currentModule==='sklad'){t.innerHTML='M-PACK <span>SKLAD</span>';if(s)s.textContent='WMS AI PREMIUM · modul SKLAD · cloud';}
   else{t.innerHTML='M-PACK <span>360°</span>';if(s)s.textContent='Firemní intranet · rozcestník modulů';}
@@ -2561,6 +2575,11 @@ function render(){
   if(currentModule==='akvizice'){ /* v37: modul Akvizice – samostatný adresář firem, jen pro ředitele */
     if(scanB)scanB.style.display='none';if(aiB)aiB.style.display='none';
     renderAkvizice(document.getElementById('app'));
+    return;
+  }
+  if(currentModule==='office'){ /* v42: modul OFFICE – centrum dokumentů firmy */
+    if(scanB)scanB.style.display='none';if(aiB)aiB.style.display='none';
+    renderOffice(document.getElementById('app'));
     return;
   }
   if(currentModule==='obchod'){
@@ -6848,7 +6867,7 @@ function vNastaveni(el){const s=DB.settings;
   <label style="font-weight:400;display:block;margin:4px 0"><input type="checkbox" id="mod_akvizice" ${moduleOn('akvizice')?'checked':''} style="width:auto;min-height:0"> 🎯 M-PACK AI SALES HUNTER 360° – adresář firem a akvizice</label>
   <label style="font-weight:400;display:block;margin:4px 0 0 22px"><input type="checkbox" id="mod_akvizice_dir" ${moduleDirectorOnly('akvizice')?'checked':''} style="width:auto;min-height:0"> 🔒 Sales Hunter JEN pro ředitele (v37: když je modul výše vypnutý, ředitel ho přesto vidí a připravuje; ostatní uživatelé ho nevidí a nedostanou se do něj)</label>
   <label style="font-weight:400;display:block;margin:4px 0"><input type="checkbox" id="mod_kalendar" ${moduleOn('kalendar')?'checked':''} style="width:auto;min-height:0"> 🗓️ Kalendář</label>
-  <label style="font-weight:400;display:block;margin:4px 0"><input type="checkbox" id="mod_office" ${moduleOn('office')?'checked':''} style="width:auto;min-height:0"> 🗂️ M-PACK OFFICE <span style="color:var(--mut)">(modul zatím nemá vlastní obrazovky – zapnutí jen odemkne jeho kartu v rozcestníku)</span></label>
+  <label style="font-weight:400;display:block;margin:4px 0"><input type="checkbox" id="mod_office" ${moduleOn('office')?'checked':''} style="width:auto;min-height:0"> 🗂️ M-PACK OFFICE <span style="color:var(--mut)">(centrum dokumentů firmy – prezentace, certifikáty, smlouvy, ceníky; od v42 zapnuto rozhodnutím ředitele)</span></label>
   <div class="row" style="margin-top:10px"><button class="btn" onclick="modulesSave()">Uložit moduly</button> <span class="okmsg" id="mod_msg"></span></div></div>
   <div class="card"><h3>🏭 Výrobní fáze (modul Výroba)</h3>
   <p style="color:var(--mut)">Sdílený číselník výrobních fází – sloupce Plánovací nástěnky výroby a výrobní fáze na kartách zakázek a obchodních případů (nezávislé na obchodních fázích Raynetu). Jedna fáze na řádek, v pořadí toku zakázky sklad → výroba → expedice. Stejný seznam se upravuje i v modulu Výroba → Nastavení výroby.</p>
@@ -14990,6 +15009,18 @@ function akvPackageCsv(){
   DB.prospects.filter(p=>p.phase==='schvaleno'&&!p.sentAt).forEach(p=>rows.push([p.name,p.ico,p.country,akvLangOf(p),p.email,p.phone,p.contact,p.industry,p.score].map(q).join(';')));
   return rows.join('\r\n');
 }
+function akvPackageAttachments(){ /* v42: seznam příloh z modulu OFFICE pro balíček k odeslání */
+  akvEnsure();
+  const appr=DB.prospects.filter(p=>p.phase==='schvaleno'&&!p.sentAt);
+  const lines=['Přílohy k nabídkám z modulu OFFICE (M-PACK AI SALES HUNTER 360°)','==================================================================','Přílohy pocházejí JEN z modulu OFFICE – aktivní dokumenty schválené ředitelem a označené „pro Huntera". Soubory si stáhněte z modulu OFFICE (detail dokumentu → Otevřít / stáhnout aktuální verzi) a přiložte je k odesílaným e-mailům.',''];
+  if(!appr.length)lines.push('Žádná firma není ve fázi „Schválené oslovení" bez odeslání.');
+  appr.forEach(p=>{
+    const lang=akvLangOf(p);
+    const ds=hunterDocsFor(lang);
+    lines.push(p.name+' (jazyk '+lang.toUpperCase()+'): '+(ds.length?ds.map(d=>d.name+' (verze '+d.version+', '+d.category+')').join('; '):'bez příloh – v OFFICE pro tento jazyk nejsou schválené dokumenty pro Huntera'));
+  });
+  return lines.join('\n');
+}
 function akvDownloadPackage(){
   akvEnsure();
   const appr=DB.prospects.filter(p=>p.phase==='schvaleno'&&!p.sentAt);
@@ -14997,7 +15028,8 @@ function akvDownloadPackage(){
   downloadBlobFile('sales-hunter-adresati-'+today()+'.csv',new Blob(['\ufeff'+akvPackageCsv()],{type:'text/csv;charset=utf-8'}));
   const txt=appr.map(p=>'=== '+p.name+' ('+(p.email||'bez e-mailu')+', jazyk '+(p.offerLang||akvLangOf(p)).toUpperCase()+') ===\n\n'+(p.offerText||akvGenOffer(p))).join('\n\n\n');
   downloadBlobFile('sales-hunter-nabidky-'+today()+'.txt',new Blob([txt],{type:'text/plain;charset=utf-8'}));
-  alert('Balíček stažen: CSV adresátů ('+appr.length+' firem) a texty nabídek. Skutečné odeslání probíhá mimo aplikaci (e-mailový klient / hromadná pošta) – po odeslání firmy v tomto pohledu označte jako odeslané.');
+  downloadBlobFile('sales-hunter-prilohy-'+today()+'.txt',new Blob([akvPackageAttachments()],{type:'text/plain;charset=utf-8'})); /* v42: + seznam příloh z OFFICE */
+  alert('Balíček stažen: CSV adresátů ('+appr.length+' firem), texty nabídek a seznam příloh z modulu OFFICE. Skutečné odeslání probíhá mimo aplikaci (e-mailový klient / hromadná pošta) – po odeslání firmy v tomto pohledu označte jako odeslané.');
 }
 
 /* ---------- statistiky, dashboard, doporučení ---------- */
@@ -15279,6 +15311,7 @@ function akvDetail(id){
   const st=akvSettings();
   const offer=p.offerText||akvGenOffer(p);
   const gate=akvGateReason(p);
+  const hDocs=hunterDocsFor(akvLangOf(p)); /* v42: přílohy nabídky z modulu OFFICE – jen schválené a pro Huntera označené */
   const dlg=document.getElementById('dlg');
   dlg.innerHTML='<div class="dlg akvDlg">'
   +'<div class="akvDetailHead"><div style="flex:1;min-width:220px"><h3 style="margin:0">'+esc(p.name)+'</h3>'
@@ -15318,6 +15351,8 @@ function akvDetail(id){
   +'<h4>✉️ Nabídka ('+({cz:'CZ',de:'DE',en:'EN'}[p.language]||'CZ')+')</h4>'
   +(p.offerText?'<div class="akvOffer">'+esc(p.offerText)+'</div>':'<div class="akvOffer" style="border-style:dashed"><span style="color:var(--mut)">Náhled – nabídka zatím nebyla schválena ani uložena:</span>\n\n'+esc(offer)+'</div>')
   +(gate&&!p.optOut?'<p style="color:var(--bad);font-weight:700">⛔ Tuto firmu teď nelze schválit k odeslání: '+esc(gate)+'.</p>':'')
+  +'<h4>📎 Přílohy z modulu OFFICE</h4>'
+  +(hDocs.length?hDocs.map(d=>'<div style="border-bottom:1px solid var(--line);padding:5px 0">📎 <b>'+esc(d.name)+'</b> <span style="color:var(--mut)">('+esc(d.category)+' · verze '+d.version+')</span></div>').join('')+'<p style="color:var(--mut);font-size:12.5px">Přílohy pocházejí z modulu OFFICE – jen aktivní dokumenty schválené ředitelem a označené „pro Huntera". Přikládají se do balíčku k odeslání; aplikace e-maily sama neodesílá.</p>':'<p style="color:var(--mut)">Pro jazyk této nabídky ('+({cz:'CZ',de:'DE',en:'EN'}[akvLangOf(p)]||'CZ')+') nejsou v modulu OFFICE žádné schválené dokumenty označené „pro Huntera".</p>')
   +'<div class="dlgBtns">'
   +(!p.offerText&&!p.optOut?'<button class="btn sec" onclick="akvPrepareUi(\''+p.id+'\')">📝 Připravit nabídku</button>':'')
   +(!p.optOut&&p.phase!=='schvaleno'&&p.phase!=='zakazka'?'<button class="btn" onclick="akvApproveUi(\''+p.id+'\')" '+(gate?'disabled title="'+esc(gate)+'"':'')+'>✅ Schválit k odeslání</button>':'')
@@ -15761,11 +15796,291 @@ function vAkvNastaveni(el){
   +'<label>Otázky – němčina</label><textarea id="akv_s_q_de" rows="4">'+esc((st.questions.de||[]).join('\n'))+'</textarea>'
   +'<label>Otázky – angličtina</label><textarea id="akv_s_q_en" rows="4">'+esc((st.questions.en||[]).join('\n'))+'</textarea>'
   +'<div class="dlgBtns"><button class="btn akvBigBtn" onclick="akvSettingsSave()">Uložit nastavení</button></div></div>'
+  +'<div class="card"><h3 style="margin-top:0">📎 Dokumenty pro nabídky (z modulu OFFICE)</h3>'
+  +'<p style="color:var(--mut);margin-top:0">Přílohy nabídek bere Hunter <b>jen z modulu OFFICE</b> – a jen dokumenty, které jsou aktivní, schválené ředitelem a označené „pro Huntera". Jiný zdroj dokumentů Hunter nemá; dokumenty se spravují v modulu OFFICE.</p>'
+  +['cz','de','en'].map(l=>{const ds=hunterDocsFor(l);return '<div style="border-bottom:1px solid var(--line);padding:6px 0"><b>'+({cz:'Čeština',de:'Němčina',en:'Angličtina'})[l]+':</b> '+(ds.length?ds.map(d=>esc(d.name)+' (v'+d.version+')').join(', '):'<span style="color:var(--mut)">žádné schválené dokumenty pro Huntera</span>')+'</div>';}).join('')
+  +'<div class="dlgBtns"><button class="btn sec" onclick="enterModule(\'office\')">🗂️ Otevřít modul OFFICE</button></div></div>'
   +'<div class="card"><h3 style="margin-top:0">🚫 Opt-out registr ('+fmt(optOuts.length)+')</h3>'
   +(optOuts.length?table(['Firma','E-mail','Od (fáze)'],optOuts.map(p=>'<tr><td><b>'+esc(p.name)+'</b></td><td>'+esc(p.email||'—')+'</td><td>'+esc(akvPhaseLabel(p.phase))+'</td></tr>').join('')):'<p style="color:var(--mut)">Zatím žádná firma neodmítla oslovení.</p>')
   +'<p style="color:var(--mut);font-size:12.5px">Firmy z tohoto registru import vždy přeskočí a aplikace je odmítne zařadit do dávky i ručně. Opt-out je trvalý a nejde v aplikaci zrušit.</p></div>';
 }
 
+
+/* ============================================================
+   MODUL 🗂️ M-PACK OFFICE (v42) – centrum dokumentů firmy
+   Ředitel modul 25. 12. 2026 výslovně nařídil otevřít („Do modulu
+   office otevři ho, půjdou tam všechny dokumenty a prezentace")
+   a zároveň rozhodl, že Hunter musí umět pracovat s dokumenty
+   z OFFICE – OFFICE je jediný zdroj pravdy pro dokumenty firmy.
+   Dokumenty žijí v jednotném registru DB.documents jako záznamy
+   s kind:'office' (vedle souborů případů, firem a příjemek – ty
+   mají vyplněné caseRef/companyRef/receiptId, office záznamy je
+   mají prázdné, takže se do jejich pohledů nikdy nedostanou).
+   Záznam office dokumentu = {id, name, kind:'office', storagePath,
+   fileName, fileSize, fileType, category, lang, version, note,
+   uploadedBy, uploadedAt, approved, approvedBy, approvedAt,
+   forHunter, active, versions:[{version, storagePath, fileName,
+   fileSize, fileType, uploadedBy, uploadedAt}]}.
+   Soubory se ukládají do stávajícího soukromého bucketu
+   „dodaci-listy" pod prefix dokumenty/<id>/v<verze>/<soubor> –
+   nový bucket se NEzakládá (chyběly by mu přístupové politiky).
+   Práva: nahrávat, upravovat metadata, nahrávat nové verze
+   a deaktivovat smí ředitel nebo uživatel s právem „kalkulace" –
+   tedy stejné právo, které už dnes hlídá nahrávání souborů
+   k případům a firmám (caseFileUpload / companyFileUpload);
+   nové právo se nezavádí. Schválení a příznak „pro Huntera"
+   smí měnit JEN ředitel – hlídá requireDirector() přímo ve
+   funkcích, takže nepomůže ani přímé zavolání z konzole.
+   Nic se fyzicky nemaže: dokument se jen deaktivuje a starší
+   verze zůstávají v historii záznamu (trvalé pravidlo systému).
+   Nahrání nové verze ruší dosavadní schválení – novou verzi musí
+   ředitel schválit znovu, než s ní Hunter smí pracovat.
+   Registr začíná prázdný – žádné ukázkové dokumenty aplikace
+   nevymýšlí; první reálné dokumenty nahraje ředitel.
+   ============================================================ */
+const OFC_CATEGORIES=['Prezentace','Firemní profil','Certifikáty','Smlouvy','Ceníky','Interní dokumenty','Ostatní'];
+const OFC_LANGS=[['cz','Čeština'],['de','Němčina'],['en','Angličtina'],['','Bez jazyka']];
+function ofcLangLabel(k){const f=OFC_LANGS.find(x=>x[0]===(k||''));return f?f[1]:'Bez jazyka';}
+function officeEnsure(){
+  docsReg();
+  DB.documents.forEach(d=>{
+    if(!d||d.kind!=='office')return;
+    if(typeof d.category!=='string'||!OFC_CATEGORIES.includes(d.category))d.category='Ostatní';
+    if(typeof d.lang!=='string')d.lang='';
+    if(typeof d.version!=='number'||!(d.version>=1))d.version=1;
+    if(typeof d.note!=='string')d.note='';
+    if(typeof d.approved!=='boolean')d.approved=false;
+    if(typeof d.forHunter!=='boolean')d.forHunter=false;
+    if(typeof d.active!=='boolean')d.active=true;
+    if(!Array.isArray(d.versions)||!d.versions.length)d.versions=[{version:d.version,storagePath:d.storagePath||'',fileName:d.fileName||d.name||'',fileSize:+d.fileSize||0,fileType:d.fileType||'',uploadedBy:d.uploadedBy||'',uploadedAt:d.uploadedAt||''}];
+  });
+}
+function officeDocs(){officeEnsure();return docsReg().filter(d=>d.kind==='office');}
+function officeById(id){return officeDocs().find(d=>d.id===id)||null;}
+function officeCanEdit(){return isDirectorUser()||can('kalkulace');} /* viz hlavička modulu: právo „kalkulace" už hlídá nahrávání souborů k případům a firmám */
+function officeSizeLabel(n){n=+n||0;if(n<=0)return '—';if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1).replace('.',',')+' kB';return (n/1048576).toFixed(2).replace('.',',')+' MB';}
+function officeRegisterDoc(data){
+  if(!officeCanEdit())return {error:'Dokumenty smí nahrávat jen ředitel nebo uživatel s právem „Kalkulace (tvorba/úpravy)".'};
+  data=data||{};
+  const name=String(data.name||'').trim();
+  if(!name)return {error:'Vyplňte název dokumentu.'};
+  const f=data.file||{};
+  const rec={name,kind:'office',docKind:'',storagePath:f.path||'',caseRef:'',companyRef:'',jobId:'',dlId:'',receiptId:''};
+  if(data.id)rec.id=data.id; /* cesta v úložišti se skládá z id předem (ofcUploadSubmit) */
+  const d=docsRegister(rec);
+  d.fileName=f.fileName||name;d.fileSize=+f.size||0;d.fileType=f.type||'';
+  d.category=OFC_CATEGORIES.includes(data.category)?data.category:'Ostatní';
+  d.lang=['cz','de','en'].includes(data.lang)?data.lang:'';
+  d.version=1;d.note=String(data.note||'');
+  d.approved=false;d.approvedBy='';d.approvedAt='';d.forHunter=false;d.active=true;
+  d.versions=[{version:1,storagePath:d.storagePath,fileName:d.fileName,fileSize:d.fileSize,fileType:d.fileType,uploadedBy:d.uploadedBy,uploadedAt:d.uploadedAt}];
+  auditLog('OFFICE – Dokumenty','vytvořil',name,'Nahrán dokument do centra dokumentů (kategorie '+d.category+', jazyk '+ofcLangLabel(d.lang)+', verze 1).',d.id);
+  return {doc:d};
+}
+function officeUpdateMeta(id,data){
+  if(!officeCanEdit())return {error:'Úpravy dokumentů smí dělat jen ředitel nebo uživatel s právem „Kalkulace (tvorba/úpravy)".'};
+  const d=officeById(id);if(!d)return {error:'Dokument nebyl nalezen.'};
+  data=data||{};
+  if(data.name!=null&&String(data.name).trim())d.name=String(data.name).trim();
+  if(data.category!=null&&OFC_CATEGORIES.includes(data.category))d.category=data.category;
+  if(data.lang!=null)d.lang=['cz','de','en'].includes(data.lang)?data.lang:'';
+  if(data.note!=null)d.note=String(data.note);
+  auditLog('OFFICE – Dokumenty','upravil',d.name,'Upravena metadata dokumentu (kategorie '+d.category+', jazyk '+ofcLangLabel(d.lang)+').',d.id);
+  return {doc:d};
+}
+function officeAddVersion(id,file){
+  if(!officeCanEdit())return {error:'Novou verzi dokumentu smí nahrát jen ředitel nebo uživatel s právem „Kalkulace (tvorba/úpravy)".'};
+  const d=officeById(id);if(!d)return {error:'Dokument nebyl nalezen.'};
+  const f=file||{};
+  const v=(d.version||1)+1;
+  d.versions.push({version:v,storagePath:f.path||'',fileName:f.fileName||d.fileName||'',fileSize:+f.size||0,fileType:f.type||'',uploadedBy:currentUserEmail(),uploadedAt:new Date().toISOString()});
+  d.version=v;d.storagePath=f.path||'';if(f.fileName)d.fileName=f.fileName;d.fileSize=+f.size||0;d.fileType=f.type||'';
+  const wasApproved=d.approved;
+  d.approved=false;d.approvedBy='';d.approvedAt=''; /* nová verze = nové schválení; Hunter mezitím dokument nepoužije */
+  auditLog('OFFICE – Dokumenty','upravil',d.name,'Nahrána nová verze '+v+' dokumentu.'+(wasApproved?' Dosavadní schválení ředitele bylo zrušeno – novou verzi musí ředitel schválit znovu.':''),d.id);
+  return {doc:d,version:v};
+}
+function officeSetApproved(id,val){
+  if(!requireDirector())return false; /* schválení mění jen ředitel – i při přímém zavolání funkce */
+  const d=officeById(id);if(!d)return false;
+  d.approved=!!val;d.approvedBy=d.approved?currentUserEmail():'';d.approvedAt=d.approved?new Date().toISOString():'';
+  auditLog('OFFICE – Dokumenty',d.approved?'schválil':'upravil',d.name,d.approved?'Ředitel schválil dokument (verze '+d.version+').':'Ředitel zrušil schválení dokumentu.',d.id);
+  return true;
+}
+function officeSetForHunter(id,val){
+  if(!requireDirector())return false; /* příznak „pro Huntera" mění jen ředitel – i při přímém zavolání funkce */
+  const d=officeById(id);if(!d)return false;
+  d.forHunter=!!val;
+  auditLog('OFFICE – Dokumenty','upravil',d.name,d.forHunter?'Dokument označen „pro Huntera" – Sales Hunter ho smí přikládat k nabídkám (musí být zároveň schválený a aktivní).':'Zrušeno označení dokumentu „pro Huntera".',d.id);
+  return true;
+}
+function officeSetActive(id,val){
+  if(!officeCanEdit())return {error:'Aktivaci dokumentu smí měnit jen ředitel nebo uživatel s právem „Kalkulace (tvorba/úpravy)".'};
+  const d=officeById(id);if(!d)return {error:'Dokument nebyl nalezen.'};
+  d.active=!!val; /* jen deaktivace – záznam ani soubor se fyzicky nemažou */
+  auditLog('OFFICE – Dokumenty','upravil',d.name,d.active?'Dokument byl znovu aktivován.':'Dokument byl deaktivován (záznam i soubor zůstávají v evidenci – nic se nemaže).',d.id);
+  return {doc:d};
+}
+/* Hunter smí pracovat JEN s dokumenty z OFFICE, které jsou aktivní,
+   schválené ředitelem a označené „pro Huntera". Jazyk: dokument daného
+   jazyka, nebo dokument bez jazyka (platí pro všechny jazyky nabídek). */
+function hunterDocsFor(lang){
+  const l=String(lang||'cz').toLowerCase();
+  return officeDocs().filter(d=>d.active!==false&&d.approved&&d.forHunter&&(d.lang===l||!d.lang))
+    .slice().sort((a,b)=>String(a.category).localeCompare(String(b.category),'cs')||String(a.name).localeCompare(String(b.name),'cs'));
+}
+async function officeUploadToStorage(docId,version,file){
+  const safe=String(file.name||'soubor').replace(/[^\w.\-]+/g,'_').slice(0,120)||'soubor';
+  const path='dokumenty/'+docId+'/v'+version+'/'+safe;
+  const r=await fetch(SB_URL+'/storage/v1/object/dodaci-listy/'+path.split('/').map(encodeURIComponent).join('/'),{method:'POST',
+    headers:{'apikey':SB_KEY,'Authorization':'Bearer '+(session?session.access_token:''),'Content-Type':file.type||'application/octet-stream','x-upsert':'true'},body:file});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  return path;
+}
+async function ofcViewPath(path){ /* otevření konkrétní (i starší) verze souboru – stejný podpisový mechanismus jako docViewFile */
+  if(!path)return;
+  try{
+    const req=dlSignRequest(path);
+    const resp=await sb(req.url,{method:req.method,body:JSON.stringify(req.body)});
+    if(!resp.ok)throw new Error('sign');
+    const j=await resp.json();
+    if(j.signedURL)window.open(SB_URL+j.signedURL,'_blank');else throw new Error('sign');
+  }catch(e){alert('Soubor se nepodařilo otevřít (archiv může být nedostupný, nebo chybí oprávnění).');}
+}
+/* ---------- pohledy modulu OFFICE ---------- */
+const O_VIEWS=[['odokumenty','📁 Dokumenty'],['onahrat','⬆️ Nahrát dokument']];
+let ofview='odokumenty',ofcFCat='',ofcFQ='';
+function ogo(v){ofview=v;const nv=document.getElementById('mainNav');if(nv)nv.classList.remove('open');render();}
+function renderOffice(appEl){
+  officeEnsure();
+  document.getElementById('mainNav').innerHTML='<div class="navHead">Modul OFFICE</div>'+O_VIEWS.map(([k,l])=>'<button data-k="'+k+'" class="'+(ofview===k?'active':'')+'" onclick="ogo(\''+k+'\')">'+l+'</button>').join('')+'<button id="navMore" onclick="toggleNavMore()">☰ Více</button>';
+  const fn={odokumenty:vOfcDokumenty,onahrat:vOfcNahrat}[ofview]||vOfcDokumenty;
+  appEl.innerHTML='';fn(appEl);
+}
+function ofcPills(d){
+  let h=d.approved?'<span class="pill ok">✅ Schváleno ředitelem</span>':'<span class="pill warn">⏳ Neschváleno</span>';
+  if(d.forHunter)h+=' <span class="pill info">🎯 Pro Huntera</span>';
+  if(d.active===false)h+=' <span class="pill bad">Neaktivní</span>';
+  return h;
+}
+function vOfcDokumenty(el){
+  const all=officeDocs();
+  const q=foldStr(ofcFQ||'');
+  const rows=all.filter(d=>{
+    if(ofcFCat&&d.category!==ofcFCat)return false;
+    if(q&&!foldMatch(d.name||'',q)&&!foldMatch(d.note||'',q))return false;
+    return true;
+  }).slice().sort((a,b)=>String(b.uploadedAt||'').localeCompare(String(a.uploadedAt||'')));
+  el.innerHTML='<h2>🗂️ M-PACK OFFICE – centrum dokumentů</h2>'
+  +'<p style="color:var(--mut)">Všechny dokumenty firmy na jednom místě: prezentace, firemní profil, certifikáty, smlouvy a ceníky. OFFICE je <b>jediný zdroj dokumentů pro Sales Huntera</b> – Hunter smí k nabídkám přikládat jen dokumenty, které jsou aktivní, <b>schválené ředitelem</b> a označené „pro Huntera".</p>'
+  +'<div class="card"><div class="row"><div><label>Kategorie</label><select id="ofc_f_cat" onchange="ofcFCat=this.value;render()"><option value="">Všechny kategorie</option>'+OFC_CATEGORIES.map(c=>'<option value="'+esc(c)+'"'+(ofcFCat===c?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select></div>'
+  +'<div style="flex:2"><label>Hledat v názvech a poznámkách</label><input id="ofc_f_q" value="'+esc(ofcFQ)+'" oninput="ofcFQ=this.value;ofcSearchRender()" placeholder="např. prezentace, IFS, ceník…"></div>'
+  +(officeCanEdit()?'<div><label>&nbsp;</label><button class="btn" onclick="ogo(\'onahrat\')">⬆️ Nahrát dokument</button></div>':'')
+  +'</div>'
+  +(rows.length?table(['Dokument','Kategorie','Jazyk','Verze','Stav','Nahrál',''],rows.map(d=>'<tr><td class="ofcWrap"><b>'+esc(d.name)+'</b>'+(d.note?'<br><span style="color:var(--mut);font-size:12.5px">'+esc(d.note)+'</span>':'')+'<br><span style="color:var(--mut);font-size:12.5px">'+esc(d.fileName||'')+(d.fileSize?' · '+officeSizeLabel(d.fileSize):'')+'</span></td><td>'+esc(d.category)+'</td><td>'+esc(ofcLangLabel(d.lang))+'</td><td>v'+d.version+'</td><td>'+ofcPills(d)+'</td><td>'+esc(authorLabel(d.uploadedBy))+'<br><span style="color:var(--mut);font-size:12.5px">'+esc(fmtDate(d.uploadedAt))+'</span></td><td><button class="btn small sec" onclick="ofcDetail(\''+d.id+'\')">Detail</button></td></tr>').join(''),'ofcTbl')
+    :(all.length?'<div class="empty">Žádný dokument neodpovídá filtru.</div>':'<div class="empty">Zatím tu nejsou žádné dokumenty. Nahrajte první – třeba certifikáty firmy nebo firemní prezentaci. Dokumenty, které ředitel schválí a označí „pro Huntera", bude Sales Hunter přikládat k nabídkám firem.</div>'))
+  +'</div>'
+  +'<p style="color:var(--mut);font-size:12.5px">Soubory se ukládají do zabezpečeného archivu firmy (Supabase Storage, bucket „dodaci-listy", složka dokumenty/). Dokumenty se nikdy fyzicky nemažou – jdou jen deaktivovat a starší verze zůstávají v historii dokumentu.</p>';
+}
+function ofcSearchRender(){ /* překreslení při psaní do hledání, bez ztráty fokusu a pozice kurzoru */
+  render();
+  const i=document.getElementById('ofc_f_q');if(i){i.focus();const v=i.value||'';if(i.setSelectionRange)i.setSelectionRange(v.length,v.length);}
+}
+function vOfcNahrat(el){
+  if(!officeCanEdit()){
+    el.innerHTML='<h2>⬆️ Nahrát dokument</h2><div class="card"><p style="color:var(--mut)">Dokumenty smí nahrávat jen ředitel nebo uživatel s právem „Kalkulace (tvorba/úpravy)". Práva nastavuje ředitel v sekci Přístupy. Dokumenty si můžete prohlížet a stahovat v seznamu dokumentů.</p><button class="btn sec" onclick="ogo(\'odokumenty\')">← Zpět na dokumenty</button></div>';
+    return;
+  }
+  el.innerHTML='<h2>⬆️ Nahrát dokument do OFFICE</h2>'
+  +'<div class="card"><label>Soubor (PDF, obrázek, dokument…)</label><input type="file" id="ofc_u_file">'
+  +'<label>Název dokumentu</label><input id="ofc_u_name" placeholder="např. Firemní prezentace M-PACK 2026">'
+  +'<div class="row"><div><label>Kategorie</label><select id="ofc_u_cat">'+OFC_CATEGORIES.map(c=>'<option>'+esc(c)+'</option>').join('')+'</select></div>'
+  +'<div><label>Jazyk dokumentu</label><select id="ofc_u_lang">'+OFC_LANGS.map(([k,l])=>'<option value="'+k+'">'+l+'</option>').join('')+'</select></div></div>'
+  +'<label>Poznámka</label><input id="ofc_u_note" placeholder="nepovinné – např. verze pro veletrh, platnost…">'
+  +'<div class="dlgBtns"><button class="btn" onclick="ofcUploadSubmit()">⬆️ Nahrát dokument</button><button class="btn sec" onclick="ogo(\'odokumenty\')">Zrušit</button></div>'
+  +'<p style="color:var(--mut);font-size:12.5px">Nový dokument je po nahrání <b>neschválený</b> – aby ho Sales Hunter mohl přikládat k nabídkám, musí ho ředitel v detailu schválit a označit „pro Huntera".</p></div>';
+}
+async function ofcUploadSubmit(){
+  if(!officeCanEdit()){alert('Dokumenty smí nahrávat jen ředitel nebo uživatel s právem „Kalkulace (tvorba/úpravy)".');return;}
+  const fi=document.getElementById('ofc_u_file');
+  const f=fi&&fi.files&&fi.files[0];
+  if(!f){alert('Vyberte prosím soubor dokumentu.');return;}
+  const nameEl=document.getElementById('ofc_u_name');
+  const name=((nameEl&&nameEl.value)||'').trim()||f.name;
+  const docId=uid();
+  try{
+    const path=await officeUploadToStorage(docId,1,f);
+    const r=officeRegisterDoc({id:docId,name,category:document.getElementById('ofc_u_cat').value,lang:document.getElementById('ofc_u_lang').value,note:(document.getElementById('ofc_u_note').value||'').trim(),file:{path,fileName:f.name,size:f.size,type:f.type||''}});
+    if(r.error){alert('⛔ '+r.error);return;}
+    save();ofview='odokumenty';render();
+    alert('Dokument „'+name+'" byl nahrán do modulu OFFICE. Je zatím neschválený – schválení a označení „pro Huntera" provede ředitel v detailu dokumentu.');
+  }catch(e){alert('Soubor se nepodařilo nahrát do archivu ('+e.message+'). Zkontrolujte připojení a zkuste to znovu – záznam o dokumentu nebyl vytvořen.');}
+}
+function ofcOpenDlg(){const d=document.getElementById('dlg');if(d)d.classList.add('akvModal');if(d&&!d.open)d.showModal();} /* stejné pevné centrování dialogu jako Hunter (v41) */
+function ofcCloseDlg(){const d=document.getElementById('dlg');if(d){d.classList.remove('akvModal');if(d.open)d.close();}}
+function ofcDetail(id){
+  const d=officeById(id);if(!d)return;
+  const dlg=document.getElementById('dlg');
+  const canEd=officeCanEdit(),isDir=isDirectorUser();
+  dlg.innerHTML='<div class="dlg akvDlg"><h3 style="margin-top:0">🗂️ '+esc(d.name)+'</h3>'
+  +'<div style="margin:6px 0">'+ofcPills(d)+'</div>'
+  +'<div class="kvgrid">'
+  +'<div><b>Kategorie:</b> '+esc(d.category)+'</div>'
+  +'<div><b>Jazyk:</b> '+esc(ofcLangLabel(d.lang))+'</div>'
+  +'<div><b>Aktuální verze:</b> v'+d.version+'</div>'
+  +'<div><b>Soubor:</b> '+esc(d.fileName||'—')+(d.fileSize?' ('+officeSizeLabel(d.fileSize)+')':'')+'</div>'
+  +'<div><b>Nahrál:</b> '+esc(authorLabel(d.uploadedBy))+' · '+esc(fmtDateTime(d.uploadedAt))+'</div>'
+  +'<div><b>Schválení:</b> '+(d.approved?'schválil(a) '+esc(authorLabel(d.approvedBy))+' · '+esc(fmtDateTime(d.approvedAt)):'neschváleno')+'</div>'
+  +(d.note?'<div><b>Poznámka:</b> '+esc(d.note)+'</div>':'')
+  +'</div>'
+  +(d.storagePath?'<div class="dlgBtns"><button class="btn" onclick="docViewFile(\''+d.id+'\')">📄 Otevřít / stáhnout aktuální verzi</button></div>':'<p style="color:var(--mut)">K dokumentu není uložen žádný soubor.</p>')
+  +'<h4>🕘 Historie verzí</h4>'
+  +((d.versions&&d.versions.length)?d.versions.slice().sort((a,b)=>b.version-a.version).map(v=>'<div style="border-bottom:1px solid var(--line);padding:6px 0"><b>Verze '+v.version+'</b>'+(v.version===d.version?' <span class="pill ok">aktuální</span>':'')+'<br><span style="color:var(--mut)">'+esc(v.fileName||'')+(v.fileSize?' · '+officeSizeLabel(v.fileSize):'')+' · nahrál '+esc(authorLabel(v.uploadedBy))+' · '+esc(fmtDateTime(v.uploadedAt))+'</span>'+(v.storagePath?' <button class="btn small sec" onclick="ofcViewPath(\''+jsq(v.storagePath)+'\')">📄 Otevřít</button>':'')+'</div>').join(''):'<p style="color:var(--mut)">Historie verzí je prázdná.</p>')
+  +(canEd?'<h4>⬆️ Nahrát novou verzi</h4><div class="row"><div style="flex:2"><input type="file" id="ofc_nv_file"></div><div><button class="btn sec" onclick="ofcNewVersionSubmit(\''+d.id+'\')">Nahrát jako verzi '+(d.version+1)+'</button></div></div><p style="color:var(--mut);font-size:12.5px">Stará verze zůstane v historii dokumentu – nic se nemaže. Dosavadní schválení ředitele se nahráním nové verze ruší; novou verzi musí ředitel schválit znovu.</p>':'')
+  +'<div class="dlgBtns" style="margin-top:14px">'
+  +(canEd?'<button class="btn sec" onclick="ofcEditDlg(\''+d.id+'\')">✏️ Upravit údaje</button>':'')
+  +(isDir?(d.approved?'<button class="btn sec" onclick="ofcApproveUi(\''+d.id+'\',false)">Zrušit schválení</button>':'<button class="btn" onclick="ofcApproveUi(\''+d.id+'\',true)">✅ Schválit dokument</button>')+(d.forHunter?'<button class="btn sec" onclick="ofcHunterUi(\''+d.id+'\',false)">🎯 Odebrat „pro Huntera"</button>':'<button class="btn sec" onclick="ofcHunterUi(\''+d.id+'\',true)">🎯 Označit „pro Huntera"</button>'):'')
+  +(canEd?(d.active===false?'<button class="btn sec" onclick="ofcActiveUi(\''+d.id+'\',true)">Znovu aktivovat</button>':'<button class="btn sec" style="color:var(--bad)" onclick="ofcActiveUi(\''+d.id+'\',false)">Deaktivovat</button>'):'')
+  +'<button class="btn sec" onclick="ofcCloseDlg()">Zavřít</button></div>'
+  +(!isDir?'<p style="color:var(--mut);font-size:12.5px">Schválení dokumentu a označení „pro Huntera" smí měnit jen ředitel.</p>':'')
+  +'</div>';
+  ofcOpenDlg();
+}
+async function ofcNewVersionSubmit(id){
+  if(!officeCanEdit()){alert('Novou verzi dokumentu smí nahrát jen ředitel nebo uživatel s právem „Kalkulace (tvorba/úpravy)".');return;}
+  const fi=document.getElementById('ofc_nv_file');
+  const f=fi&&fi.files&&fi.files[0];
+  if(!f){alert('Vyberte prosím soubor nové verze.');return;}
+  const d=officeById(id);if(!d)return;
+  try{
+    const path=await officeUploadToStorage(id,(d.version||1)+1,f);
+    const r=officeAddVersion(id,{path,fileName:f.name,size:f.size,type:f.type||''});
+    if(r.error){alert('⛔ '+r.error);return;}
+    save();ofcDetail(id);render();
+    alert('Nová verze '+r.version+' byla nahrána. Dosavadní schválení bylo zrušeno – dokument musí ředitel znovu schválit.');
+  }catch(e){alert('Novou verzi se nepodařilo nahrát do archivu ('+e.message+'). Zkontrolujte připojení a zkuste to znovu.');}
+}
+function ofcApproveUi(id,val){if(officeSetApproved(id,val)){save();ofcDetail(id);render();}}
+function ofcHunterUi(id,val){if(officeSetForHunter(id,val)){save();ofcDetail(id);render();}}
+function ofcActiveUi(id,val){const r=officeSetActive(id,val);if(r&&r.error)return alert('⛔ '+r.error);save();ofcDetail(id);render();}
+function ofcEditDlg(id){
+  const d=officeById(id);if(!d)return;
+  if(!officeCanEdit()){alert('Úpravy dokumentů smí dělat jen ředitel nebo uživatel s právem „Kalkulace (tvorba/úpravy)".');return;}
+  const dlg=document.getElementById('dlg');
+  dlg.innerHTML='<div class="dlg akvDlg"><h3 style="margin-top:0">✏️ Upravit údaje dokumentu</h3>'
+  +'<label>Název dokumentu</label><input id="ofc_e_name" value="'+esc(d.name)+'">'
+  +'<div class="row"><div><label>Kategorie</label><select id="ofc_e_cat">'+OFC_CATEGORIES.map(c=>'<option'+(d.category===c?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select></div>'
+  +'<div><label>Jazyk</label><select id="ofc_e_lang">'+OFC_LANGS.map(([k,l])=>'<option value="'+k+'"'+(d.lang===k?' selected':'')+'>'+l+'</option>').join('')+'</select></div></div>'
+  +'<label>Poznámka</label><input id="ofc_e_note" value="'+esc(d.note||'')+'">'
+  +'<div class="dlgBtns"><button class="btn" onclick="ofcEditSave(\''+d.id+'\')">Uložit</button><button class="btn sec" onclick="ofcDetail(\''+d.id+'\')">Zrušit</button></div></div>';
+  ofcOpenDlg();
+}
+function ofcEditSave(id){
+  const g=x=>{const e=document.getElementById(x);return e?e.value:'';};
+  const r=officeUpdateMeta(id,{name:g('ofc_e_name'),category:g('ofc_e_cat'),lang:g('ofc_e_lang'),note:g('ofc_e_note')});
+  if(r.error)return alert('⛔ '+r.error);
+  save();ofcDetail(id);render();
+}
 
 /* ================= START ================= */
 if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
