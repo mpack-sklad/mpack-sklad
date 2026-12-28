@@ -1,0 +1,78 @@
+/* M-PACK SKLAD – TESTOVACI KOPIE (slozka test/, scope jen test/): smi mazat jen vlastni cache s prefixem mpack-sklad-test-; ostre cache se nikdy nedotyka.
+   Service worker:  cache-first pro offline provoz (jen vlastní soubory aplikace) */
+// v64: grafická modernizace (CSS vrstva + SVG ikony) žije v index.html; zde se mění jen název cache.
+// v64.1: oprava mobilní spodní navigace (jen CSS v index.html); zde se mění jen název cache.
+// v65: HUNTER BUSINESS INTELLIGENCE žije v index.html; zde se mění jen název cache.
+// v64.2: mobilní zobrazení – lišta, rozbalené menu, skóre, tabulky (jen CSS v index.html); zde se mění jen název cache.
+const CACHE = 'mpack-sklad-test-v652';
+const ASSETS = ['./', './index.html', './manifest.webmanifest', './logo-mpack.png', './icons/icon-192.png', './icons/icon-512.png'];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k.startsWith('mpack-sklad-test-')).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET') return;
+  /* Cizí zdroje (hlavně Supabase API – přihlášení a cloudová data) jdou vždy přímo na síť, nikdy z cache. */
+  if (new URL(e.request.url).origin !== self.location.origin) return;
+  e.respondWith(
+    caches.match(e.request, { ignoreSearch: true }).then((hit) => {
+      if (hit) return hit;
+      return fetch(e.request)
+        .then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, copy));
+          return res;
+        })
+        .catch(() => caches.match('./index.html'));
+    })
+  );
+});
+
+/* ---------- v63: Web Push (CONNECT 360°) ---------- */
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = {}; }
+  const title = d.title || 'M-PACK Connect';
+  const opts = {
+    body: d.body || '',
+    icon: './icons/icon-192.png',
+    badge: './icons/icon-192.png',
+    tag: d.tag || undefined,
+    renotify: !!d.tag,
+    /* Zvuk a vibrace řídí systém podle nastavení zařízení a naléhavosti:
+       naléhavé (kritické přivolání / hovor / eskalace) vibruje výrazněji. */
+    vibrate: d.urgent ? [220, 110, 220, 110, 220] : [130, 60, 130],
+    data: { view: d.view || 'czpravy', threadId: d.threadId || '', url: './' },
+  };
+  e.waitUntil(self.registration.showNotification(title, opts));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const d = (e.notification && e.notification.data) || {};
+  const view = d.view || 'czpravy';
+  const threadId = d.threadId || '';
+  const target = './#connect/' + view + (threadId ? '/' + threadId : '');
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      for (const c of list) {
+        if (c.url.indexOf(self.registration.scope) === 0 && 'focus' in c) {
+          /* Aplikace už běží – jen ji přepneme na správný pohled Connectu. */
+          try { c.postMessage({ type: 'mpack-connect-open', view: view, threadId: threadId }); } catch (err) {}
+          return c.focus();
+        }
+      }
+      if (self.clients.openWindow) return self.clients.openWindow(target);
+      return undefined;
+    })
+  );
+});
