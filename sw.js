@@ -6,7 +6,8 @@
 // v64: grafická modernizace (CSS vrstva + SVG ikony) žije v index.html; zde se mění jen název cache.
 // v64.1: oprava mobilní spodní navigace (jen CSS v index.html); zde se mění jen název cache.
 // v65: HUNTER BUSINESS INTELLIGENCE žije v index.html; zde se mění jen název cache.
-const CACHE = 'mpack-sklad-v652';
+// v65.3: E4 oblast 1 – datová vrstva dvojího zápisu aktivní pro zápisy kolekcí oblasti 1; čtení dál z JSON.
+const CACHE = 'mpack-sklad-v653';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './logo-mpack.png', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

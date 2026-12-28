@@ -1387,6 +1387,7 @@ function save(){
   localDirty=true; /* v31: mám rozpracované změny – cizí data mi je nikdy sama nepřepíšou */
   setSync('dirty');
   clearTimeout(saveTimer);saveTimer=setTimeout(cloudSave,800);
+  if(typeof dwEnabled==='function'&&dwEnabled()){clearTimeout(window._dwT);window._dwT=setTimeout(()=>{dwSyncAll().catch(e=>logErr('Dvojí zápis',e));},1200);} /* E4-DW hook: zrcadlení změn oblasti 1 */
 }
 const OFFLINE_DIRTY_KEY='mpack-sklad-offline-dirty';
 function offlineChangesPending(){try{return localStorage.getItem(OFFLINE_DIRTY_KEY);}catch(e){return null;}}
@@ -1684,6 +1685,418 @@ async function cloudLoadRow(){
   const rows=await r.json();
   return rows.length?rows[0]:null;
 }
+/* ================= E4-DW: DVOJÍ ZÁPIS – OBLAST 1 (referenční data) =================
+   Datová vrstva dvojího zápisu dle runbooku oblasti 1 (kap. 6).
+   v65.3 PRODUKCE (oblast 1): modul je AKTIVNÍ – zápisy kolekcí oblasti 1 se
+   zrcadlí do relačních tabulek. Vypnutí (kill switch) = DB.settings.dwEnabled=false.
+   Čtení běží dál z JSON, dokud se pro kolekci nenastaví DB.settings.dwRead[kolekce]=true.
+
+   Princip: pravdou zůstává JSON v app_state. Při každé změně kolekce oblasti 1
+   se změna zrcadlí i do relační tabulky (upsert dle legacy_id, u materiálů
+   i import_key) jako přihlášený uživatel pod RLS (has_perm). UPDATE je vždy
+   chráněný podmínkou row_version = očekávaná verze; 0 ovlivněných řádků =
+   KONFLIKT – zapíše se do DB.dwConflicts a do chybového logu, nikdy se
+   nepřepisuje naslepo. Každá zrcadlová mutace píše řádek do audit_log.
+   Mazání neexistuje (grant DELETE klient nemá): smazaný kontakt firmy umí
+   odstranit jen serverový dorovnávací průchod (service_role) – klient takové
+   řádky pouze hlásí ve výsledku jako serverOps.
+   Čtení se přepíná příznakem DB.settings.dwRead[kolekce] (true = z tabulek). */
+
+/* --- MD5 (potřebné pro deterministická UUID shodná s migrací E3) --- */
+function dwMd5(input){
+  const bytes=new TextEncoder().encode(String(input));
+  const K=[];for(let i=0;i<64;i++)K[i]=Math.floor(Math.abs(Math.sin(i+1))*4294967296);
+  const S=[7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
+  let a0=0x67452301,b0=0xefcdab89,c0=0x98badcfe,d0=0x10325476;
+  const ml=bytes.length;
+  const padded=new Uint8Array(((ml+8)>>6<<6)+64);
+  padded.set(bytes);padded[ml]=0x80;
+  const bitLen=ml*8;
+  for(let i=0;i<4;i++)padded[padded.length-8+i]=(bitLen>>>(8*i))&0xff;
+  for(let i=0;i<4;i++)padded[padded.length-4+i]=(Math.floor(bitLen/4294967296)>>>(8*i))&0xff;
+  const M=new Int32Array(16);
+  for(let off=0;off<padded.length;off+=64){
+    for(let j=0;j<16;j++)M[j]=padded[off+4*j]|(padded[off+4*j+1]<<8)|(padded[off+4*j+2]<<16)|(padded[off+4*j+3]<<24);
+    let a=a0,b=b0,c=c0,d=d0;
+    for(let i=0;i<64;i++){
+      let f,g;
+      if(i<16){f=(b&c)|(~b&d);g=i;}else if(i<32){f=(d&b)|(~d&c);g=(5*i+1)%16;}
+      else if(i<48){f=b^c^d;g=(3*i+5)%16;}else{f=c^(b|~d);g=(7*i)%16;}
+      const tmp=d;d=c;c=b;
+      const x=(a+f+K[i]+M[g])|0;
+      b=(b+(((x<<S[i])|(x>>>(32-S[i])))|0))|0;a=tmp;
+    }
+    a0=(a0+a)|0;b0=(b0+b)|0;c0=(c0+c)|0;d0=(d0+d)|0;
+  }
+  let out='';
+  for(const v of [a0,b0,c0,d0])for(let i=0;i<4;i++)out+=((v>>>(8*i))&0xff).toString(16).padStart(2,'0');
+  return out;
+}
+/* Deterministické UUID záznamu – přesná replika uuid_for() z migrace E3. */
+function dwUuid(legacy){
+  legacy=String(legacy);
+  return dwMd5('mpack-e3:'+legacy).slice(0,8)+'-'+dwMd5('a'+legacy).slice(0,4)+'-4'+
+         dwMd5('b'+legacy).slice(0,3)+'-a'+dwMd5('c'+legacy).slice(0,3)+'-'+dwMd5('d'+legacy).slice(0,12);
+}
+function dwNum(v){if(v===null||v===undefined||v==='')return null;const n=Number(v);return isNaN(n)?null:n;}
+function dwNormName(s){
+  return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+}
+
+/* Kolekce oblasti 1: JSON kolekce -> tabulka + klíč identity (legacy_id). */
+const DW_COLL={
+  warehouses:{table:'warehouses',key:'code'},
+  materials:{table:'materials',key:'id'},
+  positions:{table:'storage_positions',key:'id'},
+  rackPositions:{table:'rack_positions',key:'id'},
+  rackStock:{table:'rack_stock',key:'id'},
+  customers:{table:'companies',key:'raynetId'},
+  products:{table:'products',key:'id'},
+  boms:{table:'boms',key:'id'}
+};
+const DW_ORDER=['warehouses','materials','positions','rackPositions','rackStock','customers','products','boms'];
+function dwLegacyId(coll,rec){const k=DW_COLL[coll].key;const v=rec?rec[k]:null;return v===null||v===undefined?null:String(v);}
+function dwEnabled(){if(typeof DB==='undefined'||!DB.settings)return false;return DB.settings.dwEnabled!==false;} /* v65.3: v produkci zapnuto, dokud ředitel výslovně nevypne */
+
+async function dwFetchAll(table,select){
+  const rows=[];let offset=0;const PAGE=1000;
+  while(true){
+    const r=await sb('/rest/v1/'+table+'?select='+(select||'*'),{headers:{'Range-Unit':'items','Range':offset+'-'+(offset+PAGE-1),'Prefer':'count=exact'}});
+    if(!r.ok)throw new Error('DW načtení '+table+' HTTP '+r.status);
+    const part=await r.json();rows.push.apply(rows,part);
+    const cr=r.headers.get('content-range')||'';
+    const total=parseInt((cr.split('/')[1]||''),10);
+    if(part.length<PAGE||(!isNaN(total)&&rows.length>=total))break;
+    offset+=PAGE;
+  }
+  return rows;
+}
+async function dwGetByLegacy(table,legacyId){
+  const r=await sb('/rest/v1/'+table+'?legacy_id=eq.'+encodeURIComponent(legacyId)+'&select=*');
+  if(!r.ok)throw new Error('DW dotaz '+table+' HTTP '+r.status);
+  const rows=await r.json();return rows.length?rows[0]:null;
+}
+async function dwInsertRow(table,row){
+  const r=await sb('/rest/v1/'+table,{method:'POST',headers:{'Prefer':'return=representation'},body:JSON.stringify(row)});
+  if(!r.ok)throw new Error('DW insert '+table+' HTTP '+r.status+': '+(await r.text()).slice(0,200));
+  const rows=await r.json();return rows[0];
+}
+async function dwUpdateRow(table,legacyId,patch,expectedVersion){
+  const r=await sb('/rest/v1/'+table+'?legacy_id=eq.'+encodeURIComponent(legacyId)+'&row_version=eq.'+expectedVersion,
+    {method:'PATCH',headers:{'Prefer':'return=representation'},body:JSON.stringify(patch)});
+  if(!r.ok)throw new Error('DW update '+table+' HTTP '+r.status+': '+(await r.text()).slice(0,200));
+  return await r.json(); /* [] = konflikt verze */
+}
+function dwUserEmail(){return (typeof session!=='undefined'&&session&&session.user&&session.user.email)||'';}
+async function dwAudit(coll,action,legacyId,summary,result){
+  try{
+    await sb('/rest/v1/audit_log',{method:'POST',headers:{'Prefer':'return=minimal'},body:JSON.stringify({
+      user_email:dwUserEmail(),module:'e4-dvojzapis',action:action,entity_type:DW_COLL[coll].table,
+      entity_id:String(legacyId),ident:String(legacyId),summary:summary,result:result||'ok'})});
+  }catch(e){logErr('Dvojí zápis – audit',e);}
+}
+
+/* --- Stavby řádků tabulek z JSON záznamů (produkční mapování, bez anonymizace) --- */
+function dwRowWarehouses(rec){
+  return {id:dwUuid('wh:'+rec.code),legacy_id:String(rec.code),number:String(rec.code),name:rec.name||null};
+}
+function dwRowMaterials(rec,whIdByCode){
+  return {id:dwUuid('mat:'+rec.id),legacy_id:String(rec.id),
+    warehouse_code:rec.sklad!=null?String(rec.sklad):null,
+    field_code:rec.obor!=null?String(rec.obor):null,
+    material_code:rec.sku!=null?String(rec.sku):null,
+    import_key:rec.importKey||null,ean:rec.ean!=null?rec.ean:null,
+    sku:rec.sku!=null?String(rec.sku):null,name:rec.name,note:rec.note!=null?rec.note:null,
+    unit:rec.unit||null,unit_price:dwNum(rec.price),sale_price:dwNum(rec.salePrice),
+    min_stock:dwNum(rec.minStock),
+    warehouse_id:(rec.sklad!=null?whIdByCode[String(rec.sklad)]:null)||null,
+    owner_name:rec.ownerName||null,owner_type:rec.ownerType||null,
+    track_batch:!!rec.trackBatch,track_expiry:!!rec.trackExpiry};
+}
+function dwRowPositions(rec,whIdByCode){
+  return {id:dwUuid('pos:'+rec.id),legacy_id:String(rec.id),
+    warehouse_id:(rec.warehouseCode!=null?whIdByCode[String(rec.warehouseCode)]:null)||null,
+    code:rec.code||null,place:rec.place||null,rack:rec.rack||null};
+}
+function dwRowRackPositions(rec){
+  return {id:dwUuid('rp:'+rec.id),legacy_id:String(rec.id),area:rec.area||null,
+    code:rec.code||null,place:rec.place||null,linked:false};
+}
+function dwRowRackStock(rec,rpIdByKey,matIdByName){
+  const mid=matIdByName[dwNormName(rec.material)]||null;
+  return {id:dwUuid('rs:'+rec.id),legacy_id:String(rec.id),
+    rack_position_id:rpIdByKey[String(rec.area)+'|'+String(rec.position)]||null,
+    material_id:mid,material_name_raw:rec.material||null,linked:!!mid,
+    qty:dwNum(rec.qty),qty_text:rec.qtyText||null,unit:rec.unit||null,batch:rec.batch||null,
+    expiry:rec.mhd||null,stock_date:rec.date||null,entered_by:rec.zadal||null,
+    source:rec.source||null,customer:rec.customer||null,pallets:dwNum(rec.pallets),
+    cancelled:!!rec.storno,created_at:rec.createdAt||null,created_by:rec.createdBy||null};
+}
+function dwRowCompanies(rec){
+  const role=rec.role?String(rec.role):'';
+  return {id:dwUuid('cust:'+(rec.raynetId||rec.name)),legacy_id:rec.raynetId!=null?String(rec.raynetId):null,
+    name:rec.name,ico:(rec.regNumber!=null&&String(rec.regNumber).trim()!=='')?String(rec.regNumber).trim():null,
+    dic:rec.taxNumber||null,street:rec.street||null,city:rec.city||null,zip:rec.zip||null,
+    country:rec.country||null,email:rec.email||null,phone:rec.phone||null,role:role||null,
+    state:rec.state||null,
+    is_customer:/zakaz|customer/i.test(role),is_supplier:/dodav|supplier/i.test(role),
+    raynet_id:rec.raynetId!=null?String(rec.raynetId):null};
+}
+function dwContactRow(companyRec,companyId,k,idx){
+  const nm=((k.firstName||'')+' '+(k.lastName||'')).trim();
+  return {id:dwUuid('cc:'+companyRec.raynetId+':'+idx+':'+nm+':'+(k.email==null?'None':String(k.email))),
+    legacy_id:null,company_id:companyId,first_name:k.firstName||null,last_name:k.lastName||null,
+    email:k.email||null,phone:k.phone||null};
+}
+
+/* Porovnání jen stavěných sloupců; čísla s tolerancí, jinak striktně. */
+function dwTsVal(v){if(typeof v!=='string')return null;const t=Date.parse(v);return isNaN(t)?null:t;} /* N-1: normalizace časových razítek na okamžik */
+function dwRowDiff(row,existing){
+  const diff={};let changed=false;
+  for(const k of Object.keys(row)){
+    if(k==='id')continue;
+    const a=row[k],b=existing[k];
+    let eq;
+    if(typeof a==='number'&&typeof b==='number')eq=Math.abs(a-b)<=1e-9*Math.max(1,Math.abs(a));
+    else if(a===b)eq=true;
+    else{const ta=dwTsVal(a),tb=dwTsVal(b);eq=(ta!==null&&tb!==null&&ta===tb);} /* N-1: '…Z' vs '…+00:00' = tentýž okamžik, ne rozdíl */
+    if(!eq){diff[k]=a;changed=true;}
+  }
+  return changed?diff:null;
+}
+
+/* Kontext cizích klíčů pro stavbu řádků (načítá se čerstvý pro každou kolekci). */
+async function dwCtx(coll){
+  const ctx={};
+  if(coll==='materials'||coll==='positions'){
+    const wh=await dwFetchAll('warehouses','id,number');ctx.whIdByCode={};
+    wh.forEach(w=>{ctx.whIdByCode[w.number]=w.id;});
+  }
+  if(coll==='rackStock'){
+    const rp=await dwFetchAll('rack_positions','id,area,code');ctx.rpIdByKey={};
+    rp.forEach(p=>{ctx.rpIdByKey[String(p.area)+'|'+String(p.code)]=p.id;});
+    const mats=await dwFetchAll('materials','id,name');const counts={};const byName={};
+    mats.forEach(m=>{const n=dwNormName(m.name);counts[n]=(counts[n]||0)+1;byName[n]=m.id;});
+    ctx.matIdByName={};Object.keys(byName).forEach(n=>{if(counts[n]===1)ctx.matIdByName[n]=byName[n];});
+  }
+  return ctx;
+}
+function dwBuildRow(coll,rec,ctx){
+  switch(coll){
+    case 'warehouses':return dwRowWarehouses(rec);
+    case 'materials':return dwRowMaterials(rec,ctx.whIdByCode||{});
+    case 'positions':return dwRowPositions(rec,ctx.whIdByCode||{});
+    case 'rackPositions':return dwRowRackPositions(rec);
+    case 'rackStock':return dwRowRackStock(rec,ctx.rpIdByKey||{},ctx.matIdByName||{});
+    case 'customers':return dwRowCompanies(rec);
+    case 'products':return {id:dwUuid('prod:'+rec.id),legacy_id:String(rec.id),name:rec.name,code:rec.code||null,note:rec.note||null};
+    case 'boms':return {id:dwUuid('bom:'+rec.id),legacy_id:String(rec.id),name:rec.name||null,note:rec.note||null};
+  }
+  return null;
+}
+
+/* Zrcadlení jednoho záznamu: insert / hlídaná aktualizace / konflikt. */
+async function dwMirror(coll,rec,ctx){
+  const table=DW_COLL[coll].table,legacyId=dwLegacyId(coll,rec);
+  const row=dwBuildRow(coll,rec,ctx);
+  const existing=await dwGetByLegacy(table,legacyId);
+  let action='noop',companyRow=existing;
+  if(!existing){
+    companyRow=await dwInsertRow(table,row);action='insert';
+    await dwAudit(coll,'insert',legacyId,'Dvojí zápis: založeno v '+table);
+  }else{
+    const diff=dwRowDiff(row,existing);
+    if(diff){
+      const upd=await dwUpdateRow(table,legacyId,diff,existing.row_version);
+      if(!upd.length){
+        const msg='Konflikt verzí '+table+'/'+legacyId+': záznam mezitím změnil někdo jiný; JSON změna se do tabulky NEpropsala.';
+        (DB.dwConflicts=DB.dwConflicts||[]).push({at:new Date().toISOString(),coll:coll,legacyId:legacyId,msg:msg});
+        logErr('Dvojí zápis – konflikt',new Error(msg));
+        await dwAudit(coll,'conflict',legacyId,msg,'konflikt');
+        return {action:'conflict'};
+      }
+      companyRow=upd[0];action='update';
+      await dwAudit(coll,'update',legacyId,'Dvojí zápis: aktualizováno v '+table+' (verze '+existing.row_version+' → '+upd[0].row_version+')');
+    }
+  }
+  if(coll==='customers'){
+    const extra=await dwMirrorContacts(rec,companyRow.id);
+    return {action:action,contacts:extra};
+  }
+  return {action:action};
+}
+/* Kontakty firmy: upsert dle deterministických UUID; přebytečné řádky smí
+   smazat jen serverový průchod – klient je vrací jako serverOps. */
+async function dwMirrorContacts(companyRec,companyId){
+  const r=await sb('/rest/v1/company_contacts?company_id=eq.'+companyId+'&select=*');
+  if(!r.ok)throw new Error('DW kontakty HTTP '+r.status);
+  const existing=await r.json();
+  const byId={};existing.forEach(k=>{byId[k.id]=k;});
+  const expected=(companyRec.contacts||[]).filter(k=>k&&typeof k==='object')
+    .map((k,idx)=>dwContactRow(companyRec,companyId,k,idx));
+  let inserted=0,updated=0;const serverOps=[];
+  for(const row of expected){
+    const ex=byId[row.id];
+    if(!ex){
+      await dwInsertRow('company_contacts',row);inserted++;
+      await dwAudit('customers','insert-contact',companyRec.raynetId,'Dvojí zápis: založen kontakt '+row.id);
+    }else{
+      const diff=dwRowDiff(row,ex);
+      if(diff){
+        const upd=await sb('/rest/v1/company_contacts?id=eq.'+row.id+'&row_version=eq.'+ex.row_version,
+          {method:'PATCH',headers:{'Prefer':'return=representation'},body:JSON.stringify(diff)});
+        const rows=upd.ok?await upd.json():[];
+        if(!rows.length){
+          (DB.dwConflicts=DB.dwConflicts||[]).push({at:new Date().toISOString(),coll:'customers',legacyId:String(companyRec.raynetId),msg:'Konflikt verzí kontaktu '+row.id});
+          return {inserted:inserted,updated:updated,serverOps:serverOps,conflict:true};
+        }
+        updated++;
+        await dwAudit('customers','update-contact',companyRec.raynetId,'Dvojí zápis: aktualizován kontakt '+row.id);
+      }
+    }
+    delete byId[row.id];
+  }
+  Object.keys(byId).forEach(id=>serverOps.push({op:'delete',table:'company_contacts',id:id,reason:'kontakt už v JSON firmy není – mazání smí jen serverový dorovnávací průchod'}));
+  return {inserted:inserted,updated:updated,serverOps:serverOps};
+}
+
+/* --- Synchronizace změn JSON -> tabulky (diferenční, proti stínu) --- */
+const dwShadow={};
+let dwShadowReady=false; /* v65.3: baseline stínu se zakládá jednou po načtení stavu (dwEnsureShadow) */
+function dwShadowKey(coll,rec){return dwLegacyId(coll,rec);}
+function dwInitShadow(){
+  DW_ORDER.forEach(coll=>{
+    dwShadow[coll]={};
+    (DB[coll]||[]).forEach(rec=>{const k=dwShadowKey(coll,rec);if(k!=null)dwShadow[coll][k]=JSON.stringify(rec);});
+  });
+  dwShadowReady=true;
+}
+function dwEnsureShadow(){
+  if(dwShadowReady||!dwEnabled())return;
+  if(typeof DB==='undefined'||!DB.settings)return;
+  if(typeof session==='undefined'||!session)return;
+  dwInitShadow();
+}
+async function dwSyncCollection(coll){
+  const rep={inserted:0,updated:0,noop:0,conflicts:0,removed:[],contactServerOps:[]};
+  const ctx=await dwCtx(coll);
+  const shadow=dwShadow[coll]||(dwShadow[coll]={});
+  const seen={};
+  for(const rec of (DB[coll]||[])){
+    const k=dwShadowKey(coll,rec);if(k==null)continue;seen[k]=1;
+    if(shadow[k]===JSON.stringify(rec)){rep.noop++;continue;}
+    const res=await dwMirror(coll,rec,ctx);
+    if(res.action==='insert')rep.inserted++;
+    else if(res.action==='update')rep.updated++;
+    else if(res.action==='conflict'){rep.conflicts++;continue;}
+    else rep.noop++;
+    if(res.contacts&&res.contacts.serverOps)rep.contactServerOps.push.apply(rep.contactServerOps,res.contacts.serverOps);
+    shadow[k]=JSON.stringify(rec);
+  }
+  Object.keys(shadow).forEach(k=>{if(!seen[k])rep.removed.push(k);});
+  return rep;
+}
+async function dwSyncAll(){
+  const out={};
+  for(const coll of DW_ORDER){
+    try{out[coll]=await dwSyncCollection(coll);}
+    catch(e){logErr('Dvojí zápis – '+coll,e);out[coll]={error:String(e&&e.message||e)};}
+  }
+  if((DB.dwConflicts||[]).length&&typeof save==='function'){/* konflikty se uloží s dalším save() volajícím kódem */}
+  return out;
+}
+
+/* --- Čtení: příznak dwRead[kolekce] přepíná JSON <-> tabulky --- */
+function dwJsonWarehouses(r){return {code:r.number,name:r.name};}
+function dwJsonMaterials(r){return {id:r.legacy_id,ean:r.ean,sku:r.sku,name:r.name,note:r.note,obor:r.field_code,
+  unit:r.unit,price:r.unit_price,sklad:r.warehouse_code,minStock:r.min_stock,importKey:r.import_key,
+  ownerName:r.owner_name,ownerType:r.owner_type,salePrice:r.sale_price,trackBatch:r.track_batch,trackExpiry:r.track_expiry};}
+function dwJsonPositions(r,whById){const w=whById[r.warehouse_id];return {id:r.legacy_id,warehouseCode:w?w.number:null,code:r.code,place:r.place,rack:r.rack};}
+function dwJsonRackPositions(r){return {id:r.legacy_id,area:r.area,code:r.code,place:r.place};}
+function dwJsonRackStock(r,rpById){const p=rpById[r.rack_position_id];return {id:r.legacy_id,mhd:r.expiry,qty:r.qty,
+  area:p?p.area:null,date:r.stock_date,unit:r.unit,batch:r.batch,zadal:r.entered_by,source:r.source,storno:r.cancelled,
+  pallets:r.pallets,qtyText:r.qty_text,customer:r.customer,material:r.material_name_raw,position:p?p.code:null,
+  createdAt:r.created_at,createdBy:r.created_by};}
+function dwJsonCustomers(r,contacts){return {raynetId:r.raynet_id!=null?Number(r.raynet_id):null,name:r.name,
+  regNumber:r.ico,taxNumber:r.dic,street:r.street,city:r.city,zip:r.zip,country:r.country,email:r.email,
+  phone:r.phone,role:r.role,state:r.state,
+  contacts:(contacts||[]).map(k=>({firstName:k.first_name,lastName:k.last_name,email:k.email,phone:k.phone}))};}
+async function dwLoadTables(coll){
+  const table=DW_COLL[coll].table;
+  const rows=await dwFetchAll(table,'*');
+  if(coll==='warehouses')return rows.map(dwJsonWarehouses);
+  if(coll==='materials')return rows.map(dwJsonMaterials);
+  if(coll==='rackPositions')return rows.map(dwJsonRackPositions);
+  if(coll==='products')return rows.map(r=>({id:r.legacy_id,name:r.name,code:r.code,note:r.note}));
+  if(coll==='boms')return rows.map(r=>({id:r.legacy_id,name:r.name,note:r.note}));
+  if(coll==='positions'){
+    const wh=await dwFetchAll('warehouses','id,number');const byId={};wh.forEach(w=>{byId[w.id]=w;});
+    return rows.map(r=>dwJsonPositions(r,byId));
+  }
+  if(coll==='rackStock'){
+    const rp=await dwFetchAll('rack_positions','id,area,code');const byId={};rp.forEach(p=>{byId[p.id]=p;});
+    return rows.map(r=>dwJsonRackStock(r,byId));
+  }
+  if(coll==='customers'){
+    const contacts=await dwFetchAll('company_contacts','*');
+    const byCompany={};contacts.forEach(k=>{(byCompany[k.company_id]=byCompany[k.company_id]||[]).push(k);});
+    return rows.map(r=>dwJsonCustomers(r,byCompany[r.id]||[]));
+  }
+  return rows;
+}
+async function dwRead(coll){
+  if(DB.settings&&DB.settings.dwRead&&DB.settings.dwRead[coll])return await dwLoadTables(coll);
+  return DB[coll]||[];
+}
+function dwSetRead(coll,fromTables){
+  DB.settings=DB.settings||{};DB.settings.dwRead=DB.settings.dwRead||{};
+  DB.settings.dwRead[coll]=!!fromTables;
+  if(typeof save==='function')save();
+}
+
+/* --- Dorovnávací průchod (po externích zapisovatelích: Raynet sync, ALVA import) ---
+   Porovná JSON (pravda) s tabulkami a dorovná rozdíly. onlyIds = volitelný
+   rozsah legacy_id (cílená oprava); bez něj celá kolekce. Přebytečné řádky
+   tabulek klient nemaže – vrací je jako serverOps pro serverový průchod. */
+async function dwReconcile(coll,onlyIds){
+  const table=DW_COLL[coll].table;
+  const rep={checked:0,inserted:0,updated:0,ok:0,conflicts:0,serverOps:[]};
+  const ctx=await dwCtx(coll);
+  let rows=await dwFetchAll(table,'*');
+  const only=onlyIds?new Set(onlyIds.map(String)):null;
+  if(only)rows=rows.filter(r=>only.has(String(r.legacy_id)));
+  const byLegacy={};rows.forEach(r=>{byLegacy[String(r.legacy_id)]=r;});
+  for(const rec of (DB[coll]||[])){
+    const lid=dwLegacyId(coll,rec);if(lid==null)continue;
+    if(only&&!only.has(lid))continue;
+    rep.checked++;
+    const row=dwBuildRow(coll,rec,ctx);
+    const ex=byLegacy[lid];
+    if(!ex){
+      const ins=await dwInsertRow(table,row);rep.inserted++;
+      await dwAudit(coll,'reconcile-insert',lid,'Dorovnání: doplněno do '+table);
+      if(coll==='customers'){const extra=await dwMirrorContacts(rec,ins.id);rep.serverOps.push.apply(rep.serverOps,extra.serverOps);}
+      continue;
+    }
+    const diff=dwRowDiff(row,ex);
+    if(!diff){rep.ok++;}
+    else{
+      const upd=await dwUpdateRow(table,lid,diff,ex.row_version);
+      if(!upd.length){rep.conflicts++;continue;}
+      rep.updated++;
+      await dwAudit(coll,'reconcile-update',lid,'Dorovnání: opraveno v '+table);
+    }
+    if(coll==='customers'){
+      const extra=await dwMirrorContacts(rec,ex.id);
+      rep.inserted+=0;rep.serverOps.push.apply(rep.serverOps,extra.serverOps);
+      if(extra.conflict)rep.conflicts++;
+    }
+    delete byLegacy[lid];
+  }
+  Object.keys(byLegacy).forEach(lid=>rep.serverOps.push({op:'report-extra-row',table:table,legacyId:lid,reason:'řádka v tabulce bez protějšku v JSON – posoudí serverový průchod, klient nemaže'}));
+  return rep;
+}
+/* ================= E4-DW: konec bloku dvojího zápisu ================= */
 /* ================= v31: SOUBĚŽNÁ PRÁCE – OPTIMISTICKÉ ZAMYKÁNÍ (revize stavu) =================
    Celý stav aplikace je jeden JSON dokument v tabulce app_state (řádek id=1). Každý
    uložený stav nese v kořenu metadata _rev (číslo revize, +1 při každém uložení),
@@ -3295,6 +3708,7 @@ function fillCustList(){
 function isAdminUser(){return !!(session&&session.user&&session.user.email===ADMIN_EMAIL&&accessState==='approved');}
 function render(){
   if(accessState&&accessState!=='approved'&&!offlineMode)return; /* neschválený uživatel – nic se nevykreslí (ani rozcestník) */
+  if(typeof dwEnsureShadow==='function')dwEnsureShadow(); /* v65.3 E4-DW: jednorázová baseline stínu dvojího zápisu po načtení stavu */
   updateChrome();
   try{poWhSyncAll();}catch(e){logErr('Brána výroby – kontrola potvrzení skladu',e,{user:true});} /* v28: tvrdá brána sklad → výroba – pozbytí platnosti potvrzení skladu se vyhodnocuje při každém vykreslení (živá bilance); v40 (audit B3): chyba se nesmí spolknout tiše – log + viditelný pruh */
   const scanB=document.getElementById('scanBtn'),aiB=document.getElementById('aiBtn');
