@@ -1175,6 +1175,7 @@ main td[style*="min-width"]{min-width:0!important}
 </header>
 <div id="offlineBar" style="display:none">📴 Offline režim – pracujete s daty z tohoto zařízení. Operace (příjem, výdej, spotřeba…) můžete dokončit; změny se ukládají jen v zařízení a po přihlášení se před odesláním do cloudu ověří proti aktuálním zásobám.</div>
 <div id="unsyncedBar" style="display:none">⚠️ <b>Změny se nepodařilo uložit do cloudu</b> – jsou uložené jen v tomto zařízení. Nic se samo nepřepíše: po obnovení spojení a přihlášení se vám nabídne jejich ověření a odeslání, případně rozhodnutí o konfliktu.</div>
+<div id="cacheWarnBar" style="display:none;background:#fbe3e3;color:#7a1f1f;padding:10px 14px;font-size:14px;text-align:center;border-bottom:1px solid #e0a8a8">⚠️ <b>Lokální kopie dat se do tohoto zařízení nevešla</b> – zařízení nemá dost místa pro uložení kopie dat aplikace. Pracujte prosím jen s připojením k internetu: bez připojení nemusí být offline režim dostupný a změny provedené offline by se nemusely uložit. Data v cloudu jsou v pořádku. Uvolněte prosím místo v zařízení, nebo kontaktujte správce.</div>
 <div id="errBar" style="display:none;background:#fbe3e3;color:#7a1f1f;padding:10px 14px;font-size:14px;text-align:center;border-bottom:1px solid #e0a8a8"></div>
 <div id="noticeToast" style="display:none" role="status"></div>
 <datalist id="matDatalist"></datalist>
@@ -1321,9 +1322,63 @@ function fixSettings(s){s=s||(typeof DB!=='undefined'&&DB.settings);if(!s)return
 function emptyDB(){return {settings:Object.assign({},SUPPLIER_DEFAULTS,{tolerance:5,worker:'',modules:{sklad:true,kalkulant:false,vyroba:false,office:false,kalendar:false,testovani:true,skoleni:true,connect:true}}),
  materials:[],suppliers:[],positions:[],centers:[],products:[],boms:[],orders:[],jobs:[],lots:[],receipts:[],issues:[],consumptions:[],reservations:[],dispatches:[],customers:[],audit:[],auditArchive:[],documents:[],sales:null,connect:null,seedImport:null,seedWarehouses:null,warehouses:[],rackPositions:[],rackStock:[],rackMoves:[],seedPositions:null,transfers:[],workplaces:[],machines:[],prodRecords:[],prodOrders:[],nonconformities:[],sections:[],employees:[],workLogs:[],termCalls:[],attendance:[],shiftPatterns:[],shiftPlan:[],leaveRequests:[],attClosings:[],jobClosings:[],attFixRequests:[],rolloutIssues:[],inventories:[],qmsSamples:[],complaints:[],qmsAudits:[],qmsDocs:[],sanPlan:[],sanLogs:[],swabs:[],dddLog:[],chemicals:[],prospects:[],prospectBatches:[],competitors:[],fairs:[],hunterTrips:[],hunterCosts:[],hunterSourceChecks:[],testScenarios:[],testRuns:[],testResults:[],testDefects:[],trainings:[],trainingRecords:[],seq:{order:0,job:0,receipt:0,issue:0,dispatch:0,transfer:0,inv:0,prodOrder:0,nc:0,sample:0,complaint:0,qmsAudit:0,prospectBatch:0,testRun:0,testDefect:0,hunterTrip:0,hunterCost:0,hunterSourceCheck:0}};}
 function loadCache(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.settings){const db=Object.assign(emptyDB(),d);fixSettings(db.settings);return db;}}catch(e){logErr('Načtení lokální cache',e);}return emptyDB();}
+/* v65.2 (etapa E1, můstek proti růstu stavu – riziko P0-3): lokální kopie stavu v zařízení.
+   Stav aplikace je jeden JSON (produkce 28. 12. 2026 ≈ 3,4 mil. znaků a roste hlavně
+   denními dávkami Sales Huntera); localStorage má strop ~5 MB na origin (sdílí ho
+   i testovací kopie aplikace) a zápis plné kopie do něj dosud při překročení kvóty
+   selhával POTICHU (jen logErr) – zařízení tak mohlo přijít o offline kopii i o změny
+   provedené offline, aniž to kdokoli viděl. Můstek je dočasné opatření do relační
+   migrace (etapy E3/E4), ne její náhrada:
+   – všechny zápisy lokální kopie jdou výhradně přes persistLocal();
+   – kopie do LOCAL_FULL_LIMIT znaků se ukládá PLNÁ (chování beze změny);
+   – nad limitem, nebo když plný zápis narazí na kvótu, se ukládá ZMENŠENÁ kopie:
+     bez kolekcí CACHE_TIER_B (firmy Huntera, zákazníci, historie pohybů regálů, archiv
+     auditu) – ty žijí autoritativně v cloudu; provozní jádro (materiály, šarže, pozice,
+     příjmy, výdeje, výroba…) zůstává celé, offline sklad a výroba fungují jako dosud;
+   – druh kopie eviduje CACHE_META_KEY; boot podle něj před odesláním offline změn
+     chybějící kolekce bezpečně doplní z cloudu (mergeTierB) – zmenšená kopie nesmí
+     odesláním přepsat cloud prázdnými kolekcemi;
+   – nevejde-li se ani zmenšená kopie, ukáže se trvalý varovný pruh #cacheWarnBar
+     (žádné tiché selhání); pruh zmizí až po příštím úspěšném uložení. */
+const CACHE_META_KEY='mpack-sklad-cache-meta-v652';
+const LOCAL_FULL_LIMIT=2600000;
+const CACHE_TIER_B=['prospects','customers','rackMoves','auditArchive'];
+function cacheMetaWrite(slim,fullBytes,failed){try{localStorage.setItem(CACHE_META_KEY,JSON.stringify({slim:!!slim,failed:!!failed,at:new Date().toISOString(),fullBytes:fullBytes||0}));}catch(e){}}
+function cacheMetaRead(){try{const m=JSON.parse(localStorage.getItem(CACHE_META_KEY));return (m&&typeof m==='object')?m:null;}catch(e){return null;}}
+function cacheIsSlim(){const m=cacheMetaRead();return !!(m&&m.slim);}
+function slimCacheCopy(db){const c=Object.assign({},db);for(const k of CACHE_TIER_B)c[k]=[];return c;}
+function showCacheWarn(){const b=document.getElementById('cacheWarnBar');if(b)b.style.display='block';}
+function hideCacheWarn(){const b=document.getElementById('cacheWarnBar');if(b)b.style.display='none';}
+function persistLocal(){
+  let full;
+  try{full=JSON.stringify(DB);}catch(e){logErr('Serializace stavu pro lokální kopii',e);showCacheWarn();return false;}
+  if(full.length<=LOCAL_FULL_LIMIT){
+    try{localStorage.setItem(KEY,full);cacheMetaWrite(false,full.length,false);hideCacheWarn();return true;}
+    catch(e){logErr('Lokální uložení stavu',e);} /* kvóta může být plná i pod limitem (sdílený origin) – pokračuje se zmenšenou kopií */
+  }
+  try{
+    localStorage.setItem(KEY,JSON.stringify(slimCacheCopy(DB)));
+    cacheMetaWrite(true,full.length,false);hideCacheWarn();return true;
+  }catch(e){
+    logErr('Lokální uložení zmenšené kopie stavu',e);
+    cacheMetaWrite(true,full.length,true);showCacheWarn();return false;
+  }
+}
+function mergeTierB(localDb,cloudDb){ /* doplní do (zmenšené) lokální kopie kolekce CACHE_TIER_B z cloudu; lokální záznamy, které v cloudu nejsou (vznikly offline), se přidají – nic se neztratí ani nepřepíše prázdnem */
+  if(!localDb||!cloudDb)return localDb;
+  for(const k of CACHE_TIER_B){
+    const cloudArr=Array.isArray(cloudDb[k])?cloudDb[k]:[];
+    const localArr=Array.isArray(localDb[k])?localDb[k]:[];
+    if(!localArr.length){localDb[k]=cloudArr;continue;}
+    const keyOf=x=>{if(x&&x.id!=null)return 'i:'+x.id;if(x&&x.raynetId!=null)return 'r:'+x.raynetId;return 'j:'+JSON.stringify(x);};
+    const seen=new Set(cloudArr.map(keyOf));
+    localDb[k]=cloudArr.concat(localArr.filter(x=>!seen.has(keyOf(x))));
+  }
+  return localDb;
+}
 let DB=emptyDB();
 function save(){
-  try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){logErr('Lokální uložení stavu',e);}
+  persistLocal(); /* v65.2: lokální kopie se ukládá výhradně přes můstek persistLocal */
   if(offlineMode){ /* v23 (audit A5/bod 34): offline změny se značí – po přihlášení se nabídne jejich ověření a odeslání */
     try{localStorage.setItem(OFFLINE_DIRTY_KEY,new Date().toISOString());}catch(e){logErr('Označení offline změn',e);}
     return;
@@ -1614,6 +1669,7 @@ function enterOffline(){
   document.getElementById('offlineBar').style.display='block';
   document.getElementById('userBox').innerHTML='<span>Offline režim</span><button onclick="location.reload()">Přihlásit se</button>';
   setSync('offline');render();
+  if(cacheIsSlim())showNotice('ℹ️ Offline kopie v tomto zařízení je zmenšená (šetří místo v zařízení): chybí v ní firmy Sales Huntera, zákazníci, historie pohybů regálů a archiv auditu. Všechna tato data jsou uložená v cloudu a po přihlášení se načtou. Skladové operace (materiály, šarže, příjmy, výdeje) offline fungují jako obvykle.');
 }
 async function seedCustomers(){
   if(custSeedTried)return false;custSeedTried=true;
@@ -1778,7 +1834,7 @@ async function conflictLoadNew(){
     baseRev=pc.serverRev;serverRowExists=true;
     lastUpdatedAt=pc.serverAt;lastUpdatedBy=pc.serverBy;
     localDirty=false;remoteNewer=false;hideRemoteBar();
-    try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){logErr('Lokální uložení stavu',e);}
+    persistLocal();
     setSync('saved');render();
   }else{
     await reloadFromCloud();
@@ -1830,7 +1886,7 @@ function startRevWatch(){
 }
 async function reloadFromCloud(){
   try{const row=await cloudLoadRow();
-    if(row&&row.data&&row.data.settings){DB=Object.assign(emptyDB(),row.data);fixSettings();lastUpdatedAt=row.updated_at;lastUpdatedBy=row.updated_by||'';baseRev=stateRevOf(row.data);serverRowExists=true;localDirty=false;remoteNewer=false;pendingConflict=null;hideRemoteBar();try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){logErr('Lokální uložení stavu',e);}setSync('saved');}
+    if(row&&row.data&&row.data.settings){DB=Object.assign(emptyDB(),row.data);fixSettings();lastUpdatedAt=row.updated_at;lastUpdatedBy=row.updated_by||'';baseRev=stateRevOf(row.data);serverRowExists=true;localDirty=false;remoteNewer=false;pendingConflict=null;hideRemoteBar();persistLocal();setSync('saved');}
   }catch(e){setSync('error');}
   render();
 }
@@ -1875,9 +1931,9 @@ async function boot(){
           enterOffline();return;
         }
       }else if(confirm('V zařízení jsou změny provedené OFFLINE ('+fmtDateTime(offWhen)+'). Prošly ověřením proti aktuálním zásobám v cloudu (výdeje sedí).'+(warnings.length?'\n\nUpozornění:\n'+warnings.join('\n'):'')+'\n\nOK = odeslat offline změny do cloudu (nahradí cloudový stav stavem z tohoto zařízení)\nStorno = offline změny zahodit a pokračovat cloudovými daty')){
-        DB=Object.assign(emptyDB(),localOff);fixSettings();lastUpdatedAt=row.updated_at;
+        DB=Object.assign(emptyDB(),localOff);if(cacheIsSlim())mergeTierB(DB,row.data);fixSettings();lastUpdatedAt=row.updated_at; /* v65.2: u zmenšené lokální kopie se před odesláním offline změn kolekce CACHE_TIER_B doplní z cloudu (mergeTierB), jinak by je odeslání přepsalo prázdnem */
         clearOfflineDirty();
-        try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){logErr('Lokální uložení stavu',e);}
+        persistLocal();
         document.getElementById('userBox').innerHTML=`<span>${esc(session.user&&session.user.email||'')}</span><button onclick="doLogout()">Odhlásit</button>`;
         setSync('saved');showHub();raynetMasterLoad();
         cloudSave();
@@ -1895,7 +1951,7 @@ async function boot(){
   const seededPos=await seedPositionsImport(); /* jednorázový import pozic regálů a jejich obsahu (positions-seed.json, v18) */
   const seededGar=await seedGaranceFill(); /* jednorázové doplnění garance (šarže/expirace) ze seedu do prázdných polí (v20) */
   const rackMig=rackUnitMigrate(); /* jednorázový převod množství regálů na hodnotu + jednotku (v19) */
-  try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){logErr('Lokální uložení stavu',e);}
+  persistLocal();
   document.getElementById('userBox').innerHTML=`<span>${esc(session.user&&session.user.email||'')}</span><button onclick="doLogout()">Odhlásit</button>`;
   setSync('saved');
   /* v24 (audit B6): je-li dostupný jen modul Sklad (ostatní vypnuté), jde se po přihlášení rovnou do skladu –
@@ -22232,7 +22288,7 @@ function connectPushBeforeLogout(){
     let ep='';
     try{ep=localStorage.getItem(CONNECT_PUSH_EP_KEY)||'';}catch(e){}
     if(ep&&connectPushSubDeactivate(DB,ep)){
-      try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){}
+      persistLocal();
     }
     if('serviceWorker' in navigator&&navigator.serviceWorker&&navigator.serviceWorker.ready){
       navigator.serviceWorker.ready.then(reg=>reg.pushManager.getSubscription()).then(s=>{if(s)return s.unsubscribe();}).catch(()=>{});
