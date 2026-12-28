@@ -1387,7 +1387,7 @@ function save(){
   localDirty=true; /* v31: mám rozpracované změny – cizí data mi je nikdy sama nepřepíšou */
   setSync('dirty');
   clearTimeout(saveTimer);saveTimer=setTimeout(cloudSave,800);
-  if(typeof dwEnabled==='function'&&dwEnabled()){clearTimeout(window._dwT);window._dwT=setTimeout(()=>{dwSyncAll().catch(e=>logErr('Dvojí zápis',e));},1200);} /* E4-DW hook: zrcadlení změn oblasti 1 */
+  if(typeof dwEnabled==='function'&&dwEnabled()){clearTimeout(window._dwT);window._dwT=setTimeout(()=>{dwSyncAll().catch(e=>{if(typeof dwNoteError==='function')dwNoteError('sync','',e);else logErr('Dvojí zápis',e);});},800);} /* E4-DW hook (v65.4): zrcadlení změn oblasti 1, debounce 800 ms */
 }
 const OFFLINE_DIRTY_KEY='mpack-sklad-offline-dirty';
 function offlineChangesPending(){try{return localStorage.getItem(OFFLINE_DIRTY_KEY);}catch(e){return null;}}
@@ -1689,6 +1689,13 @@ async function cloudLoadRow(){
    Datová vrstva dvojího zápisu dle runbooku oblasti 1 (kap. 6).
    v65.3 PRODUKCE (oblast 1): modul je AKTIVNÍ – zápisy kolekcí oblasti 1 se
    zrcadlí do relačních tabulek. Vypnutí (kill switch) = DB.settings.dwEnabled=false.
+   v65.4 OPRAVA (diagnostika dvojího zápisu): (1) boot dorovnání – po přihlášení
+   a načtení stavu se jednou automaticky spustí dwReconcile pro všechny kolekce
+   oblasti 1 (dwBootReconcile), takže se každá dříve přeskočená změna sama
+   dozrcadlí při příštím spuštění; stín zůstává jen diferenční optimalizací
+   pro save-hook. (2) Persistence chyb – chyba zrcadlení se zapíše do stavu
+   (DB.dwLastError) a vynutí se jeho uložení (dwNoteError), aby byla vidět
+   i mimo paměť stránky. (3) Debounce zrcadlení zkrácen 1200 → 800 ms.
    Čtení běží dál z JSON, dokud se pro kolekci nenastaví DB.settings.dwRead[kolekce]=true.
 
    Princip: pravdou zůstává JSON v app_state. Při každé změně kolekce oblasti 1
@@ -2000,9 +2007,54 @@ async function dwSyncAll(){
   const out={};
   for(const coll of DW_ORDER){
     try{out[coll]=await dwSyncCollection(coll);}
-    catch(e){logErr('Dvojí zápis – '+coll,e);out[coll]={error:String(e&&e.message||e)};}
+    catch(e){dwNoteError('sync',coll,e);out[coll]={error:String(e&&e.message||e)};}
   }
   if((DB.dwConflicts||[]).length&&typeof save==='function'){/* konflikty se uloží s dalším save() volajícím kódem */}
+  return out;
+}
+
+/* --- v65.4: persistence chyb zrcadlení ---
+   Chyba zrcadlení se zapíše do stavu (DB.dwLastError: čas, zdroj, kolekce,
+   zpráva) a vynutí se uložení stavu, aby ji viděla i denní kontrola mimo
+   paměť stránky. Proti zacyklení (save → chyba → save) se vynucené uložení
+   provede jen při změně podpisu chyby a nejvýše jednou za 10 s; samotný
+   záznam ve stavu se aktualizuje vždy. */
+let dwErrLastSig='',dwErrLastSaveAt=0;
+function dwNoteError(where,coll,e){
+  const msg=String((e&&e.message)||e||'neznámá chyba');
+  logErr('Dvojí zápis'+(coll?' – '+coll:''),e);
+  try{
+    if(typeof DB==='undefined'||!DB||!DB.settings)return;
+    DB.dwLastError={at:new Date().toISOString(),where:String(where||''),coll:String(coll||''),msg:msg.slice(0,300)};
+    const sig=String(where||'')+'|'+String(coll||'')+'|'+msg;
+    const now=Date.now();
+    if(sig!==dwErrLastSig&&now-dwErrLastSaveAt>=10000&&typeof save==='function'
+       &&typeof cloudMode!=='undefined'&&cloudMode&&!(typeof offlineMode!=='undefined'&&offlineMode)){
+      dwErrLastSig=sig;dwErrLastSaveAt=now;
+      save(); /* vynucené uložení stavu vč. dwLastError do cloudu */
+    }
+  }catch(_){}
+}
+
+/* --- v65.4: boot dorovnání ---
+   Po přihlášení a načtení stavu se právě jednou porovná JSON s tabulkami
+   (dwReconcile pro kolekce oblasti 1 v pořadí DW_ORDER) a každá dříve
+   přeskočená změna (nedoběhlý časovač, uspání aplikace, přechodná chyba)
+   se dozrcadlí. Volá se z render() vedle dwEnsureShadow(); ochranný
+   příznak dwBootStarted zajistí jediný běh za život stránky. */
+let dwBootStarted=false;
+async function dwBootReconcile(){
+  if(dwBootStarted||!dwEnabled())return null;
+  if(typeof DB==='undefined'||!DB.settings)return null;
+  if(typeof session==='undefined'||!session)return null;
+  if(typeof cloudMode!=='undefined'&&!cloudMode)return null;
+  if(typeof offlineMode!=='undefined'&&offlineMode)return null;
+  dwBootStarted=true;
+  const out={};
+  for(const coll of DW_ORDER){
+    try{out[coll]=await dwReconcile(coll);}
+    catch(e){dwNoteError('boot',coll,e);out[coll]={error:String(e&&e.message||e)};}
+  }
   return out;
 }
 
@@ -3709,6 +3761,7 @@ function isAdminUser(){return !!(session&&session.user&&session.user.email===ADM
 function render(){
   if(accessState&&accessState!=='approved'&&!offlineMode)return; /* neschválený uživatel – nic se nevykreslí (ani rozcestník) */
   if(typeof dwEnsureShadow==='function')dwEnsureShadow(); /* v65.3 E4-DW: jednorázová baseline stínu dvojího zápisu po načtení stavu */
+  if(typeof dwBootReconcile==='function')dwBootReconcile(); /* v65.4 E4-DW: boot dorovnání JSON ↔ tabulky – jednou po přihlášení a načtení stavu dozrcadlí přeskočené změny */
   updateChrome();
   try{poWhSyncAll();}catch(e){logErr('Brána výroby – kontrola potvrzení skladu',e,{user:true});} /* v28: tvrdá brána sklad → výroba – pozbytí platnosti potvrzení skladu se vyhodnocuje při každém vykreslení (živá bilance); v40 (audit B3): chyba se nesmí spolknout tiše – log + viditelný pruh */
   const scanB=document.getElementById('scanBtn'),aiB=document.getElementById('aiBtn');
