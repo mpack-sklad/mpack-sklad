@@ -9,8 +9,9 @@
 // v65.3: E4 oblast 1 – datová vrstva dvojího zápisu aktivní pro zápisy kolekcí oblasti 1; čtení dál z JSON.
 // v65.4: E4 oblast 1 – oprava dvojího zápisu (boot dorovnání + persistence chyb zrcadlení); jen index.html.
 // v65.5: E4 oblast 1 – zpracování odstranění jako deaktivace (vyžaduje schéma v65.5: sloupce is_active/deactivated_*).
+// v65.7: E4 oblast 2 – dvojí zápis rozšířen o skladové jádro (vyžaduje produkční schéma oblasti 2 nasazené před aplikací); navigace v65.6 zůstává.
 // v65.6: navigace – pevná lišta „← Zpět / ⌂ Rozcestník" v hlavičce + interní historie pohledů (jen index.html).
-const CACHE = 'mpack-sklad-v656';
+const CACHE = 'mpack-sklad-v657';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './logo-mpack.png', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

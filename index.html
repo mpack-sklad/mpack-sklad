@@ -1720,6 +1720,13 @@ async function cloudLoadRow(){
    oblasti 1 – SQL je v NASAZENI.md balíčku; bez něj vrstva v65.5 nenasazovat).
    Čtení běží dál z JSON, dokud se pro kolekci nenastaví DB.settings.dwRead[kolekce]=true.
    Při čtení z tabulek (dwLoadTables) se deaktivované řádky skrývají.
+   v65.7 (oblast 2): dvojí zápis rozšířen o skladové jádro – šarže, příjmy,
+   výdeje, spotřeby, převody, rezervace, inventury a regálové pohyby se
+   zrcadlí rozšířením E4-DW2 (blok níže; doklady jako hlavička + položky,
+   šarže jako stav, odstranění jako deaktivace; transakční RPC se pro
+   zrcadlení nepoužívá). Čtení dál běží z JSON (dwRead se pro oblast 2
+   nezapíná). Produkční schéma oblasti 2 musí být nasazené PŘED aplikací,
+   jinak vrstva hlásí chyby do dwLastError.
 
    Princip: pravdou zůstává JSON v app_state. Při každé změně kolekce oblasti 1
    se změna zrcadlí i do relační tabulky (upsert dle legacy_id, u materiálů
@@ -1787,9 +1794,17 @@ const DW_COLL={
   rackStock:{table:'rack_stock',key:'id'},
   customers:{table:'companies',key:'raynetId'},
   products:{table:'products',key:'id'},
-  boms:{table:'boms',key:'id'}
+  boms:{table:'boms',key:'id'},
+  lots:{table:'lots',key:'id'},
+  receipts:{table:'receipts',key:'id'},
+  issues:{table:'issues',key:'id'},
+  consumptions:{table:'consumptions',key:'id'},
+  transfers:{table:'transfers',key:'id'},
+  reservations:{table:'reservations',key:'id'},
+  inventories:{table:'inventories',key:'id'},
+  rackMoves:{table:'stock_movements',key:'id'}
 };
-const DW_ORDER=['warehouses','materials','positions','rackPositions','rackStock','customers','products','boms'];
+const DW_ORDER=['warehouses','materials','positions','rackPositions','rackStock','customers','products','boms','lots','receipts','issues','consumptions','transfers','reservations','inventories','rackMoves'];
 function dwLegacyId(coll,rec){const k=DW_COLL[coll].key;const v=rec?rec[k]:null;return v===null||v===undefined?null:String(v);}
 function dwEnabled(){if(typeof DB==='undefined'||!DB.settings)return false;return DB.settings.dwEnabled!==false;} /* v65.3: v produkci zapnuto, dokud ředitel výslovně nevypne */
 
@@ -1836,7 +1851,7 @@ async function dwUpdateRow(table,legacyId,patch,expectedVersion){
    = přihlášený uživatel, který zrcadlení spustil (deactivated_by); aplikace
    pro referenční data vlastní důvod storna od uživatele nesbírá, proto je
    deactivated_reason systémový text popisující cestu odstranění. */
-const DW_UUID_PREFIX={warehouses:'wh:',materials:'mat:',positions:'pos:',rackPositions:'rp:',rackStock:'rs:',customers:'cust:',products:'prod:',boms:'bom:'};
+const DW_UUID_PREFIX={warehouses:'wh:',materials:'mat:',positions:'pos:',rackPositions:'rp:',rackStock:'rs:',customers:'cust:',products:'prod:',boms:'bom:',lots:'lot:',receipts:'rec:',issues:'iss:',consumptions:'con:',transfers:'trf:',reservations:'res:',inventories:'inv:',rackMoves:'mv:'};
 function dwExpectedUuid(coll,legacyId){
   const p=DW_UUID_PREFIX[coll];if(!p||legacyId===null||legacyId===undefined)return null;
   return dwUuid(p+String(legacyId));
@@ -1996,6 +2011,12 @@ function dwBuildRow(coll,rec,ctx){
     case 'customers':return dwRowCompanies(rec);
     case 'products':return {id:dwUuid('prod:'+rec.id),legacy_id:String(rec.id),name:rec.name,code:rec.code||null,note:rec.note||null};
     case 'boms':return {id:dwUuid('bom:'+rec.id),legacy_id:String(rec.id),name:rec.name||null,note:rec.note||null};
+    case 'lots':return dw2RowLot(rec,ctx);
+    case 'receipts':return dw2RowReceipt(rec);
+    case 'issues':return dw2RowIssue(rec);
+    case 'consumptions':return dw2RowConsumption(rec);
+    case 'transfers':return dw2RowTransfer(rec);
+    case 'inventories':return dw2RowInventory(rec);
   }
   return null;
 }
@@ -2124,6 +2145,7 @@ function dwEnsureShadow(){
   dwInitShadow();
 }
 async function dwSyncCollection(coll){
+  if(typeof DW2_COLL!=='undefined'&&DW2_COLL[coll])return dwSyncCollection2(coll);
   const rep={inserted:0,updated:0,noop:0,conflicts:0,removed:[],deactivated:0,reactivated:0,contactServerOps:[]};
   const ctx=await dwCtx(coll);
   const shadow=dwShadow[coll]||(dwShadow[coll]={});
@@ -2232,6 +2254,7 @@ function dwJsonCustomers(r,contacts){return {raynetId:r.raynet_id!=null?Number(r
   phone:r.phone,role:r.role,state:r.state,
   contacts:(contacts||[]).map(k=>({firstName:k.first_name,lastName:k.last_name,email:k.email,phone:k.phone}))};}
 async function dwLoadTables(coll){
+  if(typeof DW2_COLL!=='undefined'&&DW2_COLL[coll])return dwLoadTables2(coll);
   const table=DW_COLL[coll].table;
   /* v65.5: čtení z tabulek skrývá deaktivované řádky (is_active=false) –
      chovají se, jako by v JSON nebyly. Dorovnání a kontext cizích klíčů
@@ -2275,6 +2298,7 @@ function dwSetRead(coll,fromTables){
    Záznam zpracovaný v tomto průchodu (vč. konfliktu) se z přebytků vždy
    vyjme, aby nikdy nemohl být omylem deaktivován, když v JSON existuje. */
 async function dwReconcile(coll,onlyIds){
+  if(typeof DW2_COLL!=='undefined'&&DW2_COLL[coll])return dwReconcile2(coll,onlyIds);
   const table=DW_COLL[coll].table;
   const rep={checked:0,inserted:0,updated:0,ok:0,conflicts:0,deactivated:0,reactivated:0,alreadyInactive:0,serverOps:[]};
   const ctx=await dwCtx(coll);
@@ -2337,6 +2361,561 @@ async function dwReconcile(coll,onlyIds){
   }
   return rep;
 }
+/* ================= E4-DW2: DVOJÍ ZÁPIS – OBLAST 2 (skladové jádro) =================
+   Rozšíření vrstvy E4-DW (oblast 1) o skladové jádro, připravené v rámci
+   přípravy oblasti 2 etapy E4 (28. 12. 2026). v65.7 PRODUKCE (oblast 2):
+   rozšíření je AKTIVNÍ spolu s oblastí 1 – vyžaduje produkční schéma oblasti 2
+   (13 tabulek + delta + RPC v2 + seed číslování; nasazeno před aplikací).
+   Principy zůstávají z oblasti 1: pravdou je JSON, tabulky jsou stín;
+   UPDATE vždy hlídá row_version (0 řádků = konflikt, nikdy slepý přepis);
+   každá mutace píše audit_log; fyzické mazání neexistuje – odstranění
+   z JSON se zrcadlí deaktivací (is_active=false), vyžaduje delta schéma
+   oblasti 2 (schema-oblast2-delta.sql). Rozšíření se napojuje na generické
+   funkce vrstvy (dwMirror, dwDeactivate, dwReactivate, dwRowDiff, dwAudit)
+   přes směrování na začátku dwSyncCollection / dwReconcile / dwLoadTables.
+
+   Rozdíly proti oblasti 1 (z povahy dat):
+   * Doklady (příjmy/výdeje/spotřeby/převody/inventury) se zrcadlí jako
+     hlavička + položky; položky mají deterministická UUID odvozená stejně
+     jako v migraci E3 ('ri:'/'ii:'/'ci:'/'ti:'/'ini:' + id dokladu + pořadí
+     / klíč řádku) a vlastní legacy_id ve tvaru '<id dokladu>:<pořadí>'.
+     Aktualizace položek se hlídají podle id + row_version (položky z E3
+     mají legacy_id NULL, proto se nehledají podle legacy_id).
+   * Šarže: množství je STAV, ne operace – výdeje/spotřeby/převody už
+     množství v JSON upravily, vrstva jen přenáší výsledný stav šarže.
+     Transakční RPC (receive_stock/issue_stock) se pro zrcadlení NEPOUŽÍVÁ:
+     přehrání operace by zásobu odečetlo podruhé. RPC je cesta pro dobu
+     po přepnutí čtení/zápisu (kroky f–g runbooku), ne pro stínový zápis.
+   * Šarže, která v JSON zmizí, ale v tabulce má qty > 0, se NEdeaktivuje –
+     hlásí se jako serverOps (zásoba nesmí tiše zmizet z relačního světa).
+   * QC stav šarže: chybějící qcStatus v JSON znamená dle aplikace
+     'schvaleno' (šarže přijaté před QMS nejsou zamčené) – builder proto
+     mapuje chybějící/neznámý stav na 'schvaleno', ne na databázové 'ceka'.
+   * Rezervace aplikace jsou na úrovni zakázka+materiál (bez šarže):
+     zrcadlí se do reservations s material_id + job_legacy_id, lot_id NULL.
+     Uvolnění (množství 0 nebo odstranění záznamu) = status 'uvolnena',
+     řádek zůstává. RPC rezervace (lot_id vyplněno, legacy_id NULL) vrstva
+     nikdy nemění – v dorovnání se přeskočí (počítají se jako cizí).
+   * Pohyby z regálové historie (rackMoves) se zrcadlí jen vkládáním do
+     append-only stock_movements (typ 'regal-*', množství kladné – směr
+     nese typ, konvence migrace E3). Pozdější storno příznak v JSON se
+     hlásí jako serverOps (účetní kniha se nepřepisuje). Záznamy bez
+     číselného množství (slovní množství z historie) se přeskočí a hlásí.
+   * Doklady vytvořené přes RPC (legacy_id NULL) vrstva nikdy nedeaktivuje
+     ani nepřepisuje – nejsou její (stejná pojistka jako cizí řádky v obl. 1).
+   * Pořadí synchronizace je závazné (DW_ORDER): šarže před doklady –
+     položky příjmů/výdejů a řádky inventur odkazují na šarže cizím klíčem.
+     Chyba jednoho záznamu kolekci nezastaví: zapíše se do reportu a do
+     DB.dwLastError a záznam se dozrcadlí při dalším syncu / boot dorovnání.
+*/
+const DW2_COLL={lots:1,receipts:1,issues:1,consumptions:1,transfers:1,reservations:1,inventories:1,rackMoves:1};
+const DW2_CHILD={
+  receiptItems:{table:'receipt_items',audit:'receipts'},
+  issueItems:{table:'issue_items',audit:'issues'},
+  consumptionItems:{table:'consumption_items',audit:'consumptions'},
+  transferItems:{table:'transfer_items',audit:'transfers'},
+  inventoryItems:{table:'inventory_items',audit:'inventories'}
+};
+const DW2_DOCS={
+  receipts:{child:'receiptItems',fk:'receipt_id',items:dw2ReceiptItems},
+  issues:{child:'issueItems',fk:'issue_id',items:dw2IssueItems},
+  consumptions:{child:'consumptionItems',fk:'consumption_id',items:dw2ConsumptionItems},
+  transfers:{child:'transferItems',fk:'transfer_id',items:dw2TransferItems},
+  inventories:{child:'inventoryItems',fk:'inventory_id',items:dw2InventoryItems}
+};
+async function dwCtx2(){
+  const a=await dwCtx('materials'); /* whIdByCode */
+  const b=await dwCtx('rackStock'); /* rpIdByKey + matIdByName */
+  return Object.assign({},a,b);
+}
+function dw2Ts(v){ /* datum/čas z JSON -> ISO pro timestamptz */
+  if(!v)return null;
+  const s=String(v);
+  if(/^\d{4}-\d{2}-\d{2}$/.test(s))return s+'T00:00:00.000Z';
+  return s;
+}
+const DW2_QC=['ceka','schvaleno','karantena','zamitnuto'];
+function dw2Qc(rec){return DW2_QC.indexOf(rec.qcStatus)>=0?rec.qcStatus:'schvaleno';} /* chybějící = schvaleno (pravidlo aplikace) */
+function dw2RowLot(rec,ctx){
+  const m=(DB.materials||[]).find(x=>x.id===rec.materialId);
+  const whMap=(ctx&&ctx.whIdByCode)||{};
+  return {
+    id:dwUuid('lot:'+rec.id),legacy_id:String(rec.id),
+    material_id:rec.materialId?dwUuid('mat:'+rec.materialId):null,
+    warehouse_id:(m&&m.sklad!==null&&m.sklad!==undefined&&whMap[String(m.sklad)])||null,
+    position_id:rec.positionId?dwUuid('pos:'+rec.positionId):null,
+    batch:rec.batch||null,
+    expiry:rec.expiry||null,
+    qty:dwNum(rec.qty),
+    unit_price:dwNum(rec.price),
+    qc_status:dw2Qc(rec),
+    blocked_reason:rec.blocked?(rec.blockReason||'blokováno'):null,
+    blocked:!!rec.blocked,
+    blocked_by:rec.blockedBy||null,
+    blocked_at:dw2Ts(rec.blockedAt),
+    receipt_id:rec.receiptId?dwUuid('rec:'+rec.receiptId):null,
+    receipt_number:rec.receiptNumber||null,
+    place:rec.place||null,
+    expiry_month_only:!!rec.expiryMonthOnly,
+    is_finished:!!rec.finishedProduct,
+    created_at:dw2Ts(rec.created)
+  };
+}
+function dw2RowReceipt(rec){
+  return {
+    id:dwUuid('rec:'+rec.id),legacy_id:String(rec.id),
+    number:rec.number||null,
+    status:rec.status||null,
+    step:(rec.step===null||rec.step===undefined)?null:String(rec.step),
+    supplier_legacy_id:rec.supplierId||null,
+    dl_number:rec.dlNumber||null,
+    dl_missing:!!rec.dlMissing,
+    dl_missing_reason:rec.dlMissingReason||null,
+    dl_file_name:rec.dlFileName||null,
+    dl_file_path:rec.dlFilePath||null,
+    dl_file_type:rec.dlFileType||null,
+    import_tag:rec.importTag||null,
+    finished_at:dw2Ts(rec.finished),
+    created_at:dw2Ts(rec.created)
+  };
+}
+function dw2RowIssue(rec){
+  return {
+    id:dwUuid('iss:'+rec.id),legacy_id:String(rec.id),
+    number:rec.number||null,
+    job_legacy_id:rec.jobId||null,
+    purpose:rec.purpose||null,
+    center_legacy_id:rec.centerId||null,
+    issued_by:rec.by||null,
+    issued_to:rec.to||null,
+    doc_date:rec.date||null,
+    note:rec.note||null
+  };
+}
+function dw2RowConsumption(rec){
+  return {
+    id:dwUuid('con:'+rec.id),legacy_id:String(rec.id),
+    job_legacy_id:rec.jobId||null,
+    type:rec.type||null,
+    reason:rec.reason||null,
+    expl:rec.expl||null,
+    recorded_by:rec.by||null,
+    approval_status:rec.approvalStatus||null,
+    approved_by:rec.approvedBy||null,
+    approved_at:dw2Ts(rec.approvedAt),
+    doc_date:rec.date||null
+  };
+}
+function dw2RowTransfer(rec){
+  return {
+    id:dwUuid('trf:'+rec.id),legacy_id:String(rec.id),
+    number:rec.number||null,
+    type:rec.type||null,
+    reason:rec.reason||null,
+    note:rec.reason||null,
+    doc_date:rec.date||null,
+    from_place:rec.fromPlace||null,
+    to_place:rec.toPlace||null,
+    from_wh_text:rec.fromWh||null,
+    to_wh_text:rec.toWh||null,
+    sent_by:rec.sentBy||null,
+    received_by:rec.receivedBy||null
+  };
+}
+function dw2RowInventory(rec){
+  return {
+    id:dwUuid('inv:'+rec.id),legacy_id:String(rec.id),
+    number:rec.code||null,
+    status:rec.status||null,
+    doc_date:rec.date||null,
+    counter_name:rec.counter||null,
+    filter_desc:rec.filterDesc||null,
+    started_at:dw2Ts(rec.createdAt)
+  };
+}
+/* Položky dokladů */
+function dw2ReceiptItems(rec){
+  const lots=(DB.lots||[]).filter(l=>l.receiptId===rec.id);
+  return (rec.items||[]).map((it,idx)=>{
+    const cands=lots.filter(l=>l.materialId===it.materialId&&Number(l.qty)===Number(it.qty));
+    const exact=cands.filter(l=>String(l.batch||'')===String(it.batch||''));
+    const lot=exact.length===1?exact[0]:(cands.length===1?cands[0]:null);
+    return {
+      id:dwUuid('ri:'+rec.id+':'+idx+':'+it.materialId),
+      legacy_id:rec.id+':'+idx+':'+it.materialId,
+      receipt_id:dwUuid('rec:'+rec.id),
+      material_id:it.materialId?dwUuid('mat:'+it.materialId):null,
+      lot_id:lot?dwUuid('lot:'+lot.id):null,
+      qty:dwNum(it.qty),
+      batch:(it.batch||(lot?lot.batch:'')||null),
+      expiry:it.expiry||null,
+      unit_price:dwNum(it.price),
+      position_id:it.positionId?dwUuid('pos:'+it.positionId):null
+    };
+  });
+}
+function dw2IssueItems(rec){
+  return [{
+    id:dwUuid('ii:'+rec.id), legacy_id:String(rec.id), issue_id:dwUuid('iss:'+rec.id),
+    lot_id:rec.lotId?dwUuid('lot:'+rec.lotId):null,
+    material_id:rec.materialId?dwUuid('mat:'+rec.materialId):null,
+    qty:dwNum(rec.qty)
+  }];
+}
+function dw2ConsumptionItems(rec){
+  return [{
+    id:dwUuid('ci:'+rec.id), legacy_id:String(rec.id), consumption_id:dwUuid('con:'+rec.id),
+    lot_id:null, /* spotřeba je materiálová, ne šaržová; vratka cílí šarži posledního výdeje – JSON ji neukládá */
+    material_id:rec.materialId?dwUuid('mat:'+rec.materialId):null,
+    qty:dwNum(rec.qty)
+  }];
+}
+function dw2TransferItems(rec){
+  return (rec.lines||[]).map((ln,idx)=>({
+    id:dwUuid('ti:'+rec.id+':'+idx), legacy_id:rec.id+':'+idx, transfer_id:dwUuid('trf:'+rec.id),
+    material_id:ln.materialId?dwUuid('mat:'+ln.materialId):null,
+    qty:dwNum(ln.qty),
+    batch:ln.batch||null,
+    from_position:ln.fromPos||null,
+    to_position:ln.toPos||null
+  }));
+}
+function dw2InventoryItems(rec){
+  return (rec.rows||[]).map(rw=>({
+    id:dwUuid('ini:'+rec.id+':'+rw.key), legacy_id:rec.id+':'+rw.key, inventory_id:dwUuid('inv:'+rec.id),
+    lot_id:rw.lotId?dwUuid('lot:'+rw.lotId):null,
+    material_id:rw.materialId?dwUuid('mat:'+rw.materialId):null,
+    expected_qty:dwNum(rw.qty),
+    counted_qty:(rw.countedQty===null||rw.countedQty===undefined)?null:dwNum(rw.countedQty),
+    diff_qty:(rw.countedQty===null||rw.countedQty===undefined)?null:(Number(rw.countedQty)-Number(rw.qty)),
+    counted:!!rw.counted, labeled:!!rw.labeled, disposal:!!rw.disposal,
+    disposal_note:rw.disposalNote||null, note:rw.note||null
+  }));
+}
+/* Hlídaný PATCH položky podle id + row_version (položky z E3 mají legacy_id NULL). */
+async function dw2PatchById(table,id,patch,expectedVersion){
+  const r=await sb('/rest/v1/'+table+'?id=eq.'+id+'&row_version=eq.'+expectedVersion,
+    {method:'PATCH',headers:{'Prefer':'return=representation'},body:JSON.stringify(patch)});
+  if(!r.ok)throw new Error('DW2 update '+table+' HTTP '+r.status+': '+(await r.text()).slice(0,200));
+  return await r.json(); /* [] = konflikt verze */
+}
+async function dw2DeactivateRow(table,auditColl,row,source){
+  const reason=source==='reconcile'
+    ? 'Dorovnání: záznam v JSON chybí – deaktivováno dvojím zápisem (oblast 2).'
+    : 'Záznam byl odstraněn v aplikaci (JSON) – deaktivováno dvojím zápisem (oblast 2).';
+  const patch={is_active:false,deactivated_at:new Date().toISOString(),deactivated_by:dwUserEmail()||null,deactivated_reason:reason};
+  const upd=await dw2PatchById(table,row.id,patch,row.row_version);
+  if(!upd.length){
+    const msg='Konflikt verzí při deaktivaci '+table+'/'+row.id+': záznam mezitím změnil někdo jiný; deaktivace se NEprovedla.';
+    (DB.dwConflicts=DB.dwConflicts||[]).push({at:new Date().toISOString(),coll:auditColl,legacyId:String(row.legacy_id||row.id),msg:msg});
+    logErr('Dvojí zápis – konflikt deaktivace položky',new Error(msg));
+    await dwAudit(auditColl,'conflict',String(row.legacy_id||row.id),msg,'konflikt');
+    return false;
+  }
+  await dwAudit(auditColl,source==='reconcile'?'reconcile-deactivate':'deactivate',String(row.legacy_id||row.id),
+    'Dvojí zápis: deaktivováno v '+table+' (záznam v JSON chybí; řádek zůstává zachován)',undefined,reason);
+  return true;
+}
+async function dw2ChildSync(childColl,expectedRows,parentId,source){
+  const spec=DW2_CHILD[childColl];const table=spec.table;
+  const fkCol=Object.keys(DW2_DOCS).reduce((acc,k)=>DW2_DOCS[k].child===childColl?DW2_DOCS[k].fk:acc,null);
+  const out={inserted:0,updated:0,reactivated:0,deactivated:0,conflicts:0};
+  const r=await sb('/rest/v1/'+table+'?'+fkCol+'=eq.'+parentId+'&select=*');
+  if(!r.ok)throw new Error('DW2 načtení položek '+table+' HTTP '+r.status);
+  const existing=await r.json();
+  const seen={};
+  for(const row of expectedRows){
+    seen[row.id]=1;
+    let ex=existing.find(x=>x.id===row.id)||null;
+    if(!ex&&row.legacy_id)ex=existing.find(x=>x.legacy_id===row.legacy_id)||null;
+    if(!ex){
+      await dwInsertRow(table,row);out.inserted++;
+      await dwAudit(spec.audit,'insert',String(row.legacy_id),'Dvojí zápis: položka založena v '+table);
+      continue;
+    }
+    let cur=ex;
+    if(cur.is_active===false){
+      const patch={is_active:true,deactivated_at:null,deactivated_by:null,deactivated_reason:null};
+      const upd=await dw2PatchById(table,cur.id,patch,cur.row_version);
+      if(!upd.length){out.conflicts++;continue;}
+      cur=upd[0];out.reactivated++;
+      await dwAudit(spec.audit,'reactivate',String(row.legacy_id),'Dvojí zápis: položka znovu aktivována v '+table);
+    }
+    const diff=dwRowDiff(row,cur);
+    if(diff){
+      const upd=await dw2PatchById(table,cur.id,diff,cur.row_version);
+      if(!upd.length){out.conflicts++;continue;}
+      out.updated++;
+      await dwAudit(spec.audit,'update',String(row.legacy_id),'Dvojí zápis: položka aktualizována v '+table);
+    }
+  }
+  for(const ex of existing){
+    if(seen[ex.id]||ex.is_active===false)continue;
+    const ok=await dw2DeactivateRow(table,spec.audit,ex,source);
+    if(ok)out.deactivated++;else out.conflicts++;
+  }
+  return out;
+}
+async function dw2MirrorAny(coll,rec,ctx,source){
+  if(coll==='reservations')return dw2MirrorReservation(rec);
+  if(coll==='rackMoves')return dw2MirrorMove(rec,ctx);
+  const head=await dwMirror(coll,rec,ctx);
+  const out={action:head.action,reactivated:head.reactivated};
+  const spec=DW2_DOCS[coll];
+  if(spec&&head.action!=='conflict'){
+    const parentId=dwExpectedUuid(coll,dwLegacyId(coll,rec));
+    out.children=await dw2ChildSync(spec.child,spec.items(rec),parentId,source||'sync');
+  }
+  return out;
+}
+function dw2Count(rep,r){
+  if(!r)return;
+  if(r.action==='insert')rep.inserted++;
+  else if(r.action==='update')rep.updated++;
+  else if(r.action==='conflict')rep.conflicts++;
+  else if(r.action==='serverop')rep.serverOps.push(r.detail||{});
+  else if(r.action!=='reactivate'&&r.action!=='deactivate')rep.noop=(rep.noop||0)+1;
+  if(r.action==='deactivate')rep.deactivated++;
+  if(r.reactivated)rep.reactivated++;
+  if(r.children){rep.inserted+=r.children.inserted;rep.updated+=r.children.updated;rep.reactivated+=r.children.reactivated;rep.deactivated+=r.children.deactivated;rep.conflicts+=r.children.conflicts;}
+}
+async function dw2MirrorReservation(rec){
+  const legacy=String(rec.id);
+  const existing=await dwGetByLegacy('reservations',legacy);
+  const qty=Number(rec.qty||0);
+  if(!existing){
+    if(!(qty>0))return{action:'skip'};
+    const row={id:dwUuid('res:'+legacy),legacy_id:legacy,job_legacy_id:rec.jobId||null,
+      material_id:rec.materialId?dwUuid('mat:'+rec.materialId):null,qty:qty,status:'aktivni'};
+    await dwInsertRow('reservations',row);
+    await dwAudit('reservations','insert',legacy,'Dvojí zápis: rezervace založena v reservations');
+    return{action:'insert'};
+  }
+  if(qty>0){
+    const row={id:existing.id,legacy_id:legacy,job_legacy_id:rec.jobId||null,
+      material_id:rec.materialId?dwUuid('mat:'+rec.materialId):null,qty:qty,status:'aktivni'};
+    const diff=dwRowDiff(row,existing);
+    if(!diff)return{action:'noop'};
+    const upd=await dwUpdateRow('reservations',legacy,diff,existing.row_version);
+    if(!upd.length){
+      const msg='Konflikt verzí reservations/'+legacy+': záznam mezitím změnil někdo jiný; JSON změna se NEpropsala.';
+      (DB.dwConflicts=DB.dwConflicts||[]).push({at:new Date().toISOString(),coll:'reservations',legacyId:legacy,msg:msg});
+      logErr('Dvojí zápis – konflikt rezervace',new Error(msg));
+      await dwAudit('reservations','conflict',legacy,msg,'konflikt');
+      return{action:'conflict'};
+    }
+    await dwAudit('reservations','update',legacy,'Dvojí zápis: rezervace aktualizována v reservations');
+    return{action:'update'};
+  }
+  /* qty 0 = uvolnění: řádek zůstává, jen se uzavře (CHECK qty > 0 proto drží poslední kladné množství) */
+  if(existing.status==='aktivni'){
+    const upd=await dwUpdateRow('reservations',legacy,{status:'uvolnena'},existing.row_version);
+    if(!upd.length)return{action:'conflict'};
+    await dwAudit('reservations','release',legacy,'Dvojí zápis: rezervace uvolněna (množství v JSON kleslo na 0)');
+    return{action:'update'};
+  }
+  return{action:'noop'};
+}
+async function dw2ReleaseReservationRow(row,source){
+  const legacy=String(row.legacy_id);
+  const upd=await dwUpdateRow('reservations',legacy,{status:'uvolnena'},row.row_version);
+  if(!upd.length)return false;
+  await dwAudit('reservations',source==='reconcile'?'reconcile-release':'release',legacy,'Dvojí zápis: rezervace uvolněna (záznam v JSON chybí)');
+  return true;
+}
+async function dw2MirrorMove(rec,ctx){
+  const legacy=String(rec.id);
+  const existing=await dwGetByLegacy('stock_movements',legacy);
+  if(existing){
+    const wasStorno=String(existing.note||'').indexOf('storno')>=0;
+    if(!!rec.storno!==wasStorno)return{action:'serverop',detail:{op:'rackmove-storno-flag',legacy_id:legacy,reason:'storno příznak pohybu se v JSON změnil po zrcadlení – append-only kniha se nepřepisuje, posoudí serverový průchod'}};
+    return{action:'noop'};
+  }
+  const qty=dwNum(rec.qty);
+  if(qty===null)return{action:'serverop',detail:{op:'rackmove-bez-ciselneho-mnozstvi',legacy_id:legacy,qtyText:rec.qtyText||'',reason:'pohyb má jen slovní množství – do účetní knihy pohybů ho nelze zapsat (mezera zdroje z E3)'}};
+  const row={id:dwUuid('mv:'+legacy),legacy_id:legacy,
+    material_id:(rec.material&&ctx&&ctx.matIdByName)?(ctx.matIdByName[dwNormName(rec.material)]||null):null,
+    qty_delta:qty,type:'regal-'+(rec.type||''),doc_type:'rackMove',
+    legacy_material_name:rec.material||null,legacy_position:rec.position||null,
+    created_at:dw2Ts(rec.date),created_by:rec.zadal||null,note:rec.storno?'storno':null};
+  await dwInsertRow('stock_movements',row);
+  await dwAudit('rackMoves','insert',legacy,'Dvojí zápis: pohyb založen ve stock_movements');
+  return{action:'insert'};
+}
+/* Odstranění záznamu z JSON – pravidla oblasti 2. Vrací se přes rep počty. */
+async function dw2HandleRemoved(coll,key,row,rep,source){
+  if(coll==='lots'){
+    if(Number(row.qty||0)>0){rep.serverOps.push({op:'lot-missing-with-stock',legacy_id:key,qty:row.qty,reason:'šarže v JSON chybí, ale v tabulce má kladnou zásobu – klient ji NEdeaktivuje, posoudí serverový průchod'});return;}
+    const ok=await dwDeactivate(coll,row,source);
+    if(ok)rep.deactivated++;else rep.conflicts++;
+    return;
+  }
+  if(coll==='reservations'){
+    if(row.status==='aktivni'){
+      const ok=await dw2ReleaseReservationRow(row,source);
+      if(ok)rep.updated++;else rep.conflicts++;
+    }
+    return;
+  }
+  if(coll==='rackMoves'){rep.serverOps.push({op:'rackmove-removed-in-json',legacy_id:key,reason:'pohyb v JSON chybí – append-only kniha se klientem nemění, posoudí serverový průchod'});return;}
+  const ok=await dwDeactivate(coll,row,source);
+  if(ok)rep.deactivated++;else rep.conflicts++;
+  const spec=DW2_DOCS[coll];
+  if(spec&&ok){
+    const table=DW2_CHILD[spec.child].table;
+    const r=await sb('/rest/v1/'+table+'?'+spec.fk+'=eq.'+row.id+'&select=*');
+    if(r.ok){
+      const kids=await r.json();
+      for(const kid of kids){
+        if(kid.is_active===false)continue;
+        const kok=await dw2DeactivateRow(table,coll,kid,source);
+        if(kok)rep.deactivated++;else rep.conflicts++;
+      }
+    }
+  }
+}
+async function dwSyncCollection2(coll){
+  const rep={inserted:0,updated:0,noop:0,conflicts:0,removed:[],deactivated:0,reactivated:0,serverOps:[],errors:[]};
+  const ctx=await dwCtx2();
+  const shadow=dwShadow[coll]||(dwShadow[coll]={});
+  const seen={};
+  for(const rec of (DB[coll]||[])){
+    const k=dwShadowKey(coll,rec);if(k==null)continue;seen[k]=1;
+    if(shadow[k]===JSON.stringify(rec)){rep.noop++;continue;}
+    let res=null;
+    try{res=await dw2MirrorAny(coll,rec,ctx,'sync');}
+    catch(e){rep.errors.push(k+': '+(e&&e.message||e));dwNoteError('sync2',coll,e);continue;}
+    if(res.action==='conflict'){rep.conflicts++;if(res.children)rep.conflicts+=res.children.conflicts;continue;}
+    dw2Count(rep,res);
+    shadow[k]=JSON.stringify(rec);
+  }
+  for(const k of Object.keys(shadow)){
+    if(seen[k])continue;
+    rep.removed.push(k);
+    let row=null;
+    try{row=await dwGetByLegacy(DW_COLL[coll].table,k);}
+    catch(e){rep.errors.push(k+': '+(e&&e.message||e));continue;}
+    if(!row){delete shadow[k];continue;}
+    if(coll!=='reservations'&&coll!=='rackMoves'&&row.is_active===false){delete shadow[k];rep.deactivated++;continue;}
+    const before={c:rep.conflicts,d:rep.deactivated,u:rep.updated,s:rep.serverOps.length};
+    try{await dw2HandleRemoved(coll,k,row,rep,'sync');}
+    catch(e){rep.errors.push(k+': '+(e&&e.message||e));dwNoteError('sync2-removed',coll,e);continue;}
+    if(rep.conflicts===before.c)delete shadow[k];
+  }
+  return rep;
+}
+async function dwReconcile2(coll,onlyIds){
+  const table=DW_COLL[coll].table;
+  const rep={checked:0,inserted:0,updated:0,ok:0,conflicts:0,deactivated:0,reactivated:0,alreadyInactive:0,foreign:0,serverOps:[]};
+  const ctx=await dwCtx2();
+  const only=onlyIds?new Set(onlyIds.map(String)):null;
+  if(coll==='rackMoves'||coll==='reservations'){
+    for(const rec of (DB[coll]||[])){
+      const lid=dwLegacyId(coll,rec);if(lid==null)continue;
+      if(only&&!only.has(lid))continue;
+      rep.checked++;
+      const r=await dw2MirrorAny(coll,rec,ctx,'reconcile');
+      if(r.action==='insert')rep.inserted++;else if(r.action==='update')rep.updated++;
+      else if(r.action==='conflict')rep.conflicts++;else if(r.action==='serverop')rep.serverOps.push(r.detail||{});
+      else rep.ok++;
+    }
+    if(coll==='reservations'){
+      const rows=await dwFetchAll(table,'*');
+      const jsonKeys=new Set((DB[coll]||[]).map(r=>dwLegacyId(coll,r)));
+      for(const row of rows){
+        if(row.legacy_id===null||row.legacy_id===undefined)continue; /* RPC rezervace – nedotýkat se */
+        if(only&&!only.has(String(row.legacy_id)))continue;
+        if(jsonKeys.has(String(row.legacy_id)))continue;
+        if(row.status==='aktivni')await dw2HandleRemoved(coll,String(row.legacy_id),row,rep,'reconcile');
+      }
+    }
+    return rep;
+  }
+  let rows=await dwFetchAll(table,'*');
+  if(only)rows=rows.filter(r=>only.has(String(r.legacy_id)));
+  const byLegacy={};rows.forEach(r=>{if(r.legacy_id!==null&&r.legacy_id!==undefined)byLegacy[String(r.legacy_id)]=r;});
+  for(const rec of (DB[coll]||[])){
+    const lid=dwLegacyId(coll,rec);if(lid==null)continue;
+    if(only&&!only.has(lid))continue;
+    rep.checked++;
+    const row=dwBuildRow(coll,rec,ctx);
+    const ex=byLegacy[lid];
+    if(!ex){
+      const ins=await dwInsertRow(table,row);rep.inserted++;
+      await dwAudit(coll,'reconcile-insert',lid,'Dorovnání: doplněno do '+table);
+      const spec=DW2_DOCS[coll];
+      if(spec){const ch=await dw2ChildSync(spec.child,spec.items(rec),ins.id,'reconcile');rep.inserted+=ch.inserted;rep.updated+=ch.updated;rep.reactivated+=ch.reactivated;rep.deactivated+=ch.deactivated;rep.conflicts+=ch.conflicts;}
+      continue;
+    }
+    let cur=ex;
+    if(cur.is_active===false){
+      const re=await dwReactivate(coll,cur,'reconcile');
+      if(!re){rep.conflicts++;delete byLegacy[lid];continue;}
+      cur=re;rep.reactivated++;
+    }
+    const diff=dwRowDiff(row,cur);
+    if(!diff){rep.ok++;}
+    else{
+      const upd=await dwUpdateRow(table,lid,diff,cur.row_version);
+      if(!upd.length){rep.conflicts++;delete byLegacy[lid];continue;}
+      rep.updated++;
+      await dwAudit(coll,'reconcile-update',lid,'Dorovnání: opraveno v '+table);
+    }
+    const spec=DW2_DOCS[coll];
+    if(spec){const ch=await dw2ChildSync(spec.child,spec.items(rec),cur.id,'reconcile');rep.inserted+=ch.inserted;rep.updated+=ch.updated;rep.reactivated+=ch.reactivated;rep.deactivated+=ch.deactivated;rep.conflicts+=ch.conflicts;}
+    delete byLegacy[lid];
+  }
+  for(const lid of Object.keys(byLegacy)){
+    const exRow=byLegacy[lid];
+    if(exRow.is_active===false){rep.alreadyInactive++;continue;}
+    if(dwIsProvenRow(coll,exRow)){
+      await dw2HandleRemoved(coll,lid,exRow,rep,'reconcile');
+    }else{
+      rep.foreign++;
+      rep.serverOps.push({op:'report-extra-row',table:table,legacyId:lid,reason:'řádka v tabulce bez protějšku v JSON a bez deterministického UUID zrcadlení – klient ji nedeaktivuje, posoudí serverový průchod'});
+    }
+  }
+  return rep;
+}
+/* Čtení z tabulek (krok f) – převod řádků zpět do tvaru JSON aplikace */
+function dwJson2Lot(row,matsLegacy,posLegacy,recLegacy){
+  return {id:row.legacy_id,materialId:matsLegacy[row.material_id]||null,
+    batch:row.batch||'',expiry:row.expiry||'',expiryMonthOnly:!!row.expiry_month_only,
+    positionId:posLegacy[row.position_id]||'',place:row.place||'',
+    qty:Number(row.qty),price:row.unit_price===null?null:Number(row.unit_price),
+    receiptId:recLegacy[row.receipt_id]||null,receiptNumber:row.receipt_number||'',
+    qcStatus:row.qc_status,blocked:!!row.blocked,blockReason:row.blocked_reason||'',
+    blockedBy:row.blocked_by||'',blockedAt:row.blocked_at||'',
+    finishedProduct:!!row.is_finished,created:row.created_at||''};
+}
+async function dwLoadTables2(coll){
+  const mats=await dwFetchAll('materials','id,legacy_id');const matsLegacy={};mats.forEach(m=>{matsLegacy[m.id]=m.legacy_id;});
+  const poss=await dwFetchAll('storage_positions','id,legacy_id');const posLegacy={};poss.forEach(p=>{posLegacy[p.id]=p.legacy_id;});
+  const recsAll=await dwFetchAll('receipts','id,legacy_id');const recLegacy={};recsAll.forEach(r=>{recLegacy[r.id]=r.legacy_id;});
+  if(coll==='lots'){
+    const rows=(await dwFetchAll('lots','*')).filter(r=>r.is_active!==false);
+    return rows.map(r=>dwJson2Lot(r,matsLegacy,posLegacy,recLegacy));
+  }
+  if(coll==='receipts'){
+    const rows=(await dwFetchAll('receipts','*')).filter(r=>r.is_active!==false);
+    const items=(await dwFetchAll('receipt_items','*')).filter(r=>r.is_active!==false);
+    const byRec={};items.forEach(it=>{(byRec[it.receipt_id]=byRec[it.receipt_id]||[]).push(it);});
+    return rows.map(r=>({id:r.legacy_id,number:r.number||'',status:r.status||'',step:r.step===null||r.step===undefined?null:(isNaN(Number(r.step))?r.step:Number(r.step)),
+      supplierId:r.supplier_legacy_id||'',dlNumber:r.dl_number||'',dlMissing:!!r.dl_missing,dlMissingReason:r.dl_missing_reason||'',
+      dlFileName:r.dl_file_name||'',dlFilePath:r.dl_file_path||'',dlFileType:r.dl_file_type||'',importTag:r.import_tag||'',
+      created:r.created_at||'',finished:r.finished_at||'',
+      items:(byRec[r.id]||[]).map(it=>({materialId:matsLegacy[it.material_id]||null,qty:Number(it.qty),batch:it.batch||'',expiry:it.expiry||'',
+        price:it.unit_price===null?null:Number(it.unit_price),positionId:posLegacy[it.position_id]||'',position:''}))}));
+  }
+  if(coll==='reservations'){
+    const rows=await dwFetchAll('reservations','*');
+    return rows.filter(r=>r.legacy_id&&r.status==='aktivni').map(r=>({id:r.legacy_id,jobId:r.job_legacy_id||'',materialId:matsLegacy[r.material_id]||null,qty:Number(r.qty)}));
+  }
+  return null;
+}
+/* ================= E4-DW2: konec rozšíření oblasti 2 ================= */
+
+
 /* ================= E4-DW: konec bloku dvojího zápisu ================= */
 /* ================= v31: SOUBĚŽNÁ PRÁCE – OPTIMISTICKÉ ZAMYKÁNÍ (revize stavu) =================
    Celý stav aplikace je jeden JSON dokument v tabulce app_state (řádek id=1). Každý
