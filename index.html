@@ -1696,7 +1696,13 @@ async function cloudLoadRow(){
    pro save-hook. (2) Persistence chyb – chyba zrcadlení se zapíše do stavu
    (DB.dwLastError) a vynutí se jeho uložení (dwNoteError), aby byla vidět
    i mimo paměť stránky. (3) Debounce zrcadlení zkrácen 1200 → 800 ms.
+   v65.5 OPRAVA (zpracování odstranění): sync i dorovnání nově přenášejí
+   i odstranění záznamů z JSON – jako deaktivaci řádků v tabulkách (viz
+   odstavec o mazání výše). Podmínkou je schéma v65.5 (sloupce is_active /
+   deactivated_at / deactivated_by / deactivated_reason na 11 tabulkách
+   oblasti 1 – SQL je v NASAZENI.md balíčku; bez něj vrstva v65.5 nenasazovat).
    Čtení běží dál z JSON, dokud se pro kolekci nenastaví DB.settings.dwRead[kolekce]=true.
+   Při čtení z tabulek (dwLoadTables) se deaktivované řádky skrývají.
 
    Princip: pravdou zůstává JSON v app_state. Při každé změně kolekce oblasti 1
    se změna zrcadlí i do relační tabulky (upsert dle legacy_id, u materiálů
@@ -1704,9 +1710,14 @@ async function cloudLoadRow(){
    chráněný podmínkou row_version = očekávaná verze; 0 ovlivněných řádků =
    KONFLIKT – zapíše se do DB.dwConflicts a do chybového logu, nikdy se
    nepřepisuje naslepo. Každá zrcadlová mutace píše řádek do audit_log.
-   Mazání neexistuje (grant DELETE klient nemá): smazaný kontakt firmy umí
-   odstranit jen serverový dorovnávací průchod (service_role) – klient takové
-   řádky pouze hlásí ve výsledku jako serverOps.
+   Mazání jako fyzické odstranění neexistuje (grant DELETE klient nemá):
+   do v65.4 se odstranění záznamu z JSON do tabulek vůbec nepřenášelo (řádek
+   zůstal aktivní, bez auditu a bez chyby). v65.5 ho přenáší jako DEAKTIVACI
+   řádku (is_active=false + deactivated_at/by/reason, audit 'deactivate' /
+   'reconcile-deactivate') – řádek zůstává dohledatelný a návrat záznamu do
+   JSON ho znovu aktivuje (dwDeactivate/dwReactivate). Deaktivovat smí vrstva
+   jen prokazatelně vlastní řádky (důkaz: klíč ve stínu u syncu, shoda
+   deterministického UUID u dorovnání) – cizí řádky dál hlásí jako serverOps.
    Čtení se přepíná příznakem DB.settings.dwRead[kolekce] (true = z tabulek). */
 
 /* --- MD5 (potřebné pro deterministická UUID shodná s migrací E3) --- */
@@ -1794,12 +1805,82 @@ async function dwUpdateRow(table,legacyId,patch,expectedVersion){
   if(!r.ok)throw new Error('DW update '+table+' HTTP '+r.status+': '+(await r.text()).slice(0,200));
   return await r.json(); /* [] = konflikt verze */
 }
+/* --- v65.5: deaktivace místo mazání ---
+   Odstranění záznamu v aplikaci (JSON) se do tabulek přenáší jako DEAKTIVACE
+   (is_active=false + deactivated_at/by/reason), nikdy jako fyzické smazání –
+   grant DELETE klient dál nemá a řádek zůstává dohledatelný včetně auditu.
+   Deaktivovat smí vrstva jen řádek, který prokazatelně patří do JSON sady
+   kolekce: u diferenčního syncu je důkazem přítomnost klíče ve stínu
+   (baseline vznikl z načteného JSON a sync do něj zapisuje jen záznamy,
+   které v JSON viděl), u dorovnání shoda id řádku s deterministickým UUID
+   záznamu (dwUuid z legacy_id – taková id zakládá jen zrcadlení a migrace
+   E3; cizí řádek s náhodným UUID se nedeaktivuje, dál se hlásí serverOps).
+   Návrat záznamu do JSON řádek znovu aktivuje (reaktivace). Autor deaktivace
+   = přihlášený uživatel, který zrcadlení spustil (deactivated_by); aplikace
+   pro referenční data vlastní důvod storna od uživatele nesbírá, proto je
+   deactivated_reason systémový text popisující cestu odstranění. */
+const DW_UUID_PREFIX={warehouses:'wh:',materials:'mat:',positions:'pos:',rackPositions:'rp:',rackStock:'rs:',customers:'cust:',products:'prod:',boms:'bom:'};
+function dwExpectedUuid(coll,legacyId){
+  const p=DW_UUID_PREFIX[coll];if(!p||legacyId===null||legacyId===undefined)return null;
+  return dwUuid(p+String(legacyId));
+}
+function dwIsProvenRow(coll,row){
+  if(!row||row.legacy_id===null||row.legacy_id===undefined)return false;
+  const exp=dwExpectedUuid(coll,String(row.legacy_id));
+  return !!exp&&row.id===exp;
+}
+/* Důkaz příslušnosti kontaktu k JSON sadě firmy: jeho deterministické UUID
+   (dwContactRow) jde přepočítat z polí řádku pro nějakou pozici idx. */
+function dwIsProvenContact(companyRec,row){
+  const nm=((row.first_name||'')+' '+(row.last_name||'')).trim();
+  const em=row.email==null?'None':String(row.email);
+  for(let idx=0;idx<100;idx++){
+    if(dwUuid('cc:'+companyRec.raynetId+':'+idx+':'+nm+':'+em)===row.id)return true;
+  }
+  return false;
+}
+/* Hlídaná deaktivace jednoho řádku (podmínka row_version; 0 řádků = konflikt,
+   žádný přepis naslepo). source: 'sync' | 'reconcile'. Vrací true/false. */
+async function dwDeactivate(coll,existing,source){
+  const table=DW_COLL[coll].table,legacyId=String(existing.legacy_id);
+  const reason=source==='reconcile'
+    ? 'Dorovnání: záznam v JSON chybí – deaktivováno dvojím zápisem (v65.5).'
+    : 'Záznam byl odstraněn v aplikaci (JSON) – deaktivováno dvojím zápisem (v65.5).';
+  const patch={is_active:false,deactivated_at:new Date().toISOString(),deactivated_by:dwUserEmail()||null,deactivated_reason:reason};
+  const upd=await dwUpdateRow(table,legacyId,patch,existing.row_version);
+  if(!upd.length){
+    const msg='Konflikt verzí při deaktivaci '+table+'/'+legacyId+': záznam mezitím změnil někdo jiný; deaktivace se NEprovedla.';
+    (DB.dwConflicts=DB.dwConflicts||[]).push({at:new Date().toISOString(),coll:coll,legacyId:legacyId,msg:msg});
+    logErr('Dvojí zápis – konflikt deaktivace',new Error(msg));
+    await dwAudit(coll,'conflict',legacyId,msg,'konflikt');
+    return false;
+  }
+  await dwAudit(coll,source==='reconcile'?'reconcile-deactivate':'deactivate',legacyId,
+    'Dvojí zápis: deaktivováno v '+table+' (záznam v JSON chybí; řádek zůstává zachován)',undefined,reason);
+  return true;
+}
+/* Hlídaná reaktivace řádku, který se vrátil do JSON. Vrací nový řádek nebo null (konflikt). */
+async function dwReactivate(coll,existing,source){
+  const table=DW_COLL[coll].table,legacyId=String(existing.legacy_id);
+  const patch={is_active:true,deactivated_at:null,deactivated_by:null,deactivated_reason:null};
+  const upd=await dwUpdateRow(table,legacyId,patch,existing.row_version);
+  if(!upd.length){
+    const msg='Konflikt verzí při reaktivaci '+table+'/'+legacyId+': záznam mezitím změnil někdo jiný; reaktivace se NEprovedla.';
+    (DB.dwConflicts=DB.dwConflicts||[]).push({at:new Date().toISOString(),coll:coll,legacyId:legacyId,msg:msg});
+    logErr('Dvojí zápis – konflikt reaktivace',new Error(msg));
+    await dwAudit(coll,'conflict',legacyId,msg,'konflikt');
+    return null;
+  }
+  await dwAudit(coll,source==='reconcile'?'reconcile-reactivate':'reactivate',legacyId,
+    'Dvojí zápis: znovu aktivováno v '+table+' (záznam se vrátil do JSON)');
+  return upd[0];
+}
 function dwUserEmail(){return (typeof session!=='undefined'&&session&&session.user&&session.user.email)||'';}
-async function dwAudit(coll,action,legacyId,summary,result){
+async function dwAudit(coll,action,legacyId,summary,result,reason){
   try{
     await sb('/rest/v1/audit_log',{method:'POST',headers:{'Prefer':'return=minimal'},body:JSON.stringify({
       user_email:dwUserEmail(),module:'e4-dvojzapis',action:action,entity_type:DW_COLL[coll].table,
-      entity_id:String(legacyId),ident:String(legacyId),summary:summary,result:result||'ok'})});
+      entity_id:String(legacyId),ident:String(legacyId),summary:summary,result:result||'ok',reason:reason||null})});
   }catch(e){logErr('Dvojí zápis – audit',e);}
 }
 
@@ -1902,19 +1983,26 @@ function dwBuildRow(coll,rec,ctx){
   return null;
 }
 
-/* Zrcadlení jednoho záznamu: insert / hlídaná aktualizace / konflikt. */
+/* Zrcadlení jednoho záznamu: insert / reaktivace / hlídaná aktualizace / konflikt. */
 async function dwMirror(coll,rec,ctx){
   const table=DW_COLL[coll].table,legacyId=dwLegacyId(coll,rec);
   const row=dwBuildRow(coll,rec,ctx);
   const existing=await dwGetByLegacy(table,legacyId);
-  let action='noop',companyRow=existing;
+  let action='noop',companyRow=existing,reactivated=false;
   if(!existing){
     companyRow=await dwInsertRow(table,row);action='insert';
     await dwAudit(coll,'insert',legacyId,'Dvojí zápis: založeno v '+table);
   }else{
-    const diff=dwRowDiff(row,existing);
+    let cur=existing;
+    if(cur.is_active===false){
+      /* v65.5: záznam se vrátil do JSON, řádek je deaktivovaný – reaktivace */
+      const re=await dwReactivate(coll,cur,'sync');
+      if(!re)return {action:'conflict'};
+      cur=re;companyRow=re;reactivated=true;action='reactivate';
+    }
+    const diff=dwRowDiff(row,cur);
     if(diff){
-      const upd=await dwUpdateRow(table,legacyId,diff,existing.row_version);
+      const upd=await dwUpdateRow(table,legacyId,diff,cur.row_version);
       if(!upd.length){
         const msg='Konflikt verzí '+table+'/'+legacyId+': záznam mezitím změnil někdo jiný; JSON změna se do tabulky NEpropsala.';
         (DB.dwConflicts=DB.dwConflicts||[]).push({at:new Date().toISOString(),coll:coll,legacyId:legacyId,msg:msg});
@@ -1923,17 +2011,20 @@ async function dwMirror(coll,rec,ctx){
         return {action:'conflict'};
       }
       companyRow=upd[0];action='update';
-      await dwAudit(coll,'update',legacyId,'Dvojí zápis: aktualizováno v '+table+' (verze '+existing.row_version+' → '+upd[0].row_version+')');
+      await dwAudit(coll,'update',legacyId,'Dvojí zápis: aktualizováno v '+table+' (verze '+cur.row_version+' → '+upd[0].row_version+')');
     }
   }
   if(coll==='customers'){
     const extra=await dwMirrorContacts(rec,companyRow.id);
-    return {action:action,contacts:extra};
+    return {action:action,reactivated:reactivated,contacts:extra};
   }
-  return {action:action};
+  return {action:action,reactivated:reactivated};
 }
-/* Kontakty firmy: upsert dle deterministických UUID; přebytečné řádky smí
-   smazat jen serverový průchod – klient je vrací jako serverOps. */
+/* Kontakty firmy: upsert dle deterministických UUID. v65.5: kontakt, který
+   z JSON firmy zmizel, se DEAKTIVUJE (jen když je prokazatelně vlastní –
+   jeho UUID jde přepočítat z polí řádku, dwIsProvenContact); cizí kontakt
+   klient nedeaktivuje a dál ho hlásí jako serverOps. Kontakt, který se do
+   JSON vrátil, se reaktivuje. Fyzicky se nemaže nic. */
 async function dwMirrorContacts(companyRec,companyId){
   const r=await sb('/rest/v1/company_contacts?company_id=eq.'+companyId+'&select=*');
   if(!r.ok)throw new Error('DW kontakty HTTP '+r.status);
@@ -1941,13 +2032,25 @@ async function dwMirrorContacts(companyRec,companyId){
   const byId={};existing.forEach(k=>{byId[k.id]=k;});
   const expected=(companyRec.contacts||[]).filter(k=>k&&typeof k==='object')
     .map((k,idx)=>dwContactRow(companyRec,companyId,k,idx));
-  let inserted=0,updated=0;const serverOps=[];
+  let inserted=0,updated=0,deactivated=0,reactivated=0;const serverOps=[];
   for(const row of expected){
-    const ex=byId[row.id];
+    let ex=byId[row.id];
     if(!ex){
       await dwInsertRow('company_contacts',row);inserted++;
       await dwAudit('customers','insert-contact',companyRec.raynetId,'Dvojí zápis: založen kontakt '+row.id);
     }else{
+      if(ex.is_active===false){
+        /* v65.5: kontakt se vrátil do JSON firmy – reaktivace místo nového řádku */
+        const up=await sb('/rest/v1/company_contacts?id=eq.'+row.id+'&row_version=eq.'+ex.row_version,
+          {method:'PATCH',headers:{'Prefer':'return=representation'},body:JSON.stringify({is_active:true,deactivated_at:null,deactivated_by:null,deactivated_reason:null})});
+        const rows=up.ok?await up.json():[];
+        if(!rows.length){
+          (DB.dwConflicts=DB.dwConflicts||[]).push({at:new Date().toISOString(),coll:'customers',legacyId:String(companyRec.raynetId),msg:'Konflikt verzí při reaktivaci kontaktu '+row.id});
+          return {inserted:inserted,updated:updated,deactivated:deactivated,reactivated:reactivated,serverOps:serverOps,conflict:true};
+        }
+        ex=rows[0];reactivated++;
+        await dwAudit('customers','reactivate-contact',companyRec.raynetId,'Dvojí zápis: znovu aktivován kontakt '+row.id+' (vrátil se do JSON firmy)');
+      }
       const diff=dwRowDiff(row,ex);
       if(diff){
         const upd=await sb('/rest/v1/company_contacts?id=eq.'+row.id+'&row_version=eq.'+ex.row_version,
@@ -1955,7 +2058,7 @@ async function dwMirrorContacts(companyRec,companyId){
         const rows=upd.ok?await upd.json():[];
         if(!rows.length){
           (DB.dwConflicts=DB.dwConflicts||[]).push({at:new Date().toISOString(),coll:'customers',legacyId:String(companyRec.raynetId),msg:'Konflikt verzí kontaktu '+row.id});
-          return {inserted:inserted,updated:updated,serverOps:serverOps,conflict:true};
+          return {inserted:inserted,updated:updated,deactivated:deactivated,reactivated:reactivated,serverOps:serverOps,conflict:true};
         }
         updated++;
         await dwAudit('customers','update-contact',companyRec.raynetId,'Dvojí zápis: aktualizován kontakt '+row.id);
@@ -1963,8 +2066,27 @@ async function dwMirrorContacts(companyRec,companyId){
     }
     delete byId[row.id];
   }
-  Object.keys(byId).forEach(id=>serverOps.push({op:'delete',table:'company_contacts',id:id,reason:'kontakt už v JSON firmy není – mazání smí jen serverový dorovnávací průchod'}));
-  return {inserted:inserted,updated:updated,serverOps:serverOps};
+  /* Kontakty, které v JSON firmy už nejsou: prokazatelně vlastní se
+     deaktivují, ostatní se hlásí serveru; už deaktivované se přeskakují. */
+  for(const id of Object.keys(byId)){
+    const exRow=byId[id];
+    if(exRow.is_active===false)continue;
+    if(!dwIsProvenContact(companyRec,exRow)){
+      serverOps.push({op:'delete',table:'company_contacts',id:id,reason:'kontakt už v JSON firmy není a jeho UUID nesedí s deterministickým tvarem zrcadlení – klient ho nedeaktivuje, posoudí serverový průchod'});
+      continue;
+    }
+    const reason='Kontakt byl odebrán z JSON firmy – deaktivováno dvojím zápisem (v65.5).';
+    const up=await sb('/rest/v1/company_contacts?id=eq.'+id+'&row_version=eq.'+exRow.row_version,
+      {method:'PATCH',headers:{'Prefer':'return=representation'},body:JSON.stringify({is_active:false,deactivated_at:new Date().toISOString(),deactivated_by:dwUserEmail()||null,deactivated_reason:reason})});
+    const rows=up.ok?await up.json():[];
+    if(rows.length){
+      deactivated++;
+      await dwAudit('customers','deactivate-contact',companyRec.raynetId,'Dvojí zápis: deaktivován kontakt '+id+' (v JSON firmy už není; řádek zůstává zachován)',undefined,reason);
+    }else{
+      serverOps.push({op:'deactivate-contact-conflict',table:'company_contacts',id:id,reason:'konflikt verzí při deaktivaci kontaktu – vyřeší další průchod dvojího zápisu'});
+    }
+  }
+  return {inserted:inserted,updated:updated,deactivated:deactivated,reactivated:reactivated,serverOps:serverOps};
 }
 
 /* --- Synchronizace změn JSON -> tabulky (diferenční, proti stínu) --- */
@@ -1985,7 +2107,7 @@ function dwEnsureShadow(){
   dwInitShadow();
 }
 async function dwSyncCollection(coll){
-  const rep={inserted:0,updated:0,noop:0,conflicts:0,removed:[],contactServerOps:[]};
+  const rep={inserted:0,updated:0,noop:0,conflicts:0,removed:[],deactivated:0,reactivated:0,contactServerOps:[]};
   const ctx=await dwCtx(coll);
   const shadow=dwShadow[coll]||(dwShadow[coll]={});
   const seen={};
@@ -1996,11 +2118,30 @@ async function dwSyncCollection(coll){
     if(res.action==='insert')rep.inserted++;
     else if(res.action==='update')rep.updated++;
     else if(res.action==='conflict'){rep.conflicts++;continue;}
-    else rep.noop++;
+    else if(res.action!=='reactivate')rep.noop++;
+    if(res.reactivated)rep.reactivated++;
     if(res.contacts&&res.contacts.serverOps)rep.contactServerOps.push.apply(rep.contactServerOps,res.contacts.serverOps);
+    if(res.contacts&&res.contacts.deactivated)rep.deactivated+=res.contacts.deactivated;
+    if(res.contacts&&res.contacts.reactivated)rep.reactivated+=res.contacts.reactivated;
     shadow[k]=JSON.stringify(rec);
   }
-  Object.keys(shadow).forEach(k=>{if(!seen[k])rep.removed.push(k);});
+  /* v65.5: klíče, které jsou ve stínu, ale v JSON už nejsou = záznam byl
+     v aplikaci odstraněn. Důkaz příslušnosti ke JSON sadě je samotný stín
+     (baseline vznikl z načteného JSON; sync do něj zapisuje jen záznamy,
+     které v JSON viděl) – řádek v tabulce se proto DEAKTIVUJE, nikdy nemaže.
+     Po úspěšné deaktivaci (nebo když řádek v tabulce není / už je
+     deaktivovaný) se klíč ze stínu odstraní, aby se zpracování neopakovalo;
+     při konfliktu verzí klíč zůstává a deaktivaci zopakuje další sync. */
+  for(const k of Object.keys(shadow)){
+    if(seen[k])continue;
+    rep.removed.push(k);
+    const row=await dwGetByLegacy(DW_COLL[coll].table,k);
+    if(!row){delete shadow[k];continue;} /* nikdy se nezrcadlil – není co deaktivovat */
+    if(row.is_active===false){delete shadow[k];rep.deactivated++;continue;} /* už deaktivováno dříve */
+    const ok=await dwDeactivate(coll,row,'sync');
+    if(ok){delete shadow[k];rep.deactivated++;}
+    else rep.conflicts++;
+  }
   return rep;
 }
 async function dwSyncAll(){
@@ -2075,7 +2216,10 @@ function dwJsonCustomers(r,contacts){return {raynetId:r.raynet_id!=null?Number(r
   contacts:(contacts||[]).map(k=>({firstName:k.first_name,lastName:k.last_name,email:k.email,phone:k.phone}))};}
 async function dwLoadTables(coll){
   const table=DW_COLL[coll].table;
-  const rows=await dwFetchAll(table,'*');
+  /* v65.5: čtení z tabulek skrývá deaktivované řádky (is_active=false) –
+     chovají se, jako by v JSON nebyly. Dorovnání a kontext cizích klíčů
+     dál čtou přes dwFetchAll bez filtru, jinak by reaktivace nebyla možná. */
+  const rows=(await dwFetchAll(table,'*')).filter(r=>r.is_active!==false);
   if(coll==='warehouses')return rows.map(dwJsonWarehouses);
   if(coll==='materials')return rows.map(dwJsonMaterials);
   if(coll==='rackPositions')return rows.map(dwJsonRackPositions);
@@ -2090,7 +2234,7 @@ async function dwLoadTables(coll){
     return rows.map(r=>dwJsonRackStock(r,byId));
   }
   if(coll==='customers'){
-    const contacts=await dwFetchAll('company_contacts','*');
+    const contacts=(await dwFetchAll('company_contacts','*')).filter(k=>k.is_active!==false);
     const byCompany={};contacts.forEach(k=>{(byCompany[k.company_id]=byCompany[k.company_id]||[]).push(k);});
     return rows.map(r=>dwJsonCustomers(r,byCompany[r.id]||[]));
   }
@@ -2108,11 +2252,14 @@ function dwSetRead(coll,fromTables){
 
 /* --- Dorovnávací průchod (po externích zapisovatelích: Raynet sync, ALVA import) ---
    Porovná JSON (pravda) s tabulkami a dorovná rozdíly. onlyIds = volitelný
-   rozsah legacy_id (cílená oprava); bez něj celá kolekce. Přebytečné řádky
-   tabulek klient nemaže – vrací je jako serverOps pro serverový průchod. */
+   rozsah legacy_id (cílená oprava); bez něj celá kolekce. v65.5: přebytečné
+   řádky tabulek se nedeaktivují paušálně – jen prokazatelně vlastní
+   (deterministické UUID) se deaktivují, cizí se dál hlásí jako serverOps.
+   Záznam zpracovaný v tomto průchodu (vč. konfliktu) se z přebytků vždy
+   vyjme, aby nikdy nemohl být omylem deaktivován, když v JSON existuje. */
 async function dwReconcile(coll,onlyIds){
   const table=DW_COLL[coll].table;
-  const rep={checked:0,inserted:0,updated:0,ok:0,conflicts:0,serverOps:[]};
+  const rep={checked:0,inserted:0,updated:0,ok:0,conflicts:0,deactivated:0,reactivated:0,alreadyInactive:0,serverOps:[]};
   const ctx=await dwCtx(coll);
   let rows=await dwFetchAll(table,'*');
   const only=onlyIds?new Set(onlyIds.map(String)):null;
@@ -2127,25 +2274,50 @@ async function dwReconcile(coll,onlyIds){
     if(!ex){
       const ins=await dwInsertRow(table,row);rep.inserted++;
       await dwAudit(coll,'reconcile-insert',lid,'Dorovnání: doplněno do '+table);
-      if(coll==='customers'){const extra=await dwMirrorContacts(rec,ins.id);rep.serverOps.push.apply(rep.serverOps,extra.serverOps);}
+      if(coll==='customers'){const extra=await dwMirrorContacts(rec,ins.id);rep.serverOps.push.apply(rep.serverOps,extra.serverOps);if(extra.deactivated)rep.deactivated+=extra.deactivated;if(extra.reactivated)rep.reactivated+=extra.reactivated;}
       continue;
     }
-    const diff=dwRowDiff(row,ex);
+    let cur=ex;
+    if(cur.is_active===false){
+      /* v65.5: záznam je v JSON, ale řádek je deaktivovaný – reaktivace */
+      const re=await dwReactivate(coll,cur,'reconcile');
+      if(!re){rep.conflicts++;delete byLegacy[lid];continue;}
+      cur=re;rep.reactivated++;
+    }
+    const diff=dwRowDiff(row,cur);
     if(!diff){rep.ok++;}
     else{
-      const upd=await dwUpdateRow(table,lid,diff,ex.row_version);
-      if(!upd.length){rep.conflicts++;continue;}
+      const upd=await dwUpdateRow(table,lid,diff,cur.row_version);
+      if(!upd.length){rep.conflicts++;delete byLegacy[lid];continue;}
       rep.updated++;
       await dwAudit(coll,'reconcile-update',lid,'Dorovnání: opraveno v '+table);
     }
     if(coll==='customers'){
-      const extra=await dwMirrorContacts(rec,ex.id);
-      rep.inserted+=0;rep.serverOps.push.apply(rep.serverOps,extra.serverOps);
+      const extra=await dwMirrorContacts(rec,cur.id);
+      rep.serverOps.push.apply(rep.serverOps,extra.serverOps);
+      if(extra.deactivated)rep.deactivated+=extra.deactivated;
+      if(extra.reactivated)rep.reactivated+=extra.reactivated;
       if(extra.conflict)rep.conflicts++;
     }
     delete byLegacy[lid];
   }
-  Object.keys(byLegacy).forEach(lid=>rep.serverOps.push({op:'report-extra-row',table:table,legacyId:lid,reason:'řádka v tabulce bez protějšku v JSON – posoudí serverový průchod, klient nemaže'}));
+  /* v65.5: řádky v tabulce bez protějšku v JSON. Deaktivuje se jen řádek,
+     který prokazatelně vznikl zrcadlením nebo migrací E3 (deterministické
+     UUID sedí s legacy_id) – takový řádek do JSON sady patřil a jeho absence
+     v JSON znamená odstranění v aplikaci (včetně přeskočeného smazání
+     z minulé relace, které dorovnává právě boot průchod). Cizí řádek
+     (náhodné UUID, ruční zápis do DB) se nedeaktivuje – dál se hlásí jako
+     serverOps. Už deaktivované řádky se jen započítají. */
+  for(const lid of Object.keys(byLegacy)){
+    const exRow=byLegacy[lid];
+    if(exRow.is_active===false){rep.alreadyInactive++;continue;}
+    if(dwIsProvenRow(coll,exRow)){
+      const ok=await dwDeactivate(coll,exRow,'reconcile');
+      if(ok)rep.deactivated++;else rep.conflicts++;
+    }else{
+      rep.serverOps.push({op:'report-extra-row',table:table,legacyId:lid,reason:'řádka v tabulce bez protějšku v JSON a bez deterministického UUID zrcadlení – klient ji nedeaktivuje, posoudí serverový průchod'});
+    }
+  }
   return rep;
 }
 /* ================= E4-DW: konec bloku dvojího zápisu ================= */

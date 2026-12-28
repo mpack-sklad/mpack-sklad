@@ -8,7 +8,8 @@
 // v65: HUNTER BUSINESS INTELLIGENCE žije v index.html; zde se mění jen název cache.
 // v65.3: E4 oblast 1 – datová vrstva dvojího zápisu aktivní pro zápisy kolekcí oblasti 1; čtení dál z JSON.
 // v65.4: E4 oblast 1 – oprava dvojího zápisu (boot dorovnání + persistence chyb zrcadlení); jen index.html.
-const CACHE = 'mpack-sklad-v654';
+// v65.5: E4 oblast 1 – zpracování odstranění jako deaktivace (vyžaduje schéma v65.5: sloupce is_active/deactivated_*).
+const CACHE = 'mpack-sklad-v655';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './logo-mpack.png', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
