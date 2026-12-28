@@ -1084,6 +1084,21 @@ main td[style*="min-width"]{min-width:0!important}
 .hbiEst{background:#fff7e6;border:1px solid #f0d9a8;border-radius:10px;padding:8px 12px;margin:6px 0}
 @media (max-width:700px){.hbiMap{grid-template-columns:repeat(4,1fr)}}
 </style>
+<style id="v656style">
+/* ===== v65.6: pevná navigační lišta „← Zpět / ⌂ Rozcestník" =====
+   Lišta je poslední řádek hlavičky aplikace: na mobilu je hlavička position:sticky
+   (drží nahoře i po odscrollování), na PC je součástí pevné kostry stránky
+   (roluje jen <main>), takže je lišta trvale viditelná a dosažitelná na každé
+   obrazovce kromě rozcestníku, kde ji skrývá navBarSync(). Viditelnost řídí
+   třída .on (JS), výchozí stav je skrytá – před přihlášením se neukáže. */
+#navBar{display:none;flex:1 1 100%;gap:8px;margin-top:2px}
+#navBar.on{display:flex}
+#navBar button{flex:1 1 0;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;font-size:15px;font-weight:600}
+@media(min-width:1024px){
+ header{flex-wrap:wrap}
+ #navBar{order:99}
+}
+</style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -1157,6 +1172,7 @@ main td[style*="min-width"]{min-width:0!important}
 <symbol id="ic-info" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.2"/><path d="M12 11v5.2M12 7.6h.01"/></g></symbol>
 <symbol id="ic-chev-r" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9.2 5.2L16 12l-6.8 6.8"/></g></symbol>
 <symbol id="ic-arrow-r" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15.4M13.8 6.2L19.6 12l-5.8 5.8"/></g></symbol>
+<symbol id="ic-arrow-l" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4.6M10.2 6.2L4.4 12l5.8 5.8"/></g></symbol>
 <symbol id="ic-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></g></symbol>
 <symbol id="ic-printer" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8V3.6h10V8"/><rect x="4" y="8" width="16" height="7.6" rx="1.6"/><path d="M7 12.8h10v7.4H7z"/></g></symbol>
 <symbol id="ic-sparkles" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4.4l1.6 4.4 4.4 1.6-4.4 1.6L11 16.4l-1.6-4.4L5 10.4l4.4-1.6z"/><path d="M18.6 15.2l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7z"/></g></symbol>
@@ -1172,6 +1188,7 @@ main td[style*="min-width"]{min-width:0!important}
   <button id="scanBtn" class="btn sec" onclick="openScanner()"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-scan"></use></svg>Skenovat</button>
   <button id="hubBtn" class="btn sec" onclick="showHub()"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-grid"></use></svg>Moduly</button>
   <span id="userBox"></span>
+  <div id="navBar"><button type="button" class="btn sec" onclick="navBack()"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-arrow-l"></use></svg>Zpět</button><button type="button" class="btn sec" onclick="navGoHub()"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-home"></use></svg>Rozcestník</button></div>
 </header>
 <div id="offlineBar" style="display:none">📴 Offline režim – pracujete s daty z tohoto zařízení. Operace (příjem, výdej, spotřeba…) můžete dokončit; změny se ukládají jen v zařízení a po přihlášení se před odesláním do cloudu ověří proti aktuálním zásobám.</div>
 <div id="unsyncedBar" style="display:none">⚠️ <b>Změny se nepodařilo uložit do cloudu</b> – jsou uložené jen v tomto zařízení. Nic se samo nepřepíše: po obnovení spojení a přihlášení se vám nabídne jejich ověření a odeslání, případně rozhodnutí o konfliktu.</div>
@@ -3918,6 +3935,46 @@ const VIEWS=[['prehled','📊 Přehled'],['materialy','🧱 Materiály'],['sklad
 let view='prehled';
 function go(v){view=v;const nv=document.getElementById('mainNav');if(nv)nv.classList.remove('open');render();}
 function toggleNavMore(){const nv=document.getElementById('mainNav');if(nv)nv.classList.toggle('open');}
+/* ================= v65.6: NAVIGACE „← Zpět / ⌂ Rozcestník" =================
+   Pevná lišta v hlavičce aplikace (prvek #navBar). Historie pohledů je interní
+   (ne historie prohlížeče): plní ji navTrack() volaný na začátku render(), takže
+   zachytává skutečný navigační stav aplikace (currentModule + dílčí pohled
+   aktivního modulu) a funguje pro všechny existující cesty navigace
+   (go(), enterModule(), openMyWork(), openCalendar(), gsGo(), …) bez jejich úprav.
+   Rozcestník je kořen historie – po jeho zobrazení se zásobník resetuje.
+   „Zpět" obnoví předchozí snímek stavu a vykreslí ho; je-li historie prázdná,
+   vede na rozcestník. Viditelnost lišty řídí navBarSync(): viditelná je všude
+   kromě rozcestníku, přihlašovacích/čekacích obrazovek a stavu bez schválení. */
+let navHist=[],navRestoring=false;
+function navSnap(){return {m:currentModule,view,sview,pview,aview,ofview,tcview,trview,trDetailId,cview,cThreadId,custDetailKey};}
+function navKey(s){return [s.m,s.view,s.sview,s.pview,s.aview,s.ofview,s.tcview,s.trview,s.trDetailId,s.cview,s.cThreadId,s.custDetailKey].join('|');}
+function navTrack(){
+  if(navRestoring)return;
+  const s=navSnap();
+  if(s.m==='hub'){navHist=[s];return;}
+  const top=navHist[navHist.length-1];
+  if(top&&navKey(top)===navKey(s))return;
+  navHist.push(s);if(navHist.length>60)navHist.shift();
+}
+function navBarSync(){
+  const bar=document.getElementById('navBar');if(!bar)return;
+  const a=document.getElementById('authScreen');
+  const authShown=!!(a&&a.style.display==='flex');
+  const ok=(accessState==='approved'||offlineMode)&&currentModule!=='hub'&&!authShown;
+  bar.classList.toggle('on',!!ok);
+}
+function navBack(){
+  const cur=navKey(navSnap());
+  while(navHist.length&&navKey(navHist[navHist.length-1])===cur)navHist.pop();
+  const prev=navHist.pop();
+  if(!prev){showHub();return;}
+  navRestoring=true;
+  try{
+    currentModule=prev.m;view=prev.view;sview=prev.sview;pview=prev.pview;aview=prev.aview;ofview=prev.ofview;tcview=prev.tcview;trview=prev.trview;trDetailId=prev.trDetailId;cview=prev.cview;cThreadId=prev.cThreadId;custDetailKey=prev.custDetailKey;
+    render();
+  }finally{navRestoring=false;}
+}
+function navGoHub(){navHist=[];showHub();}
 let custListCount=-1;
 function fillCustList(){
   const dl=document.getElementById('custList');if(!dl)return;
@@ -3931,6 +3988,7 @@ function fillCustList(){
 }
 function isAdminUser(){return !!(session&&session.user&&session.user.email===ADMIN_EMAIL&&accessState==='approved');}
 function render(){
+  navTrack();navBarSync(); /* v65.6: interní historie pohledů + viditelnost lišty Zpět/Rozcestník */
   if(accessState&&accessState!=='approved'&&!offlineMode)return; /* neschválený uživatel – nic se nevykreslí (ani rozcestník) */
   if(typeof dwEnsureShadow==='function')dwEnsureShadow(); /* v65.3 E4-DW: jednorázová baseline stínu dvojího zápisu po načtení stavu */
   if(typeof dwBootReconcile==='function')dwBootReconcile(); /* v65.4 E4-DW: boot dorovnání JSON ↔ tabulky – jednou po přihlášení a načtení stavu dozrcadlí přeskočené změny */
