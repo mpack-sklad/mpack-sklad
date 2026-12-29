@@ -3636,9 +3636,43 @@ async function dw3Reconcile(coll,onlyIds){
   }
   return rep;
 }
-/* Boot reconcile DW3 s UKLÁDANÝM PRŮBĚHEM (ponaučení TEST-v65.7): dokončené
-   kolekce se zapisují do DB.dw3BootProgress.done a příští relace pokračuje
-   jen nedokončenými. finished=true se nastaví jen po dokončení všech. */
+/* Boot reconcile DW3 – průběh v paměti + localStorage (v65.14; ponaučení
+   TEST-v65.7 + save burst po nasazení v65.13): verze v65.10–v65.13 volala
+   save() po KAŽDÉ kolekci (série CAS PATCHů celého ~3,6MB stavu během
+   bootu; jedno uložení v tomto burstu selhalo a doručil ho až hlídač
+   z v65.9) a po dokončení done VYMAZALA ({done: [], finished: true}),
+   takže KAŽDÝ další start běžel celý reconcile znovu a označoval stav
+   dirty i bez uživatelské změny. Nově:
+   (1) průběh se během bootu drží v paměti a v localStorage (klíč
+       DW3_BOOT_LS_KEY); DB.dw3BootProgress se aktualizuje jen v paměti
+       a do cloudu ho donese JEDINÉ save() na konci bootu – a jen tehdy,
+       když se progress proti načtenému stavu změnil;
+   (2) done se po dokončení NEMAZÁ: dokud sedí marker verze schématu
+       DW3_BOOT_SCHEMA (zvyšuje se při změně DW3_COLL/DW3_ORDER nebo
+       schématu tabulek oblasti 3), příští booty dokončený reconcile
+       přeskočí ÚPLNĚ (žádné REST stahování stínů, žádné save);
+   (3) přerušený boot: nedokončený průběh se při příštím startu obnoví
+       z localStorage (záložně z DB.dw3BootProgress) a pokračuje jen
+       nedokončenými kolekcemi – nezačíná znovu. */
+const DW3_BOOT_LS_KEY='mpack-sklad-dw3-boot';
+const DW3_BOOT_SCHEMA=1;
+function dw3BootProgressLoad(){
+  const cand=[];
+  try{const raw=localStorage.getItem(DW3_BOOT_LS_KEY);if(raw){const p=JSON.parse(raw);if(p&&typeof p==='object')cand.push(p);}}catch(_){}
+  if(typeof DB!=='undefined'&&DB&&DB.dw3BootProgress&&typeof DB.dw3BootProgress==='object')cand.push(DB.dw3BootProgress);
+  for(const p of cand){
+    if(p.schemaVersion===DW3_BOOT_SCHEMA&&Array.isArray(p.done))
+      return {done:p.done.slice(),finished:!!p.finished,finishedAt:p.finishedAt||null};
+  }
+  return null;
+}
+function dw3BootProgressStore(done,finished){
+  const prog={schemaVersion:DW3_BOOT_SCHEMA,at:new Date().toISOString(),done:Array.from(done),finished:!!finished};
+  if(finished)prog.finishedAt=new Date().toISOString();
+  try{localStorage.setItem(DW3_BOOT_LS_KEY,JSON.stringify(prog));}catch(_){}
+  if(typeof DB!=='undefined'&&DB)DB.dw3BootProgress=prog; /* jen paměť – cloudové uložení řeší jediné save() na konci bootu, resp. libovolné pozdější uložení */
+  return prog;
+}
 let dw3BootStarted=false;
 async function dw3BootReconcile(){
   if(dw3BootStarted||!dwEnabled())return null;
@@ -3647,23 +3681,27 @@ async function dw3BootReconcile(){
   if(typeof cloudMode!=='undefined'&&!cloudMode)return null;
   if(typeof offlineMode!=='undefined'&&offlineMode)return null;
   dw3BootStarted=true;
+  const stored=dw3BootProgressLoad();
+  if(stored&&stored.finished){
+    /* v65.14: dokončený reconcile se přeskočí úplně – žádné REST volání ani save() */
+    return {skipped:'boot reconcile DW3 už dokončen (schéma '+DW3_BOOT_SCHEMA+')',finished:true,done:stored.done.slice()};
+  }
   dw3EnsureShadow();
-  const prev=(DB.dw3BootProgress&&Array.isArray(DB.dw3BootProgress.done))?DB.dw3BootProgress.done:[];
-  const done=new Set(prev);
-  const out={resumedFrom:prev.slice()};
+  const done=new Set(stored?stored.done:[]);
+  const out={resumedFrom:Array.from(done)};
+  const progAtStart=(typeof DB!=='undefined'&&DB&&DB.dw3BootProgress)?JSON.stringify(DB.dw3BootProgress):'';
   let allDone=true;
   for(const coll of DW3_ORDER){
     if(done.has(coll)){out[coll]={skipped:'dokončeno v minulé relaci'};continue;}
     try{out[coll]=await dw3Reconcile(coll);}
     catch(e){dwNoteError('boot3',coll,e);out[coll]={error:String(e&&e.message||e)};allDone=false;continue;}
     done.add(coll);
-    DB.dw3BootProgress={at:new Date().toISOString(),done:Array.from(done),finished:false};
-    if(typeof save==='function')save();
+    dw3BootProgressStore(done,false);
   }
-  if(allDone){
-    DB.dw3BootProgress={at:new Date().toISOString(),done:[],finished:true,finishedAt:new Date().toISOString()};
-    if(typeof save==='function')save();
-  }
+  if(allDone)dw3BootProgressStore(done,true);
+  /* v65.14: do cloudu nejvýš JEDNO save() na konci bootu a jen při změně progress */
+  const progNow=(typeof DB!=='undefined'&&DB&&DB.dw3BootProgress)?JSON.stringify(DB.dw3BootProgress):'';
+  if(progNow!==progAtStart&&typeof save==='function')save();
   return out;
 }
 /* Čtení z tabulek (budoucí krok G): v této verzi čistě jen úseky a
@@ -4621,10 +4659,35 @@ async function dw4Reconcile(coll,onlyIds){
   }
   return rep;
 }
-/* Boot reconcile DW4 s UKLÁDANÝM PRŮBĚHEM (ponaučení TEST-v65.7):
-   dokončené kolekce se zapisují do DB.dw4BootProgress.done a příští
-   relace pokračuje jen nedokončenými. finished=true se nastaví jen po
-   dokončení všech kolekcí. */
+/* Boot reconcile DW4 – průběh v paměti + localStorage (v65.14; stejná
+   oprava jako DW3 výše: verze v65.13 volala save() po každé kolekci
+   a po dokončení done vymazala, takže každý start běžel celý reconcile
+   znovu). Nově: průběh v paměti + localStorage (klíč DW4_BOOT_LS_KEY),
+   do cloudu nejvýš jedno save() na konci bootu při změně progress;
+   done se NEMAZÁ – dokud sedí marker DW4_BOOT_SCHEMA (zvyšuje se při
+   změně DW4_COLL/DW4_ORDER nebo schématu tabulek oblasti 4), další
+   booty dokončený reconcile přeskočí úplně; přerušený boot pokračuje
+   z localStorage (záložně z DB.dw4BootProgress) jen nedokončenými
+   kolekcemi. */
+const DW4_BOOT_LS_KEY='mpack-sklad-dw4-boot';
+const DW4_BOOT_SCHEMA=1;
+function dw4BootProgressLoad(){
+  const cand=[];
+  try{const raw=localStorage.getItem(DW4_BOOT_LS_KEY);if(raw){const p=JSON.parse(raw);if(p&&typeof p==='object')cand.push(p);}}catch(_){}
+  if(typeof DB!=='undefined'&&DB&&DB.dw4BootProgress&&typeof DB.dw4BootProgress==='object')cand.push(DB.dw4BootProgress);
+  for(const p of cand){
+    if(p.schemaVersion===DW4_BOOT_SCHEMA&&Array.isArray(p.done))
+      return {done:p.done.slice(),finished:!!p.finished,finishedAt:p.finishedAt||null};
+  }
+  return null;
+}
+function dw4BootProgressStore(done,finished){
+  const prog={schemaVersion:DW4_BOOT_SCHEMA,at:new Date().toISOString(),done:Array.from(done),finished:!!finished};
+  if(finished)prog.finishedAt=new Date().toISOString();
+  try{localStorage.setItem(DW4_BOOT_LS_KEY,JSON.stringify(prog));}catch(_){}
+  if(typeof DB!=='undefined'&&DB)DB.dw4BootProgress=prog; /* jen paměť – cloudové uložení řeší jediné save() na konci bootu, resp. libovolné pozdější uložení */
+  return prog;
+}
 let dw4BootStarted=false;
 async function dw4BootReconcile(){
   if(dw4BootStarted||!dwEnabled())return null;
@@ -4633,23 +4696,27 @@ async function dw4BootReconcile(){
   if(typeof cloudMode!=='undefined'&&!cloudMode)return null;
   if(typeof offlineMode!=='undefined'&&offlineMode)return null;
   dw4BootStarted=true;
+  const stored=dw4BootProgressLoad();
+  if(stored&&stored.finished){
+    /* v65.14: dokončený reconcile se přeskočí úplně – žádné REST volání ani save() */
+    return {skipped:'boot reconcile DW4 už dokončen (schéma '+DW4_BOOT_SCHEMA+')',finished:true,done:stored.done.slice()};
+  }
   dw4EnsureShadow();
-  const prev=(DB.dw4BootProgress&&Array.isArray(DB.dw4BootProgress.done))?DB.dw4BootProgress.done:[];
-  const done=new Set(prev);
-  const out={resumedFrom:prev.slice()};
+  const done=new Set(stored?stored.done:[]);
+  const out={resumedFrom:Array.from(done)};
+  const progAtStart=(typeof DB!=='undefined'&&DB&&DB.dw4BootProgress)?JSON.stringify(DB.dw4BootProgress):'';
   let allDone=true;
   for(const coll of DW4_ORDER){
     if(done.has(coll)){out[coll]={skipped:'dokončeno v minulé relaci'};continue;}
     try{out[coll]=await dw4Reconcile(coll);}
     catch(e){dwNoteError('boot4',coll,e);out[coll]={error:String(e&&e.message||e)};allDone=false;continue;}
     done.add(coll);
-    DB.dw4BootProgress={at:new Date().toISOString(),done:Array.from(done),finished:false};
-    if(typeof save==='function')save();
+    dw4BootProgressStore(done,false);
   }
-  if(allDone){
-    DB.dw4BootProgress={at:new Date().toISOString(),done:[],finished:true,finishedAt:new Date().toISOString()};
-    if(typeof save==='function')save();
-  }
+  if(allDone)dw4BootProgressStore(done,true);
+  /* v65.14: do cloudu nejvýš JEDNO save() na konci bootu a jen při změně progress */
+  const progNow=(typeof DB!=='undefined'&&DB&&DB.dw4BootProgress)?JSON.stringify(DB.dw4BootProgress):'';
+  if(progNow!==progAtStart&&typeof save==='function')save();
   return out;
 }
 /* Čtení z tabulek (budoucí krok G): v této verzi jen pozice, vzory,
@@ -4811,12 +4878,32 @@ function saveNoteError(info){
     const now=Date.now();
     if(sig!==saveErrLastSig||now-saveErrLastAt>=10000){
       saveErrLastSig=sig;saveErrLastAt=now;
-      persistLocal(); /* záznam přežije i zavření aplikace; do cloudu ho donese nejbližší úspěšné uložení / hlídač přeuložení */
+      persistLocal();
+      saveAuditError(rec); /* v65.14: stejná událost i do relačního audit_log – přesný HTTP status přežije pozdější úspěšné uložení, které záznam ve stavu vymaže */ /* záznam přežije i zavření aplikace; do cloudu ho donese nejbližší úspěšné uložení / hlídač přeuložení */
     }
   }catch(_){}
 }
 function saveClearError(){
   try{if(typeof DB!=='undefined'&&DB&&DB.saveLastError){delete DB.saveLastError;saveErrLastSig='';}}catch(_){}
+}
+/* --- v65.14: chyba uložení i do relačního audit_log ---
+   Záznam DB.saveLastError úspěšné uložení vymaže (saveClearError výše),
+   takže přesný HTTP status selhání by se z historie ztratil. saveNoteError
+   proto stejnou událost (ve stejné pojistce podpisu/10 s jako persistLocal)
+   zapisuje i do audit_log: module 'system-ukladani', result 'error',
+   detail (kind + HTTP status + číslo pokusu + zpráva) v summary.
+   Úspěšné uložení audit NIKDY nemaže. Zápis je vedlejší (fire-and-forget):
+   jeho vlastní selhání ukládání nesmí ovlivnit, jen se zaloguje. */
+function saveAuditError(rec){
+  try{
+    if(typeof sb!=='function')return;
+    const email=(typeof dwUserEmail==='function')?dwUserEmail():((typeof session!=='undefined'&&session&&session.user&&session.user.email)||'');
+    const detail='kind='+rec.kind+' status='+(rec.status===null||rec.status===undefined?'—':rec.status)+' pokus='+rec.attempt+': '+rec.msg;
+    const p=sb('/rest/v1/audit_log',{method:'POST',headers:{'Prefer':'return=minimal'},body:JSON.stringify({
+      user_email:email,module:'system-ukladani',action:'save-error',entity_type:'app_state',
+      entity_id:'1',ident:'app_state',summary:'Uložení stavu do cloudu selhalo ('+detail+')',result:'error',reason:null})});
+    if(p&&typeof p.catch==='function')p.catch(function(e){logErr('Diagnostika ukládání – zápis do audit_log',e);});
+  }catch(e){logErr('Diagnostika ukládání – zápis do audit_log',e);}
 }
 function ensureSaveRetryWatch(){
   if(saveRetryTimer)return;
