@@ -22895,9 +22895,48 @@ function akvMarkSentMany(ids){
   if(n)save();
   return n;
 }
-function akvOptOut(id){
-  const p=akvById(id);if(!p)return false;
+/* ---------- v65.16: společné jádro nastavení opt-outu ----------
+   Databázová pojistka trg_prospects_optout_guard (R-O5-3) odmítne
+   řádek s opt_out=true, který má zároveň vyplněné sent_at/offer_at
+   nebo fázi 'nabidka'. Dřív proto opt-out v aplikaci vůbec nešel
+   nastavit u firmy s připravenou/odeslanou nabídkou (DB vrátila
+   chybu 23514 i pro samotný zápis opt-outu a DW5 rozpor jen
+   hlásila do auditu). Opt-out se proto nastavuje VŽDY tímto
+   jádrem: v JEDNÉ změně záznamu se nejdřív vyčistí evidence
+   nabídky/odeslání (offerAt, approvedAt, sentAt), fáze z nabídky/
+   schválení se vrátí na 'nalezeny' a stupeň BI odvozený od
+   nabídky/odeslání se uvolní k novému odvození – a ve stejné
+   změně se nastaví optOut. Mezistav (opt-out bez vyčištění)
+   nikdy nevznikne. Nic se nemaže beze stopy: co bylo vyčištěno,
+   se zapíše do historie firmy (akvHist nese kdo a kdy, důvod je
+   v textu záznamu) a volající zapíše záznam do auditu.
+   Text nabídky (offerText) se NEMAŽE – není evidencí odeslání,
+   zůstává dokladem připraveného znění. */
+function akvOptOutApply(p){
+  const cleared=[];
+  if(p.offerAt)cleared.push('připravená nabídka (offerAt '+p.offerAt+')');
+  if(p.approvedAt)cleared.push('schválení nabídky (approvedAt '+p.approvedAt+')');
+  if(p.sentAt)cleared.push('evidence odeslání (sentAt '+p.sentAt+')');
+  const oldPhase=p.phase,oldBi=p.biStage||'';
+  p.offerAt='';p.approvedAt='';p.sentAt='';
+  if(oldPhase==='nabidka'||oldPhase==='schvaleno')p.phase='nalezeny';
+  if(['schvalena','oslovena','nabidka'].includes(oldBi))p.biStage='';
   p.optOut=true;p.firmState='odmitnuty';p.optOutAt=new Date().toISOString();
+  if(cleared.length||p.phase!==oldPhase||p.biStage!==oldBi){
+    akvHist(p,'Při nastavení opt-outu zrušena evidence: '+(cleared.length?cleared.join('; '):'žádná')
+      +(p.phase!==oldPhase?'; fáze vrácena z „'+akvPhaseLabel(oldPhase)+'“ na „'+akvPhaseLabel(p.phase)+'“':'')
+      +(p.biStage!==oldBi?'; stupeň BI „'+hbiStageLabel(oldBi)+'“ uvolněn k novému odvození':'')
+      +'. Důvod: nastavení opt-outu (databázová pojistka opt-out s evidencí nabídky/odeslání odmítá).');
+  }
+  return cleared;
+}
+function akvOptOut(id,opts){
+  const p=akvById(id);if(!p)return false;
+  /* v65.16: firma s evidovaným odesláním – evidence odeslání se
+     smí zrušit jen po výslovném potvrzení uživatele (UI se ptá
+     a předá {confirmed:true}); bez potvrzení se NIC nemění. */
+  if(p.sentAt&&!(opts&&opts.confirmed))return {needsConfirm:true};
+  akvOptOutApply(p);
   akvHist(p,'Firma odmítla oslovení – opt-out. Už nikdy nebude oslovena.');
   auditLog('Akvizice','upravil',p.name,'Firma '+p.name+' odmítla oslovení – opt-out registr, už nikdy nebude zařazena do dávky ani nabídky.',p.id);
   save();return true;
@@ -22909,7 +22948,7 @@ function akvLogComm(id,data){
   const rec={id:uid(),date:(data&&data.date)||today(),type:type,text:String((data&&data.text)||'').trim(),by:currentUserEmail()};
   p.commLog.push(rec);
   if(type==='ukonceni'){
-    p.optOut=true;p.firmState='odmitnuty';p.optOutAt=new Date().toISOString();
+    akvOptOutApply(p); /* v65.16: opt-out jen přes společné jádro – čistí evidenci nabídky/odeslání v jedné změně záznamu, jinak DB pojistka zápis odmítne */
     akvHist(p,'Zákazník požadoval ukončení oslovování – nastaven opt-out.');
   }else if(type==='poptavka'){
     if(akvPhaseIdx(p.phase)<akvPhaseIdx('poptavka')&&!p.optOut)p.phase='poptavka';
@@ -22980,7 +23019,7 @@ function akvUpdateProspect(id,data){
   if(Array.isArray(data.contacts))p.contacts=data.contacts.map(akvNormContact).filter(Boolean);
   if(['vyjimka','souhlas','verejny','bez'].includes(data.permission))p.permission=data.permission;
   if(['novy','aktivni','neaktivni','odmitnuty'].includes(data.firmState))p.firmState=data.firmState;
-  if(p.firmState==='odmitnuty'&&!p.optOut){p.optOut=true;p.optOutAt=new Date().toISOString();}
+  if(p.firmState==='odmitnuty'&&!p.optOut){akvOptOutApply(p);} /* v65.16: i tudy nastavený opt-out jde přes společné jádro (čistí evidenci nabídky/odeslání v jedné změně, jinak DB pojistka zápis odmítne) */
   p.language=akvLangOf({language:String(data.language||'').toLowerCase(),country:p.country});
   akvRecalcScore(p);
   akvHist(p,'Profil upraven (skóre '+p.score+').');
@@ -23440,8 +23479,18 @@ function akvCaseUi(id){
   akvDetail(id);render();
 }
 function akvOptOutUi(id){
-  if(!confirm('Opravdu zaznamenat, že firma odmítla další oslovení? Firma se už nikdy nedostane do dávky ani nabídky (opt-out je trvalý).'))return;
-  akvOptOut(id);save();akvCloseDlg();render();
+  const p=akvById(id);if(!p)return;
+  if(p.sentAt){
+    /* v65.16: firma má evidovanou ODESLANOU nabídku – uživatel musí
+       výslovně potvrdit i zrušení evidence odeslání (žádné tiché
+       přepsání; v historii firmy zůstane záznam o zrušení). */
+    if(!confirm('Firma „'+p.name+'“ má evidovanou ODESLANOU nabídku (odesláno '+fmtDate(String(p.sentAt).slice(0,10))+').\n\nNastavením opt-outu se evidence odeslání z karty firmy ZRUŠÍ (datum odeslání se vymaže, fáze se vrátí mimo odeslané stavy). V historii firmy zůstane záznam, že nabídka byla odeslána a proč byla evidence zrušena.\n\nOpravdu nastavit opt-out a zrušit evidenci odeslání?'))return;
+    akvOptOut(id,{confirmed:true});
+  }else{
+    if(!confirm('Opravdu zaznamenat, že firma odmítla další oslovení? Firma se už nikdy nedostane do dávky ani nabídky (opt-out je trvalý).'))return;
+    akvOptOut(id);
+  }
+  save();akvCloseDlg();render();
 }
 function akvDelUi(id){
   const p=DB.prospects.find(x=>x.id===id);if(!p)return;
@@ -23481,7 +23530,10 @@ function akvSaveDlg(id){
   const contacts=g('akv_f_contacts').split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const[a,b,c,d]=l.split('|').map(s=>(s||'').trim());return{dept:a||'',name:b||'',email:c||'',phone:d||''};});
   const data={name:g('akv_f_name'),ico:g('akv_f_ico'),address:g('akv_f_address'),country:g('akv_f_country').toUpperCase(),industry:g('akv_f_industry'),web:g('akv_f_web'),language:document.getElementById('akv_f_lang').value,email:g('akv_f_email'),phone:g('akv_f_phone'),contact:g('akv_f_contact'),contacts,sizeNote:g('akv_f_size'),owner:g('akv_f_owner'),products:g('akv_f_products'),packaging:g('akv_f_packaging'),need:g('akv_f_need'),opportunities:g('akv_f_opp'),pitch:g('akv_f_pitch'),arguments:g('akv_f_arguments'),risks:g('akv_f_risks'),nextStep:g('akv_f_next'),nextContactDate:document.getElementById('akv_f_nextdate').value,source:g('akv_f_source'),verifiedAt:document.getElementById('akv_f_verified').value,permission:document.getElementById('akv_f_perm').value,firmState:document.getElementById('akv_f_state').value};
   if(!data.name)return alert('Vyplňte název firmy.');
-  if(id){const ur=akvUpdateProspect(id,data);if(ur&&ur.error)return alert('⛔ '+ur.error);save();akvCloseDlg();akvDetail(id);render();}
+  if(id){const ex=akvById(id);
+    /* v65.16: přechod na stav „odmitnuty" u firmy s evidovaným odesláním = nastavení opt-outu se zrušením evidence odeslání – jen po výslovném potvrzení uživatele */
+    if(ex&&ex.sentAt&&!ex.optOut&&data.firmState==='odmitnuty'&&!confirm('Firma „'+ex.name+'“ má evidovanou ODESLANOU nabídku (odesláno '+fmtDate(String(ex.sentAt).slice(0,10))+').\n\nNastavením stavu „odmítnutý" (opt-out) se evidence odeslání z karty firmy ZRUŠÍ (datum odeslání se vymaže; v historii firmy zůstane záznam o zrušení).\n\nOpravdu pokračovat?'))return;
+    const ur=akvUpdateProspect(id,data);if(ur&&ur.error)return alert('⛔ '+ur.error);save();akvCloseDlg();akvDetail(id);render();}
   else{
     const r=akvAddManual(data);
     if(r.error)return alert('⛔ '+r.error);

@@ -16,7 +16,8 @@
 // v65.11: oprava CSS specificity – tlačítko Akce ▾ na mobilu (akce řádků byly na šířkách ≤1023 px nedostupné); jen index.html (1 CSS pravidlo v media query) + zde název cache.
 // v65.7: E4 oblast 2 – dvojí zápis rozšířen o skladové jádro (vyžaduje produkční schéma oblasti 2 nasazené před aplikací); navigace v65.6 zůstává.
 // v65.6: navigace – pevná lišta „← Zpět / ⌂ Rozcestník" v hlavičce + interní historie pohledů (jen index.html).
-const CACHE = 'mpack-sklad-v6515';
+const CACHE = 'mpack-sklad-v6516';
+// v65.16: oprava hrany opt-outu v Sales Hunteru – opt-out se nastavuje vždy přes společné jádro akvOptOutApply (v jedné změně záznamu čistí offerAt/approvedAt/sentAt a vrací fázi mimo odeslané stavy; dřív DB pojistka trg_prospects_optout_guard odmítla chybou 23514 i samotný zápis opt-outu); u firmy s evidovaným odesláním vyžaduje UI výslovné potvrzení zrušení evidence odeslání; jen index.html + zde název cache.
 // v65.15: E4 oblast 5 – dvojí zápis DW5 pro obchod, Hunter, kalkulace a dokumenty (21 kolekcí + děti; jemnější práva R-O5-2, opt-out pojistka R-O5-3, boot reconcile ve vzoru v65.14; vyžaduje produkční schéma oblasti 5 nasazené PŘED aplikací – je od 29. 12. 2026); jen index.html + zde název cache.
 // v65.14: hotfix boot reconcile DW3/DW4 – průběh v localStorage místo save() po každé kolekci (konec save burstu při startu), dokončený reconcile se při dalších startech úplně přeskakuje (marker verze schématu DW3_BOOT_SCHEMA/DW4_BOOT_SCHEMA), chyba uložení se zapisuje i do audit_log (přesný HTTP status přežije pozdější úspěšné uložení); jen index.html + zde název cache.
 // v65.13: E4 oblast 4 – dvojí zápis DW4 pro lidi (10 kolekcí + kvalifikace + náklady zaměstnanců; PINy se nezrcadlí nikdy – employee_pins plní jen serverové RPC; vyžaduje produkční schéma oblasti 4 vč. delty nasazené PŘED aplikací); jen index.html + zde název cache.
