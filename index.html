@@ -1318,6 +1318,25 @@ function posEmpPositionName(e){const id=posEmpPositionId(e);const p=id?posById(i
 function empTerminated(e){return !!(e&&e.endedAt);} /* v65.21: ukončený pracovní poměr – samostatný stav vedle deaktivace (datum v endedAt, důvod v endedReason) */
 function empSelectable(e){return empActive(e)&&!empTerminated(e);} /* zaměstnanec nabízený ve výběrech a na terminálu: aktivní a bez ukončeného PP */
 
+/* v65.27 (ETAPA B – dávka 1: sdílený výběr zaměstnance): jeden zdroj pravdy pro
+   nové výběry osob napříč moduly (výrobní záznamy, QMS, převody, expedice).
+   Nabízejí se JEN zaměstnanci dle empSelectable (aktivní, bez ukončeného PP).
+   Ukládá se vždy vazba (id zaměstnance) + snímek jména v čase vzniku záznamu,
+   aby doklady a historie zůstaly čitelné i po odchodu zaměstnance. Staré volné
+   texty se dál zobrazují jako snímky a úprava staršího záznamu je neztrácí. */
+function empPickList(){return (DB.employees||[]).filter(empSelectable).slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'cs'));}
+function empPickOptions(selId,emptyLabel){ /* <option> pro <select> zaměstnance: jen nabízení; právě vybraný, který se už nenabízí (ukončený/deaktivovaný), zůstane jako označená volba, aby jeho záznam šel dál otevřít a uložit beze ztráty osoby */
+  const cur=selId?empById(selId):null;let h='<option value="">'+esc(emptyLabel||'— nevybráno —')+'</option>';
+  if(cur&&!empSelectable(cur))h+='<option value="'+cur.id+'" selected>'+esc(cur.name)+' ('+(empTerminated(cur)?'ukončený PP':'deaktivovaný')+' – už se nenabízí)</option>';
+  return h+empPickList().map(e=>'<option value="'+e.id+'"'+(e.id===selId?' selected':'')+'>'+esc(e.name)+'</option>').join('');
+}
+function empPickChecksHtml(checkedIds){ /* zaškrtávací seznam osob (více osob najednou) – pole mají id pr_emp_<empId> po vzoru hd_c_<lotId> */
+  const set=new Set(checkedIds||[]);const list=empPickList();
+  if(!list.length)return '<span style="color:var(--mut)">Žádní zaměstnanci k výběru – nejdřív založte karty zaměstnanců v modulu Výroba.</span>';
+  return list.map(e=>'<label style="font-weight:400;display:inline-block;margin:2px 12px 2px 0"><input type="checkbox" id="pr_emp_'+e.id+'" value="'+e.id+'"'+(set.has(e.id)?' checked':'')+' style="width:auto;min-height:0"> '+esc(e.name)+'</label>').join('');
+}
+function empPickChecksRead(){return empPickList().filter(e=>{const el=document.getElementById('pr_emp_'+e.id);return el&&el.checked;}).map(e=>e.id);}
+
 /* v54 (PEOPLE 360° – etapa P8): řízené zavádění – výchozí vlny dle rozhodnutí D4
    (pořadí: sklad → výroba → kvalita a údržba → obchod, administrativa, expedice)
    a výchozí mapování pozic na vlny. Obojí žije jako DATA v settings (rolloutWaves /
@@ -10590,7 +10609,8 @@ function transferLotApply(lotId,o){ /* o={mode:'pozice'|'misto',toPositionId,toP
   if(target)target.qty=Math.round((target.qty+qty)*1000)/1000;
   else{target=Object.assign({},lot,{id:uid(),qty:qty,positionId:toPos,place:toPlace,created:new Date().toISOString()});DB.lots.push(target);}
   if(lot.qty<=0)DB.lots=DB.lots.filter(l=>l.id!==lot.id);
-  const doc=transferDocCreate(o.mode==='misto'?'misto':'pozice',{fromPlace:fromPlace,toPlace:toPlace,reason:String(o.reason).trim(),sentBy:o.sentBy||'',receivedBy:o.receivedBy||''},
+  const sentByEmpId=o.sentByEmpId||'',receivedByEmpId=o.receivedByEmpId||''; /* v65.27 (ETAPA B1): odeslal/převzal výběrem zaměstnance – na doklad jde vazba (sentByEmpId/receivedByEmpId) + snímek jména (sentBy/receivedBy); volný text o.sentBy/o.receivedBy už jen zpětná kompatibilita */
+  const doc=transferDocCreate(o.mode==='misto'?'misto':'pozice',{fromPlace:fromPlace,toPlace:toPlace,reason:String(o.reason).trim(),sentBy:sentByEmpId?empName(sentByEmpId):(o.sentBy||''),receivedBy:receivedByEmpId?empName(receivedByEmpId):(o.receivedBy||''),sentByEmpId:sentByEmpId,receivedByEmpId:receivedByEmpId},
     [{materialId:lot.materialId,name:m?m.name:'',sku:m?m.sku:'',batch:lot.batch||'',qty:qty,unit:m?m.unit:'',pallets:null,fromPos:posName(fromPosId),toPos:posName(toPos)}]);
   auditLog('Převody','vytvořil',doc.number,'Převod '+(o.mode==='misto'?('mezi místy '+(fromPlace||'neurčeno')+' → '+(toPlace||'neurčeno')):('mezi pozicemi '+posName(fromPosId)+' → '+posName(toPos)))+': '+(m?m.name:'')+', šarže '+(lot.batch||'—')+', '+fmt(qty)+' '+(m?m.unit:'')+'. Důvod: '+doc.reason,doc.id);
   return '';
@@ -10681,7 +10701,7 @@ function transferLotOpen(lotId){
   <div class="row"><div><label>Cílové fyzické místo (jiné než současné = převod mezi místy)</label><select id="tr_place"><option value="${esc(lot.place||'')}">${esc(lot.place||'neurčeno')} (současné)</option>${placesList().filter(p=>p!==(lot.place||'')).map(p=>`<option value="${esc(p)}">${esc(p)}</option>`).join('')}</select></div>
   <div><label>Cílová pozice</label><select id="tr_pos">${activePositions().map(p=>`<option value="${p.id}" ${lot.positionId===p.id?'selected':''}>${esc(p.code)}${p.place?' · '+esc(p.place):''}</option>`).join('')||'<option value="">— chybí pozice —</option>'}</select></div>
   <div><label>Množství * (max ${fmt(lot.qty)})</label><input id="tr_qty" type="number" step="any" value="${lot.qty}"></div></div>
-  <div class="row"><div><label>Odeslal</label><input id="tr_sent" value="${esc(currentWorkerName())}"></div><div><label>Převzal</label><input id="tr_recv"></div></div>
+  <div class="row"><div><label>Odeslal</label><select id="tr_sent">${empPickOptions(currentEmployee()?currentEmployee().id:'','— nevybráno —')}</select></div><div><label>Převzal</label><select id="tr_recv">${empPickOptions('','— nevybráno —')}</select></div></div>
   <div><label>Důvod převodu *</label><input id="tr_reason" placeholder="povinný – zapíše se do Historie změn"></div>
   <div class="err" id="tr_err"></div>
   <div class="row" style="margin-top:12px"><button class="btn" onclick="transferLotSave('${lot.id}')">Provést převod</button></div>`,true);
@@ -10691,7 +10711,7 @@ function transferLotSave(lotId){
   const lot=DB.lots.find(l=>l.id===lotId);if(!lot)return;
   const toPlace=document.getElementById('tr_place').value;
   const mode=(toPlace!==(lot.place||''))?'misto':'pozice';
-  const err=transferLotApply(lotId,{mode:mode,toPlace:toPlace,toPositionId:document.getElementById('tr_pos').value,qty:+document.getElementById('tr_qty').value||0,reason:document.getElementById('tr_reason').value,sentBy:document.getElementById('tr_sent').value.trim(),receivedBy:document.getElementById('tr_recv').value.trim()});
+  const err=transferLotApply(lotId,{mode:mode,toPlace:toPlace,toPositionId:document.getElementById('tr_pos').value,qty:+document.getElementById('tr_qty').value||0,reason:document.getElementById('tr_reason').value,sentByEmpId:document.getElementById('tr_sent').value,receivedByEmpId:document.getElementById('tr_recv').value});
   if(err){document.getElementById('tr_err').textContent=err;return;}
   save();document.getElementById('dlg').close();render();
 }
@@ -10778,7 +10798,7 @@ function transferNewDlg(){
         const others=placesList().filter(p=>p!==(lot.place||''));
         target=`<div><label>Kam – cílové fyzické místo</label><select id="tn_place">${others.map(p=>`<option value="${esc(p)}">${esc(p)}</option>`).join('')||'<option value="">— žádné jiné místo (seznam míst je v Nastavení) —</option>'}</select></div>
         <div><label>Kam – pozice v cílovém místě</label><select id="tn_pos">${activePositions().map(p=>`<option value="${p.id}" ${lot.positionId===p.id?'selected':''}>${esc(p.code)}</option>`).join('')||'<option value="">— chybí pozice —</option>'}</select></div>`;
-        sentRecv=`<div class="row" style="margin-top:6px"><div><label>Odeslal</label><input id="tn_sent" value="${esc(currentWorkerName())}"></div><div><label>Převzal</label><input id="tn_recv"></div></div>`;
+        sentRecv=`<div class="row" style="margin-top:6px"><div><label>Odeslal</label><select id="tn_sent">${empPickOptions(currentEmployee()?currentEmployee().id:'','— nevybráno —')}</select></div><div><label>Převzal</label><select id="tn_recv">${empPickOptions('','— nevybráno —')}</select></div></div>`;
       }else{
         const defPos=(activePositions().find(p=>p.id!==lot.positionId)||{}).id||lot.positionId||'';
         target=`<div><label>Kam – cílová pozice</label><select id="tn_pos">${activePositions().map(p=>`<option value="${p.id}" ${defPos===p.id?'selected':''}>${esc(p.code)}${p.place?' · '+esc(p.place):''}</option>`).join('')||'<option value="">— chybí pozice —</option>'}</select></div>`;
@@ -10838,7 +10858,7 @@ function transferNewSave(e){
     if(!guard('vydej'))return false;
     const lot=DB.lots.find(l=>l.id===trNew.id);if(!lot)return fail('Šarže se nenašla.');
     let err='';
-    if(t==='misto')err=transferLotApply(trNew.id,{mode:'misto',toPlace:document.getElementById('tn_place').value,toPositionId:document.getElementById('tn_pos').value,qty:+document.getElementById('tn_qty').value||0,reason:reason,sentBy:document.getElementById('tn_sent').value.trim(),receivedBy:document.getElementById('tn_recv').value.trim()});
+    if(t==='misto')err=transferLotApply(trNew.id,{mode:'misto',toPlace:document.getElementById('tn_place').value,toPositionId:document.getElementById('tn_pos').value,qty:+document.getElementById('tn_qty').value||0,reason:reason,sentByEmpId:document.getElementById('tn_sent').value,receivedByEmpId:document.getElementById('tn_recv').value});
     else err=transferLotApply(trNew.id,{mode:'pozice',toPositionId:document.getElementById('tn_pos').value,qty:+document.getElementById('tn_qty').value||0,reason:reason});
     if(err)return fail(err);
   }else if(trNew.kind==='rack'){
@@ -12679,11 +12699,12 @@ function vExpedice(el){
   <div class="row"><div><label>Počet palet</label><input id="x_pal" type="number" step="1" value="0"></div>
   <div><label>Hmotnost zásilky (kg)</label><input id="x_weight" type="number" step="any" value="0"></div>
   <div><label>Přepravce</label><input id="x_carrier"></div>
-  <div><label>Číslo objednávky zákazníka</label><input id="x_custord"></div></div>
+  <div><label>Číslo objednávky zákazníka</label><input id="x_custord"></div>
+  <div><label>Expedient – kdo fyzicky expeduje</label><select id="x_clerk">${empPickOptions(currentEmployee()?currentEmployee().id:'','— nevybráno —')}</select></div></div>
   <div class="err" id="x_err"></div><button class="btn" onclick="dispatchSave()">Připravit dodací list →</button>
   <p style="color:var(--mut)">Dodací list se otevře v editoru – před vystavením a tiskem v něm můžete upravit datum, kontaktní osobu, údaje odběratele, poznámku i jednotlivé položky.</p></div>
   <div class="card"><h3>Expedice (${DB.dispatches.length})</h3>
-  ${DB.dispatches.length?table(['Dodací list','Zakázka','Výrobní zakázka','Zákazník','Výrobek','Šarže','Ks','Datum',''],[...DB.dispatches].reverse().map(d=>{const poD=prodOrderForJob(d.jobId);const sarze=(d.finishedLots||[]).length?(d.finishedLots||[]).map(x=>esc(x.batch||'—')+' ('+fmt(x.qty)+' ks)').join(', '):esc(d.batch||'—');return `<tr><td>${esc(d.number)}${d.updated_by?`<br><span style="color:var(--mut);font-size:12px">upravil ${esc(d.updated_by)}${d.updated_at?' · '+esc(fmtDateTime(d.updated_at)):''}</span>`:''}</td><td>${esc((jobById(d.jobId)||{}).number||'')}</td><td>${poD?esc(poD.number):'—'}</td><td>${esc(d.customer)}</td><td>${esc(prodName(d.productId))}</td><td>${sarze}</td><td>${fmt(d.qty)}</td><td>${esc(fmtDate(d.dl?d.dl.date:d.date))}</td><td style="white-space:nowrap"><button class="btn small sec" onclick="editDispatch('${d.id}')">Upravit DL</button> <button class="btn small sec" onclick="printDispatch('${d.id}')">Tisk DL</button> <button class="btn small sec" onclick="dispatchMailto('${d.id}')">✉ E-mail zákazníkovi</button> <button class="btn small danger" onclick="deleteDispatch('${d.id}')">Smazat</button></td></tr>`;}).join('')):'<div class="empty">Zatím žádná expedice. Dodací list se připraví sám z expedovaných údajů.</div>'}</div>`;
+  ${DB.dispatches.length?table(['Dodací list','Zakázka','Výrobní zakázka','Zákazník','Výrobek','Šarže','Ks','Datum',''],[...DB.dispatches].reverse().map(d=>{const poD=prodOrderForJob(d.jobId);const sarze=(d.finishedLots||[]).length?(d.finishedLots||[]).map(x=>esc(x.batch||'—')+' ('+fmt(x.qty)+' ks)').join(', '):esc(d.batch||'—');return `<tr><td>${esc(d.number)}${d.clerkName?`<br><span style="color:var(--mut);font-size:12px">expedoval ${esc(d.clerkName)}</span>`:''}${d.updated_by?`<br><span style="color:var(--mut);font-size:12px">upravil ${esc(d.updated_by)}${d.updated_at?' · '+esc(fmtDateTime(d.updated_at)):''}</span>`:''}</td><td>${esc((jobById(d.jobId)||{}).number||'')}</td><td>${poD?esc(poD.number):'—'}</td><td>${esc(d.customer)}</td><td>${esc(prodName(d.productId))}</td><td>${sarze}</td><td>${fmt(d.qty)}</td><td>${esc(fmtDate(d.dl?d.dl.date:d.date))}</td><td style="white-space:nowrap"><button class="btn small sec" onclick="editDispatch('${d.id}')">Upravit DL</button> <button class="btn small sec" onclick="printDispatch('${d.id}')">Tisk DL</button> <button class="btn small sec" onclick="dispatchMailto('${d.id}')">✉ E-mail zákazníkovi</button> <button class="btn small danger" onclick="deleteDispatch('${d.id}')">Smazat</button></td></tr>`;}).join('')):'<div class="empty">Zatím žádná expedice. Dodací list se připraví sám z expedovaných údajů.</div>'}</div>`;
 }
 /* ---------- Hotové výrobky jako skladové šarže (v23, audit A7/body 36–37) ----------
    Vyrobené množství už není jen číslo u zakázky: naskladněním vznikne skutečná šarže
@@ -12845,7 +12866,7 @@ function hotDispatchCreate(jobId,selections,meta){ /* expedice z vybraných šar
   dl.carrier=base.carrier;dl.custOrder=base.custOrder;
   if(!DB.seq)DB.seq={};DB.seq.dispatch=(DB.seq.dispatch||0)+1;
   const me=(session&&session.user&&session.user.email)||'';const now=new Date().toISOString();
-  const rec={id:uid(),number:'DL-'+new Date().getFullYear()+'-'+String(DB.seq.dispatch).padStart(5,'0'),jobId:jobId,productId:j.productId,customer:j.customer,qty:total,batch:base.batch,cartons:base.cartons,pallets:base.pallets,carrier:base.carrier,custOrder:base.custOrder,date:base.date,dl:dl,created_by:me,created_at:now,updated_by:me,updated_at:now};
+  const rec={id:uid(),number:'DL-'+new Date().getFullYear()+'-'+String(DB.seq.dispatch).padStart(5,'0'),jobId:jobId,productId:j.productId,customer:j.customer,qty:total,batch:base.batch,cartons:base.cartons,pallets:base.pallets,carrier:base.carrier,custOrder:base.custOrder,date:base.date,dl:dl,clerkEmpId:meta.clerkEmpId||'',clerkName:meta.clerkEmpId?empName(meta.clerkEmpId):'',created_by:me, /* v65.27 (ETAPA B1): expedient výběrem – vazba + snímek */created_at:now,updated_by:me,updated_at:now};
   rec.finishedLots=hotConsumeLots(sel.map(x=>({lotId:x.lot.id,qty:x.qty})));
   DB.dispatches.push(rec);
   auditLog('Expedice','vytvořil',rec.number,'Expedice ze šarží hotových výrobků: zákazník '+rec.customer+', '+fmt(rec.qty)+' ks, zakázka '+j.number+', šarže: '+sel.map(x=>(x.lot.batch||'—')+' ('+fmt(x.qty)+' ks)').join(', ')+'.',rec.id);
@@ -12919,7 +12940,8 @@ function hotDispatchOpen(jobId,presetLotId){
   <div><label>Počet palet</label><input id="hd_pal" type="number" step="1" value="0"></div>
   <div><label>Hmotnost zásilky (kg)</label><input id="hd_weight" type="number" step="any" value="0"></div>
   <div><label>Přepravce</label><input id="hd_carrier"></div>
-  <div><label>Číslo objednávky zákazníka</label><input id="hd_custord"></div></div>
+  <div><label>Číslo objednávky zákazníka</label><input id="hd_custord"></div>
+  <div><label>Expedient – kdo fyzicky expeduje</label><select id="hd_clerk">${empPickOptions(currentEmployee()?currentEmployee().id:'','— nevybráno —')}</select></div></div>
   <div class="err" id="hd_err"></div>
   <div class="row" style="margin-top:12px"><button class="btn" onclick="hotDispatchSave('${j.id}')">Vystavit dodací list ze šarží</button></div>`:'<p style="color:var(--mut)">Nejdřív naskladněte hotové výrobky u některé zakázky.</p>'}`,true);
 }
@@ -12932,7 +12954,7 @@ function hotDispatchSave(jobId){
     if(c&&c.checked)selections.push({lotId:l.id,qty:+((document.getElementById('hd_q_'+l.id)||{}).value||0)});
   });
   const g=id=>{const e=document.getElementById(id);return e?e.value:'';};
-  const r=hotDispatchCreate(jobId,selections,{cartons:g('hd_cart'),pallets:g('hd_pal'),weight:g('hd_weight'),carrier:g('hd_carrier'),custOrder:g('hd_custord')});
+  const r=hotDispatchCreate(jobId,selections,{cartons:g('hd_cart'),pallets:g('hd_pal'),weight:g('hd_weight'),carrier:g('hd_carrier'),custOrder:g('hd_custord'),clerkEmpId:g('hd_clerk')});
   if(r.err)return err(r.err);
   document.getElementById('dlg').close();
   editDispatch(r.rec.id); /* dodací list se otevře v editoru – jde upravit a vytisknout jako každý jiný */
@@ -12968,7 +12990,7 @@ function dispatchSave(){
   if(!j)return err('Vyberte zakázku.');if(qty<=0)return err('Zadejte množství.');
   const shipped=DB.dispatches.filter(d=>d.jobId===jid).reduce((s,d)=>s+d.qty,0);
   if(shipped+qty>(j.produced||0))return err('Vyrobeno je jen '+fmt(j.produced||0)+' ks a už bylo expedováno '+fmt(shipped)+' ks. Nejdřív u zakázky doplňte vyrobené množství.');
-  const base={jobId:jid,productId:j.productId,customer:j.customer,qty,batch:document.getElementById('x_batch').value.trim(),cartons:+document.getElementById('x_cart').value||0,pallets:+document.getElementById('x_pal').value||0,weight:+document.getElementById('x_weight').value||0,carrier:document.getElementById('x_carrier').value.trim(),custOrder:document.getElementById('x_custord').value.trim(),date:today()};
+  const base={jobId:jid,productId:j.productId,customer:j.customer,qty,batch:document.getElementById('x_batch').value.trim(),cartons:+document.getElementById('x_cart').value||0,pallets:+document.getElementById('x_pal').value||0,weight:+document.getElementById('x_weight').value||0,carrier:document.getElementById('x_carrier').value.trim(),custOrder:document.getElementById('x_custord').value.trim(),date:today(),clerkEmpId:(document.getElementById('x_clerk')||{}).value||'',clerkName:''};base.clerkName=base.clerkEmpId?empName(base.clerkEmpId):''; /* v65.27 (ETAPA B1): expedient výběrem – vazba + snímek jména */
   dlEdit={dispatchId:null,number:dlNextNumber(),base,dl:dlBuildData(base)};
   dlEdit.dl.carrier=base.carrier;dlEdit.dl.custOrder=base.custOrder;
   go('dledit');
@@ -13159,7 +13181,7 @@ function dlIssue(){
     rec.updated_by=me;rec.updated_at=now;
   }else{
     DB.seq.dispatch++;
-    rec={id:uid(),number:`DL-${new Date().getFullYear()}-${String(DB.seq.dispatch).padStart(5,'0')}`,jobId:dlEdit.base.jobId,productId:dlEdit.base.productId,customer:dl.buyer.name,qty:mainQty,batch:dlEdit.base.batch||'',cartons:dlEdit.base.cartons||0,pallets:dlEdit.base.pallets||0,carrier:dl.carrier||'',custOrder:dl.custOrder||'',date:dl.date,dl:cleanDl,created_by:me,created_at:now,updated_by:me,updated_at:now};
+    rec={id:uid(),number:`DL-${new Date().getFullYear()}-${String(DB.seq.dispatch).padStart(5,'0')}`,jobId:dlEdit.base.jobId,productId:dlEdit.base.productId,customer:dl.buyer.name,qty:mainQty,batch:dlEdit.base.batch||'',cartons:dlEdit.base.cartons||0,pallets:dlEdit.base.pallets||0,carrier:dl.carrier||'',custOrder:dl.custOrder||'',date:dl.date,dl:cleanDl,clerkEmpId:dlEdit.base.clerkEmpId||'',clerkName:dlEdit.base.clerkName||'',created_by:me,created_at:now,updated_by:me,updated_at:now}; /* v65.27 (ETAPA B1): expedient (vazba + snímek) z formuláře expedice */
     rec.finishedLots=finishedConsumeForDispatch(rec.jobId,rec.productId,mainQty); /* v23: expedice ubírá z naskladněných šarží výrobku (dohledatelnost) */
     DB.dispatches.push(rec);
   }
@@ -14580,12 +14602,13 @@ function prodJobDlg(id){
   ${canEdit?`<div class="row" style="margin-top:10px"><button class="btn" onclick="prodJobPlanSave('${j.id}')">Uložit plán zakázky</button></div>`:'<p style="color:var(--mut)">Plán zakázky upravují jen uživatelé s právem „Výroba – upravovat plán“.</p>'}
   <h4 style="margin-top:18px">⏱️ Výrobní data – skutečnost (zadává výroba)</h4>
   <p style="color:var(--mut)">Záznamy po směnách: skutečný čas stroje, skutečná obsluha, vyrobené množství a prostoje. Součty se propisují do <b>plánu vs. skutečnosti</b> u navázané kalkulace v modulu Kalkulant. Ze záznamů zatím: čas stroje <b>${fmt(totMh)} h</b>, člověkohodiny <b>${fmt(totMan)} h</b> (čas stroje × obsluha), vyrobeno <b>${fmt(totQty)} ks</b>; na zakázce je celkem vyrobeno <b>${fmt(j.produced||0)} ks</b>.</p>
-  ${recs.length?table(['Datum','Směna','Čas stroje (h)','Obsluha (lidí)','Vyrobeno (ks)','Prostoj','Zapsal',''],recs.slice().reverse().map(x=>`<tr><td>${esc(fmtDate(x.date||''))}</td><td>${esc(x.shift||'')}</td><td class="num">${fmt(x.machineHours)}</td><td class="num">${fmt(x.workers)}</td><td class="num">${fmt(x.qtyMade)}</td><td>${x.downtimeMin>0?fmt(x.downtimeMin)+' min'+(x.downtimeReason?' – '+esc(x.downtimeReason):''):'—'}</td><td>${esc(prodUserName(x.createdBy))}${x.note?'<br><span style="color:var(--mut);font-size:12px">'+esc(x.note)+'</span>':''}</td><td>${canEdit?`<button class="btn small danger" onclick="prodRecordDel('${x.id}')">✕</button>`:''}</td></tr>`).join('')):'<p style="color:var(--mut)">Zatím žádné výrobní záznamy – skutečnost pro kalkulace je prázdná.</p>'}
+  ${recs.length?table(['Datum','Směna','Čas stroje (h)','Obsluha (lidí)','Vyrobeno (ks)','Prostoj','Zapsal',''],recs.slice().reverse().map(x=>`<tr><td>${esc(fmtDate(x.date||''))}</td><td>${esc(x.shift||'')}</td><td class="num">${fmt(x.machineHours)}</td><td class="num">${fmt(x.workers)}${prodRecordPeopleHtml(x)}</td><td class="num">${fmt(x.qtyMade)}</td><td>${x.downtimeMin>0?fmt(x.downtimeMin)+' min'+(x.downtimeReason?' – '+esc(x.downtimeReason):''):'—'}</td><td>${esc(prodUserName(x.createdBy))}${x.note?'<br><span style="color:var(--mut);font-size:12px">'+esc(x.note)+'</span>':''}</td><td>${canEdit?`<button class="btn small danger" onclick="prodRecordDel('${x.id}')">✕</button>`:''}</td></tr>`).join('')):'<p style="color:var(--mut)">Zatím žádné výrobní záznamy – skutečnost pro kalkulace je prázdná.</p>'}
   ${canEdit?`<div class="row" style="margin-top:8px">
     <div><label>Datum *</label><input id="pr_date" type="date" value="${today()}"></div>
     <div><label>Směna</label><select id="pr_shift"><option>Ranní</option><option>Odpolední</option><option>Noční</option></select></div>
     <div><label>Skutečný čas stroje (h)</label><input id="pr_mh" type="number" step="any" min="0"></div>
     <div><label>Skutečná obsluha (lidí)</label><input id="pr_workers" type="number" step="1" min="0"></div>
+    <div style="flex:2 1 280px"><label>Obsluha – konkrétní osoby (výběr; počet obsluhy se doplní z vybraných)</label><div id="pr_emps">${empPickChecksHtml([])}</div></div>
     <div><label>Vyrobeno (ks)</label><input id="pr_qty" type="number" step="any" min="0"></div>
     <div><label>Prostoj (min)</label><input id="pr_down" type="number" step="1" min="0"></div>
     <div><label>Důvod prostoje</label><input id="pr_downReason"></div>
@@ -14607,16 +14630,23 @@ function prodJobPlanSave(id){
   auditLog('Výroba','upravil',j.number,'Plán zakázky uložen: koje '+(j.koje||'—')+', stroj '+(mn?mn.name:'—')+', plánovaný čas stroje '+fmt(j.planMachineHours)+' h, plánovaná obsluha '+fmt(j.planWorkers)+' lidí, zahájení '+(j.planStart||'—')+', dokončení '+(j.planEnd||'—')+'; odpovědní: skladník '+(j.respWarehouse?prodUserName(j.respWarehouse):'—')+', výroba '+(j.respProduction?prodUserName(j.respProduction):'—')+', expedice '+(j.respDispatch?prodUserName(j.respDispatch):'—')+'.',id);
   save();prodJobDlg(id);
 }
+function prodRecordPeopleHtml(x){ /* v65.27 (ETAPA B1): jmenovitá obsluha výrobního záznamu – snímek jmen (empNames); u starších terminálových záznamů bez snímku osoba z termEmpId; záznamy jen s počtem zůstanou beze jmen */
+  const names=(x.empNames&&x.empNames.length)?x.empNames:(x.termEmpId?[empName(x.termEmpId)]:[]);
+  return names.length?'<br><span style="color:var(--mut);font-size:12px">'+esc(names.join(', '))+'</span>':'';
+}
 function prodRecordAdd(id){
   if(!guard('vyrobaPlan'))return;
   const j=jobById(id);if(!j)return;
   const g=sid=>{const e=document.getElementById(sid);return e?e.value:'';};
-  const mh=+g('pr_mh')||0,workers=+g('pr_workers')||0;
+  const mh=+g('pr_mh')||0;
+  const empIds=empPickChecksRead(); /* v65.27 (ETAPA B1): jmenovitá obsluha výběrem – vazby (empIds) + snímky jmen (empNames); počet obsluhy se z vybraných osob počítá, ruční počet zůstává pro osoby mimo evidenci */
+  const empNames=empIds.map(eid=>empName(eid));
+  const workers=empIds.length?empIds.length:(+g('pr_workers')||0);
   if(!(mh>0)&&!(workers>0)){alert('Vyplňte skutečný čas stroje nebo počet obsluhy – prázdný záznam nemá smysl.');return;}
-  const rec={id:uid(),jobId:id,date:g('pr_date')||today(),shift:g('pr_shift'),machineHours:mh,workers:workers,qtyMade:+g('pr_qty')||0,downtimeMin:+g('pr_down')||0,downtimeReason:g('pr_downReason').trim(),note:g('pr_note').trim(),createdBy:currentUserEmail(),createdAt:new Date().toISOString()};
+  const rec={id:uid(),jobId:id,date:g('pr_date')||today(),shift:g('pr_shift'),machineHours:mh,workers:workers,empIds:empIds,empNames:empNames,qtyMade:+g('pr_qty')||0,downtimeMin:+g('pr_down')||0,downtimeReason:g('pr_downReason').trim(),note:g('pr_note').trim(),createdBy:currentUserEmail(),createdAt:new Date().toISOString()};
   DB.prodRecords.push(rec);
   if(rec.qtyMade>0)j.produced=(+j.produced||0)+rec.qtyMade;
-  auditLog('Výroba','vytvořil',j.number,'Výrobní záznam '+fmtDate(rec.date)+' ('+rec.shift+'): skutečný čas stroje '+fmt(rec.machineHours)+' h, skutečná obsluha '+fmt(rec.workers)+' lidí, vyrobeno '+fmt(rec.qtyMade)+' ks'+(rec.downtimeMin>0?', prostoj '+fmt(rec.downtimeMin)+' min'+(rec.downtimeReason?' ('+rec.downtimeReason+')':''):'')+'. Údaje se propisují do plánu vs. skutečnosti kalkulace.',rec.id);
+  auditLog('Výroba','vytvořil',j.number,'Výrobní záznam '+fmtDate(rec.date)+' ('+rec.shift+'): skutečný čas stroje '+fmt(rec.machineHours)+' h, skutečná obsluha '+fmt(rec.workers)+' lidí'+(rec.empNames&&rec.empNames.length?' ('+rec.empNames.join(', ')+')':'')+', vyrobeno '+fmt(rec.qtyMade)+' ks'+(rec.downtimeMin>0?', prostoj '+fmt(rec.downtimeMin)+' min'+(rec.downtimeReason?' ('+rec.downtimeReason+')':''):'')+'. Údaje se propisují do plánu vs. skutečnosti kalkulace.',rec.id);
   save();prodJobDlg(id);
 }
 function prodRecordDel(recId){
@@ -16334,13 +16364,15 @@ function ncDlg(id){
   ${[['d1','D1 – tým'],['d2','D2 – popis problému'],['d3','D3 – okamžitá opatření'],['d4','D4 – kořenová příčina'],['d5','D5 – nápravná opatření'],['d6','D6 – ověření účinnosti'],['d7','D7 – prevence'],['d8','D8 – uzavření']].map(x=>`<div><label>${x[1]}</label><input id="nc_d8_${x[0]}" value="${d8v(x[0])}"></div>`).join('')}
   <h4 style="margin:12px 0 4px">🛠️ CAPA – nápravné / preventivní opatření (nepovinné)</h4>
   <div class="row"><div style="flex:2"><label>Opatření</label><input id="nc_capa_action" value="${cp('action')}"></div>
-  <div><label>Odpovědná osoba</label><input id="nc_capa_resp" value="${cp('resp')}"></div>
+  <div><label>Odpovědná osoba CAPA – zaměstnanec</label><select id="nc_capa_resp_emp">${empPickOptions(n&&n.capa?n.capa.respEmpId:'','— nevybráno —')}</select></div>
+  <div><label>Odpovědná osoba CAPA – externí (text)</label><input id="nc_capa_resp" value="${cp('resp')}" placeholder="jen osoba mimo firmu"></div>
   <div><label>Termín</label><input id="nc_capa_due" type="date" value="${cp('dueDate')}"></div>
   <div><label>Stav CAPA</label><select id="nc_capa_status">${Object.keys(CAPA_STATUSES).map(k=>`<option value="${k}" ${n&&n.capa&&n.capa.status===k?'selected':''}>${CAPA_STATUSES[k]}</option>`).join('')}</select></div>
   <div style="flex:2"><label>Ověření</label><input id="nc_capa_ver" value="${cp('verification')}"></div></div>
   <div class="row"><div style="flex:2"><label>Okamžité opatření</label><input id="nc_action" value="${v('action')}"></div>
   <div style="flex:2"><label>Příčina</label><input id="nc_cause" value="${v('cause')}"></div></div>
-  <div class="row"><div><label>Odpovědná osoba</label><input id="nc_resp" value="${v('resp')}" placeholder="jméno"></div>
+  <div class="row"><div><label>Odpovědná osoba – zaměstnanec</label><select id="nc_resp_emp">${empPickOptions(n?n.respEmpId:'','— nevybráno —')}</select></div>
+  <div><label>Odpovědná osoba – externí (text)</label><input id="nc_resp" value="${v('resp')}" placeholder="jen osoba mimo firmu"></div>
   <div><label>Termín</label><input id="nc_due" type="date" value="${n?(n.dueDate||''):''}"></div>
   <div><label>Náklady (Kč)</label><input id="nc_cost" type="number" step="any" min="0" value="${n?(n.cost||''):''}"></div>
   <div style="flex:2"><label>Ověření účinnosti</label><input id="nc_eff" value="${v('effectiveness')}"></div></div>
@@ -16352,7 +16384,9 @@ function ncSave(id){
   const g=sid=>{const e=document.getElementById(sid);return e?e.value:'';};
   const desc=g('nc_desc').trim();
   if(!desc){document.getElementById('nc_err').textContent='Popis neshody je povinný.';return;}
-  const data={prodOrderId:g('nc_po'),place:g('nc_place').trim(),category:g('nc_cat'),severity:g('nc_sev'),qty:+g('nc_qty')||0,qtyUnit:g('nc_unit'),photo:g('nc_photo').trim(),status:g('nc_status')||'otevrena',desc:desc,action:g('nc_action').trim(),cause:g('nc_cause').trim(),resp:g('nc_resp').trim(),dueDate:g('nc_due'),cost:+g('nc_cost')||0,effectiveness:g('nc_eff').trim(),whys:[0,1,2,3,4].map(i=>g('nc_why_'+i).trim()),d8:{d1:g('nc_d8_d1').trim(),d2:g('nc_d8_d2').trim(),d3:g('nc_d8_d3').trim(),d4:g('nc_d8_d4').trim(),d5:g('nc_d8_d5').trim(),d6:g('nc_d8_d6').trim(),d7:g('nc_d8_d7').trim(),d8:g('nc_d8_d8').trim()},capa:{action:g('nc_capa_action').trim(),resp:g('nc_capa_resp').trim(),dueDate:g('nc_capa_due'),status:g('nc_capa_status')||'otevrena',verification:g('nc_capa_ver').trim()}}; /* v30: 8D / 5 WHY / CAPA se ukládají s neshodou */
+  const ncRespEmpId=g('nc_resp_emp');const ncRespText=ncRespEmpId?empName(ncRespEmpId):g('nc_resp').trim(); /* v65.27 (ETAPA B1): odpovědná osoba výběrem zaměstnance (vazba respEmpId + snímek jména v resp); textové pole zůstává pro externí osoby mimo firmu */
+  const ncCapaRespEmpId=g('nc_capa_resp_emp');const ncCapaRespText=ncCapaRespEmpId?empName(ncCapaRespEmpId):g('nc_capa_resp').trim();
+  const data={prodOrderId:g('nc_po'),place:g('nc_place').trim(),category:g('nc_cat'),severity:g('nc_sev'),qty:+g('nc_qty')||0,qtyUnit:g('nc_unit'),photo:g('nc_photo').trim(),status:g('nc_status')||'otevrena',desc:desc,action:g('nc_action').trim(),cause:g('nc_cause').trim(),resp:ncRespText,respEmpId:ncRespEmpId||'',dueDate:g('nc_due'),cost:+g('nc_cost')||0,effectiveness:g('nc_eff').trim(),whys:[0,1,2,3,4].map(i=>g('nc_why_'+i).trim()),d8:{d1:g('nc_d8_d1').trim(),d2:g('nc_d8_d2').trim(),d3:g('nc_d8_d3').trim(),d4:g('nc_d8_d4').trim(),d5:g('nc_d8_d5').trim(),d6:g('nc_d8_d6').trim(),d7:g('nc_d8_d7').trim(),d8:g('nc_d8_d8').trim()},capa:{action:g('nc_capa_action').trim(),resp:ncCapaRespText,respEmpId:ncCapaRespEmpId||'',dueDate:g('nc_capa_due'),status:g('nc_capa_status')||'otevrena',verification:g('nc_capa_ver').trim()}}; /* v30: 8D / 5 WHY / CAPA se ukládají s neshodou */
   if(id){const n=ncById(id);if(!n)return;Object.assign(n,data);n.updatedAt=new Date().toISOString();
     auditLog('Kvalita','upravil',n.number,'Neshoda upravena: '+n.desc+' (kategorie '+n.category+', závažnost '+n.severity+', stav '+NC_STATUS_LABELS[n.status]+').',n.id);}
   else{const rec=Object.assign({id:uid(),number:nextNcNumber(),createdBy:currentUserEmail(),createdAt:new Date().toISOString()},data);DB.nonconformities.push(rec);
@@ -23301,7 +23335,7 @@ function termAddPieces(poId,qty,empId){
   const q=+qty;if(!(q>0))return {err:'Zadejte počet vyrobených kusů (větší než 0).'};
   const j=jobById(po.jobId);if(!j)return {err:'Chybí navázaná zakázka skladu.'};
   const m=termMachineId?machineById(termMachineId):null;
-  const rec={id:uid(),jobId:j.id,date:today(),shift:termShift(),machineHours:0,workers:1,qtyMade:q,downtimeMin:0,downtimeReason:'',note:'Terminál'+(m?' – '+m.name:'')+(empId?' · obsluha '+empName(empId):''),createdBy:currentUserEmail(),createdAt:new Date().toISOString(),termEmpId:empId||''};
+  const rec={id:uid(),jobId:j.id,date:today(),shift:termShift(),machineHours:0,workers:1,qtyMade:q,downtimeMin:0,downtimeReason:'',note:'Terminál'+(m?' – '+m.name:'')+(empId?' · obsluha '+empName(empId):''),createdBy:currentUserEmail(),createdAt:new Date().toISOString(),termEmpId:empId||'',empIds:empId?[empId]:[],empNames:empId?[empName(empId)]:[]}; /* v65.27 (ETAPA B1): obsluha terminálu i jako vazba + snímek (sjednoceno s ručními záznamy) */
   DB.prodRecords.push(rec);
   j.produced=(+j.produced||0)+q;
   auditLog('Výroba','vytvořil',po.number,'Terminál: zapsáno '+fmt(q)+' vyrobených ks'+(empId?' (obsluha '+empName(empId)+')':'')+'. Celkem na zakázce vyrobeno '+fmt(j.produced)+' ks.',po.id);
