@@ -1936,7 +1936,8 @@ function dwRowMaterials(rec,whIdByCode){
 function dwRowPositions(rec,whIdByCode){
   return {id:dwUuid('pos:'+rec.id),legacy_id:String(rec.id),
     warehouse_id:(rec.warehouseCode!=null?whIdByCode[String(rec.warehouseCode)]:null)||null,
-    code:rec.code||null,place:rec.place||null,rack:rec.rack||null};
+    code:rec.code||null,place:rec.place||null,rack:rec.rack||null,
+    is_active:rec.active!==false}; /* v65.12: příznak deaktivace z JSON (togglePositionActive) – bez něj se deaktivace pozice do stínu nikdy nepropsala */
 }
 function dwRowRackPositions(rec){
   return {id:dwUuid('rp:'+rec.id),legacy_id:String(rec.id),area:rec.area||null,
@@ -2026,17 +2027,32 @@ async function dwMirror(coll,rec,ctx){
   const table=DW_COLL[coll].table,legacyId=dwLegacyId(coll,rec);
   const row=dwBuildRow(coll,rec,ctx);
   const existing=await dwGetByLegacy(table,legacyId);
-  let action='noop',companyRow=existing,reactivated=false;
+  let action='noop',companyRow=existing,reactivated=false,deactivatedNow=false;
   if(!existing){
     companyRow=await dwInsertRow(table,row);action='insert';
     await dwAudit(coll,'insert',legacyId,'Dvojí zápis: založeno v '+table);
   }else{
     let cur=existing;
     if(cur.is_active===false){
-      /* v65.5: záznam se vrátil do JSON, řádek je deaktivovaný – reaktivace */
-      const re=await dwReactivate(coll,cur,'sync');
-      if(!re)return {action:'conflict'};
-      cur=re;companyRow=re;reactivated=true;action='reactivate';
+      if(row.is_active===false){
+        /* v65.12: záznam je v JSON sám neaktivní (např. pozice po
+           togglePositionActive) – řádek zůstává deaktivovaný, NEreaktivovat;
+           diff níže dotáhne případné změny ostatních polí. */
+      }else{
+        /* v65.5: záznam se vrátil do JSON, řádek je deaktivovaný – reaktivace */
+        const re=await dwReactivate(coll,cur,'sync');
+        if(!re)return {action:'conflict'};
+        cur=re;companyRow=re;reactivated=true;action='reactivate';
+      }
+    }else if(row.is_active===false){
+      /* v65.12: záznam v JSON existuje, ale je označený jako neaktivní
+         (deaktivace v aplikaci) – přenést do stínu jako řádnou deaktivaci
+         s auditem (dwDeactivate), ne jako tichou změnu pole. */
+      const okD=await dwDeactivate(coll,cur,'sync');
+      if(!okD)return {action:'conflict'};
+      deactivatedNow=true;action='deactivate';
+      const fresh=await dwGetByLegacy(table,legacyId);
+      if(fresh){cur=fresh;companyRow=fresh;}
     }
     const diff=dwRowDiff(row,cur);
     if(diff){
@@ -2056,7 +2072,7 @@ async function dwMirror(coll,rec,ctx){
     const extra=await dwMirrorContacts(rec,companyRow.id);
     return {action:action,reactivated:reactivated,contacts:extra};
   }
-  return {action:action,reactivated:reactivated};
+  return {action:action,reactivated:reactivated,deactivated:deactivatedNow};
 }
 /* Kontakty firmy: upsert dle deterministických UUID. v65.5: kontakt, který
    z JSON firmy zmizel, se DEAKTIVUJE (jen když je prokazatelně vlastní –
@@ -2159,6 +2175,7 @@ async function dwSyncCollection(coll){
     else if(res.action==='conflict'){rep.conflicts++;continue;}
     else if(res.action!=='reactivate')rep.noop++;
     if(res.reactivated)rep.reactivated++;
+    if(res.deactivated)rep.deactivated++;
     if(res.contacts&&res.contacts.serverOps)rep.contactServerOps.push.apply(rep.contactServerOps,res.contacts.serverOps);
     if(res.contacts&&res.contacts.deactivated)rep.deactivated+=res.contacts.deactivated;
     if(res.contacts&&res.contacts.reactivated)rep.reactivated+=res.contacts.reactivated;
@@ -2320,10 +2337,21 @@ async function dwReconcile(coll,onlyIds){
     }
     let cur=ex;
     if(cur.is_active===false){
-      /* v65.5: záznam je v JSON, ale řádek je deaktivovaný – reaktivace */
-      const re=await dwReactivate(coll,cur,'reconcile');
-      if(!re){rep.conflicts++;delete byLegacy[lid];continue;}
-      cur=re;rep.reactivated++;
+      if(row.is_active===false){
+        /* v65.12: záznam je v JSON sám neaktivní – řádek zůstává deaktivovaný. */
+      }else{
+        /* v65.5: záznam je v JSON, ale řádek je deaktivovaný – reaktivace */
+        const re=await dwReactivate(coll,cur,'reconcile');
+        if(!re){rep.conflicts++;delete byLegacy[lid];continue;}
+        cur=re;rep.reactivated++;
+      }
+    }else if(row.is_active===false){
+      /* v65.12: deaktivace v aplikaci (active=false) – přenést do stínu. */
+      const okD=await dwDeactivate(coll,cur,'reconcile');
+      if(!okD){rep.conflicts++;delete byLegacy[lid];continue;}
+      rep.deactivated++;
+      const fresh=await dwGetByLegacy(table,lid);
+      if(fresh)cur=fresh;
     }
     const diff=dwRowDiff(row,cur);
     if(!diff){rep.ok++;}
@@ -2745,7 +2773,16 @@ async function dw2MirrorMove(rec,ctx){
 /* Odstranění záznamu z JSON – pravidla oblasti 2. Vrací se přes rep počty. */
 async function dw2HandleRemoved(coll,key,row,rep,source){
   if(coll==='lots'){
-    if(Number(row.qty||0)>0){rep.serverOps.push({op:'lot-missing-with-stock',legacy_id:key,qty:row.qty,reason:'šarže v JSON chybí, ale v tabulce má kladnou zásobu – klient ji NEdeaktivuje, posoudí serverový průchod'});return;}
+    if(Number(row.qty||0)>0){
+      /* v65.12: ochrana serverOps platí dál, ALE jen pro nevysvětlené zmizení.
+         Když mateřská příjemka šarže (receipt_number řádku stínu) v JSON také
+         chybí, zmizela šarže spolu s ní stornem/smazáním příjemky v aplikaci
+         (deleteReceipt odebere příjemku i její šarže najednou) – jde o
+         zdokumentované vrácení zásoby a šarže se deaktivuje stejně jako
+         příjemka. Šarže bez čísla příjemky se dál chrání přes serverOps. */
+      const parentGone=!!row.receipt_number&&!(DB.receipts||[]).some(r=>String(r.number)===String(row.receipt_number));
+      if(!parentGone){rep.serverOps.push({op:'lot-missing-with-stock',legacy_id:key,qty:row.qty,reason:'šarže v JSON chybí, ale v tabulce má kladnou zásobu – klient ji NEdeaktivuje, posoudí serverový průchod'});return;}
+    }
     const ok=await dwDeactivate(coll,row,source);
     if(ok)rep.deactivated++;else rep.conflicts++;
     return;
@@ -2800,7 +2837,9 @@ async function dwSyncCollection2(coll){
     const before={c:rep.conflicts,d:rep.deactivated,u:rep.updated,s:rep.serverOps.length};
     try{await dw2HandleRemoved(coll,k,row,rep,'sync');}
     catch(e){rep.errors.push(k+': '+(e&&e.message||e));dwNoteError('sync2-removed',coll,e);continue;}
-    if(rep.conflicts===before.c)delete shadow[k];
+    if(rep.conflicts===before.c&&(coll!=='lots'||rep.serverOps.length===before.s))delete shadow[k];
+    /* v65.12: u šarže odložené do serverOps klíč ve stínu ZŮSTÁVÁ – další sync
+       případ přehodnotí (po stornu mateřské příjemky šarži deaktivuje). */
   }
   return rep;
 }
@@ -3673,6 +3712,1020 @@ dwBootReconcile=async function(){
   return r;
 };
 /* ================= E4-DW3: konec rozšíření oblasti 3 ================= */
+/* ================= E4-DW4: DVOJÍ ZÁPIS – OBLAST 4 (lidé) =================
+   Navazující vrstva na E4-DW (oblast 1), E4-DW2 (oblast 2) a E4-DW3
+   (oblast 3) – bloky DW/DW2/DW3 ani oprava v65.12 se NEMĚNÍ ani o bajt;
+   DW4 se na jejich běh napojuje zabalením dwSyncAll a dwBootReconcile na
+   konci tohoto bloku (volací místa resolvují vazbu až při volání). JSON
+   zůstává zdrojem pravdy (krok G se rozhoduje zvlášť po době pozorování),
+   relace jsou stín jako u oblastí 1–3: nikdy se nemaže, jen se deaktivuje
+   (is_active + deactivated_*; u employees drží příznak existující sloupec
+   `active`), konflikty verzí se hlásí do DB.dwConflicts, chyby do
+   DB.dwLastError přes dwNoteError. DW4 používá vlastní shadow klíče
+   v dwShadow, vlastní tabulku DW4_COLL a vlastní audit dw4Audit (dwAudit
+   zná jen kolekce DW_COLL oblastí 1–2). Jsonb sloupce porovnává kanonicky
+   dw3RowDiff z vrstvy DW3 (stejný skript, sdílená funkce).
+
+   PODMÍNKA NASAZENÍ: produkční schéma oblasti 4 (E3 část 6 – 12 tabulek
+   oblasti 4, delta schema-oblast4-delta.sql vč. tabulky employee_pins
+   a FK na oblast 3, PIN RPC z rpc-oblast4-navrh.sql se search_path vč.
+   `extensions` – nález F4-12) a převod dat (job_positions 16,
+   shift_patterns 3, ostatní 0) musí být provedené PŘED touto verzí
+   aplikace – jinak zrcadlení jen hlásí chyby do dwLastError (aplikace
+   na JSON funguje dál, pravdou zůstává JSON). Viz NASAZENI.md a
+   oblast4-runbook.md kroky B–D.
+
+   ROZSAH: 10 kolekcí – jobPositions (virtuální, ze settings.empPositions),
+   shiftPatterns, employees, attendance, shiftPlans, leaveRequests,
+   attFixRequests, attClosings (append-only), trainings, trainingRecords
+   + děti zaměstnance: employee_qualifications (z qualifications[])
+   a employee_costs (z hourlyCost).
+
+   CITLIVOST – ZÁVAZNÁ PRAVIDLA OBLASTI 4:
+   (1) PINy: DW4 hash terminálového PINu (employees[].pinHash) NIKDY
+       nezrcadlí – builder zaměstnance pole pinHash vůbec nečte a sloupec
+       employees.pin_hash zůstává prázdný. Tabulku employee_pins vrstva
+       DW4 VŮBEC NEPOUŽÍVÁ (žádný select/insert/update): je to výhradní
+       domov serverového RPC (set/verify/clear_terminal_pin), které hash
+       klientovi nikdy nevrací. PINy se při přepnutí nemigrují – zakládají
+       se po přepnutí serverově ředitelem (R-O4-4).
+   (2) Hodinové sazby: employees[].hourlyCost se zrcadlí VÝHRADNĚ do
+       employee_costs – tabulky s politikou is_director() FOR ALL.
+       Zrcadlení nákladů (a stejně tak attendance_closings, druhá
+       ředitelská tabulka) proto DW4 zkouší jen v relaci ředitele
+       (isDirectorUser); v jiné relaci je tabulka přes RLS neviditelná
+       a pokus by jen šuměl chybami – dorovná je příští ředitelská relace.
+       Sazba se do řádku employees NEzapisuje nikdy.
+   (3) Pozice: zdrojem je settings.empPositions (16 názvů, rozhodnutí
+       brány); job_positions nemá JSON id – identitou řádku je název
+       (legacy_id = název, id = dwUuid('pos:'+název), stejně jako převod
+       oblasti 4). perm_preset se váže jen normalizovanou shodou názvu
+       s klíči settings.rolePresets (norma převodu: NFKD, bez diakritiky,
+       jen alfanumerické znaky) – očekáváno 12/16, zbytek NULL (F4-2).
+       Řádky převodu (legacy_id NULL, deterministické UUID) DW4 při
+       prvním kontaktu ADOPTUJE (doplní legacy_id), nikdy neduplikuje;
+       řádek se stejným názvem a cizím UUID je cizí – DW4 se ho nedotýká.
+
+   PONAUČENÍ Z OBLASTÍ 2–3 (TEST-v65.7, dorovnání stínu v65.12):
+   (1) boot reconcile DW4 ukládá průběh do DB.dw4BootProgress.done
+       a pokračuje po přerušení jen nedokončenými kolekcemi;
+   (2) neúspěšný INSERT zapíše do audit_log záznam s result='error';
+   (3) cizí řádky bez legacy_id (převod/RPC/E3) se nikdy nedeaktivují
+       ani nepřepisují – jen se hlásí (výjimka: prokazatelně vlastní
+       řádky job_positions z převodu, viz pravidlo 3 výše);
+   (4) deaktivace se řídí příznakem ve stínu i v JSON (u pozic oprava
+       v65.12 ukázala, že bez propsaného příznaku stín zaostává) –
+       proto DW4 u employees čte výhradně relační příznak `active`
+       a u trainings příznak aktivní z katalogu aplikace.
+*/
+const DW4_COLL={
+  jobPositions:{table:'job_positions',key:'name'},
+  shiftPatterns:{table:'shift_patterns',key:'id'},
+  employees:{table:'employees',key:'id',flag:'active'},
+  attendance:{table:'attendance_days',key:'id'},
+  shiftPlans:{table:'shift_plans',key:'id',json:'shiftPlan'},
+  leaveRequests:{table:'leave_requests',key:'id'},
+  attFixRequests:{table:'attendance_fix_requests',key:'id'},
+  attClosings:{table:'attendance_closings',key:'id',appendOnly:true},
+  trainings:{table:'trainings',key:'id',appActive:true},
+  trainingRecords:{table:'training_records',key:'id'}
+};
+/* Pořadí synchronizace: pozice a vzory (nadřazené) → zaměstnanci →
+   docházka/plány/žádosti/uzávěrky → školení → záznamy školení. */
+const DW4_ORDER=['jobPositions','shiftPatterns','employees','attendance','shiftPlans','leaveRequests','attFixRequests','attClosings','trainings','trainingRecords'];
+const DW4_UUID_PREFIX={shiftPatterns:'shp:',employees:'emp:',attendance:'att:',shiftPlans:'shpl:',leaveRequests:'lv:',attFixRequests:'afix:',attClosings:'acl:',trainings:'trn:',trainingRecords:'trr:'};
+/* Pomocné entity pro audit dětí zaměstnance (nejsou samostatné kolekce). */
+const DW4_AUX={empCosts:{table:'employee_costs'},empQualifications:{table:'employee_qualifications'}};
+
+function dw4Int(v){const n=dwNum(v);return n===null?null:Math.round(n);}
+function dw4LegacyId(coll,rec){const k=DW4_COLL[coll].key;const v=rec?rec[k]:null;return v===null||v===undefined?null:String(v);}
+function dw4ExpectedUuid(coll,legacyId){
+  if(legacyId===null||legacyId===undefined)return null;
+  if(coll==='jobPositions')return dwUuid('pos:'+legacyId);
+  const p=DW4_UUID_PREFIX[coll];if(!p)return null;
+  return dwUuid(p+String(legacyId));
+}
+function dw4IsProvenRow(coll,row){
+  if(!row)return false;
+  if(coll==='jobPositions'){
+    /* řádky převodu mají legacy_id NULL – vlastnictví se pozná podle
+       deterministického UUID z vlastního názvu řádku */
+    return !!row.name&&row.id===dwUuid('pos:'+row.name);
+  }
+  if(row.legacy_id===null||row.legacy_id===undefined)return false;
+  const exp=dw4ExpectedUuid(coll,String(row.legacy_id));
+  return !!exp&&row.id===exp;
+}
+/* Norma převodu oblasti 4 pro vazbu pozice → předvolba práv (přesná
+   replika norm() z prevod-oblast4.py: NFKD, pryč diakritika, lowercase,
+   jen alfanumerické znaky – dwNormName se pro tento účel NEhodí, protože
+   nealfanumerické znaky nahrazuje mezerou). */
+function dw4NormKey(s){
+  return String(s||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+}
+/* Záznamy kolekce: jobPositions je virtuální kolekce odvozená ze
+   settings.empPositions (seznam názvů; identita záznamu = název). */
+function dw4Records(coll){
+  if(coll==='jobPositions'){
+    const st=(typeof DB!=='undefined'&&DB.settings)||{};
+    const names=Array.isArray(st.empPositions)?st.empPositions:[];
+    return names.map(n=>({id:String(n),name:String(n)}));
+  }
+  const jsonKey=DW4_COLL[coll].json||coll;
+  return (typeof DB!=='undefined'&&DB[jsonKey])||[];
+}
+function dw4FlagCol(coll){return DW4_COLL[coll].flag||'is_active';}
+function dw4IsDirector(){
+  try{return typeof isDirectorUser==='function'?!!isDirectorUser():true;}
+  catch(e){return true;}
+}
+/* Audit DW4 – stejný tvar záznamu jako dwAudit/dw3Audit, entity_type bere
+   z DW4_COLL/DW4_AUX. */
+async function dw4Audit(coll,action,legacyId,summary,result,reason){
+  try{
+    const spec=DW4_COLL[coll]||DW4_AUX[coll];
+    await sb('/rest/v1/audit_log',{method:'POST',headers:{'Prefer':'return=minimal'},body:JSON.stringify({
+      user_email:dwUserEmail(),module:'e4-dvojzapis',action:action,entity_type:spec?spec.table:String(coll),
+      entity_id:String(legacyId),ident:String(legacyId),summary:summary,result:result||'ok',reason:reason||null})});
+  }catch(e){logErr('Dvojí zápis DW4 – audit',e);}
+}
+/* Ponaučení TEST-v65.7: selhaný insert MUSÍ zanechat stopu v audit_log. */
+async function dw4AuditInsertError(coll,legacyId,table,e,reconcile){
+  await dw4Audit(coll,reconcile?'reconcile-insert-error':'insert-error',legacyId,
+    'Dvojí zápis DW4: insert do '+table+' SELHAL: '+String((e&&e.message)||e).slice(0,220),'error');
+}
+/* Kontext pro buildery: pozice se resolvují názvem z tabulky
+   job_positions; záznamy školení potřebují katalog (platnost pro
+   valid_until). */
+async function dw4Ctx(coll){
+  const ctx={};
+  if(coll==='employees'){
+    const pos=await dwFetchAll('job_positions','id,name');ctx.posIdByName={};ctx.posIdByNorm={};
+    pos.forEach(p=>{
+      if(!p.name)return;
+      if(!ctx.posIdByName[p.name])ctx.posIdByName[p.name]=p.id;
+      const n=dwNormName(p.name);
+      if(!ctx.posIdByNorm[n])ctx.posIdByNorm[n]=[];ctx.posIdByNorm[n].push(p.id);
+    });
+  }
+  if(coll==='trainingRecords'){
+    ctx.trainingById={};
+    ((typeof DB!=='undefined'&&DB.trainings)||[]).forEach(t=>{ctx.trainingById[String(t.id)]=t;});
+  }
+  return ctx;
+}
+function dw4PosId(ctx,positionName){
+  if(!positionName||!ctx)return null;
+  if(ctx.posIdByName&&ctx.posIdByName[positionName])return ctx.posIdByName[positionName];
+  if(ctx.posIdByNorm){
+    const arr=ctx.posIdByNorm[dwNormName(positionName)];
+    if(arr&&arr.length===1)return arr[0];
+  }
+  return null;
+}
+function dw4PresetFor(name){
+  const st=(typeof DB!=='undefined'&&DB.settings)||{};
+  const presets=(st&&st.rolePresets)||{};
+  const want=dw4NormKey(name);
+  for(const k of Object.keys(presets)){
+    if(dw4NormKey(k)===want)return presets[k];
+  }
+  return null;
+}
+/* Jméno zaměstnance: aplikace vede celé jméno; schéma chce dvě pole.
+   Pravidlo převodu F4-5: dělení podle POSLEDNÍ mezery. */
+function dw4SplitName(full){
+  const s=String(full||'').trim();
+  if(!s)return {first:null,last:null};
+  const i=s.lastIndexOf(' ');
+  if(i<=0)return {first:s,last:null};
+  return {first:s.slice(0,i),last:s.slice(i+1)};
+}
+/* --- Docházka: skládání časů v pásmu Europe/Prague (F4-6) ---
+   JSON drží date + HH:MM; tabulka chce timestamptz. Okamžik se skládá
+   přes Intl (offset pásma pro daný den) – zdrojovou pravdou zůstává
+   date + breaks, výpočet hodin dál dělá aplikace ze svých polí.
+   Hrana: minuty kolem přechodu DST mohou být o hodinu posunuté
+   (deklarovaná hrana F4-6, stejně jako u převodního skriptu). */
+function dw4PragueOffsetMs(utcMs){
+  const dtf=new Intl.DateTimeFormat('en-US',{timeZone:'Europe/Prague',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+  const parts={};
+  dtf.formatToParts(new Date(utcMs)).forEach(p=>{parts[p.type]=p.value;});
+  const asUTC=Date.UTC(+parts.year,+parts.month-1,+parts.day,(+parts.hour)%24,+parts.minute,+parts.second);
+  return asUTC-utcMs;
+}
+function dw4TsPrague(date,hm){
+  if(!date||!hm)return null;
+  const dm=String(date).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const tm=String(hm).match(/^(\d{1,2}):(\d{2})/);
+  if(!dm||!tm)return null;
+  const guess=Date.UTC(+dm[1],+dm[2]-1,+dm[3],+tm[1],+tm[2],0);
+  return new Date(guess-dw4PragueOffsetMs(guess)).toISOString();
+}
+function dw4PragueHm(iso){
+  if(!iso)return null;
+  const d=new Date(iso);if(isNaN(d))return null;
+  const dtf=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Prague',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  return dtf.format(d);
+}
+function dw4HmMin(hm){
+  const m=String(hm||'').match(/^(\d{1,2}):(\d{2})/);
+  return m?(+m[1])*60+(+m[2]):null;
+}
+function dw4BreakMinutes(breaks){
+  if(!Array.isArray(breaks))return null;
+  let sum=0;
+  for(const b of breaks){
+    if(!b)continue;
+    const f=dw4HmMin(b.from),t=dw4HmMin(b.to);
+    if(f===null||t===null)continue;
+    let d=t-f;if(d<0)d+=1440;
+    sum+=d;
+  }
+  return sum;
+}
+function dw4AddMonths(dateStr,months){
+  if(!dateStr||months===null||months===undefined)return null;
+  const m=String(dateStr).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if(!m)return null;
+  const y=+m[1],mo=+m[2]-1,d=+m[3];
+  const target=new Date(Date.UTC(y,mo+months,1));
+  const lastDay=new Date(Date.UTC(target.getUTCFullYear(),target.getUTCMonth()+1,0)).getUTCDate();
+  const out=new Date(Date.UTC(target.getUTCFullYear(),target.getUTCMonth(),Math.min(d,lastDay)));
+  return out.toISOString().slice(0,10);
+}
+
+/* --- Buildery řádků (jen sloupce E3 části 6 + delta oblasti 4) ---
+   POZOR: builder zaměstnance pole pinHash VŮBEC NEČTE – hash PINu se
+   do žádné tabulky nezrcadlí (pravidlo 1 v záhlaví). Sazba hourlyCost
+   se do řádku zaměstnance NEzapisuje – patří jen do employee_costs. */
+function dw4RowPosition(rec){
+  return {id:dwUuid('pos:'+rec.name),legacy_id:String(rec.name),
+    name:rec.name,perm_preset:dw4PresetFor(rec.name),note:null};
+}
+function dw4RowShiftPattern(rec){
+  return {id:dwUuid('shp:'+rec.id),legacy_id:String(rec.id),name:rec.name||null,
+    pattern:{from:rec.from||null,to:rec.to||null,breakMin:(rec.breakMin===undefined||rec.breakMin===null)?null:rec.breakMin}};
+}
+function dw4RowEmployee(rec,ctx){
+  const nm=dw4SplitName(rec.name);
+  return {id:dwUuid('emp:'+rec.id),legacy_id:String(rec.id),
+    personal_no:rec.personalNo||null,first_name:nm.first,last_name:nm.last,
+    email:rec.email||null,phone:rec.phone||null,
+    position_id:dw4PosId(ctx,rec.position),position_name:rec.position||null,
+    section_id:rec.sectionId?dwUuid('sec:'+rec.sectionId):null,
+    supervisor_id:rec.supervisorId?dwUuid('emp:'+rec.supervisorId):null,
+    access_email:rec.accessEmail||null,
+    leave_entitlement:dwNum(rec.vacationDays),
+    alt_positions:rec.altPositions||null,
+    rollout_wave_legacy_id:rec.rolloutWaveId||null,
+    trainings_json:Array.isArray(rec.trainings)?rec.trainings:null};
+}
+function dw4EmpQualifications(emp){
+  const quals=Array.isArray(emp.qualifications)?emp.qualifications:[];
+  return quals.filter(q=>q&&q.deviceId).map(q=>({
+    id:dwUuid('qual:'+emp.id+':'+q.deviceId),legacy_id:String(emp.id)+':'+String(q.deviceId),
+    employee_id:dwUuid('emp:'+emp.id),equipment_id:dwUuid('eq:'+q.deviceId),
+    qualification:q.level||null,valid_until:null}));
+}
+function dw4RowAttendance(rec){
+  const work=rec.type==='práce';
+  return {id:dwUuid('att:'+rec.id),legacy_id:String(rec.id),
+    employee_id:rec.empId?dwUuid('emp:'+rec.empId):null,
+    day:rec.date||null,
+    arrived_at:work?dw4TsPrague(rec.date,rec.in):null,
+    left_at:work?dw4TsPrague(rec.date,rec.out):null,
+    break_minutes:dw4BreakMinutes(rec.breaks),
+    breaks:Array.isArray(rec.breaks)?rec.breaks:null,
+    day_type:rec.type||null,note:rec.note||null,source:rec.source||null,
+    created_at:dw2Ts(rec.createdAt),created_by:rec.createdBy||null};
+}
+function dw4RowShiftPlan(rec){
+  return {id:dwUuid('shpl:'+rec.id),legacy_id:String(rec.id),
+    employee_id:rec.empId?dwUuid('emp:'+rec.empId):null,
+    pattern_id:rec.patternId?dwUuid('shp:'+rec.patternId):null,
+    plan_date:rec.date||null,shift_code:null,
+    machine_legacy_id:rec.machineId||null,
+    equipment_id:rec.machineId?dwUuid('eq:'+rec.machineId):null,
+    created_at:dw2Ts(rec.createdAt),created_by:rec.createdBy||null};
+}
+function dw4RowLeave(rec){
+  return {id:dwUuid('lv:'+rec.id),legacy_id:String(rec.id),
+    employee_id:rec.empId?dwUuid('emp:'+rec.empId):null,
+    from_date:rec.from||null,to_date:rec.to||null,kind:rec.type||null,
+    status:rec.status||null,approved_by:rec.decidedBy||null,
+    note:rec.note||null,decided_at:dw2Ts(rec.decidedAt),decided_note:rec.decidedNote||null,
+    cancelled_at:null,cancelled_by:null,cancelled_reason:null,
+    created_at:dw2Ts(rec.createdAt),created_by:rec.createdBy||null};
+}
+function dw4RowFixRequest(rec){
+  return {id:dwUuid('afix:'+rec.id),legacy_id:String(rec.id),
+    employee_id:rec.empId?dwUuid('emp:'+rec.empId):null,
+    day:rec.date||null,requested_change:null,
+    proposed_json:{empId:rec.empId||null,date:rec.date||null,type:rec.type||null,
+      in:rec.in||'',out:rec.out||'',breaks:Array.isArray(rec.breaks)?rec.breaks:[],note:rec.note||''},
+    orig_desc:rec.origDesc||null,
+    reason:rec.reason||null,status:rec.status||null,
+    decided_by:rec.decidedBy||null,decided_at:dw2Ts(rec.decidedAt),decided_note:rec.decidedNote||null,
+    created_at:dw2Ts(rec.createdAt),created_by:rec.createdBy||null};
+}
+function dw4RowClosing(rec){
+  const m=String(rec.month||'').match(/^(\d{4})-(\d{2})/);
+  return {id:dwUuid('acl:'+rec.id),legacy_id:String(rec.id),
+    year:m?+m[1]:null,month:m?+m[2]:null,
+    closed_by:rec.closedBy||null,closed_at:dw2Ts(rec.closedAt),snapshot:null,
+    created_at:dw2Ts(rec.closedAt),created_by:rec.closedBy||null};
+}
+/* Cílová skupina školení: aplikace drží targetAll/targetPositions/
+   targetSections; delta má jediný textový sloupec target. Kódování DW4:
+   targetAll → 'vsichni' (stejný tvar jako e2e oblasti 4); jinak JSON
+   objekt {positions:[…],sections:[…]} – obousměrně čitelné, zdokumentované
+   v NASAZENI.md. Obsah školení je v aplikaci řetězec → content_json drží
+   týž řetězec jako jsonb hodnotu. */
+function dw4TrainingTarget(rec){
+  if(rec.targetAll)return 'vsichni';
+  const pos=Array.isArray(rec.targetPositions)?rec.targetPositions:[];
+  const sec=Array.isArray(rec.targetSections)?rec.targetSections:[];
+  if(!pos.length&&!sec.length)return null;
+  return JSON.stringify({positions:pos,sections:sec});
+}
+function dw4RowTraining(rec){
+  return {id:dwUuid('trn:'+rec.id),legacy_id:String(rec.id),
+    name:rec.name||null,provider:null,
+    validity_months:dw4Int(rec.validityMonths),note:null,
+    target:dw4TrainingTarget(rec),mandatory:!!rec.mandatory,
+    test_json:rec.test||null,
+    content_json:(rec.content===undefined||rec.content===null||rec.content==='')?null:rec.content,
+    version:(rec.version===undefined||rec.version===null)?null:String(rec.version),
+    created_at:dw2Ts(rec.createdAt),created_by:rec.author||null};
+}
+/* Výsledek záznamu školení – slovník DW4 (E3 má jen textové result):
+   seznameni → 'seznamen'; test → 'prosel' / 'neprosel' dle passed
+   (stejné tvary jako provedené e2e oblasti 4). Číselné detaily testu
+   (scorePct, correctCount, totalCount, answers) schéma nemá –
+   deklarovaná mezera, zůstávají jen v JSON. */
+function dw4TrainingResult(rec){
+  if(rec.kind==='test')return rec.passed?'prosel':'neprosel';
+  if(rec.kind==='seznameni')return 'seznamen';
+  return null;
+}
+function dw4RowTrainingRecord(rec,ctx){
+  const tr=(ctx&&ctx.trainingById)?ctx.trainingById[String(rec.trainingId)]:null;
+  return {id:dwUuid('trr:'+rec.id),legacy_id:String(rec.id),
+    training_id:rec.trainingId?dwUuid('trn:'+rec.trainingId):null,
+    employee_id:rec.empId?dwUuid('emp:'+rec.empId):null,
+    done_at:rec.date||null,
+    valid_until:dw4AddMonths(rec.date,tr?dw4Int(tr.validityMonths):null),
+    result:dw4TrainingResult(rec),
+    kind:rec.kind||null,
+    version:(rec.version===undefined||rec.version===null)?null:String(rec.version),
+    at_ts:dw2Ts(rec.at)};
+}
+function dw4BuildRow(coll,rec,ctx){
+  switch(coll){
+    case 'jobPositions':return dw4RowPosition(rec);
+    case 'shiftPatterns':return dw4RowShiftPattern(rec);
+    case 'employees':return dw4RowEmployee(rec,ctx);
+    case 'attendance':return dw4RowAttendance(rec);
+    case 'shiftPlans':return dw4RowShiftPlan(rec);
+    case 'leaveRequests':return dw4RowLeave(rec);
+    case 'attFixRequests':return dw4RowFixRequest(rec);
+    case 'attClosings':return dw4RowClosing(rec);
+    case 'trainings':return dw4RowTraining(rec);
+    case 'trainingRecords':return dw4RowTrainingRecord(rec,ctx);
+  }
+  return null;
+}
+
+/* --- Deaktivace / reaktivace hlavičky (nikdy DELETE) – vzor DW3;
+   příznakový sloupec bere DW4_COLL (employees: `active`, ostatní
+   `is_active`). --- */
+function dw4DeactReason(source){
+  return source==='reconcile'
+    ? 'Dorovnání: záznam v JSON chybí – deaktivováno dvojím zápisem DW4 (v65.13).'
+    : 'Záznam byl odstraněn v aplikaci (JSON) – deaktivováno dvojím zápisem DW4 (v65.13).';
+}
+async function dw4Deactivate(coll,existing,source,reasonOverride){
+  const table=DW4_COLL[coll].table,legacyId=String(existing.legacy_id);
+  const flag=dw4FlagCol(coll);
+  const reason=reasonOverride||dw4DeactReason(source);
+  const patch={};patch[flag]=false;
+  patch.deactivated_at=new Date().toISOString();patch.deactivated_by=dwUserEmail()||null;patch.deactivated_reason=reason;
+  const upd=await dwUpdateRow(table,legacyId,patch,existing.row_version);
+  if(!upd.length){
+    const msg='Konflikt verzí při deaktivaci '+table+'/'+legacyId+': záznam mezitím změnil někdo jiný; deaktivace se NEprovedla.';
+    (DB.dwConflicts=DB.dwConflicts||[]).push({at:new Date().toISOString(),coll:coll,legacyId:legacyId,msg:msg});
+    logErr('Dvojí zápis DW4 – konflikt deaktivace',new Error(msg));
+    await dw4Audit(coll,'conflict',legacyId,msg,'konflikt');
+    return false;
+  }
+  await dw4Audit(coll,source==='reconcile'?'reconcile-deactivate':'deactivate',legacyId,
+    'Dvojí zápis DW4: deaktivováno v '+table+' (záznam v JSON chybí; řádek zůstává zachován)',undefined,reason);
+  return true;
+}
+async function dw4Reactivate(coll,existing,source){
+  const table=DW4_COLL[coll].table,legacyId=String(existing.legacy_id);
+  const flag=dw4FlagCol(coll);
+  const patch={};patch[flag]=true;
+  patch.deactivated_at=null;patch.deactivated_by=null;patch.deactivated_reason=null;
+  const upd=await dwUpdateRow(table,legacyId,patch,existing.row_version);
+  if(!upd.length){
+    const msg='Konflikt verzí při reaktivaci '+table+'/'+legacyId+': záznam mezitím změnil někdo jiný; reaktivace se NEprovedla.';
+    (DB.dwConflicts=DB.dwConflicts||[]).push({at:new Date().toISOString(),coll:coll,legacyId:legacyId,msg:msg});
+    logErr('Dvojí zápis DW4 – konflikt reaktivace',new Error(msg));
+    await dw4Audit(coll,'conflict',legacyId,msg,'konflikt');
+    return null;
+  }
+  await dw4Audit(coll,source==='reconcile'?'reconcile-reactivate':'reactivate',legacyId,
+    'Dvojí zápis DW4: záznam znovu aktivován v '+table+' (v JSON opět existuje)');
+  return upd[0];
+}
+/* Trainings: aktivitu řídí příznak active v katalogu aplikace (záznam
+   v JSON zůstává) – DW4 ji promítá do is_active tabulky. */
+async function dw4ApplyAppActive(coll,rec,cur,source,rep){
+  const wantActive=rec.active!==false;
+  if(cur.is_active===false&&wantActive){
+    const re=await dw4Reactivate(coll,cur,source);
+    if(!re){rep.conflicts++;return cur;}
+    rep.reactivated++;return re;
+  }
+  if(cur.is_active!==false&&!wantActive){
+    const reason='Deaktivováno v aplikaci (katalog školení) – promítnuto dvojím zápisem DW4 (v65.13).';
+    const ok=await dw4Deactivate(coll,cur,source,reason);
+    if(ok){rep.deactivated++;cur=Object.assign({},cur,{is_active:false});}
+    else rep.conflicts++;
+  }
+  return cur;
+}
+
+/* --- Děti zaměstnance: kvalifikace (vzor dw3ChildSync) --- */
+async function dw4DeactivateChildRow(table,auditColl,row,source){
+  const reason=dw4DeactReason(source);
+  const patch={is_active:false,deactivated_at:new Date().toISOString(),deactivated_by:dwUserEmail()||null,deactivated_reason:reason};
+  const upd=await dw2PatchById(table,row.id,patch,row.row_version);
+  if(!upd.length){
+    const msg='Konflikt verzí při deaktivaci '+table+'/'+row.id+': záznam mezitím změnil někdo jiný; deaktivace se NEprovedla.';
+    (DB.dwConflicts=DB.dwConflicts||[]).push({at:new Date().toISOString(),coll:auditColl,legacyId:String(row.legacy_id||row.id),msg:msg});
+    logErr('Dvojí zápis DW4 – konflikt deaktivace položky',new Error(msg));
+    await dw4Audit(auditColl,'conflict',String(row.legacy_id||row.id),msg,'konflikt');
+    return false;
+  }
+  await dw4Audit(auditColl,source==='reconcile'?'reconcile-deactivate':'deactivate',String(row.legacy_id||row.id),
+    'Dvojí zápis DW4: deaktivováno v '+table+' (záznam v JSON chybí; řádek zůstává zachován)',undefined,reason);
+  return true;
+}
+async function dw4QualSync(expectedRows,parentUuid,source){
+  const table='employee_qualifications';
+  const out={inserted:0,updated:0,reactivated:0,deactivated:0,conflicts:0,foreign:0};
+  const r=await sb('/rest/v1/'+table+'?employee_id=eq.'+parentUuid+'&select=*');
+  if(!r.ok)throw new Error('DW4 načtení položek '+table+' HTTP '+r.status);
+  const existing=await r.json();
+  const seen={};
+  for(const row of expectedRows){
+    seen[row.id]=1;
+    let ex=existing.find(x=>x.id===row.id)||null;
+    if(!ex&&row.legacy_id)ex=existing.find(x=>x.legacy_id===row.legacy_id)||null;
+    if(!ex){
+      try{await dwInsertRow(table,row);}
+      catch(e){await dw4AuditInsertError('empQualifications',String(row.legacy_id||row.id),table,e,source==='reconcile');throw e;}
+      out.inserted++;
+      await dw4Audit('empQualifications',source==='reconcile'?'reconcile-insert':'insert',String(row.legacy_id),
+        'Dvojí zápis DW4: položka založena v '+table);
+      continue;
+    }
+    let cur=ex;
+    if(cur.is_active===false){
+      const patch={is_active:true,deactivated_at:null,deactivated_by:null,deactivated_reason:null};
+      const upd=await dw2PatchById(table,cur.id,patch,cur.row_version);
+      if(!upd.length){out.conflicts++;continue;}
+      cur=upd[0];out.reactivated++;
+      await dw4Audit('empQualifications','reactivate',String(row.legacy_id),'Dvojí zápis DW4: položka znovu aktivována v '+table);
+    }
+    const diff=dw3RowDiff(row,cur);
+    if(diff){
+      const upd=await dw2PatchById(table,cur.id,diff,cur.row_version);
+      if(!upd.length){out.conflicts++;continue;}
+      out.updated++;
+      await dw4Audit('empQualifications','update',String(row.legacy_id),'Dvojí zápis DW4: položka aktualizována v '+table);
+    }
+  }
+  for(const ex of existing){
+    if(seen[ex.id]||ex.is_active===false)continue;
+    if(ex.legacy_id===null||ex.legacy_id===undefined){out.foreign++;continue;} /* cizí řádek – nedeaktivovat */
+    const ok=await dw4DeactivateChildRow(table,'empQualifications',ex,source);
+    if(ok)out.deactivated++;else out.conflicts++;
+  }
+  return out;
+}
+/* --- Děti zaměstnance: hodinová sazba → employee_costs ---
+   Jediný cíl sazby; tabulka je celá jen pro ředitele (is_director),
+   proto se zrcadlení mimo ředitelskou relaci vůbec nepokouší (RLS by
+   řádky skryla a zápis by skončil chybou 42501 – dorovná ředitel).
+   Tabulka nemá legacy_id ani deaktivaci: klíčem je employee_id,
+   sazba se přepisuje na aktuální JSON hodnotu; „nenastaveno" (0/prázdné)
+   zakládá řádek jen tehdy, když už existuje (přepis na 0) – jinak by
+   každý zaměstnanec bez sazby dostal nesmyslný nulový řádek. */
+async function dw4MirrorEmpCost(emp,source){
+  if(!dw4IsDirector())return {action:'skip-nondirector'};
+  const table='employee_costs';
+  const empUuid=dwUuid('emp:'+emp.id);
+  const cost=dwNum(emp.hourlyCost);
+  const want=(cost!==null&&cost>0)?cost:null;
+  const r=await sb('/rest/v1/'+table+'?employee_id=eq.'+empUuid+'&select=*');
+  if(!r.ok)throw new Error('DW4 načtení '+table+' HTTP '+r.status);
+  const rows=await r.json();
+  const ex=rows.length?rows[0]:null;
+  if(!ex){
+    if(want===null)return {action:'noop'};
+    const row={employee_id:empUuid,hourly_cost:want,valid_from:null,approved_by:null,approved_at:null};
+    try{await dwInsertRow(table,row);}
+    catch(e){await dw4AuditInsertError('empCosts',String(emp.id),table,e,source==='reconcile');throw e;}
+    await dw4Audit('empCosts',source==='reconcile'?'reconcile-insert':'insert',String(emp.id),
+      'Dvojí zápis DW4: hodinová sazba založena v employee_costs (hodnota se do auditu nepíše)');
+    return {action:'insert'};
+  }
+  const cur=dwNum(ex.hourly_cost);
+  const target=want===null?0:want;
+  if(cur!==null&&Math.abs(cur-target)<=1e-9)return {action:'noop'};
+  const patch={hourly_cost:target,updated_by:dwUserEmail()||null};
+  const pr=await sb('/rest/v1/'+table+'?employee_id=eq.'+empUuid+'&row_version=eq.'+(ex.row_version==null?1:ex.row_version),
+    {method:'PATCH',headers:{'Prefer':'return=representation'},body:JSON.stringify(patch)});
+  if(!pr.ok)throw new Error('DW4 update '+table+' HTTP '+pr.status+': '+(await pr.text()).slice(0,200));
+  const upd=await pr.json();
+  if(!upd.length){
+    const msg='Konflikt verzí employee_costs/'+emp.id+': sazbu mezitím změnil někdo jiný; JSON změna se NEpropsala.';
+    (DB.dwConflicts=DB.dwConflicts||[]).push({at:new Date().toISOString(),coll:'employees',legacyId:String(emp.id),msg:msg});
+    logErr('Dvojí zápis DW4 – konflikt sazby',new Error(msg));
+    await dw4Audit('empCosts','conflict',String(emp.id),msg,'konflikt');
+    return {action:'conflict'};
+  }
+  await dw4Audit('empCosts','update',String(emp.id),
+    'Dvojí zápis DW4: hodinová sazba aktualizována v employee_costs (hodnota se do auditu nepíše)');
+  return {action:'update'};
+}
+async function dw4MirrorChildren(coll,rec,ctx,parentUuid,source){
+  const agg={inserted:0,updated:0,reactivated:0,deactivated:0,conflicts:0,foreign:0};
+  if(coll!=='employees')return agg;
+  const q=await dw4QualSync(dw4EmpQualifications(rec),parentUuid,source);
+  agg.inserted+=q.inserted;agg.updated+=q.updated;agg.reactivated+=q.reactivated;
+  agg.deactivated+=q.deactivated;agg.conflicts+=q.conflicts;agg.foreign+=(q.foreign||0);
+  const c=await dw4MirrorEmpCost(rec,source);
+  if(c.action==='insert')agg.inserted++;else if(c.action==='update')agg.updated++;else if(c.action==='conflict')agg.conflicts++;
+  return agg;
+}
+
+/* --- Pozice (job_positions): identita = název; adopce řádků převodu --- */
+async function dw4FetchPositionByName(name){
+  const r=await sb('/rest/v1/job_positions?name=eq.'+encodeURIComponent(name)+'&select=*');
+  if(!r.ok)throw new Error('DW4 dotaz job_positions HTTP '+r.status);
+  const rows=await r.json();
+  return rows.length?rows[0]:null;
+}
+async function dw4MirrorPosition(rec,ctx,source){
+  const table='job_positions',legacyId=String(rec.name);
+  const row=dw4RowPosition(rec);
+  let existing=await dwGetByLegacy(table,legacyId);
+  if(!existing){
+    const byName=await dw4FetchPositionByName(rec.name);
+    if(byName){
+      if(byName.id!==row.id){
+        const msg='job_positions: řádek s názvem „'+rec.name+'" má cizí UUID ('+byName.id+') – DW4 se ho nedotýká, posoudí serverový průchod.';
+        (DB.dwConflicts=DB.dwConflicts||[]).push({at:new Date().toISOString(),coll:'jobPositions',legacyId:legacyId,msg:msg});
+        logErr('Dvojí zápis DW4 – cizí řádek pozice',new Error(msg));
+        await dw4Audit('jobPositions','conflict',legacyId,msg,'konflikt');
+        return {action:'foreign'};
+      }
+      const upd=await dw2PatchById(table,byName.id,{legacy_id:legacyId},byName.row_version);
+      if(!upd.length){
+        const msg='Konflikt verzí při adopci job_positions/'+legacyId+': řádek mezitím změnil někdo jiný.';
+        (DB.dwConflicts=DB.dwConflicts||[]).push({at:new Date().toISOString(),coll:'jobPositions',legacyId:legacyId,msg:msg});
+        logErr('Dvojí zápis DW4 – konflikt adopce pozice',new Error(msg));
+        await dw4Audit('jobPositions','conflict',legacyId,msg,'konflikt');
+        return {action:'conflict'};
+      }
+      existing=upd[0];
+      await dw4Audit('jobPositions',source==='reconcile'?'reconcile-adopt':'adopt',legacyId,
+        'Dvojí zápis DW4: adoptován řádek převodu v job_positions (doplněno legacy_id = název)');
+    }
+  }
+  if(!existing){
+    let inserted;
+    try{inserted=await dwInsertRow(table,row);}
+    catch(e){await dw4AuditInsertError('jobPositions',legacyId,table,e,source==='reconcile');throw e;}
+    await dw4Audit('jobPositions',source==='reconcile'?'reconcile-insert':'insert',legacyId,'Dvojí zápis DW4: založeno v '+table);
+    return {action:'insert',row:inserted};
+  }
+  let cur=existing,reactivated=false;
+  if(cur.is_active===false){
+    const re=await dw4Reactivate('jobPositions',cur,source);
+    if(!re)return {action:'conflict'};
+    cur=re;reactivated=true;
+  }
+  const diff=dw3RowDiff(row,cur);
+  if(diff){
+    const upd=await dwUpdateRow(table,legacyId,diff,cur.row_version);
+    if(!upd.length){
+      const msg='Konflikt verzí '+table+'/'+legacyId+': záznam mezitím změnil někdo jiný; JSON změna se do tabulky NEpropsala.';
+      (DB.dwConflicts=DB.dwConflicts||[]).push({at:new Date().toISOString(),coll:'jobPositions',legacyId:legacyId,msg:msg});
+      logErr('Dvojí zápis DW4 – konflikt',new Error(msg));
+      await dw4Audit('jobPositions','conflict',legacyId,msg,'konflikt');
+      return {action:'conflict'};
+    }
+    await dw4Audit('jobPositions','update',legacyId,'Dvojí zápis DW4: aktualizováno v '+table+' (verze '+cur.row_version+' → '+upd[0].row_version+')');
+    return {action:'update',reactivated:reactivated,row:upd[0]};
+  }
+  return {action:reactivated?'reactivate':'noop',reactivated:reactivated,row:cur};
+}
+
+/* --- Zrcadlení jednoho záznamu hlavičky (bez dětí) --- */
+async function dw4Mirror(coll,rec,ctx){
+  const spec=DW4_COLL[coll];
+  if(coll==='jobPositions')return dw4MirrorPosition(rec,ctx,'sync');
+  const table=spec.table,legacyId=dw4LegacyId(coll,rec);
+  const row=dw4BuildRow(coll,rec,ctx);
+  const existing=await dwGetByLegacy(table,legacyId);
+  if(spec.appendOnly){
+    /* uzávěrky docházky: neměnný záznam – jen se doplňuje, nikdy
+       neaktualizuje ani nedeaktivuje (tabulka nemá deaktivační sloupce;
+       druhá ředitelská tabulka – mimo relaci ředitele se nepokouší) */
+    if(existing)return {action:'noop',row:existing};
+    if(!dw4IsDirector())return {action:'skip-nondirector'};
+    let inserted;
+    try{inserted=await dwInsertRow(table,row);}
+    catch(e){await dw4AuditInsertError(coll,legacyId,table,e);throw e;}
+    await dw4Audit(coll,'insert',legacyId,'Dvojí zápis DW4: založeno v '+table);
+    return {action:'insert',row:inserted};
+  }
+  if(!existing){
+    let inserted;
+    try{inserted=await dwInsertRow(table,row);}
+    catch(e){await dw4AuditInsertError(coll,legacyId,table,e);throw e;}
+    await dw4Audit(coll,'insert',legacyId,'Dvojí zápis DW4: založeno v '+table);
+    let cur=inserted;
+    if(spec.appActive){
+      const rep={deactivated:0,reactivated:0,conflicts:0};
+      cur=await dw4ApplyAppActive(coll,rec,cur,'sync',rep);
+    }
+    return {action:'insert',row:cur};
+  }
+  let cur=existing,reactivated=false;
+  const flag=dw4FlagCol(coll);
+  if(cur[flag]===false&&!spec.appActive){
+    const re=await dw4Reactivate(coll,cur,'sync');
+    if(!re)return {action:'conflict'};
+    cur=re;reactivated=true;
+  }
+  const diff=dw3RowDiff(row,cur);
+  if(diff){
+    const upd=await dwUpdateRow(table,legacyId,diff,cur.row_version);
+    if(!upd.length){
+      const msg='Konflikt verzí '+table+'/'+legacyId+': záznam mezitím změnil někdo jiný; JSON změna se do tabulky NEpropsala.';
+      (DB.dwConflicts=DB.dwConflicts||[]).push({at:new Date().toISOString(),coll:coll,legacyId:legacyId,msg:msg});
+      logErr('Dvojí zápis DW4 – konflikt',new Error(msg));
+      await dw4Audit(coll,'conflict',legacyId,msg,'konflikt');
+      return {action:'conflict'};
+    }
+    await dw4Audit(coll,'update',legacyId,'Dvojí zápis DW4: aktualizováno v '+table+' (verze '+cur.row_version+' → '+upd[0].row_version+')');
+    cur=upd[0];
+  }
+  if(spec.appActive){
+    const rep={deactivated:0,reactivated:0,conflicts:0};
+    const before=cur;
+    cur=await dw4ApplyAppActive(coll,rec,cur,'sync',rep);
+    if(rep.conflicts)return {action:'conflict'};
+    if(cur!==before&&!diff)return {action:'update',reactivated:reactivated,row:cur};
+  }
+  return {action:diff?'update':(reactivated?'reactivate':'noop'),reactivated:reactivated,row:cur};
+}
+async function dw4MirrorAny(coll,rec,ctx,source){
+  const head=await dw4Mirror(coll,rec,ctx);
+  const out={action:head.action,reactivated:head.reactivated};
+  if(head.action==='conflict'||head.action==='foreign')return out;
+  const parentUuid=dw4ExpectedUuid(coll,dw4LegacyId(coll,rec));
+  out.children=await dw4MirrorChildren(coll,rec,ctx,parentUuid,source||'sync');
+  return out;
+}
+async function dw4HandleRemoved(coll,key,row,rep,source){
+  const ok=await dw4Deactivate(coll,row,source);
+  if(ok)rep.deactivated++;else rep.conflicts++;
+  if(!ok)return;
+  if(coll==='employees'){
+    /* kvalifikace se deaktivují spolu se zaměstnancem; sazba
+       v employee_costs zaměstnance následuje (tabulka nemá deaktivaci –
+       řádek zůstává jako historie poslední sazby) */
+    const q=await dw4QualSync([],row.id,source);
+    rep.deactivated+=q.deactivated;rep.conflicts+=q.conflicts;
+  }
+}
+function dw4Count(rep,r){
+  if(!r)return;
+  if(r.action==='insert')rep.inserted++;
+  else if(r.action==='update')rep.updated++;
+  else if(r.action==='conflict')rep.conflicts++;
+  else if(r.action==='foreign')rep.foreign=(rep.foreign||0)+1;
+  else if(r.action!=='reactivate'&&r.action!=='skip-nondirector')rep.noop=(rep.noop||0)+1;
+  if(r.reactivated)rep.reactivated++;
+  if(r.children){rep.inserted+=r.children.inserted;rep.updated+=r.children.updated;rep.reactivated+=r.children.reactivated;rep.deactivated+=r.children.deactivated;rep.conflicts+=r.children.conflicts;rep.foreign=(rep.foreign||0)+(r.children.foreign||0);}
+}
+/* Vlastní výchozí shadow baseline pro kolekce DW4 (dwInitShadow zná jen
+   DW_ORDER oblastí 1–2, dw3EnsureShadow jen DW3). Zrcadlení je
+   idempotentní přes dwGetByLegacy, takže baseline z aktuálního JSON je
+   bezpečná. */
+let dw4ShadowReady=false;
+function dw4EnsureShadow(){
+  if(dw4ShadowReady||!dwEnabled())return;
+  if(typeof DB==='undefined'||!DB.settings)return;
+  if(typeof session==='undefined'||!session)return;
+  DW4_ORDER.forEach(coll=>{
+    dwShadow[coll]={};
+    dw4Records(coll).forEach(rec=>{const k=dw4LegacyId(coll,rec);if(k!=null)dwShadow[coll][k]=JSON.stringify(rec);});
+  });
+  dw4ShadowReady=true;
+}
+async function dw4SyncCollection(coll){
+  const spec=DW4_COLL[coll];
+  const rep={inserted:0,updated:0,noop:0,conflicts:0,removed:[],deactivated:0,reactivated:0,foreign:0,errors:[]};
+  const ctx=await dw4Ctx(coll);
+  const shadow=dwShadow[coll]||(dwShadow[coll]={});
+  const seen={};
+  for(const rec of dw4Records(coll)){
+    const k=dw4LegacyId(coll,rec);if(k==null)continue;seen[k]=1;
+    if(shadow[k]===JSON.stringify(rec)){rep.noop++;continue;}
+    let res=null;
+    try{res=await dw4MirrorAny(coll,rec,ctx,'sync');}
+    catch(e){rep.errors.push(k+': '+(e&&e.message||e));dwNoteError('sync4',coll,e);continue;}
+    if(res.action==='conflict'){rep.conflicts++;if(res.children)rep.conflicts+=res.children.conflicts;continue;}
+    dw4Count(rep,res);
+    /* skip-nondirector (ředitelské tabulky mimo relaci ředitele) se do
+       stínu NEzapisuje – záznam musí zůstat „nezměněný", aby ho příští
+       ředitelská relace skutečně zrcadlila */
+    if(res.action!=='foreign'&&res.action!=='skip-nondirector')shadow[k]=JSON.stringify(rec);
+  }
+  if(!spec.appendOnly){
+    for(const k of Object.keys(shadow)){
+      if(seen[k])continue;
+      rep.removed.push(k);
+      let row=null;
+      try{row=await dwGetByLegacy(spec.table,k);}
+      catch(e){rep.errors.push(k+': '+(e&&e.message||e));continue;}
+      if(!row&&coll==='jobPositions'){
+        /* řádek převodu bez legacy_id – najít podle názvu a deaktivovat
+           jen prokazatelně vlastní (deterministické UUID z názvu) */
+        try{
+          const byName=await dw4FetchPositionByName(k);
+          if(byName&&byName.id===dwUuid('pos:'+k)&&byName.is_active!==false){
+            const patch={is_active:false,deactivated_at:new Date().toISOString(),deactivated_by:dwUserEmail()||null,deactivated_reason:dw4DeactReason('sync'),legacy_id:k};
+            const upd=await dw2PatchById(spec.table,byName.id,patch,byName.row_version);
+            if(upd.length){rep.deactivated++;await dw4Audit(coll,'deactivate',k,'Dvojí zápis DW4: deaktivováno v '+spec.table+' (řádek převodu; záznam v JSON chybí)');}
+            else rep.conflicts++;
+          }
+        }catch(e){rep.errors.push(k+': '+(e&&e.message||e));continue;}
+        delete shadow[k];continue;
+      }
+      if(!row){delete shadow[k];continue;}
+      const flag=dw4FlagCol(coll);
+      if(row[flag]===false){delete shadow[k];rep.deactivated++;continue;}
+      const before=rep.conflicts;
+      try{await dw4HandleRemoved(coll,k,row,rep,'sync');}
+      catch(e){rep.errors.push(k+': '+(e&&e.message||e));dwNoteError('sync4-removed',coll,e);continue;}
+      if(rep.conflicts===before)delete shadow[k];
+    }
+  }else{
+    /* appendOnly (uzávěrky): odebrané JSON záznamy se jen vyřadí ze
+       stínu – tabulka se nemění */
+    for(const k of Object.keys(shadow)){if(!seen[k])delete shadow[k];}
+  }
+  return rep;
+}
+async function dw4SyncAll(){
+  dw4EnsureShadow();
+  const out={};
+  for(const coll of DW4_ORDER){
+    try{out[coll]=await dw4SyncCollection(coll);}
+    catch(e){dwNoteError('sync4',coll,e);out[coll]={error:String(e&&e.message||e)};}
+  }
+  return out;
+}
+/* Dorovnání jedné kolekce (boot + ruční): chybějící řádky se doplní
+   (insert s audit-error stopou při selhání), rozdílné se opraví,
+   prokazatelně přebytečné se deaktivují; cizí řádky (legacy NULL /
+   cizí UUID) se jen hlásí jako serverOps. Uzávěrky se jen doplňují. */
+async function dw4Reconcile(coll,onlyIds){
+  const spec=DW4_COLL[coll];
+  const table=spec.table;
+  const rep={checked:0,inserted:0,updated:0,ok:0,conflicts:0,deactivated:0,reactivated:0,alreadyInactive:0,foreign:0,serverOps:[]};
+  const ctx=await dw4Ctx(coll);
+  const only=onlyIds?new Set(onlyIds.map(String)):null;
+  let rows=await dwFetchAll(table,'*');
+  if(only)rows=rows.filter(r=>only.has(String(r.legacy_id)));
+  const byLegacy={};rows.forEach(r=>{if(r.legacy_id!==null&&r.legacy_id!==undefined)byLegacy[String(r.legacy_id)]=r;});
+  const aggCh=r=>{if(!r)return;rep.inserted+=r.inserted;rep.updated+=r.updated;rep.reactivated+=r.reactivated;rep.deactivated+=r.deactivated;rep.conflicts+=r.conflicts;rep.foreign+=(r.foreign||0);};
+  if(coll==='jobPositions'){
+    /* pozice se párují názvem (převod nechal legacy_id NULL) */
+    const byName={};rows.forEach(r=>{if(r.name)byName[r.name]=r;});
+    for(const rec of dw4Records(coll)){
+      const lid=String(rec.name);
+      if(only&&!only.has(lid))continue;
+      rep.checked++;
+      const ex=byLegacy[lid]||byName[lid]||null;
+      if(!ex){
+        const res=await dw4MirrorPosition(rec,ctx,'reconcile');
+        if(res.action==='insert')rep.inserted++;else if(res.action==='conflict')rep.conflicts++;else if(res.action==='foreign')rep.foreign++;
+        continue;
+      }
+      if(byLegacy[lid])delete byLegacy[lid];
+      if(byName[lid])delete byName[lid];
+      if(ex.legacy_id===null||ex.legacy_id===undefined){
+        const res=await dw4MirrorPosition(rec,ctx,'reconcile'); /* adopce + diff */
+        if(res.action==='update')rep.updated++;else if(res.action==='reactivate')rep.reactivated++;else if(res.action==='conflict')rep.conflicts++;else rep.ok++;
+        continue;
+      }
+      let cur=ex;
+      if(cur.is_active===false){
+        const re=await dw4Reactivate(coll,cur,'reconcile');
+        if(!re){rep.conflicts++;continue;}
+        cur=re;rep.reactivated++;
+      }
+      const diff=dw3RowDiff(dw4RowPosition(rec),cur);
+      if(!diff)rep.ok++;
+      else{
+        const upd=await dwUpdateRow(table,lid,diff,cur.row_version);
+        if(!upd.length){rep.conflicts++;continue;}
+        rep.updated++;
+        await dw4Audit(coll,'reconcile-update',lid,'Dorovnání DW4: opraveno v '+table);
+      }
+    }
+    for(const name of Object.keys(byName)){
+      const exRow=byName[name];
+      if(exRow.is_active===false){rep.alreadyInactive++;continue;}
+      if(dw4IsProvenRow(coll,exRow)){
+        const patch={is_active:false,deactivated_at:new Date().toISOString(),deactivated_by:dwUserEmail()||null,deactivated_reason:dw4DeactReason('reconcile')};
+        const upd=await dw2PatchById(table,exRow.id,patch,exRow.row_version);
+        if(upd.length){rep.deactivated++;await dw4Audit(coll,'reconcile-deactivate',name,'Dorovnání DW4: deaktivováno v '+table+' (záznam v JSON chybí; řádek zůstává zachován)');}
+        else rep.conflicts++;
+      }
+      else{rep.foreign++;rep.serverOps.push({op:'report-extra-row',table:table,legacyId:String(exRow.legacy_id||''),reason:'řádka v tabulce bez protějšku v JSON a bez deterministického UUID zrcadlení DW4 – klient ji nedeaktivuje, posoudí serverový průchod'});}
+    }
+    return rep;
+  }
+  for(const rec of dw4Records(coll)){
+    const lid=dw4LegacyId(coll,rec);if(lid==null)continue;
+    if(only&&!only.has(lid))continue;
+    rep.checked++;
+    const ex=byLegacy[lid];
+    if(!ex){
+      if(spec.appendOnly&&!dw4IsDirector()){rep.foreign++;rep.serverOps.push({op:'skip-nondirector',table:table,legacyId:lid,reason:'uzávěrka docházky je jen pro ředitele – doplní ředitelská relace'});continue;}
+      const row=dw4BuildRow(coll,rec,ctx);
+      let ins;
+      try{ins=await dwInsertRow(table,row);}
+      catch(e){await dw4AuditInsertError(coll,lid,table,e,true);rep.conflicts++;delete byLegacy[lid];continue;}
+      rep.inserted++;
+      await dw4Audit(coll,'reconcile-insert',lid,'Dorovnání DW4: doplněno do '+table);
+      aggCh(await dw4MirrorChildren(coll,rec,ctx,row.id,'reconcile'));
+      delete byLegacy[lid];
+      continue;
+    }
+    if(spec.appendOnly){rep.ok++;delete byLegacy[lid];continue;}
+    let cur=ex;
+    const flag=dw4FlagCol(coll);
+    if(cur[flag]===false&&!spec.appActive){
+      const re=await dw4Reactivate(coll,cur,'reconcile');
+      if(!re){rep.conflicts++;delete byLegacy[lid];continue;}
+      cur=re;rep.reactivated++;
+    }
+    const diff=dw3RowDiff(dw4BuildRow(coll,rec,ctx),cur);
+    if(!diff)rep.ok++;
+    else{
+      const upd=await dwUpdateRow(table,lid,diff,cur.row_version);
+      if(!upd.length){rep.conflicts++;delete byLegacy[lid];continue;}
+      rep.updated++;
+      await dw4Audit(coll,'reconcile-update',lid,'Dorovnání DW4: opraveno v '+table);
+      cur=upd[0];
+    }
+    if(spec.appActive){
+      const before={d:rep.deactivated,c:rep.conflicts,r:rep.reactivated};
+      cur=await dw4ApplyAppActive(coll,rec,cur,'reconcile',rep);
+      if(rep.deactivated===before.d&&rep.conflicts===before.c&&rep.reactivated===before.r&&!diff)rep.ok++;
+    }
+    aggCh(await dw4MirrorChildren(coll,rec,ctx,cur.id,'reconcile'));
+    delete byLegacy[lid];
+  }
+  if(!spec.appendOnly){
+    for(const lid of Object.keys(byLegacy)){
+      const exRow=byLegacy[lid];
+      const flag=dw4FlagCol(coll);
+      if(exRow[flag]===false){rep.alreadyInactive++;continue;}
+      if(dw4IsProvenRow(coll,exRow))await dw4HandleRemoved(coll,lid,exRow,rep,'reconcile');
+      else{rep.foreign++;rep.serverOps.push({op:'report-extra-row',table:table,legacyId:lid,reason:'řádka v tabulce bez protějšku v JSON a bez deterministického UUID zrcadlení DW4 – klient ji nedeaktivuje, posoudí serverový průchod'});}
+    }
+  }
+  return rep;
+}
+/* Boot reconcile DW4 s UKLÁDANÝM PRŮBĚHEM (ponaučení TEST-v65.7):
+   dokončené kolekce se zapisují do DB.dw4BootProgress.done a příští
+   relace pokračuje jen nedokončenými. finished=true se nastaví jen po
+   dokončení všech kolekcí. */
+let dw4BootStarted=false;
+async function dw4BootReconcile(){
+  if(dw4BootStarted||!dwEnabled())return null;
+  if(typeof DB==='undefined'||!DB.settings)return null;
+  if(typeof session==='undefined'||!session)return null;
+  if(typeof cloudMode!=='undefined'&&!cloudMode)return null;
+  if(typeof offlineMode!=='undefined'&&offlineMode)return null;
+  dw4BootStarted=true;
+  dw4EnsureShadow();
+  const prev=(DB.dw4BootProgress&&Array.isArray(DB.dw4BootProgress.done))?DB.dw4BootProgress.done:[];
+  const done=new Set(prev);
+  const out={resumedFrom:prev.slice()};
+  let allDone=true;
+  for(const coll of DW4_ORDER){
+    if(done.has(coll)){out[coll]={skipped:'dokončeno v minulé relaci'};continue;}
+    try{out[coll]=await dw4Reconcile(coll);}
+    catch(e){dwNoteError('boot4',coll,e);out[coll]={error:String(e&&e.message||e)};allDone=false;continue;}
+    done.add(coll);
+    DB.dw4BootProgress={at:new Date().toISOString(),done:Array.from(done),finished:false};
+    if(typeof save==='function')save();
+  }
+  if(allDone){
+    DB.dw4BootProgress={at:new Date().toISOString(),done:[],finished:true,finishedAt:new Date().toISOString()};
+    if(typeof save==='function')save();
+  }
+  return out;
+}
+/* Čtení z tabulek (budoucí krok G): v této verzi jen pozice, vzory,
+   zaměstnanci a docházka; ostatní kolekce vrací null = čte se dál
+   z JSON (runbook F). employee_pins se NEČTE nikdy a odnikud –
+   ověření PINu je výhradně serverové RPC. */
+async function dw4LoadTables(coll){
+  if(coll==='jobPositions'){
+    const rows=(await dwFetchAll('job_positions','*')).filter(r=>r.is_active!==false);
+    return rows.map(r=>r.name);
+  }
+  if(coll==='shiftPatterns'){
+    const rows=(await dwFetchAll('shift_patterns','*')).filter(r=>r.is_active!==false);
+    return rows.map(r=>({id:r.legacy_id,name:r.name,
+      from:r.pattern?r.pattern.from:null,to:r.pattern?r.pattern.to:null,
+      breakMin:r.pattern?r.pattern.breakMin:null}));
+  }
+  if(coll==='employees'){
+    const secs=await dwFetchAll('sections','id,legacy_id');const secById={};
+    secs.forEach(s=>{secById[s.id]=s;});
+    let costs={};
+    try{
+      const cr=await dwFetchAll('employee_costs','*');
+      cr.forEach(c=>{costs[c.employee_id]=c;});
+    }catch(e){costs={};}
+    const rows=(await dwFetchAll('employees','*')).filter(r=>r.active!==false);
+    const byUuid={};rows.forEach(r=>{byUuid[r.id]=r;});
+    return rows.map(r=>({
+      id:r.legacy_id,
+      name:((r.first_name||'')+(r.last_name?' '+r.last_name:'')).trim(),
+      personalNo:r.personal_no||'',position:r.position_name||'',
+      sectionId:r.section_id&&secById[r.section_id]?secById[r.section_id].legacy_id:'',
+      supervisorId:r.supervisor_id&&byUuid[r.supervisor_id]?byUuid[r.supervisor_id].legacy_id:'',
+      altPositions:r.alt_positions||'',vacationDays:r.leave_entitlement,
+      trainings:Array.isArray(r.trainings_json)?r.trainings_json:[],
+      rolloutWaveId:r.rollout_wave_legacy_id||'',
+      hourlyCost:costs[r.id]?dwNum(costs[r.id].hourly_cost):null,
+      qualifications:[] /* kvalifikace se pro krok G načtou zvlášť z employee_qualifications */
+    }));
+  }
+  if(coll==='attendance'){
+    const rows=(await dwFetchAll('attendance_days','*')).filter(r=>r.is_active!==false);
+    const emps=await dwFetchAll('employees','id,legacy_id');const empByUuid={};
+    emps.forEach(e=>{empByUuid[e.id]=e.legacy_id;});
+    return rows.map(r=>({id:r.legacy_id,empId:empByUuid[r.employee_id]||null,date:r.day,
+      type:r.day_type||'',
+      in:r.arrived_at?dw4PragueHm(r.arrived_at):'',out:r.left_at?dw4PragueHm(r.left_at):'',
+      breaks:Array.isArray(r.breaks)?r.breaks:[],note:r.note||'',source:r.source||'',
+      createdBy:r.created_by||'',createdAt:r.created_at||null}));
+  }
+  return null;
+}
+/* --- Napojení na běh vrstev DW/DW2/DW3 bez jejich úpravy ---
+   Původní funkce se zabalí: nejdřív doběhnou oblasti 1–3 přesně jako
+   dosud (vč. opravy v65.12), pak naváže DW4. Volací místa (hook v save()
+   a boot) resolvují vazbu až při volání, takže zabalení při startu
+   skriptu stačí. */
+const dwSyncAllDw123=dwSyncAll;
+dwSyncAll=async function(){
+  const out=await dwSyncAllDw123();
+  if(dwEnabled()){
+    try{out.dw4=await dw4SyncAll();}
+    catch(e){dwNoteError('sync4','',e);out.dw4={error:String(e&&e.message||e)};}
+  }
+  return out;
+};
+const dwBootReconcileDw123=dwBootReconcile;
+dwBootReconcile=async function(){
+  const r=await dwBootReconcileDw123();
+  if(dwEnabled()){
+    try{await dw4BootReconcile();}
+    catch(e){dwNoteError('boot4','',e);}
+  }
+  return r;
+};
+/* ================= E4-DW4: konec rozšíření oblasti 4 ================= */
 /* ================= v31: SOUBĚŽNÁ PRÁCE – OPTIMISTICKÉ ZAMYKÁNÍ (revize stavu) =================
    Celý stav aplikace je jeden JSON dokument v tabulce app_state (řádek id=1). Každý
    uložený stav nese v kořenu metadata _rev (číslo revize, +1 při každém uložení),
