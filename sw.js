@@ -16,7 +16,8 @@
 // v65.11: oprava CSS specificity – tlačítko Akce ▾ na mobilu (akce řádků byly na šířkách ≤1023 px nedostupné); jen index.html (1 CSS pravidlo v media query) + zde název cache.
 // v65.7: E4 oblast 2 – dvojí zápis rozšířen o skladové jádro (vyžaduje produkční schéma oblasti 2 nasazené před aplikací); navigace v65.6 zůstává.
 // v65.6: navigace – pevná lišta „← Zpět / ⌂ Rozcestník" v hlavičce + interní historie pohledů (jen index.html).
-const CACHE = 'mpack-sklad-v6517';
+const CACHE = 'mpack-sklad-v6518';
+// v65.18: E4 oblast 6 – dvojí zápis DW6 (audit append-only, app_settings JSON->DB, integration_states, Test Center, Connect, expedice, backup_log zapisovatel přes secLog); nasazení je samostatná brána ředitele (R-O6-6) a patří AŽ PO v65.17 – sestaveno jako kumulativní balíček nad ověřenou v65.17 (sloučení provedeno a ověřeno harnessy); jen index.html + zde název cache.
 // v65.17: E4 oblast 4 krok D.2 – terminálové přihlášení ověřuje PIN výhradně serverově (RPC verify_terminal_pin), nastavení/rušení PINu přes RPC, pinHash se ze stavu odstraňuje a do stavu nezapisuje (ve stavu jen příznak pinSet); jen index.html + zde název cache.
 // v65.16: oprava hrany opt-outu v Sales Hunteru – opt-out se nastavuje vždy přes společné jádro akvOptOutApply (v jedné změně záznamu čistí offerAt/approvedAt/sentAt a vrací fázi mimo odeslané stavy; dřív DB pojistka trg_prospects_optout_guard odmítla chybou 23514 i samotný zápis opt-outu); u firmy s evidovaným odesláním vyžaduje UI výslovné potvrzení zrušení evidence odeslání; jen index.html + zde název cache.
 // v65.15: E4 oblast 5 – dvojí zápis DW5 pro obchod, Hunter, kalkulace a dokumenty (21 kolekcí + děti; jemnější práva R-O5-2, opt-out pojistka R-O5-3, boot reconcile ve vzoru v65.14; vyžaduje produkční schéma oblasti 5 nasazené PŘED aplikací – je od 29. 12. 2026); jen index.html + zde název cache.

@@ -6081,6 +6081,1112 @@ dwBootReconcile=async function(){
   return r;
 };
 /* ================= E4-DW5: konec rozšíření oblasti 5 ================= */
+/* ================= E4-DW6: DVOJÍ ZÁPIS – OBLAST 6 (audit a systémové kolekce) =================
+   Navazující vrstva na E4-DW (oblast 1), DW2 (oblast 2), DW3 (oblast 3),
+   DW4 (oblast 4) a DW5 (oblast 5) – bloky DW/DW2/DW3/DW4/DW5 ani
+   bootfix v65.14 se NEMĚNÍ ani o bajt; DW6 se na jejich běh napojuje
+   zabalením dwSyncAll a dwBootReconcile na konci tohoto bloku (volací
+   místa resolvují vazbu až při volání). JSON zůstává zdrojem pravdy
+   (krok G se rozhoduje zvlášť), relace jsou stín: nikdy se nemaže;
+   u kolekcí bez příznaku aktivity se přebytečné řádky jen hlásí
+   (serverOps), expedice se při odstranění v aplikaci stornuje přes
+   cancelled_*. Konflikty se hlásí do DB.dwConflicts, chyby do
+   DB.dwLastError přes dwNoteError, vlastní provozní stopy DW6 do
+   audit_log přes dw6Audit (module 'e4-dvojzapis', jako ostatní
+   vrstvy). Boot reconcile kopíruje opravený vzor v65.14/v65.15
+   (průběh v paměti + localStorage mimo cloudový stav, done se
+   nemaže, do cloudu nejvýš jedno save() na konci bootu).
+
+   PODMÍNKA NASAZENÍ: produkční schéma oblasti 6 (22 tabulek) a převod
+   dat (audit_log +142 historických řádků, test_scenarios 38,
+   app_settings 52, integration_states 4) jsou na produkci provedené
+   od 29. 12. 2026 – DW6 na ně navazuje beze změny schématu. Brána
+   nasazení DW6 je samostatné rozhodnutí ředitele (R-O6-6). Viz
+   NASAZENI.md balíčku v65.18 a oblast6-runbook.md.
+
+   ROZSAH (jen kolekce, které v aplikaci reálně vznikají):
+   - auditLog: DB.audit + DB.auditArchive -> audit_log, POUZE APPEND
+     (viz závazná pravidla níže).
+   - appSettings: DB.settings (51 klíčů) + connect.settings ->
+     app_settings (52 řádků), směr JSON -> DB (zdůvodnění níže).
+   - integrationStates: seedImport/seedWarehouses/seedPositions/
+     seedGarance -> integration_states (řádky alva-*).
+   - Test Center: testScenarios/testRuns/testResults/testDefects.
+   - Connect: connect.threads/messages/requests/notices ->
+     connect_threads/connect_messages/connect_summons/connect_notices
+     (zprávy append-only; readBy se nezrcadlí).
+   - Expedice: DB.dispatches -> dispatches + dispatch_items
+     (položky z finishedLots).
+   - backup_log: zapisovatel záznamů o zálohách aplikace – napojení
+     na secLog() události data_export / backup_import (viz níže).
+
+   ZÁVAZNÁ PRAVIDLA OBLASTI 6:
+   (1) AUDIT JE APPEND-ONLY: DW6 do audit_log jen VKLÁDÁ nové záznamy
+       aplikace (legacy_id = JSON id, id = dwUuid('au:'+id) – parita
+       produkčního převodu). NIKDY nevolá UPDATE ani DELETE na
+       audit_log (databáze je stejně nemá v grantech – ověřeno při
+       přepnutí oblasti 6). Když se obsah záznamu v JSON liší od
+       řádku v DB (někdo historii přepsal), DW6 řádek NEPŘEPÍŠE:
+       rozpor zapíše do DB.dwConflicts a do audit_log jako nový
+       záznam action 'audit-mismatch', result 'konflikt' – důkaz
+       zůstává, historie se nefalšuje. Autoritou auditu je od
+       převodu oblasti 6 audit_log (R-O6-5); JSON audit je pracovní
+       archiv aplikace do kroku G.
+   (2) APP_SETTINGS – SMĚR JSON -> DB: aplikace je dnes jediný
+       zapisovatel nastavení a čte je z JSON (app_state). Kdyby DW6
+       četla nastavení z DB, vznikly by dvě pravdy; proto DW6 jen
+       zrcadlí: adopce převedených 52 řádků + průběžný zápis změn
+       z JSON do DB, čtení zůstává z JSON do kroku G. Ruční změna
+       app_settings přímo v DB se při boot reconcile přepíše z JSON
+       a zaloguje (dw6Audit 'reconcile-update') – není tichá.
+       Zápis do app_settings smí dle RLS jen ředitel, proto
+       neředitelská relace kolekci vůbec nepokouší (vzor DW4 sazby /
+       DW5 brány) a dorovná ji ředitel.
+   (3) PRÁVA: DB klíče oprávnění (read/write/connect, F6-4) se čtou
+       ze surového řádku access_list (dw6PermsLoad – aplikační
+       rolePresets mají jiné klíče, can() proto nestačí). Test Center
+       a expedice vyžadují klíč `write`, Connect klíč `connect`,
+       app_settings / integration_states / backup_log jen ředitele
+       (RLS). Bez klíče se kolekce nepokouší, nezapisuje do stínu
+       ani do done bootu – dorovná ji oprávněná relace. Když práva
+       nelze ověřit, DW6 nezdržuje (fail-open) a poslední instancí
+       je RLS v databázi.
+   (4) BEZPEČNOSTNÍ UDÁLOSTI JEN PŘES RPC: aplikace je zapisuje
+       funkcí secLog() přes RPC log_security_event už od etapy 1 –
+       DW6 do security_events NIKDY nezapisuje přímo (přímý INSERT
+       databáze odmítá; v bloku DW6 není jediná cesta zápisu do
+       security_events). Jediný zásah DW6: secLog() se na konci
+       bloku zabalí tak, že po událostech data_export a
+       backup_import navíc vznikne záznam v backup_log (bod 5) –
+       původní RPC volání probíhá beze změny a jako první.
+   (5) BACKUP_LOG ZAPISOVATEL: export zálohy (exportData) a import
+       zálohy (importData) aplikace hlásí přes secLog jako
+       data_export / backup_import. DW6 na tyto dvě události navazuje
+       INSERT do backup_log (kind 'export-json' / 'import-json',
+       result 'ok', cíl prohlížeč). Zápis je jen ředitelský (RLS);
+       v jiné relaci se tiše přeskočí. sha256 se NEvyplňuje –
+       klientský export hashe nepočítá a DW6 si ho nedomýšlí;
+       doplní ho zálohovací běh mimo aplikaci u svých záznamů.
+   (6) PARITA PŘEVODU: buildery auditu, scénářů, nastavení a
+       integračních stavů kopírují prevod-oblast6-prod.py pole po
+       poli (vč. steps scénářů serializovaných jako Python
+       json.dumps – dw6PyJson – a details integračních stavů se
+       značkami '<list>'/'<dict>' za neskalární hodnoty), aby boot
+       reconcile nad převedenými řádky skončil jako noop.
+
+   VĚDOMĚ VYNECHANÉ KOLEKCE (s důvodem):
+   - push_subscriptions (connect.pushSubs): klientské role nemají na
+     tabulku ŽÁDNÝ grant (jen service role) – aplikace do ní přes
+     REST zapsat nemůže a DW6 to neobchází. Registrace push patří
+     Edge Function connect-push.
+   - finished_lots: nemá JSON kolekci – vzniká odvozením z výroby
+     (HOT šarže / uzavření zakázky, doména oblasti 3); z JSON
+     expedic ji nelze sestavit bez domýšlení FK (lot_id se v expediční
+     položce řeší přes dwUuid('lot:'+lotId), tabulka finished_lots
+     vyžaduje navíc product_id a production_order_id).
+   - app_errors: chyby aplikace už dnes tečou přes logErr do JSON
+     auditu (modul 'Systém', akce 'chyba') a odtud je DW6 zrcadlí do
+     audit_log – samostatný zapisovatel app_errors by byl duplicitní
+     kanál. Případný duplicitní zápis boot chyb je volitelné
+     rozšíření kroku G, ne tohoto balíčku.
+   - connect.presence: běhový heartbeat, žádná tabulka (vzor E3).
+   - tasks / notifications: jen schéma z E3, aplikace pro ně nemá
+     JSON kolekci (úkoly žijí v modulech) – není co zrcadlit.
+   - doc_sequences: seed čítačů patří kroku G v okamžiku zmrazení
+     zápisů (F6-6) – DW6 čítače do DB nezakládá ani nemění.
+   - purchase_orders / qms_documents / rollout_issues: tabulky
+     založené přepnutím oblasti 6 (R-O6-2/3), ale jejich JSON
+     kolekce (orders/qmsDocs/rolloutIssues) jsou rezidua mimo
+     schválený rozsah DW6 – aplikace je vede dál jen v JSON;
+     případné zrcadlení je samostatné rozhodnutí.
+   - suppliers / centers: formálně vyloučeno rozhodnutím R-O6-4.
+
+   DEKLAROVANÉ MEZERY MAPOVÁNÍ (tabulky nemají sloupce – zůstává
+   jen v JSON, DW6 si nic nedomýšlí):
+   - test_runs: cislo/nazev/stav/scenarioIds/poznamka nesou sloupce
+     summary jako JSON snímek (jediný textový sloupec tabulky; pro
+     krok G z něj jde běh bezztrátově složit).
+   - test_results: dukazIds/defectId/preOvereniOf/schvaleni se
+     nezrcadlí (vazba výsledek->vada jde obráceně přes
+     test_defects.result_id).
+   - test_defects: terminOpravy/odpovednaRole/pilot/opravaPopis/
+     preoverilKdo/preoverilKdy/historie se nezrcadlí; cancelled_* se plní jen pro
+     stav 'zamitnuta' z posledního záznamu historie vady.
+   - connect_threads: sectionId/jobId/archived se nezrcadlí
+     (členové úsekových vláken aplikace počítá dynamicky; zrcadlí
+     se uložené pole members).
+   - connect_messages: fromName/readBy se nezrcadlí.
+   - connect_summons: targetKind/role/priority/reason/koje/
+     machineId/jobId/prodOrderId/handlerEmail/historie se
+     nezrcadlí; escalation_level z runtime pole escLevel (jinak 0).
+   - connect_notices: sectionId/requireAck/acks/authorName se
+     nezrcadlí; valid_to nemá v JSON zdroj (null).
+   - dispatches: company_id se NEvyplňuje (zákazník je v JSON volný
+     text – DW nikdy nehádá FK), status nemá v JSON zdroj (null);
+     dispatch_items.expiry_snapshot nemá v finishedLots zdroj
+     (null; expirace žije na šarži).
+*/
+const DW6_COLL={
+  auditLog:{table:'audit_log'},
+  appSettings:{table:'app_settings',gate:'director'},
+  integrationStates:{table:'integration_states',gate:'director'},
+  testScenarios:{table:'test_scenarios',gate:'write'},
+  testRuns:{table:'test_runs',gate:'write'},
+  testResults:{table:'test_results',gate:'write'},
+  testDefects:{table:'test_defects',gate:'write'},
+  connectThreads:{table:'connect_threads',gate:'connect'},
+  connectMessages:{table:'connect_messages',gate:'connect'},
+  connectSummons:{table:'connect_summons',gate:'connect'},
+  connectNotices:{table:'connect_notices',gate:'connect'},
+  dispatches:{table:'dispatches',gate:'write',children:'dispatchItems'}
+};
+const DW6_AUX={dispatchItems:{table:'dispatch_items'}};
+/* Pořadí: audit; nastavení; integrace; Test Center (scénáře -> běhy
+   -> výsledky -> vady); Connect (vlákna -> zprávy; přivolání;
+   nástěnka); expedice (+ položky uvnitř). Rodiče vždy před dětmi
+   kvůli FK (test_results.run_id, connect_messages.thread_id, ...). */
+const DW6_ORDER=['auditLog','appSettings','integrationStates','testScenarios','testRuns','testResults','testDefects','connectThreads','connectMessages','connectSummons','connectNotices','dispatches'];
+const DW6_UUID_PREFIX={testScenarios:'ts:',testRuns:'trun:',testResults:'tres:',testDefects:'tdef:',connectThreads:'cth:',connectMessages:'cmsg:',connectSummons:'csum:',connectNotices:'cntc:',dispatches:'dsp:'};
+const DW6_SEED_KEYS=['seedImport','seedWarehouses','seedPositions','seedGarance'];
+
+function dw6Val(v){return v===undefined?null:v;}
+function dw6Nz(v){return (v===null||v===undefined||v==='')?null:v;}
+function dw6Date10(v){if(v===null||v===undefined||v==='')return null;const s=String(v);return s.length>=10?s.slice(0,10):s;}
+/* Serializace přesně jako Python json.dumps(..., ensure_ascii=False)
+   z převodních skriptů: oddělovače ', ' a ': '. Nutné pro paritu
+   sloupce test_scenarios.steps (text) s řádky produkčního převodu. */
+function dw6PyJson(v){
+  if(v===null||v===undefined)return 'null';
+  if(typeof v==='string')return JSON.stringify(v);
+  if(typeof v==='number')return String(v);
+  if(typeof v==='boolean')return v?'true':'false';
+  if(Array.isArray(v))return '['+v.map(dw6PyJson).join(', ')+']';
+  if(typeof v==='object')return '{'+Object.keys(v).map(k=>JSON.stringify(k)+': '+dw6PyJson(v[k])).join(', ')+'}';
+  return 'null';
+}
+/* Audit DW6 – stejný tvar záznamu jako dwAudit/dw5Audit, entity_type
+   z DW6_COLL/DW6_AUX. Zapisuje se POSTem do audit_log (INSERT je pro
+   schválené povolený; UPDATE/DELETE DW6 na audit_log nikdy nevolá). */
+async function dw6Audit(coll,action,legacyId,summary,result,reason){
+  try{
+    const spec=DW6_COLL[coll]||DW6_AUX[coll];
+    await sb('/rest/v1/audit_log',{method:'POST',headers:{'Prefer':'return=minimal'},body:JSON.stringify({
+      user_email:dwUserEmail(),module:'e4-dvojzapis',action:action,entity_type:spec?spec.table:String(coll),
+      entity_id:String(legacyId),ident:String(legacyId),summary:summary,result:result||'ok',reason:reason||null})});
+  }catch(e){logErr('Dvojí zápis DW6 – audit',e);}
+}
+async function dw6AuditInsertError(coll,legacyId,table,e,reconcile){
+  await dw6Audit(coll,reconcile?'reconcile-insert-error':'insert-error',legacyId,
+    'Dvojí zápis DW6: insert do '+table+' SELHAL: '+String((e&&e.message)||e).slice(0,220),'error');
+}
+/* --- Práva: surový řádek access_list (vzor dw5PermsLoad) ---
+   DB klíče read/write/connect + příznak ředitele žijí v
+   access_list.permissions; aplikační PERM_DEFS je neznají (F6-4). */
+let dw6PermsPromise=null;
+function dw6PermsReset(){dw6PermsPromise=null;}
+function dw6PermsLoad(){
+  if(dw6PermsPromise)return dw6PermsPromise;
+  dw6PermsPromise=(async()=>{
+    const email=dwUserEmail();
+    if(!email)return {known:false,role:null,perms:null};
+    const sels=['email,approved,role,permissions','email,approved,role,perms','email,approved,role'];
+    for(const sel of sels){
+      try{
+        const r=await sb('/rest/v1/access_list?email=eq.'+encodeURIComponent(email)+'&select='+sel);
+        if(!r.ok)continue;
+        const rows=await r.json();
+        if(!rows.length)return {known:false,role:null,perms:null};
+        const row=rows[0];
+        let perms=(row.permissions!==undefined)?row.permissions:row.perms;
+        if(typeof perms==='string'){try{perms=JSON.parse(perms);}catch(e){perms=null;}}
+        if(!perms||typeof perms!=='object')perms={};
+        return {known:true,role:row.role||null,perms:perms};
+      }catch(e){/* další varianta selectu */}
+    }
+    return {known:false,role:null,perms:null};
+  })();
+  return dw6PermsPromise;
+}
+async function dw6HasPerm(key){
+  if(key==='director'){
+    try{
+      if(typeof isDirectorUser==='function'&&isDirectorUser())return true;
+      if(typeof isAdminUser==='function'&&isAdminUser())return true;
+    }catch(e){}
+  }
+  const p=await dw6PermsLoad();
+  if(!p||!p.known)return true; /* práva nelze ověřit – poslední instancí je RLS */
+  if(p.role==='director'||p.role==='reditel')return true;
+  if(p.perms&&p.perms.director===true)return true;
+  if(key==='director')return false;
+  return !!(p.perms&&p.perms[key]===true);
+}
+
+/* ================= AUDIT (append-only) ================= */
+function dw6AuditRecords(){
+  const out=[];
+  if(typeof DB==='undefined'||!DB)return out;
+  (Array.isArray(DB.auditArchive)?DB.auditArchive:[]).forEach(r=>{if(r&&r.id!=null)out.push(r);});
+  (Array.isArray(DB.audit)?DB.audit:[]).forEach(r=>{if(r&&r.id!=null)out.push(r);});
+  return out;
+}
+/* Builder = parita prevod-oblast6-prod.py pole po poli. */
+function dw6AuditRow(rec){
+  const lid=String(rec.id);
+  return {
+    id:dwUuid('au:'+lid),legacy_id:lid,
+    ts:dw6Val(rec.ts),user_email:dw6Val(rec.user),module:dw6Val(rec.module),action:dw6Val(rec.action),
+    entity_type:null,
+    entity_id:(rec.refId===null||rec.refId===undefined||rec.refId==='')?null:String(rec.refId),
+    ident:dw6Val(rec.ident),summary:dw6Val(rec.summary),
+    old_values:null,new_values:null,reason:null,result:null};
+}
+/* Známé legacy řádky audit_log (jen řádky s legacy_id – řádky DW
+   vrstev mají legacy_id NULL a do zrcadlení auditu aplikace
+   nepatří). Načítá se jednou za relaci; mapa legacy_id -> řádek. */
+let dw6AuditKnown=null; /* {ids:Set, byLegacy:{}} */
+async function dw6AuditLoadKnown(){
+  if(dw6AuditKnown)return dw6AuditKnown;
+  const rows=[];let offset=0;const PAGE=1000;
+  while(true){
+    const r=await sb('/rest/v1/audit_log?legacy_id=not.is.null&select=*',{headers:{'Range-Unit':'items','Range':offset+'-'+(offset+PAGE-1),'Prefer':'count=exact'}});
+    if(!r.ok)throw new Error('DW6 načtení audit_log HTTP '+r.status);
+    const part=await r.json();rows.push.apply(rows,part);
+    const cr=r.headers.get('content-range')||'';
+    const total=parseInt((cr.split('/')[1]||''),10);
+    if(part.length<PAGE||(!isNaN(total)&&rows.length>=total))break;
+    offset+=PAGE;
+  }
+  const byLegacy={},ids=new Set();
+  rows.forEach(r=>{byLegacy[String(r.legacy_id)]=r;ids.add(String(r.legacy_id));});
+  dw6AuditKnown={ids:ids,byLegacy:byLegacy};
+  return dw6AuditKnown;
+}
+async function dw6AuditInsert(rec){
+  const row=dw6AuditRow(rec);
+  const r=await sb('/rest/v1/audit_log',{method:'POST',headers:{'Prefer':'return=minimal'},body:JSON.stringify(row)});
+  if(r.ok)return 'inserted';
+  const t=await r.text().catch(()=> '');
+  if(r.status===409||/duplicate key|unique/i.test(t))return 'exists'; /* souběžná relace záznam mezitím založila */
+  throw new Error('DW6 insert audit_log HTTP '+r.status+': '+String(t).slice(0,200));
+}
+function dw6AuditMismatch(lid,source){
+  const msg='Dvojí zápis DW6: obsah auditního záznamu '+lid+' v JSON se liší od řádku v audit_log. Řádek v DB se NEPŘEPISUJE (audit je append-only, autoritou je audit_log – R-O6-5); JSON záznam zůstal jen v pracovním archivu aplikace.';
+  (DB.dwConflicts=DB.dwConflicts||[]).push({at:new Date().toISOString(),coll:'auditLog',legacyId:String(lid),msg:msg});
+  logErr('Dvojí zápis DW6 – neshoda auditu',new Error(msg));
+  return dw6Audit('auditLog',source==='reconcile'?'reconcile-audit-mismatch':'audit-mismatch',lid,msg,'konflikt');
+}
+/* Průběžný sync auditu: jen nové záznamy (INSERT). Neshody obsahu
+   řeší až boot reconcile (má plné řádky) – sync nikdy nepřepisuje. */
+async function dw6AuditSync(){
+  const rep={inserted:0,noop:0,errors:[]};
+  const known=await dw6AuditLoadKnown();
+  for(const rec of dw6AuditRecords()){
+    const lid=String(rec.id);
+    if(known.ids.has(lid)){rep.noop++;continue;}
+    try{
+      const res=await dw6AuditInsert(rec);
+      known.ids.add(lid);
+      if(res==='inserted'){rep.inserted++;known.byLegacy[lid]=dw6AuditRow(rec);}
+      else rep.noop++;
+    }catch(e){rep.errors.push(lid+': '+(e&&e.message||e));dwNoteError('sync6', 'auditLog', e);}
+  }
+  return rep;
+}
+/* Boot reconcile auditu: chybějící se DOPLNÍ, existující se
+   porovnají – rozdíl se NIKDY neopravuje zápisem do audit_log,
+   jen se ohlásí (dwConflicts + audit-mismatch). */
+async function dw6AuditReconcile(){
+  const rep={checked:0,inserted:0,ok:0,mismatch:0,errors:[]};
+  dw6AuditKnown=null;
+  const known=await dw6AuditLoadKnown();
+  for(const rec of dw6AuditRecords()){
+    const lid=String(rec.id);rep.checked++;
+    const ex=known.byLegacy[lid];
+    if(!ex){
+      try{
+        const res=await dw6AuditInsert(rec);
+        if(res==='inserted'){rep.inserted++;known.ids.add(lid);known.byLegacy[lid]=dw6AuditRow(rec);}
+        else rep.ok++;
+      }catch(e){await dw6AuditInsertError('auditLog',lid,'audit_log',e,true);rep.errors.push(lid+': '+(e&&e.message||e));}
+      continue;
+    }
+    const diff=dw3RowDiff(dw6AuditRow(rec),ex);
+    if(diff){rep.mismatch++;await dw6AuditMismatch(lid,'reconcile');}
+    else rep.ok++;
+  }
+  if(rep.inserted||rep.mismatch){
+    await dw6Audit('auditLog','reconcile-summary','audit',
+      'Dorovnání DW6: audit aplikace – zkontrolováno '+rep.checked+', doplněno '+rep.inserted+', shodných '+rep.ok+', neshod '+rep.mismatch+' (neshody se nepřepisují, viz audit-mismatch).');
+  }
+  return rep;
+}
+
+/* ================= APP_SETTINGS (směr JSON -> DB) ================= */
+function dw6SettingsRecords(){
+  const out=[];
+  if(typeof DB==='undefined'||!DB)return out;
+  const s=(DB.settings&&typeof DB.settings==='object')?DB.settings:{};
+  Object.keys(s).forEach(k=>out.push({key:k,value:s[k]}));
+  const cs=(DB.connect&&typeof DB.connect==='object'&&DB.connect.settings&&typeof DB.connect.settings==='object')?DB.connect.settings:{};
+  out.push({key:'connect.settings',value:cs});
+  return out;
+}
+async function dw6SettingsFetchAll(){
+  const r=await sb('/rest/v1/app_settings?select=*');
+  if(!r.ok)throw new Error('DW6 načtení app_settings HTTP '+r.status);
+  return await r.json();
+}
+async function dw6SettingsUpsert(rec,existing){
+  const body={key:rec.key,value:(rec.value===undefined?null:rec.value),updated_by:dwUserEmail()||null};
+  if(existing){
+    let path='/rest/v1/app_settings?key=eq.'+encodeURIComponent(rec.key);
+    if(existing.row_version!=null)path+='&row_version=eq.'+existing.row_version;
+    const r=await sb(path,{method:'PATCH',headers:{'Prefer':'return=representation'},body:JSON.stringify({value:body.value,updated_by:body.updated_by})});
+    if(!r.ok)throw new Error('DW6 update app_settings HTTP '+r.status+': '+(await r.text()).slice(0,200));
+    const rows=await r.json();
+    return rows.length?rows[0]:null; /* [] = konflikt verze */
+  }
+  const r=await sb('/rest/v1/app_settings',{method:'POST',headers:{'Prefer':'return=representation'},body:JSON.stringify(body)});
+  if(!r.ok)throw new Error('DW6 insert app_settings HTTP '+r.status+': '+(await r.text()).slice(0,200));
+  const rows=await r.json();return rows.length?rows[0]:body;
+}
+let dw6SettingsKnown=null; /* key -> řádek z DB (po bootu / prvním fetchi) */
+async function dw6SettingsSync(){
+  const rep={inserted:0,updated:0,noop:0,conflicts:0,errors:[]};
+  if(!(await dw6HasPerm('director'))){rep.skipped='perm:director';return rep;}
+  if(!dw6SettingsKnown){
+    const rows=await dw6SettingsFetchAll();
+    dw6SettingsKnown={};rows.forEach(r=>{dw6SettingsKnown[r.key]=r;});
+  }
+  const shadow=dw6Shadow.appSettings||(dw6Shadow.appSettings={});
+  const seen={};
+  for(const rec of dw6SettingsRecords()){
+    seen[rec.key]=1;
+    const canon=dw3Canon(rec.value===undefined?null:rec.value);
+    if(shadow[rec.key]===canon){rep.noop++;continue;}
+    const ex=dw6SettingsKnown[rec.key]||null;
+    try{
+      const saved=await dw6SettingsUpsert(rec,ex);
+      if(ex&&!saved){rep.conflicts++;continue;}
+      if(saved)dw6SettingsKnown[rec.key]=saved;
+      if(ex)rep.updated++;else rep.inserted++;
+      shadow[rec.key]=canon;
+    }catch(e){rep.errors.push(rec.key+': '+(e&&e.message||e));dwNoteError('sync6','appSettings',e);}
+  }
+  for(const k of Object.keys(shadow)){
+    if(seen[k])continue;
+    /* klíč v aplikaci zanikl – app_settings nemá příznak aktivity a
+       DELETE je odepřený; řádek v DB zůstává jako historická hodnota
+       (čtení jde z JSON, takže ničemu nevadí) a jen se ohlásí. */
+    rep.removed=(rep.removed||0)+1;
+    delete shadow[k];
+  }
+  return rep;
+}
+async function dw6SettingsReconcile(){
+  const rep={checked:0,inserted:0,updated:0,ok:0,conflicts:0,serverOps:[],errors:[]};
+  if(!(await dw6HasPerm('director'))){
+    rep.skipped='perm:director';rep.permSkipped=true;
+    rep.serverOps.push({op:'skip-perm',table:'app_settings',reason:'zápis do app_settings smí dle RLS jen ředitel – dorovná ředitelská relace'});
+    return rep;
+  }
+  const rows=await dw6SettingsFetchAll();
+  const byKey={};rows.forEach(r=>{byKey[r.key]=r;});
+  dw6SettingsKnown=byKey;
+  const shadow=dw6Shadow.appSettings||(dw6Shadow.appSettings={});
+  const seen={};
+  for(const rec of dw6SettingsRecords()){
+    seen[rec.key]=1;rep.checked++;
+    const canon=dw3Canon(rec.value===undefined?null:rec.value);
+    const ex=byKey[rec.key]||null;
+    if(ex&&dw3Canon(ex.value===undefined?null:ex.value)===canon){rep.ok++;shadow[rec.key]=canon;continue;}
+    try{
+      const saved=await dw6SettingsUpsert(rec,ex);
+      if(ex&&!saved){rep.conflicts++;continue;}
+      if(saved)byKey[rec.key]=saved;
+      if(ex){rep.updated++;await dw6Audit('appSettings','reconcile-update',rec.key,'Dorovnání DW6: nastavení '+rec.key+' přepsáno z JSON do app_settings (směr JSON -> DB)');}
+      else{rep.inserted++;await dw6Audit('appSettings','reconcile-insert',rec.key,'Dorovnání DW6: nastavení '+rec.key+' založeno v app_settings');}
+      shadow[rec.key]=canon;
+    }catch(e){
+      if(!ex)await dw6AuditInsertError('appSettings',rec.key,'app_settings',e,true);
+      rep.errors.push(rec.key+': '+(e&&e.message||e));
+    }
+  }
+  for(const k of Object.keys(byKey)){
+    if(seen[k])continue;
+    rep.serverOps.push({op:'report-extra-key',table:'app_settings',legacyId:k,reason:'klíč je v app_settings, ale v JSON nastavení chybí – řádek se nemaže ani nedeaktivuje (tabulka nemá příznak), posoudí ředitel'});
+  }
+  return rep;
+}
+
+/* ================= INTEGRATION_STATES (řádky alva-*) ================= */
+function dw6IntegDetails(s){
+  const det={};
+  Object.keys(s||{}).forEach(k=>{
+    const v=s[k];
+    if(v===null||v===undefined)det[k]=null;
+    else if(Array.isArray(v))det[k]='<list>';
+    else if(typeof v==='object')det[k]='<dict>';
+    else det[k]=v;
+  });
+  return det;
+}
+function dw6IntegRecords(){
+  const out=[];
+  if(typeof DB==='undefined'||!DB)return out;
+  DW6_SEED_KEYS.forEach(key=>{
+    const s=DB[key];
+    if(s&&typeof s==='object'&&!Array.isArray(s)&&Object.keys(s).length){
+      out.push({name:'alva-'+key,status:'dokonceno',last_success_at:dw6Val(s.at),details:dw6IntegDetails(s)});
+    }
+  });
+  return out;
+}
+async function dw6IntegFetchMine(){
+  const rows=await dwFetchAll('integration_states','*');
+  const mine={};
+  rows.forEach(r=>{if(r&&typeof r.name==='string'&&r.name.indexOf('alva-')===0)mine[r.name]=r;});
+  return mine;
+}
+function dw6IntegDiff(rec,ex){
+  const diff={};
+  if(String(rec.status||'')!==String(ex.status||''))diff.status=rec.status;
+  const ta=rec.last_success_at,tb=ex.last_success_at;
+  const na=(ta===null||ta===undefined)?null:new Date(ta).getTime(),nb=(tb===null||tb===undefined)?null:new Date(tb).getTime();
+  if(na!==nb)diff.last_success_at=rec.last_success_at; /* NaN !== NaN = rozdíl (jedna strana bez platného času) */
+  if(dw3Canon(rec.details)===dw3Canon(ex.details))delete diff.details;else diff.details=rec.details;
+  return Object.keys(diff).length?diff:null;
+}
+async function dw6IntegUpsert(rec,ex){
+  if(ex){
+    const diff=dw6IntegDiff(rec,ex);
+    if(!diff)return 'noop';
+    const r=await sb('/rest/v1/integration_states?name=eq.'+encodeURIComponent(rec.name),
+      {method:'PATCH',headers:{'Prefer':'return=representation'},body:JSON.stringify(diff)});
+    if(!r.ok)throw new Error('DW6 update integration_states HTTP '+r.status+': '+(await r.text()).slice(0,200));
+    const rows=await r.json();return rows.length?'updated':'conflict';
+  }
+  const r=await sb('/rest/v1/integration_states',{method:'POST',headers:{'Prefer':'return=representation'},
+    body:JSON.stringify({name:rec.name,status:rec.status,last_success_at:rec.last_success_at,details:rec.details})});
+  if(!r.ok)throw new Error('DW6 insert integration_states HTTP '+r.status+': '+(await r.text()).slice(0,200));
+  return 'inserted';
+}
+async function dw6IntegSync(){
+  const rep={inserted:0,updated:0,noop:0,conflicts:0,errors:[]};
+  if(!(await dw6HasPerm('director'))){rep.skipped='perm:director';return rep;}
+  const shadow=dw6Shadow.integrationStates||(dw6Shadow.integrationStates={});
+  let mine=null;
+  for(const rec of dw6IntegRecords()){
+    const canon=dw3Canon({status:rec.status,last_success_at:rec.last_success_at,details:rec.details});
+    if(shadow[rec.name]===canon){rep.noop++;continue;}
+    try{
+      if(!mine)mine=await dw6IntegFetchMine();
+      const res=await dw6IntegUpsert(rec,mine[rec.name]||null);
+      if(res==='conflict'){rep.conflicts++;continue;}
+      if(res==='inserted')rep.inserted++;else if(res==='updated')rep.updated++;else rep.noop++;
+      shadow[rec.name]=canon;
+      mine[rec.name]=Object.assign({},mine[rec.name]||{},rec);
+    }catch(e){rep.errors.push(rec.name+': '+(e&&e.message||e));dwNoteError('sync6','integrationStates',e);}
+  }
+  return rep;
+}
+async function dw6IntegReconcile(){
+  const rep={checked:0,inserted:0,updated:0,ok:0,conflicts:0,serverOps:[],errors:[]};
+  if(!(await dw6HasPerm('director'))){
+    rep.skipped='perm:director';rep.permSkipped=true;
+    rep.serverOps.push({op:'skip-perm',table:'integration_states',reason:'zápis do integration_states smí dle RLS jen ředitel – dorovná ředitelská relace'});
+    return rep;
+  }
+  const mine=await dw6IntegFetchMine();
+  const shadow=dw6Shadow.integrationStates||(dw6Shadow.integrationStates={});
+  for(const rec of dw6IntegRecords()){
+    rep.checked++;
+    try{
+      const res=await dw6IntegUpsert(rec,mine[rec.name]||null);
+      if(res==='inserted'){rep.inserted++;await dw6Audit('integrationStates','reconcile-insert',rec.name,'Dorovnání DW6: integrační stav '+rec.name+' založen');}
+      else if(res==='updated'){rep.updated++;await dw6Audit('integrationStates','reconcile-update',rec.name,'Dorovnání DW6: integrační stav '+rec.name+' aktualizován');}
+      else if(res==='conflict')rep.conflicts++;
+      else rep.ok++;
+      if(res!=='conflict')shadow[rec.name]=dw3Canon({status:rec.status,last_success_at:rec.last_success_at,details:rec.details});
+    }catch(e){
+      if(!mine[rec.name])await dw6AuditInsertError('integrationStates',rec.name,'integration_states',e,true);
+      rep.errors.push(rec.name+': '+(e&&e.message||e));
+    }
+  }
+  return rep;
+}
+
+/* ================= STANDARDNÍ KOLEKCE (Test Center, Connect, expedice) ================= */
+function dw6Connect(){
+  if(typeof DB==='undefined'||!DB)return {threads:[],messages:[],requests:[],notices:[]};
+  const c=(DB.connect&&typeof DB.connect==='object')?DB.connect:{};
+  return {
+    threads:Array.isArray(c.threads)?c.threads:[],
+    messages:Array.isArray(c.messages)?c.messages:[],
+    requests:Array.isArray(c.requests)?c.requests:[],
+    notices:Array.isArray(c.notices)?c.notices:[]};
+}
+function dw6StdRecords(coll){
+  if(typeof DB==='undefined'||!DB)return [];
+  switch(coll){
+    case 'testScenarios':return Array.isArray(DB.testScenarios)?DB.testScenarios:[];
+    case 'testRuns':return Array.isArray(DB.testRuns)?DB.testRuns:[];
+    case 'testResults':return Array.isArray(DB.testResults)?DB.testResults:[];
+    case 'testDefects':return Array.isArray(DB.testDefects)?DB.testDefects:[];
+    case 'connectThreads':return dw6Connect().threads;
+    case 'connectMessages':return dw6Connect().messages;
+    case 'connectSummons':return dw6Connect().requests;
+    case 'connectNotices':return dw6Connect().notices;
+    case 'dispatches':return Array.isArray(DB.dispatches)?DB.dispatches:[];
+  }
+  return [];
+}
+function dw6StdLegacyId(coll,rec){
+  if(!rec||rec.id===null||rec.id===undefined||rec.id==='')return null;
+  return String(rec.id);
+}
+function dw6ExpectedUuid(coll,legacyId){
+  const p=DW6_UUID_PREFIX[coll];if(!p)return null;
+  return dwUuid(p+String(legacyId));
+}
+function dw6DefectCancelled(rec){
+  const none={cancelled_at:null,cancelled_by:null,cancelled_reason:null};
+  if(!rec||rec.stav!=='zamitnuta')return none;
+  const hist=Array.isArray(rec.historie)?rec.historie:[];
+  let e=null;
+  for(let i=hist.length-1;i>=0;i--){if(hist[i]&&hist[i].stav==='zamitnuta'){e=hist[i];break;}}
+  if(!e)return none;
+  return {cancelled_at:dw2Ts(e.kdy),cancelled_by:dw6Val(e.kdo),cancelled_reason:dw6Val(e.poznamka)};
+}
+function dw6StdBuild(coll,rec){
+  const lid=dw6StdLegacyId(coll,rec);
+  switch(coll){
+    case 'testScenarios':return {
+      id:dwUuid('ts:'+lid),legacy_id:lid,
+      title:dw6Val(rec.nazev),area:dw6Val(rec.oblast),
+      steps:(rec.kroky===null||rec.kroky===undefined)?null:dw6PyJson(rec.kroky),
+      expected:dw6Val(rec.ocekavanyVysledek),initial_state:dw6Val(rec.vychoziStav),
+      criterion:dw6Val(rec.kriterium),severity:dw6Val(rec.zavaznost),
+      responsible_role:dw6Val(rec.odpovednaRole),
+      automated:!!rec.automatizovano,active:(rec.aktivni===undefined)?true:!!rec.aktivni};
+    case 'testRuns':return {
+      id:dwUuid('trun:'+lid),legacy_id:lid,
+      started_at:dw2Ts(rec.od),finished_at:dw2Ts(rec.do),
+      run_by:dw6Val(rec.vedouci),environment:dw6Val(rec.prostredi),
+      summary:JSON.stringify({cislo:dw6Val(rec.cislo),nazev:dw6Val(rec.nazev),stav:dw6Val(rec.stav),
+        scenarioIds:Array.isArray(rec.scenarioIds)?rec.scenarioIds:[],poznamka:dw6Val(rec.poznamka)})};
+    case 'testResults':return {
+      id:dwUuid('tres:'+lid),legacy_id:lid,
+      run_id:rec.runId?dwUuid('trun:'+String(rec.runId)):null,
+      scenario_id:rec.scenarioId?dwUuid('ts:'+String(rec.scenarioId)):null,
+      result:dw6Val(rec.stav),note:dw6Val(rec.skutecnyVysledek),
+      tested_by:dw6Val(rec.tester),tested_at:dw2Ts(rec.kdy)};
+    case 'testDefects':{
+      const cx=dw6DefectCancelled(rec);
+      return {
+        id:dwUuid('tdef:'+lid),legacy_id:lid,
+        result_id:rec.resultId?dwUuid('tres:'+String(rec.resultId)):null,
+        scenario_id:rec.scenarioId?dwUuid('ts:'+String(rec.scenarioId)):null,
+        title:dw6Val(rec.cislo),severity:dw6Val(rec.zavaznost),status:dw6Val(rec.stav),
+        description:dw6Val(rec.popis),
+        cancelled_at:cx.cancelled_at,cancelled_by:cx.cancelled_by,cancelled_reason:cx.cancelled_reason};
+    }
+    case 'connectThreads':return {
+      id:dwUuid('cth:'+lid),legacy_id:lid,
+      kind:dw6Val(rec.kind),title:dw6Val(rec.title),
+      members:Array.isArray(rec.members)?rec.members:[],
+      last_at:dw2Ts(rec.lastAt),
+      created_at:dw2Ts(rec.createdAt),created_by:dw6Val(rec.createdBy)};
+    case 'connectMessages':return {
+      id:dwUuid('cmsg:'+lid),legacy_id:lid,
+      thread_id:rec.threadId?dwUuid('cth:'+String(rec.threadId)):null,
+      author_email:dw6Val(rec.from),body:dw6Val(rec.text),sent_at:dw2Ts(rec.at),
+      created_at:dw2Ts(rec.at),created_by:dw6Val(rec.from)};
+    case 'connectSummons':return {
+      id:dwUuid('csum:'+lid),legacy_id:lid,
+      number:dw6Val(rec.number),target_email:dw6Nz(rec.targetEmail),caller_email:dw6Val(rec.fromEmail),
+      kind:dw6Val(rec.kind),status:dw6Val(rec.status),
+      called_at:dw2Ts(rec.createdAt),ack_at:dw2Ts(rec.ackAt),resolved_at:dw2Ts(rec.resolvedAt),
+      escalation_level:(typeof rec.escLevel==='number')?rec.escLevel:0,
+      created_at:dw2Ts(rec.createdAt),created_by:dw6Val(rec.fromEmail)};
+    case 'connectNotices':return {
+      id:dwUuid('cntc:'+lid),legacy_id:lid,
+      title:dw6Val(rec.title),body:dw6Val(rec.text),author_email:dw6Val(rec.authorEmail),
+      pinned:!!rec.pinned,valid_to:null,
+      created_at:dw2Ts(rec.at),created_by:dw6Val(rec.authorEmail)};
+    case 'dispatches':return {
+      id:dwUuid('dsp:'+lid),legacy_id:lid,
+      number:dw6Val(rec.number),company_id:null,status:null,
+      dispatch_date:dw6Date10((rec.dl&&rec.dl.date)?rec.dl.date:rec.date),
+      cancelled_at:null,cancelled_by:null,cancelled_reason:null,
+      created_at:dw2Ts(rec.created_at),created_by:dw6Val(rec.created_by),
+      updated_at:dw2Ts(rec.updated_at),updated_by:dw6Val(rec.updated_by)};
+  }
+  return null;
+}
+/* Položky expedice z finishedLots (děti; tabulka dispatch_items nemá
+   příznak aktivity – jen doplnění/opravy, přebytečné se hlásí). */
+function dw6DispatchItems(rec){
+  const lid=dw6StdLegacyId('dispatches',rec);
+  const did=dwUuid('dsp:'+lid);
+  const lots=Array.isArray(rec.finishedLots)?rec.finishedLots:[];
+  let src=lots.map((x,i)=>({lotId:x?x.lotId:null,batch:x?x.batch:null,qty:x?x.qty:null,idx:i}));
+  if(!src.length)src=[{lotId:null,batch:(rec.batch===undefined?null:rec.batch),qty:(rec.qty===undefined?null:rec.qty),idx:0}];
+  return src.map(s=>{
+    const leg=lid+':'+((s.lotId!==null&&s.lotId!==undefined&&s.lotId!=='')?String(s.lotId):('i'+s.idx));
+    return {id:dwUuid('dit:'+leg),legacy_id:leg,dispatch_id:did,
+      lot_id:(s.lotId!==null&&s.lotId!==undefined&&s.lotId!=='')?dwUuid('lot:'+String(s.lotId)):null,
+      qty:dwNum(s.qty),batch_snapshot:dw6Nz(s.batch),expiry_snapshot:null};
+  });
+}
+async function dw6DispatchItemsSync(rec,source){
+  const out={inserted:0,updated:0,conflicts:0,foreign:0};
+  const did=dwUuid('dsp:'+dw6StdLegacyId('dispatches',rec));
+  const r=await sb('/rest/v1/dispatch_items?dispatch_id=eq.'+did+'&select=*');
+  if(!r.ok)throw new Error('DW6 načtení dispatch_items HTTP '+r.status);
+  const existing=await r.json();
+  const seen={};
+  for(const row of dw6DispatchItems(rec)){
+    seen[row.id]=1;
+    let ex=existing.find(x=>x.id===row.id)||existing.find(x=>x.legacy_id===row.legacy_id)||null;
+    if(!ex){
+      try{await dwInsertRow('dispatch_items',row);}
+      catch(e){await dw6AuditInsertError('dispatchItems',String(row.legacy_id),'dispatch_items',e,source==='reconcile');throw e;}
+      out.inserted++;
+      await dw6Audit('dispatchItems',source==='reconcile'?'reconcile-insert':'insert',String(row.legacy_id),'Dvojí zápis DW6: položka expedice založena v dispatch_items');
+      continue;
+    }
+    const diff=dw3RowDiff(row,ex);
+    if(diff){
+      const upd=await dw2PatchById('dispatch_items',ex.id,diff,ex.row_version);
+      if(!upd.length){out.conflicts++;continue;}
+      out.updated++;
+      await dw6Audit('dispatchItems','update',String(row.legacy_id),'Dvojí zápis DW6: položka expedice aktualizována v dispatch_items');
+    }
+  }
+  for(const ex of existing){
+    if(seen[ex.id])continue;
+    if(ex.legacy_id===null||ex.legacy_id===undefined){out.foreign++;continue;}
+    /* položka v DB bez protějšku v JSON – tabulka nemá příznak
+       aktivity a DELETE je odepřený; jen se ohlásí v reportu syncu */
+    out.foreign++;
+  }
+  return out;
+}
+/* Storno expedice odstraněné v aplikaci: řádek zůstává, jen se
+   orazítkuje cancelled_* (tabulka nemá is_active). */
+async function dw6DispatchCancel(existing,source){
+  const legacyId=String(existing.legacy_id);
+  if(existing.cancelled_at)return 'already';
+  const patch={cancelled_at:new Date().toISOString(),cancelled_by:dwUserEmail()||null,
+    cancelled_reason:'Expedice byla v aplikaci odstraněna (storno) – promítnuto dvojím zápisem DW6 (v65.18).'};
+  const upd=await dwUpdateRow('dispatches',legacyId,patch,existing.row_version);
+  if(!upd.length){
+    const msg='Konflikt verzí při stornu dispatches/'+legacyId+': záznam mezitím změnil někdo jiný; storno se NEprovedlo.';
+    (DB.dwConflicts=DB.dwConflicts||[]).push({at:new Date().toISOString(),coll:'dispatches',legacyId:legacyId,msg:msg});
+    logErr('Dvojí zápis DW6 – konflikt storna expedice',new Error(msg));
+    await dw6Audit('dispatches','conflict',legacyId,msg,'konflikt');
+    return 'conflict';
+  }
+  await dw6Audit('dispatches',source==='reconcile'?'reconcile-deactivate':'deactivate',legacyId,
+    'Dvojí zápis DW6: expedice stornována v dispatches (záznam v JSON chybí; řádek zůstává zachován)',undefined,patch.cancelled_reason);
+  return 'cancelled';
+}
+async function dw6StdMirror(coll,rec,source){
+  const spec=DW6_COLL[coll],table=spec.table,legacyId=dw6StdLegacyId(coll,rec);
+  const row=dw6StdBuild(coll,rec);
+  if(!row)return {action:'skip'};
+  let existing=await dwGetByLegacy(table,legacyId);
+  if(!existing){
+    let inserted;
+    try{inserted=await dwInsertRow(table,row);}
+    catch(e){await dw6AuditInsertError(coll,legacyId,table,e,source==='reconcile');throw e;}
+    await dw6Audit(coll,source==='reconcile'?'reconcile-insert':'insert',legacyId,'Dvojí zápis DW6: založeno v '+table);
+    existing=inserted;
+    if(spec.children==='dispatchItems'){
+      const ch=await dw6DispatchItemsSync(rec,source);
+      return {action:'insert',children:ch,row:existing};
+    }
+    return {action:'insert',row:existing};
+  }
+  /* expedice stornovaná v DB, ale v JSON znovu existuje – storno se
+     v aplikaci nedá „odstornovat" jinak než novým dokladem; řádek se
+     proto neoživuje a rozpor se jen ohlásí */
+  if(coll==='dispatches'&&existing.cancelled_at){
+    const msg='Expedice '+legacyId+' je v dispatches stornovaná, ale v JSON dál existuje – DW6 storno neruší, posoudí ředitel.';
+    (DB.dwConflicts=DB.dwConflicts||[]).push({at:new Date().toISOString(),coll:coll,legacyId:legacyId,msg:msg});
+    logErr('Dvojí zápis DW6 – stornovaná expedice v JSON',new Error(msg));
+    await dw6Audit(coll,'conflict',legacyId,msg,'konflikt');
+    return {action:'conflict'};
+  }
+  const diff=dw3RowDiff(row,existing);
+  let cur=existing;
+  if(diff){
+    const upd=await dwUpdateRow(table,legacyId,diff,cur.row_version);
+    if(!upd.length){
+      const msg='Konflikt verzí '+table+'/'+legacyId+': záznam mezitím změnil někdo jiný; JSON změna se do tabulky NEpropsala.';
+      (DB.dwConflicts=DB.dwConflicts||[]).push({at:new Date().toISOString(),coll:coll,legacyId:legacyId,msg:msg});
+      logErr('Dvojí zápis DW6 – konflikt',new Error(msg));
+      await dw6Audit(coll,'conflict',legacyId,msg,'konflikt');
+      return {action:'conflict'};
+    }
+    await dw6Audit(coll,'update',legacyId,'Dvojí zápis DW6: aktualizováno v '+table+' (verze '+cur.row_version+' → '+upd[0].row_version+')');
+    cur=upd[0];
+  }
+  if(spec.children==='dispatchItems'){
+    const ch=await dw6DispatchItemsSync(rec,source);
+    return {action:diff?'update':'noop',children:ch,row:cur};
+  }
+  return {action:diff?'update':'noop',row:cur};
+}
+/* Zprávy Connectu jsou neměnné (mění se jen readBy, které se
+   nezrcadlí) – proto append-only jako audit: jen doplnění. */
+let dw6MsgKnown=null;
+async function dw6MsgLoadKnown(){
+  if(dw6MsgKnown)return dw6MsgKnown;
+  const rows=await dwFetchAll('connect_messages','legacy_id');
+  const ids=new Set();
+  rows.forEach(r=>{if(r.legacy_id!==null&&r.legacy_id!==undefined)ids.add(String(r.legacy_id));});
+  dw6MsgKnown=ids;
+  return dw6MsgKnown;
+}
+async function dw6MessagesSync(){
+  const rep={inserted:0,noop:0,errors:[]};
+  if(!(await dw6HasPerm('connect'))){rep.skipped='perm:connect';return rep;}
+  const known=await dw6MsgLoadKnown();
+  for(const rec of dw6StdRecords('connectMessages')){
+    const lid=dw6StdLegacyId('connectMessages',rec);if(lid==null)continue;
+    if(known.has(lid)){rep.noop++;continue;}
+    try{
+      await dwInsertRow('connect_messages',dw6StdBuild('connectMessages',rec));
+      known.add(lid);rep.inserted++;
+      await dw6Audit('connectMessages','insert',lid,'Dvojí zápis DW6: zpráva Connectu založena v connect_messages');
+    }catch(e){await dw6AuditInsertError('connectMessages',lid,'connect_messages',e);rep.errors.push(lid+': '+(e&&e.message||e));dwNoteError('sync6','connectMessages',e);}
+  }
+  return rep;
+}
+async function dw6MessagesReconcile(){
+  const rep={checked:0,inserted:0,ok:0,conflicts:0,serverOps:[],errors:[]};
+  if(!(await dw6HasPerm('connect'))){
+    rep.skipped='perm:connect';rep.permSkipped=true;
+    rep.serverOps.push({op:'skip-perm',table:'connect_messages',reason:'kolekce vyžaduje DB klíč connect (F6-4) – dorovná oprávněná relace'});
+    return rep;
+  }
+  dw6MsgKnown=null;
+  const known=await dw6MsgLoadKnown();
+  for(const rec of dw6StdRecords('connectMessages')){
+    const lid=dw6StdLegacyId('connectMessages',rec);if(lid==null)continue;
+    rep.checked++;
+    if(known.has(lid)){rep.ok++;continue;}
+    try{
+      await dwInsertRow('connect_messages',dw6StdBuild('connectMessages',rec));
+      known.add(lid);rep.inserted++;
+      await dw6Audit('connectMessages','reconcile-insert',lid,'Dorovnání DW6: zpráva Connectu doplněna do connect_messages');
+    }catch(e){await dw6AuditInsertError('connectMessages',lid,'connect_messages',e,true);rep.errors.push(lid+': '+(e&&e.message||e));}
+  }
+  return rep;
+}
+/* Obecný diferenční sync standardních kolekcí (stín v dw6Shadow). */
+const dw6Shadow={};
+let dw6ShadowReady=false;
+function dw6EnsureShadow(){
+  if(dw6ShadowReady||!dwEnabled())return;
+  if(typeof DB==='undefined'||!DB.settings)return;
+  if(typeof session==='undefined'||!session)return;
+  for(const coll of DW6_ORDER){
+    if(coll==='auditLog'||coll==='appSettings'||coll==='integrationStates'||coll==='connectMessages')continue;
+    dw6Shadow[coll]={};
+    dw6StdRecords(coll).forEach(rec=>{const k=dw6StdLegacyId(coll,rec);if(k!=null)dw6Shadow[coll][k]=JSON.stringify(rec);});
+  }
+  dw6SettingsKnown=null;
+  dw6Shadow.appSettings={};
+  dw6SettingsRecords().forEach(r=>{dw6Shadow.appSettings[r.key]=dw3Canon(r.value===undefined?null:r.value);});
+  dw6Shadow.integrationStates={};
+  dw6IntegRecords().forEach(r=>{dw6Shadow.integrationStates[r.name]=dw3Canon({status:r.status,last_success_at:r.last_success_at,details:r.details});});
+  dw6ShadowReady=true;
+}
+async function dw6StdSyncCollection(coll){
+  const spec=DW6_COLL[coll];
+  const rep={inserted:0,updated:0,noop:0,conflicts:0,removed:[],cancelled:0,foreign:0,errors:[]};
+  if(spec.gate&&!(await dw6HasPerm(spec.gate))){
+    rep.skipped='perm:'+spec.gate;
+    return rep;
+  }
+  const shadow=dw6Shadow[coll]||(dw6Shadow[coll]={});
+  const seen={};
+  for(const rec of dw6StdRecords(coll)){
+    const k=dw6StdLegacyId(coll,rec);if(k==null)continue;seen[k]=1;
+    if(shadow[k]===JSON.stringify(rec)){rep.noop++;continue;}
+    let res=null;
+    try{res=await dw6StdMirror(coll,rec,'sync');}
+    catch(e){rep.errors.push(k+': '+(e&&e.message||e));dwNoteError('sync6',coll,e);continue;}
+    if(res.action==='conflict'){rep.conflicts++;continue;}
+    if(res.action==='insert')rep.inserted++;
+    else if(res.action==='update')rep.updated++;
+    else rep.noop++;
+    if(res.children){rep.inserted+=res.children.inserted;rep.updated+=res.children.updated;rep.conflicts+=res.children.conflicts;rep.foreign+=(res.children.foreign||0);}
+    shadow[k]=JSON.stringify(rec);
+  }
+  for(const k of Object.keys(shadow)){
+    if(seen[k])continue;
+    rep.removed.push(k);
+    if(coll==='dispatches'){
+      let row=null;
+      try{row=await dwGetByLegacy(spec.table,k);}
+      catch(e){rep.errors.push(k+': '+(e&&e.message||e));continue;}
+      if(row){
+        const res=await dw6DispatchCancel(row,'sync');
+        if(res==='cancelled')rep.cancelled++;
+        else if(res==='conflict'){rep.conflicts++;continue;}
+      }
+    }
+    /* ostatní standardní kolekce nemají příznak aktivity – záznam
+       v DB zůstává, DW6 ho nemaže ani nedeaktivuje */
+    delete shadow[k];
+  }
+  return rep;
+}
+async function dw6StdReconcile(coll){
+  const spec=DW6_COLL[coll],table=spec.table;
+  const rep={checked:0,inserted:0,updated:0,ok:0,conflicts:0,cancelled:0,alreadyInactive:0,foreign:0,serverOps:[],errors:[]};
+  if(spec.gate&&!(await dw6HasPerm(spec.gate))){
+    rep.skipped='perm:'+spec.gate;rep.permSkipped=true;
+    rep.serverOps.push({op:'skip-perm',table:table,reason:'kolekce vyžaduje DB klíč '+spec.gate+' (F6-4) – dorovná oprávněná relace'});
+    return rep;
+  }
+  const rows=await dwFetchAll(table,'*');
+  const byLegacy={},nullRows=[];
+  rows.forEach(r=>{
+    if(r.legacy_id!==null&&r.legacy_id!==undefined)byLegacy[String(r.legacy_id)]=r;
+    else nullRows.push(r);
+  });
+  if(nullRows.length){
+    rep.foreign+=nullRows.length;
+    nullRows.forEach(r=>rep.serverOps.push({op:'report-foreign-row',table:table,legacyId:null,reason:'řádka v tabulce bez legacy_id – DW6 ji nepřebírá ani nemění'}));
+  }
+  const aggCh=r=>{if(!r)return;rep.inserted+=r.inserted;rep.updated+=r.updated;rep.conflicts+=r.conflicts;rep.foreign+=(r.foreign||0);};
+  for(const rec of dw6StdRecords(coll)){
+    const lid=dw6StdLegacyId(coll,rec);if(lid==null)continue;
+    rep.checked++;
+    const ex=byLegacy[lid]||null;
+    if(!ex){
+      try{
+        const res=await dw6StdMirror(coll,rec,'reconcile');
+        if(res.action==='insert')rep.inserted++;
+        if(res.children)aggCh(res.children);
+      }catch(e){rep.errors.push(lid+': '+(e&&e.message||e));}
+      continue;
+    }
+    delete byLegacy[lid];
+    if(coll==='dispatches'&&ex.cancelled_at){
+      const res=await dw6StdMirror(coll,rec,'reconcile');
+      if(res.action==='conflict')rep.conflicts++;
+      continue;
+    }
+    const row=dw6StdBuild(coll,rec);
+    const diff=dw3RowDiff(row,ex);
+    if(!diff)rep.ok++;
+    else{
+      const upd=await dwUpdateRow(table,lid,diff,ex.row_version);
+      if(!upd.length){rep.conflicts++;continue;}
+      rep.updated++;
+      await dw6Audit(coll,'reconcile-update',lid,'Dorovnání DW6: opraveno v '+table);
+    }
+    if(spec.children==='dispatchItems'){
+      try{aggCh(await dw6DispatchItemsSync(rec,'reconcile'));}
+      catch(e){rep.errors.push(lid+': děti '+(e&&e.message||e));}
+    }
+  }
+  for(const lid of Object.keys(byLegacy)){
+    const exRow=byLegacy[lid];
+    if(coll==='dispatches'){
+      if(exRow.cancelled_at){rep.alreadyInactive++;continue;}
+      if(exRow.id===dw6ExpectedUuid(coll,lid)){
+        const res=await dw6DispatchCancel(exRow,'reconcile');
+        if(res==='cancelled')rep.cancelled++;
+        else if(res==='conflict')rep.conflicts++;
+        else rep.alreadyInactive++;
+      }else{
+        rep.foreign++;
+        rep.serverOps.push({op:'report-extra-row',table:table,legacyId:lid,reason:'řádka v tabulce bez protějšku v JSON a bez deterministického UUID zrcadlení DW6 – klient ji nestornuje, posoudí serverový průchod'});
+      }
+      continue;
+    }
+    rep.foreign++;
+    rep.serverOps.push({op:'report-extra-row',table:table,legacyId:lid,reason:'řádka v tabulce bez protějšku v JSON – tabulka nemá příznak aktivity a DELETE je odepřený; DW6 ji nemění, posoudí ředitel'});
+  }
+  return rep;
+}
+async function dw6SyncCollection(coll){
+  switch(coll){
+    case 'auditLog':return dw6AuditSync();
+    case 'appSettings':return dw6SettingsSync();
+    case 'integrationStates':return dw6IntegSync();
+    case 'connectMessages':return dw6MessagesSync();
+    default:return dw6StdSyncCollection(coll);
+  }
+}
+async function dw6Reconcile(coll){
+  switch(coll){
+    case 'auditLog':return dw6AuditReconcile();
+    case 'appSettings':return dw6SettingsReconcile();
+    case 'integrationStates':return dw6IntegReconcile();
+    case 'connectMessages':return dw6MessagesReconcile();
+    default:return dw6StdReconcile(coll);
+  }
+}
+async function dw6SyncAll(){
+  dw6EnsureShadow();
+  const out={};
+  for(const coll of DW6_ORDER){
+    try{out[coll]=await dw6SyncCollection(coll);}
+    catch(e){dwNoteError('sync6',coll,e);out[coll]={error:String(e&&e.message||e)};}
+  }
+  return out;
+}
+/* Boot reconcile DW6 – průběh v paměti + localStorage (vzor v65.14:
+   průběh mimo cloudový stav, done se NEMAZÁ, do cloudu nejvýš jedno
+   save() na konci bootu a jen při změně průběhu). Dokončený
+   reconcile (marker DW6_BOOT_SCHEMA) další booty přeskočí úplně.
+   Kolekce přeskočená pro chybějící právo (F6-4 / RLS) se do done
+   NEzapisuje – příští oprávněná relace boot doběhne. */
+const DW6_BOOT_LS_KEY='mpack-sklad-dw6-boot';
+const DW6_BOOT_SCHEMA=1;
+function dw6BootProgressLoad(){
+  const cand=[];
+  try{const raw=localStorage.getItem(DW6_BOOT_LS_KEY);if(raw){const p=JSON.parse(raw);if(p&&typeof p==='object')cand.push(p);}}catch(_){}
+  if(typeof DB!=='undefined'&&DB&&DB.dw6BootProgress&&typeof DB.dw6BootProgress==='object')cand.push(DB.dw6BootProgress);
+  for(const p of cand){
+    if(p.schemaVersion===DW6_BOOT_SCHEMA&&Array.isArray(p.done))
+      return {done:p.done.slice(),finished:!!p.finished,finishedAt:p.finishedAt||null};
+  }
+  return null;
+}
+function dw6BootProgressStore(done,finished){
+  const prog={schemaVersion:DW6_BOOT_SCHEMA,at:new Date().toISOString(),done:Array.from(done),finished:!!finished};
+  if(finished)prog.finishedAt=new Date().toISOString();
+  try{localStorage.setItem(DW6_BOOT_LS_KEY,JSON.stringify(prog));}catch(_){}
+  if(typeof DB!=='undefined'&&DB)DB.dw6BootProgress=prog; /* jen paměť – cloudové uložení řeší jediné save() na konci bootu, resp. libovolné pozdější uložení */
+  return prog;
+}
+let dw6BootStarted=false;
+async function dw6BootReconcile(){
+  if(dw6BootStarted||!dwEnabled())return null;
+  if(typeof DB==='undefined'||!DB.settings)return null;
+  if(typeof session==='undefined'||!session)return null;
+  if(typeof cloudMode!=='undefined'&&!cloudMode)return null;
+  if(typeof offlineMode!=='undefined'&&offlineMode)return null;
+  dw6BootStarted=true;
+  const stored=dw6BootProgressLoad();
+  if(stored&&stored.finished){
+    /* v65.14 vzor: dokončený reconcile se přeskočí úplně – žádné REST volání ani save() */
+    return {skipped:'boot reconcile DW6 už dokončen (schéma '+DW6_BOOT_SCHEMA+')',finished:true,done:stored.done.slice()};
+  }
+  dw6EnsureShadow();
+  const done=new Set(stored?stored.done:[]);
+  const out={resumedFrom:Array.from(done)};
+  const progAtStart=(typeof DB!=='undefined'&&DB&&DB.dw6BootProgress)?JSON.stringify(DB.dw6BootProgress):'';
+  let allDone=true;
+  for(const coll of DW6_ORDER){
+    if(done.has(coll)){out[coll]={skipped:'dokončeno v minulé relaci'};continue;}
+    let rep=null;
+    try{rep=await dw6Reconcile(coll);}
+    catch(e){dwNoteError('boot6',coll,e);out[coll]={error:String(e&&e.message||e)};allDone=false;continue;}
+    out[coll]=rep;
+    if(rep&&rep.permSkipped){allDone=false;continue;}
+    done.add(coll);
+    dw6BootProgressStore(done,false);
+  }
+  if(allDone)dw6BootProgressStore(done,true);
+  /* do cloudu nejvýš JEDNO save() na konci bootu a jen při změně progress */
+  const progNow=(typeof DB!=='undefined'&&DB&&DB.dw6BootProgress)?JSON.stringify(DB.dw6BootProgress):'';
+  if(progNow!==progAtStart&&typeof save==='function')save();
+  return out;
+}
+/* Čtení z tabulek (budoucí krok G): v této verzi scénáře Test
+   Centra, nastavení a integrační stavy; ostatní kolekce vrací
+   null = čte se dál z JSON. Audit se z tabulek NEčte (append-only
+   autorita platí pro historii, aplikace dál pracuje s JSON
+   archivem – přepnutí čtení je krok G). */
+async function dw6LoadTables(coll){
+  if(coll==='testScenarios'){
+    const rows=(await dwFetchAll('test_scenarios','*'));
+    return rows.map(r=>({id:r.legacy_id,nazev:r.title,oblast:r.area,
+      kroky:(r.steps===null||r.steps===undefined)?null:JSON.parse(r.steps),
+      ocekavanyVysledek:r.expected,vychoziStav:r.initial_state,kriterium:r.criterion,
+      zavaznost:r.severity,odpovednaRole:r.responsible_role,
+      automatizovano:r.automated,aktivni:r.active}));
+  }
+  if(coll==='appSettings'){
+    const rows=await dw6SettingsFetchAll();
+    const settings={},out={settings:settings,connectSettings:null};
+    rows.forEach(r=>{
+      if(r.key==='connect.settings')out.connectSettings=r.value;
+      else settings[r.key]=r.value;
+    });
+    return out;
+  }
+  if(coll==='integrationStates'){
+    const mine=await dw6IntegFetchMine();
+    return Object.keys(mine).sort().map(k=>mine[k]);
+  }
+  return null;
+}
+
+/* ================= BACKUP_LOG zapisovatel =================
+   Export/import zálohy aplikace se hlásí přes secLog (data_export /
+   backup_import) – DW6 secLog zabalí a po původním volání (RPC
+   log_security_event proběhne beze změny a jako první) přidá záznam
+   do backup_log. Zápis je fire-and-forget a jen ředitelský (RLS);
+   selhání nikdy nerozbije export/import. sha256 se nevyplňuje. */
+async function dw6BackupLog(kind,detail){
+  try{
+    if(!(await dw6HasPerm('director')))return;
+    let size=null;
+    if(kind==='export-json'){
+      try{size=new TextEncoder().encode(JSON.stringify(typeof DB!=='undefined'?DB:{})).length;}catch(_){}
+    }
+    await sb('/rest/v1/backup_log',{method:'POST',headers:{'Prefer':'return=minimal'},body:JSON.stringify({
+      backup_at:new Date().toISOString(),kind:kind,size_bytes:size,sha256:null,
+      target:(kind==='export-json')?'prohlizec-stazeni':'prohlizec-nahrani',result:'ok'})});
+  }catch(e){logErr('Dvojí zápis DW6 – backup_log',e);}
+}
+if(typeof secLog==='function'){
+  const secLogApp=secLog;
+  secLog=function(type,opts){
+    const r=secLogApp.apply(this,arguments);
+    try{
+      if(type==='data_export')dw6BackupLog('export-json',opts);
+      else if(type==='backup_import')dw6BackupLog('import-json',opts);
+    }catch(_){}
+    return r;
+  };
+}
+/* --- Napojení na běh vrstev DW/DW2/DW3/DW4/DW5 bez jejich úpravy ---
+   Původní funkce se zabalí: nejdřív doběhnou oblasti 1–5 přesně jako
+   dosud (vč. bootfixu v65.14), pak naváže DW6. Volací místa (hook
+   v save() a boot) resolvují vazbu až při volání, takže zabalení při
+   startu skriptu stačí. */
+const dwSyncAllDw12345=dwSyncAll;
+dwSyncAll=async function(){
+  const out=await dwSyncAllDw12345();
+  if(dwEnabled()){
+    try{out.dw6=await dw6SyncAll();}
+    catch(e){dwNoteError('sync6','',e);out.dw6={error:String(e&&e.message||e)};}
+  }
+  return out;
+};
+const dwBootReconcileDw12345=dwBootReconcile;
+dwBootReconcile=async function(){
+  const r=await dwBootReconcileDw12345();
+  if(dwEnabled()){
+    try{await dw6BootReconcile();}
+    catch(e){dwNoteError('boot6','',e);}
+  }
+  return r;
+};
+/* ================= E4-DW6: konec rozšíření oblasti 6 ================= */
 /* ================= v31: SOUBĚŽNÁ PRÁCE – OPTIMISTICKÉ ZAMYKÁNÍ (revize stavu) =================
    Celý stav aplikace je jeden JSON dokument v tabulce app_state (řádek id=1). Každý
    uložený stav nese v kořenu metadata _rev (číslo revize, +1 při každém uložení),
