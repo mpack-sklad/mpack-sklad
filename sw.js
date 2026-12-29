@@ -12,9 +12,10 @@
 // v65.8: oprava pozic – sjednocení regálových pozic do skladových pozic, deaktivace místo mazání, založení pozice přímo v průvodci příjmem, právo „pozice“; jen index.html + zde název cache.
 // v65.9: spolehlivost cloudového ukládání – timeout (30 s) + omezené opakování uložení stavu, perzistentní diagnostika chyb uložení (DB.saveLastError), _rev až po potvrzení serverem, periodické přeuložení při neuloženém stavu, rozhodnutí o offline změnách při startu vlastním dialogem (nikdy tiché zahození); jen index.html + zde název cache.
 // v65.10: E4 oblast 3 – dvojí zápis DW3 pro výrobu a kvalitu (20 kolekcí + položky + wh_confirmations; boot reconcile s ukládaným průběhem; vyžaduje produkční schéma oblasti 3 vč. delty nasazené PŘED aplikací); jen index.html + zde název cache.
+// v65.11: oprava CSS specificity – tlačítko Akce ▾ na mobilu (akce řádků byly na šířkách ≤1023 px nedostupné); jen index.html (1 CSS pravidlo v media query) + zde název cache.
 // v65.7: E4 oblast 2 – dvojí zápis rozšířen o skladové jádro (vyžaduje produkční schéma oblasti 2 nasazené před aplikací); navigace v65.6 zůstává.
 // v65.6: navigace – pevná lišta „← Zpět / ⌂ Rozcestník" v hlavičce + interní historie pohledů (jen index.html).
-const CACHE = 'mpack-sklad-v6510';
+const CACHE = 'mpack-sklad-v6511';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './logo-mpack.png', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
