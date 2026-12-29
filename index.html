@@ -1454,6 +1454,7 @@ function save(){
   }
   if(!cloudMode)return;
   localDirty=true; /* v31: mám rozpracované změny – cizí data mi je nikdy sama nepřepíšou */
+  try{localStorage.setItem(OFFLINE_DIRTY_KEY,new Date().toISOString());}catch(e){logErr('Označení neuložených změn',e);} /* divfix: příznak neuložených změn vzniká HNED při změně (ne až při chybě uložení) – zabitá relace tak příště vždy projde boot rozhodováním místo tichého přepsání lokální kopie cloudem; maže ho až potvrzené uložení (clearUnsynced) */
   setSync('dirty');
   clearTimeout(saveTimer);saveTimer=setTimeout(cloudSave,800);
   if(typeof dwEnabled==='function'&&dwEnabled()){clearTimeout(window._dwT);window._dwT=setTimeout(()=>{dwSyncAll().catch(e=>{if(typeof dwNoteError==='function')dwNoteError('sync','',e);else logErr('Dvojí zápis',e);});},800);} /* E4-DW hook (v65.4): zrcadlení změn oblasti 1, debounce 800 ms */
@@ -1503,11 +1504,37 @@ function setSync(st){
   else el.textContent='';
   updateLastChange();
 }
+/* divfix (29. 12. 2026, diag-office-divergence): každý požadavek na Supabase má timeout
+   přes AbortController – visící fetch už nikdy nenechá saveInFlight=true navždy
+   (trvalé tiché zamrznutí ukládání z diagnózy 28. 12., hypotéza H1b). Ukládání stavu
+   má navíc vlastní kratší timeout a opakování ve sbSaveReq/cloudSave (v65.9) – signál
+   volajícího se proto nikdy nepřepisuje. */
+let DIVFIX_FETCH_TIMEOUT_MS=45000;
 async function sbFetch(path,opts){
   opts=opts||{};
   const h={'apikey':SB_KEY,'Content-Type':'application/json'};
   if(session&&session.access_token)h['Authorization']='Bearer '+session.access_token;
-  return fetch(SB_URL+path,Object.assign({},opts,{cache:'no-store',headers:Object.assign(h,opts.headers||{})}));
+  const o=Object.assign({},opts);const timeoutMs=typeof o.timeoutMs==='number'?o.timeoutMs:DIVFIX_FETCH_TIMEOUT_MS;delete o.timeoutMs;
+  let ctrl=null,timer=null;
+  if(!o.signal&&timeoutMs>0&&typeof AbortController!=='undefined'){ctrl=new AbortController();o.signal=ctrl.signal;timer=setTimeout(()=>{try{ctrl.abort();}catch(e){}},timeoutMs);}
+  try{return await fetch(SB_URL+path,Object.assign({},o,{cache:'no-store',headers:Object.assign(h,o.headers||{})}));}
+  finally{if(timer)clearTimeout(timer);}
+}
+/* divfix: opakování pro načtení app_state – síťová chyba a HTTP 429/5xx se zkouší znovu
+   s odstupem (0,8 s, 2,5 s). Zápis app_state opakuje vlastní smyčka cloudSave z v65.9
+   přes sbSaveReq; opakování zápisu je bezpečné – CAS podmínka na revizi chrání
+   před duplicitním úspěchem. */
+async function sbRetry(path,opts,tries){
+  tries=tries||3;let lastErr=null;
+  for(let i=0;i<tries;i++){
+    if(i>0)await new Promise(res=>setTimeout(res,i===1?800:2500));
+    try{
+      const r=await sb(path,opts);
+      if((r.status===429||r.status>=500)&&i<tries-1)continue;
+      return r;
+    }catch(e){lastErr=e;}
+  }
+  throw lastErr||new Error('sbRetry');
 }
 async function sb(path,opts,retry){
   const r=await sbFetch(path,opts);
@@ -1748,7 +1775,7 @@ async function seedCustomers(){
   return false;
 }
 async function cloudLoadRow(){
-  const r=await sb('/rest/v1/app_state?id=eq.1&select=data,updated_at,updated_by');
+  const r=await sbRetry('/rest/v1/app_state?id=eq.1&select=data,updated_at,updated_by'); /* divfix: retry místo okamžitého pádu do offline cache */
   if(r.status===404)throw new Error('missing-table');
   if(!r.ok)throw new Error('Načtení z cloudu se nezdařilo (HTTP '+r.status+').');
   const rows=await r.json();
@@ -7561,7 +7588,7 @@ async function conflictLoadNew(){
     DB=Object.assign(emptyDB(),pc.serverData);fixSettings();
     baseRev=pc.serverRev;serverRowExists=true;
     lastUpdatedAt=pc.serverAt;lastUpdatedBy=pc.serverBy;
-    localDirty=false;remoteNewer=false;hideRemoteBar();
+    localDirty=false;remoteNewer=false;hideRemoteBar();clearOfflineDirty(); /* divfix: načtení nové verze z cloudu je výslovné rozhodnutí o konfliktu – příznak neuložených změn tím zaniká */
     persistLocal();
     setSync('saved');render();
   }else{
@@ -7593,13 +7620,18 @@ function userBusy(){
 async function checkRemoteRev(){
   if(!cloudMode||offlineMode||!session||saveInFlight||pendingConflict)return;
   try{
-    const r=await sb('/rest/v1/app_state?id=eq.1&select=updated_at,updated_by'); /* lehký dotaz jen na metadata řádku */
+    /* divfix: kontrola hlídá i revizi _rev (samotné updated_at dvě uložení v téže sekundě
+       spolehlivě nerozliší); kdyby PostgREST alias odmítl, spadne se na původní dotaz. */
+    let r=await sb('/rest/v1/app_state?id=eq.1&select=updated_at,updated_by,rev:data->>_rev');
+    if(!r.ok)r=await sb('/rest/v1/app_state?id=eq.1&select=updated_at,updated_by');
     if(!r.ok)return;
     const rows=await r.json();
     if(!rows.length)return;
     const srvAt=rows[0].updated_at,srvBy=rows[0].updated_by||'';
+    const srvRev=rows[0].rev!=null?Number(rows[0].rev):null;
+    if(srvRev!=null&&baseRev!=null&&srvRev===baseRev)return; /* divfix: revize sedí – nic novějšího na serveru není */
     if(!srvAt||!lastUpdatedAt||srvAt===lastUpdatedAt)return;
-    if(!localDirty&&!userBusy()){
+    if(!localDirty&&!offlineChangesPending()&&!userBusy()){ /* divfix: ani příznak neuložených změn nesmí automatické přenačtení přebít */
       await reloadFromCloud();
       showNotice('🔄 Data aktualizoval(a) '+(srvBy?userDisplayName(srvBy):'kolega')+' – zobrazuji aktuální verzi.');
     }else{
@@ -7610,7 +7642,8 @@ async function checkRemoteRev(){
 function startRevWatch(){
   if(revCheckStarted)return;revCheckStarted=true;
   setInterval(()=>{checkRemoteRev();},60000);
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkRemoteRev();});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkRemoteRev();if(localDirty&&!pendingConflict&&cloudMode&&!offlineMode)cloudSave();}}); /* divfix: návrat do popředí je i příležitost dosáhnout neuložené změny */
+  if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('online',()=>{if(localDirty&&!pendingConflict&&cloudMode&&!offlineMode)cloudSave();}); /* divfix: obnovení spojení okamžitě zkouší dosave */
 }
 async function reloadFromCloud(){
   try{const row=await cloudLoadRow();
@@ -7670,6 +7703,12 @@ function bootOfflineAsk(kind,offWhen,conflicts,warnings){
     }catch(err){logErr('Dialog rozhodnutí o offline změnách při startu',err);resolve('offline');}
   });
 }
+/* divfix: rozhodnutí bootu o lokálním snímku – 'conflict', když snímek nevychází
+   z aktuální serverové revize (odeslání by přepsalo cizí práci), jinak 'fastforward'. */
+function divfixBootDecision(localOff,serverData){
+  if(!localOff||!serverData)return 'fastforward';
+  return stateRevOf(localOff)===stateRevOf(serverData)?'fastforward':'conflict';
+}
 async function boot(){
   /* Návrat z e-mailu pro obnovu hesla má přednost před běžným startem:
      s type=recovery se rovnou nepřihlašuje, nejdřív se nastaví nové heslo. */
@@ -7700,6 +7739,25 @@ async function boot(){
   if(offWhen&&row&&row.data&&row.data.settings){
     let localOff=null;try{localOff=JSON.parse(localStorage.getItem(KEY));}catch(e){logErr('Čtení offline dat při startu',e);}
     if(localOff&&localOff.settings){
+      /* divfix (hlavní oprava divergence): REVIZNÍ KOTVA. Lokální snímek smí cloud přepsat
+         jen tehdy, když vychází ze STEJNÉ revize, jaká je právě na serveru. Vychází-li
+         z jiné (starší) revize, obsahuje cloud mezitím práci jiných relací, kterou by
+         odeslání snímku tiše smazalo (offlineVerify kontroluje jen skladové výdeje –
+         dokumenty OFFICE, certifikáty ani jiné kolekce nehlídá). Pak se NIKDY neposílá:
+         otevře se konfliktní dialog (záloha / načíst novou verzi / ředitelský přepis
+         s důvodem) a lokální data zůstávají v zařízení do rozhodnutí. U zmenšené lokální
+         kopie (v65.2) se před případným ředitelským přepisem kolekce CACHE_TIER_B
+         doplní z cloudu (mergeTierB) – stejně jako v odesílací větvi bootu. */
+      if(divfixBootDecision(localOff,row.data)==='conflict'){
+        DB=Object.assign(emptyDB(),localOff);if(cacheIsSlim())mergeTierB(DB,row.data);fixSettings();
+        localDirty=true;
+        pendingConflict={serverRev:stateRevOf(row.data),serverBy:row.updated_by||'',serverAt:row.updated_at||'',serverData:row.data};
+        document.getElementById('userBox').innerHTML=`<span>${esc(session.user&&session.user.email||'')}</span><button onclick="doLogout()">Odhlásit</button>`;
+        setSync('conflict');showHub();raynetMasterLoad();
+        showConflictDialog();
+        startRevWatch();
+        return;
+      }
       const conflicts=offlineVerify(localOff,row.data);
       const warnings=offlineWarnings(localOff,row.data);
       if(conflicts.length){
