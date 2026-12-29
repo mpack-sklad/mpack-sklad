@@ -1229,6 +1229,54 @@ const EMP_POSITIONS_DEFAULT=['Operátor výroby','Mistr výroby','Vedoucí výro
 const PEOPLE_POSITIONS=[['reditel','Ředitel'],['vedouciVyroby','Vedoucí výroby'],['vedouciSmen','Vedoucí směn'],['planovac','Plánovač'],['skladnik','Skladník'],['operatorVyroby','Operátor výroby'],['kontrolorKvality','Kontrolor kvality'],['micharna','Pracovník míchárny'],['udrzbar','Údržbář'],['obchodnik','Obchodník'],['administrativa','Administrativa'],['ucetni','Účetní'],['expedice','Expedice']];
 function peoplePositionLabel(key){const f=PEOPLE_POSITIONS.find(p=>p[0]===key);return f?f[1]:'';}
 function peoplePositionKey(label){const f=PEOPLE_POSITIONS.find(p=>p[1]===label);return f?f[0]:'';}
+/* v65.21 (ETAPA A katalogu pozic a životního cyklu zaměstnance; návrh
+   files/pozice-zamestnanci-provazani-navrh.md, rozhodnutí ředitele 29. 12. 2026):
+   jeden katalog pozic pro celý systém. Katalog žije v settings.positionCatalog
+   (záznamy-objekty), settings.empPositions je z něj odvozený seznam názvů
+   (drží ho synchronní posSyncNames / migrace níže). Pozice se nikdy nemažou –
+   jen deaktivují. Zaměstnanec drží vazbu positionId + snímek názvu v poli
+   position (snímek dál živí předvolby People 360° a tisky). */
+const POS_TERM_REASONS=['Odchod zaměstnance','Dohoda','Výpověď zaměstnavatele','Konec smlouvy','Důchod','Jiné']; /* v65.21: číselník důvodů ukončení pracovního poměru (návrh kap. 1.3) */
+const POS_SUPERIOR_ALIAS={'Ředitel společnosti':'Ředitel','Vedoucí kontrola kvality':'Vedoucí kontroly kvality','Manager kvality':'Manažer kvality'}; /* názvy nadřízených z dokumentů → názvy v katalogu */
+const POS_LEGACY_ALIAS={'Kontrola kvality':'Kontrolor kvality','Obsluha stroje':'Operátor výroby','Obsluha balicích strojů':'Operátor výroby','Referent skladu':'Skladník','Vedoucí kontrola kvality':'Vedoucí kontroly kvality'}; /* synonyma z dokumentů → systémové pozice (3 potvrzené shody + názvy profesí z dokumentů) */
+const POS_SEED_DOCS_V6521=[{"t": "Asistentka kvality – controlling", "s": "Kvalita / controlling", "sup": "Ředitel společnosti", "a": "Monitorování dodržování popsaných SOP\nProvádění změn v postupech, formulářích\nJmenování a proškolení interních auditorů\nZajišťování interních auditů\nKontrola dodržování dokumentace\nOdpovědnost za obranu závodu\nOdpovědnost za ochranu produktu z pohledu falšování vstupních materiálů\nVypracování výsledných kalkulací\nSpráva informačního systému RAYNET\nDle potřeby vykonávat pracovní cesty\nÚčast na výstavách\nPlnit konkrétní úkoly na požádání ředitele společnosti", "p": "Rozhodovat ve všech otázkách managementu kvality", "r": "Podřízen: Ředitel společnosti. Podřízení: neuvedeno. Zastupuje: neuvedeno. Je zastupován: Ředitel společnosti. Pokyny obdrží od: Ředitel společnosti. Pokyny dává: Kontrole kvality, všem vedoucím pracovníkům v oblasti kvality produkce a obchodu.", "d": "", "src": "Asistentka kvality-controlling.doc", "upd": "2026-02-24", "note": ""}, {"t": "Kontrolor kvality", "s": "Kvalita", "sup": "Vedoucí kontrola kvality", "a": "1. Před zahájením výroby:\n- kontrola fólie (tisk, rozměr) dle výrobního předpisu vypracovaného pracovníkem obchodu\n- na základě provedené kontroly vypracovat „Zkušební protokol vstupu fólie\"\n- kontrola hmoty z hlediska mikrobiologické nezávadnosti pomocí rychlotesterů, uzavření, vzhled, aróma\n- kontrola čistoty stroje a místnosti, současně kontrola, zda jsou obsluhou stroje řádně vyplněny protokoly čištění stroje a úklidu místnosti\n- po nastavení (seřízení) stroje technikem k vlastní výrobě – kontrola váhy a váhových tolerancí\n- kontrola těsnosti, pokud se jedná o tekutou nebo krémovitou hmotu, u sypkých hmot kontrola neprodyšnosti\n- kontrola správné šarže\n- kontrola trhacího výřezu\n- celková optická kontrola sáčku\n- kontrola obalového materiálu včetně etiket\n- pokud byla kontrola předchozích bodů v naprostém pořádku, vyplnit a podepsat protokol „Kontrola před výrobou\" společně vedoucím provozu, seřizovačem a obsluhou stroje\n2. Kontroly během výroby:\n- každou hodinu odebírat vzorky z výroby, provést u těchto vzorků zkoušky těsnosti a váhové a zapsat výsledky do příslušných protokolů, tyto následně podepsat\n- z každého nově otevřeného originálního balení dodané zákazníkem odebrat vzorek do sterilní ampule, popsat a uložit na místo k tomu určené\n- dohlížet, aby obsluhy stroje prováděly kontroly jim určené a případné neplnění hlásit vedoucímu provozu\n3. Další úkoly kontroly kvality:\n- aby na každém pracovišti (v kóji) byl připevněn na viditelném místě protokol „Čistící protokol bílá zóna\" a byl řádně vyplňován\n- aby v každé kóji se nacházelo jen potřebné množství hmoty a obalového materiálu k zakázce, která je připravena na stroji\n- aby ke každé zakázce byla vypracována „Mezní kontrola\" (nalepeny vzorkové sáčky) a byla umístěna v blízkosti stroje\n- aby po skončení zakázky byly veškeré zbylé suroviny, materiály a zmetky odstraněny, nebo dle dohody se zákazníkem vráceny zpět\n- průběžně seznamovat obsluhy stroje se způsoby provádění kontrol; VKK následně zodpovídá za řádné provádění\n- na pokyn ředitele společnosti se zúčastňovat porad\n- průběžně informovat ředitele společnosti o průběhu prováděných kontrol\n- dle potřeby absolvovat pracovní cesty\n- kontrolovat kvalitu ruční kompletace realizované stálými pracovníky ve firmě i domácími pracovníky\n- společně s vedoucím provozu poučit nové pracovníky – provést vstupní instruktáž, z toho kvalitní jištění v oblasti dodržování hygienických předpisů vyplývajících z provozního řádu a následně dbát na dodržování těchto předpisů\n- upozorňovat vedoucího provozu na porušování těchto předpisů\n- mimořádně na požádání ředitele společnosti splnit i úkol nad rámec své profese\n- zpracovávat roční statistiky\n- zpracovávat reklamace (interní, externí), navrhovat nápravná opatření, kontrolovat jejich účinnost, komunikovat s dodavateli případně zákazníky a vést agendu reklamací\n- na základě předaných instrukcí od vedoucího provozu zajišťovat a organizovat plynulý chod výroby v době jeho nepřítomnosti\n- kontrolovat a zajistit doplnění lékárničky v provozu a ve skladových prostorách", "p": "Zastavit výrobu v případě zjištění neshody a odchylek od popsaných postupů", "r": "Podřízen: Vedoucí kontrola kvality. Podřízení: neuvedeno. Zastupuje: Vedoucí kontrola kvality. Je zastupován: Vedoucí kontrola kvality. Pokyny obdrží od: Vedoucí kontrola kvality. Pokyny dává: Vedoucí provozu.", "d": "", "src": "Kontrola kvality.doc", "upd": "2026-12-29", "note": ""}, {"t": "Manažer kvality", "s": "Kvalita", "sup": "Ředitel společnosti", "a": "Monitorování dodržování popsaných SOP\nProvádění změn v postupech, formulářích\nZajišťování interních auditů a externích zkoušek\nSpolupráce s externím manažerem (včetně externích auditů)\nKontrola dodržování dokumentace – příručka bezpečnosti potravin, HACCP\nOdpovědnost za obranu závodu (ve spolupráci s externím manažerem kvality)\nOdpovědnost za ochranu produktu z pohledu falšování vstupních materiálů (ve spolupráci s externím manažerem kvality)\nSledování legislativy a přenesení změn do interních předpisů\nZpracování reklamací (interní, externí), zjištění příčin, návrhy nápravných opatření, kontrola jejich účinnosti, komunikace s dodavateli a zákazníky\nVedení agendy reklamací\nDle potřeby vykonávat pracovní cesty\nPlnit konkrétní úkoly na požádání ředitele společnosti", "p": "Rozhodovat ve všech otázkách managementu kvality", "r": "Podřízen: Ředitel společnosti. Podřízení: neuvedeno. Zastupuje: Kontroly kvality. Je zastupován: Ředitel společnosti. Pokyny obdrží od: Ředitel společnosti. Pokyny dává: Kontrole kvality, všem vedoucím pracovníkům v oblasti kvality produkce a obchodu.", "d": "", "src": "Manazer kvality Jilkova.doc", "upd": "2026-11-16", "note": ""}, {"t": "Obsluha stroje + míchač", "s": "Výroba", "sup": "Vedoucí provozu", "a": "Příprava hmot do výroby\nPřísun materiálu do výrobních kójí\nDosypávání hmot do násypek dávkovačů\nPříprava komponentů, navažování a následné míchání směsí\nOsvojit si a obsluhovat následující stroje: linka na plnění dóz a kelímků, hadicové stroje, stroje pro čtyřstranně svařované sáčky, plničku lahviček a homogenizátor\nObsluhovat veškerá pomocná zařízení (kartonovačka, šaržovačka, svářečka, strečovačka a plnicí poloautomaty)\nProvádět ruční kompletaci výrobků\nProvádět testy kvality výrobků, např. těsnost, hmotnost a vizuální kontrolu\nZpracovávat potřebnou dokumentaci vztahující se k výrobě\nÚklid pracoviště po ukončení směny\nÚklid pracoviště včetně stroje po ukončení zakázky\nÚstní a praktické znalosti pro samostatný výkon práce na stroji\nÚčastnit se pravidelných školení (hygienické školení, školení PO a BOZP)\nOsvojit si způsob používání dezinfekčních a čisticích prostředků\nPlnit konkrétní úkoly na požádání vedoucího provozu a ředitele", "p": "", "r": "Podřízen: Vedoucí provozu. Podřízení: neuvedeno. Zastupuje: neuvedeno. Je zastupován: neuvedeno. Pokyny obdrží od: Vedoucí provozu, kontrola kvality. Pokyny dává: neuvedeno.", "d": "Dokument samostatnou sekci požadavků nemá; v popisu úkolů výslovně uvádí: ústní a praktické znalosti pro samostatný výkon práce na stroji; účast na pravidelných školeních (hygienické školení, školení PO a BOZP); znalost používání dezinfekčních a čisticích prostředků.", "src": "Obsluha stroje + michac.doc", "upd": "2026-12-29", "note": ""}, {"t": "Operátor výroby", "s": "Výroba", "sup": "Vedoucí provozu", "a": "Osvojit si a obsluhovat následující stroje: linka na plnění dóz a kelímků, hadicové stroje, stroje pro čtyřstranně svařované sáčky a plničku lahviček\nObsluhovat veškerá pomocná zařízení (kartonovačka, šaržovačka, svářečka, strečovačka a plnicí poloautomaty)\nProvádět ruční kompletaci výrobků\nProvádět testy kvality výrobků, např. těsnost, hmotnost a vizuální kontrolu\nZpracovávat potřebnou dokumentaci vztahující se k výrobě\nÚklid pracoviště po ukončení směny\nÚklid pracoviště včetně stroje po ukončení zakázky\nÚstní a praktické znalosti pro samostatný výkon práce na stroji\nÚčastnit se pravidelných školení (hygienické školení, školení PO a BOZP)\nOsvojit si způsob používání dezinfekčních a čisticích prostředků\nPlnit konkrétní úkoly na požádání vedoucího provozu a ředitele", "p": "", "r": "Podřízen: Vedoucí provozu. Podřízení: neuvedeno. Zastupuje: neuvedeno. Je zastupován: neuvedeno. Pokyny obdrží od: Vedoucí provozu, Kontrola kvality. Pokyny dává: neuvedeno.", "d": "Dokument samostatnou sekci požadavků nemá; v popisu úkolů výslovně uvádí: ústní a praktické znalosti pro samostatný výkon práce na stroji; účast na pravidelných školeních (hygienické školení, školení PO a BOZP); znalost používání dezinfekčních a čisticích prostředků.", "src": "Obsluha stroje.doc", "upd": "2026-10-30", "note": ""}, {"t": "Přípravář výroby", "s": "Výroba", "sup": "Vedoucí provozu", "a": "Příprava hmot do výroby\nPřísun materiálu do výrobních kójí\nDosypávání hmot do násypek dávkovačů\nStrečování, paletování a zaskladnění hotového zboží\nDemontáž dílů z balicích strojů\nMytí a desinfekce strojových dílů\nNakládka kontejneru odpadovým materiálem\nÚklid pracoviště po ukončení zakázky\nÚklid pracoviště po ukončení směny\nÚčastnit se pravidelných školení (hygienické školení, školení PO a BOZP)\nOsvojit si způsob používání dezinfekčních a čisticích prostředků\nPlnit konkrétní úkoly na požádání vedoucího provozu a ředitele", "p": "", "r": "Podřízen: Vedoucí provozu. Podřízení: neuvedeno. Zastupuje: neuvedeno. Je zastupován: Vedoucí skladu a logistiky, referent skladu. Pokyny obdrží od: Vedoucí provozu, kontrola kvality, vedoucí skladu a logistiky. Pokyny dává: neuvedeno.", "d": "Dokument samostatnou sekci požadavků nemá; v popisu úkolů výslovně uvádí: účast na pravidelných školeních (hygienické školení, školení PO a BOZP); znalost používání dezinfekčních a čisticích prostředků.", "src": "Prpravar vyroby.doc", "upd": "2026-12-29", "note": ""}, {"t": "Referent obchodu – export", "s": "Obchod", "sup": "Ředitel společnosti", "a": "Vypracování cenových nabídek a zasílání zákazníkům\nRealizace nabídek na zakázky\nPoptávky a zajišťování obalového materiálu u našich dodavatelů (fólie, krabičky, karty, kartony apod.)\nZajišťování potisku obalového materiálu\nVypracování rámcových smluv pro každého zákazníka a smluv o dílo na každou zakázku\nVedení a aktualizace přehledu poptávek\nVedení a aktualizace přehledu zakázek\nMonitoring obchodních příležitostí (email)\nMěsíční report úspěšnosti monitoringu zákazníků\nUvolňování výrobků při zjištění interních neshod, rozhodování o případném stahování výrobku z trhu\nSpolupráce s kontrolou kvality na zpracování reklamací od zákazníků\nVypracování výrobních předpisů na základě smluv o dílo\nZpracování měsíčního plánu obratů vždy k poslednímu dni v měsíci\nPředání odborné instrukce kontrole kvality a vedoucímu provozu k zakázce\nPodílení se na tvorbě strategie firmy, dávat náměty pro zlepšení obchodu\nPravidelná účast na poradách vedení\nDle potřeby absolvovat pracovní cesty\nÚčast na výstavách\nVypracování plánu obratu na příslušný rok v členění na stávající a nové zákazníky, měsíční vyhodnocování a osobní odpovědnost za jeho splnění a učinění opatření, která povedou ke splnění vytyčených cílů\nZamýšlet se nad vhodnou propagací firmy a realizovat ji\nJe vázán mlčenlivostí ve všech věcech společnosti; povinnost zachování mlčenlivosti se vztahuje na období 5 let po skončení pracovního poměru ve společnosti\nPlnit konkrétní úkoly na požádání ředitele společnosti", "p": "Oprávnění k poradenství a péči o zákazníky před a po zpracování zakázky", "r": "Podřízen: Ředitel společnosti. Podřízení: neuvedeno. Zastupuje: Referent obchodu. Je zastupován: Referent obchodu. Pokyny obdrží od: Ředitel společnosti. Pokyny dává: neuvedeno.", "d": "", "src": "Referent obchodu export.doc", "upd": "2026-02-26", "note": ""}, {"t": "Referent obchodu – tuzemsko", "s": "Obchod", "sup": "Ředitel společnosti", "a": "Vypracování cenových nabídek a zasílání zákazníkům\nRealizace nabídek na zakázky\nPoptávky a zajišťování obalového materiálu u našich dodavatelů (fólie, krabičky, karty, kartony apod.)\nZajišťování potisku obalového materiálu\nVypracování rámcových smluv pro každého zákazníka a smluv o dílo na každou zakázku\nVedení a aktualizace přehledu poptávek\nVedení a aktualizace přehledu zakázek\nMonitoring obchodních příležitostí (email)\nMěsíční report úspěšnosti monitoringu zákazníků\nUvolňování výrobků při zjištění interních neshod, rozhodování o případném stahování výrobku z trhu\nSpolupráce s kontrolou kvality na zpracování reklamací od zákazníků\nVypracování výrobních předpisů na základě smluv o dílo\nZpracování měsíčního plánu obratů vždy k poslednímu dni v měsíci\nPředání odborné instrukce kontrole kvality a vedoucímu provozu k zakázce\nPodílení se na tvorbě strategie firmy, dávat náměty pro zlepšení obchodu\nPravidelná účast na poradách vedení\nDle potřeby absolvovat pracovní cesty\nÚčast na výstavách\nVypracování plánu obratu na příslušný rok v členění na stávající a nové zákazníky, měsíční vyhodnocování a osobní odpovědnost za jeho splnění a učinění opatření, která povedou ke splnění vytyčených cílů\nZamýšlet se nad vhodnou propagací firmy a realizovat ji\nJe vázán mlčenlivostí ve všech věcech společnosti; povinnost zachování mlčenlivosti se vztahuje na období 5 let po skončení pracovního poměru ve společnosti\nPlnit konkrétní úkoly na požádání ředitele společnosti", "p": "Oprávnění k poradenství a péči o zákazníky před a po zpracování zakázky", "r": "Podřízen: Ředitel společnosti. Podřízení: neuvedeno. Zastupuje: Referent obchodu. Je zastupován: Referent obchodu. Pokyny obdrží od: Ředitel společnosti. Pokyny dává: neuvedeno.", "d": "", "src": "Referent obchodu tuzemsko.doc", "upd": "2025-06-13", "note": ""}, {"t": "Seřizovač", "s": "Výroba", "sup": "Vedoucí provozu", "a": "Oprava a údržba strojů, pravidelná nebo dle momentální potřeby\nZpracování ročního plánu odstavení strojů a jejich oprav a údržby\nUdržovat a doplňovat stav náhradních dílů\nSeřízení a nastavení strojů před každou konkrétní zakázkou\nPomoc při opravách externími techniky\nVčasné předávání požadavků na koupi náhradních dílů vedoucímu provozu, v jehož kompetenci je tyto díly u dodavatele objednat\nPéče o nářadí, brusky, vrtačky, vysavač apod.\nPovinnost hlásit vedoucímu provozu eventuální potřebu nákupu nebo zapůjčení dalšího stroje nebo zařízení\nNahlášení potřeby opravy elektroinstalace vedoucímu provozu\nVýroba drobných dílů a náměty na technické zlepšení\nZajištění čištění strojů dle požadavků kontroly kvality a vyplňování příslušných protokolů\nVedení knihy ke každému stroji\nDrobné údržbářské práce k zajištění provozu firmy\nZastupování seřizovače a dle potřeby ve věcech určených vedoucího provozu\nOkamžité upozornění vedoucího provozu na závady na strojích ohrožující bezpečnost práce\nDodržování bezpečnostních předpisů při práci na strojích\nVčasné zhotovení vzorků pro zákazníka\nVčasné zpracování podkladů (formulář „Údaje pro kalkulaci“) pro pracovníky obchodu\nAbsolvovat služební cesty dle potřeby\nPlnit konkrétní úkoly na požádání ředitele společnosti", "p": "", "r": "Podřízen: Vedoucí provozu. Podřízení: neuvedeno. Zastupuje: neuvedeno. Je zastupován: Seřizovač. Pokyny obdrží od: Vedoucí provozu. Pokyny dává: neuvedeno.", "d": "", "src": "Serizovac.doc", "upd": "2026-04-30", "note": ""}, {"t": "Účetní, personalista, administrátor", "s": "Administrativa / finance / personalistika", "sup": "Ředitel společnosti", "a": "Zpracování výplat zaměstnanců\nZpracování nemocenských dávek\nOdvody zdravotního a sociálního pojištění\nZpracování a platba daní z mezd\nKomunikace se zdravotními a sociálními úřady, pracovním úřadem a finančním úřadem ve vztahu ke mzdám\nÚčast na pravidelně pořádaných seminářích při změnách zákonů\nVedení mzdových a důchodových listů\nSepisování pracovních smluv\nNástupy a výstupy pracovníků\nDohled nad účastí předepsaných školení zaměstnanců\nVedení karet osobního vybavení\nVedení pokladny\nPřidělování docházkových čipů zaměstnancům\nSpráva docházkového systému\nZpracování finančního účetnictví\nZpracování měsíčních, čtvrtletních a ročních statistických výkazů\nMěsíční zpracování přiznání k DPH\nTvorba plánu nákladů a výnosů, čtvrtletně vypracovat porovnání\nDle potřeby absolvovat pracovní cesty\nJe vázán mlčenlivostí ve všech věcech společnosti; povinnost zachování mlčenlivosti se vztahuje na období 5 let po ukončení pracovního poměru ve společnosti\nPlnit konkrétní úkoly na požádání ředitele společnosti", "p": "Komunikovat s úřady (sociální, zdravotní, finanční, inspektorát práce atd.). Provádět elektronické platby z účtu firmy.", "r": "Podřízen: Ředitel společnosti. Podřízení: neuvedeno. Zastupuje: neuvedeno. Je zastupován: Asistentka administrativy. Pokyny obdrží od: Ředitel společnosti. Pokyny dává: neuvedeno.", "d": "", "src": "Ucetni, personalista, administrator.doc", "upd": "2026-12-29", "note": "Dokument slučuje tři role (účetní, personalista, administrátor); v katalogu vedena jako jedna pozice dle dokumentu. Rozdělení lze řešit přiřazením více pozic jednomu zaměstnanci (hlavní + další pozice z katalogu)."}, {"t": "Skladník", "s": "Sklad a logistika", "sup": "Vedoucí provozu, vedoucí skladu a logistiky", "a": "Provádí příjem, kontrolu a výdej materiálu a hotových výrobků\nZajišťuje správné uskladnění materiálu a dodržování systému FIFO\nPřipravuje materiál pro výrobu dle výrobních požadavků\nPřipravuje a kompletuje zakázky k expedici\nProvádí nakládku a vykládku materiálu a hotových výrobků\nKontroluje množství, kvalitu a správnost dodávek\nVede evidenci příjmů, výdejů a převodů materiálu v systému ALVA a v systému RAYNET\nEviduje materiál společnosti M-Pack i materiál zákazníků\nPřipravuje dodací listy a ostatní skladové doklady\nProvádí průběžné i roční inventury skladových zásob\nZpracovává bilance materiálu pro jednotlivé zakázky\nEviduje palety, vratné obaly a odpadové hospodářství\nUdržuje pořádek, čistotu a bezpečnost ve skladu\nObsluhuje manipulační techniku v souladu s oprávněním\nOznačuje materiál a zajišťuje jeho správnou identifikaci\nHlásí nesrovnalosti ve skladových zásobách a navrhuje jejich řešení\nSpolupracuje s výrobou, logistikou a obchodním oddělením\nDodržuje interní směrnice společnosti, BOZP, PO a požadavky systému IFS\nPlní další pracovní úkoly dle pokynů vedoucího skladu a logistiky", "p": "Nepřevzít dodávku bez řádné dokumentace nebo při zjištění závažných nesrovnalostí.", "r": "Podřízen: Vedoucí provozu, vedoucí skladu a logistiky. Podřízení: neuvedeno. Zastupuje: Vedoucí skladu a logistiky, přípravář výroby. Je zastupován: Vedoucí provozu, vedoucí skladu a logistiky. Pokyny obdrží od: Vedoucí provozu, vedoucí skladu a logistiky. Pokyny dává: neuvedeno.", "d": "Dokument samostatnou sekci požadavků nemá; v popisu úkolů výslovně uvádí obsluhu manipulační techniky v souladu s oprávněním a práci v systémech ALVA a RAYNET.", "src": "Referent skladu.doc", "upd": "2026-12-29", "note": ""}, {"t": "Vedoucí kontroly kvality", "s": "Kvalita", "sup": "Manager kvality", "a": "1. Před zahájením výroby:\n- kontrola fólie (tisk, rozměr) dle výrobního předpisu vypracovaného pracovníkem obchodu\n- na základě provedené kontroly vypracovat „Zkušební protokol vstupu fólie\"\n- kontrola hmoty z hlediska mikrobiologické nezávadnosti pomocí rychlotesterů, uzavření, vzhled, aróma\n- kontrola čistoty stroje a místnosti, současně kontrola, zda jsou obsluhou stroje řádně vyplněny protokoly čištění stroje a úklidu místnosti\n- po nastavení (seřízení) stroje technikem k vlastní výrobě – kontrola váhy a váhových tolerancí\n- kontrola těsnosti, pokud se jedná o tekutou nebo krémovitou hmotu, u sypkých hmot kontrola neprodyšnosti\n- kontrola správné šarže\n- kontrola trhacího výřezu\n- celková optická kontrola sáčku\n- kontrola obalového materiálu včetně etiket\n- pokud byla kontrola předchozích bodů v naprostém pořádku, vyplnit a podepsat protokol „Kontrola před výrobou\" společně vedoucím provozu, seřizovačem a obsluhou stroje\n2. Kontroly během výroby:\n- každou hodinu odebírat vzorky z výroby, provést u těchto vzorků zkoušky těsnosti a váhové a zapsat výsledky do příslušných protokolů, tyto následně podepsat\n- z každého nově otevřeného originálního balení dodané zákazníkem odebrat vzorek do sterilní ampule, popsat a uložit na místo k tomu určené\n- dohlížet, aby obsluhy stroje prováděly kontroly jim určené a případné neplnění hlásit vedoucímu provozu\n3. Další úkoly kontroly kvality:\n- aby na každém pracovišti (v kóji) byl připevněn na viditelném místě protokol „Čistící protokol bílá zóna\" a byl řádně vyplňován\n- aby v každé kóji se nacházelo jen potřebné množství hmoty a obalového materiálu k zakázce, která je připravena na stroji\n- aby ke každé zakázce byla vypracována „Mezní kontrola\" (nalepeny vzorkové sáčky) a byla umístěna v blízkosti stroje\n- aby po skončení zakázky byly veškeré zbylé suroviny, materiály a zmetky odstraněny, nebo dle dohody se zákazníkem vráceny zpět\n- průběžně seznamovat obsluhy stroje se způsoby provádění kontrol; VKK následně zodpovídá za řádné provádění\n- na pokyn ředitele společnosti se zúčastňovat porad\n- průběžně informovat ředitele společnosti o průběhu prováděných kontrol\n- dle potřeby absolvovat pracovní cesty\n- kontrolovat kvalitu ruční kompletace realizované stálými pracovníky ve firmě i domácími pracovníky\n- společně s vedoucím provozu poučit nové pracovníky – provést vstupní instruktáž, z toho kvalitní jištění v oblasti dodržování hygienických předpisů vyplývajících z provozního řádu a následně dbát na dodržování těchto předpisů\n- upozorňovat vedoucího provozu na porušování těchto předpisů\n- mimořádně na požádání ředitele společnosti splnit i úkol nad rámec své profese\n- zpracovávat roční statistiky\n- zpracovávat reklamace (interní, externí), navrhovat nápravná opatření, kontrolovat jejich účinnost, komunikovat s dodavateli případně zákazníky a vést agendu reklamací\n- na základě předaných instrukcí od vedoucího provozu zajišťovat a organizovat plynulý chod výroby v době jeho nepřítomnosti\n- kontrolovat a zajistit doplnění lékárničky v provozu a ve skladových prostorách", "p": "Zastavit výrobu v případě zjištění neshody a odchylek od popsaných postupů", "r": "Podřízen: Manager kvality. Podřízení: neuvedeno. Zastupuje: Vedoucí provozu. Je zastupován: Kontrola kvality. Pokyny obdrží od: Manager kvality. Pokyny dává: Vedoucí provozu.", "d": "", "src": "Vedouci kontroly kvality.doc", "upd": "2025-05-12", "note": ""}, {"t": "Uklízečka", "s": "Provoz / úklid", "sup": "Vedoucí provozu", "a": "1. Denně:\n- mýt dřezy, umyvadla, obložení stěn kolem dřezů a umyvadel s přídavkem desinfekčního prostředku\n- mýt podlahy (hadrem) s přídavkem desinfekčního prostředku; týká se všech ploch kromě ploch ve výrobě, skladech a místností v zadní části skladu (dílna, kompresorovna atd.)\n- sanitace všech sociálních zařízení (mísy, umyvadla, baterie, obložení stěn kolem umyvadel, kliky, madla apod.) s použitím desinfekčního prostředku\n- sanitace kuchyňky v denní místnosti a administrativní části a jejího vybavení, jídelní stoly, židle\n- vysypávat odpadkové koše\n- vyklepávat rohože\n- utírat prach – kanceláře, jídelna\n- umývat a uklízet nádobí – administrativa\n- dle potřeby prát prádlo, doplňovat dezinfekční a hygienické prostředky, jednorázové pláště, čepice a návleky\n- udržovat pořádek v bezprostředním okolí firmy (sbírat odpadky, zametat před vchodem atd.)\n- v letních měsících udržovat zeleň okolo budovy\n- zalévat květiny a dle potřeby přesazovat\n- dle potřeby vydávat pracovní oděvy a předávat hlášení personalistce\n- vyplňovat protokoly úklidu\n2. 1x týdně ve čtvrtek:\n- utírat prach, popř. vysávat veškeré otevřené poličky, šanony a prostor pod a za nimi v administrativní části\n- vysávat podlahové krytiny v kancelářích\n- úklid archivních místností\n- úklid kotelny\n3. 1x týdně v úterý:\n- mýt a desinfikovat skříňky (v šatnách a propusti), regály (propust a přezouvárna), zásuvky úložných prostor, jejich podnože apod.\n- mýt dveře, radiátory, svítidla, jejich kryty apod. a stěny v propusti\n4. 1x týdně ve středu:\n- po svačině výpomoc s úklidem v prostorách výroby a skladu\n5. 1x měsíčně:\n- mýt a desinfikovat chladničku v kuchyňce denní místnosti a v kuchyňce administrativní části (každou 1. středu v měsíci)\n6. Pololetně:\n- umýt okna v administrativní části a v jídelně (duben a říjen), popř. dle potřeby\n- umýt kuchyňskou linku v administrativní části a jídelně (květen a listopad), popř. dle potřeby\n7. Ročně:\n- odtáhnout skříně (šatní, v kancelářích atd.) a za nimi vytřít nebo vysát (leden)\n8. Zimní měsíce:\n- udržovat prostor před hlavním vchodem v bezpečném stavu (odklízení sněhu, ledu, posyp solí)", "p": "", "r": "Podřízen: Vedoucí provozu. Podřízení: neuvedeno. Zastupuje: neuvedeno. Je zastupován: Dle konkrétní domluvy určeným pracovníkem. Pokyny obdrží od: Vedoucí provozu. Pokyny dává: neuvedeno.", "d": "", "src": "Uklizecka.doc", "upd": "2025-05-06", "note": ""}, {"t": "Vedoucí míchač", "s": "Výroba (míchárna)", "sup": "Vedoucí provozu", "a": "Příprava a zajištění materiálu a surovin pro míchání\nPlánování výroby dle požadavků obchodních zástupců\nKontrola a správa receptur včetně jejich evidování\nObsluha homogenizátoru a naskladňování hmot do zařízení\nDávkování a dosypávání surovin dle stanovených postupů\nSamostatná obsluha zařízení\nKontrola připravených hmot a ověřování správnosti množstevních dávek\nPrůběžná a výstupní kontrola namíchaných hmot\nPříprava podkladů pro značení a identifikaci namíchaných hmot\nVedení a zpracování kompletní výrobní dokumentace\nÚklid pracoviště po ukončení směny\nÚklid pracoviště včetně stroje po dokončení zakázky\nOsvojit si způsob používání dezinfekčních a čisticích prostředků\nPravidelná účast na školeních (hygienické, PO a BOZP)\nPlnit konkrétní úkoly na požádání vedoucího provozu a ředitele", "p": "", "r": "Podřízen: Vedoucí provozu. Podřízení: neuvedeno. Zastupuje: neuvedeno. Je zastupován: Přípravář výroby-míchač. Pokyny obdrží od: Vedoucí provozu, kontrola kvality. Pokyny dává: neuvedeno.", "d": "Dokument samostatnou sekci požadavků nemá; v popisu úkolů výslovně uvádí: znalost používání dezinfekčních a čisticích prostředků; pravidelná účast na školeních (hygienické, PO a BOZP).", "src": "Vedouci michac.doc", "upd": "2026-12-29", "note": ""}, {"t": "Vedoucí provozu", "s": "Provoz / výroba", "sup": "Ředitel společnosti", "a": "Plánování a realizace výroby na základě nasmlouvaných zakázek\nDodržování termínů zakázek\nZpracování požadavků (formulář) pro obchod\nZhotovení vzorků pro zákazníka\nPřejímání podkladů pro výrobu od pracovníků obchodu (výrobní předpis)\nRozhodování v souladu s požadavky kvalitního zajištění\nSledování řádného fungování skladu, dbát na dodržování bezpečnostních předpisů a používání ochranných pomůcek všech podřízených\nDodržování docházky, dodržování a využívání pracovní doby všech přímo podřízených\nZpracování podkladů pro mzdy – docházka\nDohlížení a organizování proškolování bezpečnosti práce\nStav hasicích přístrojů\nPO – proškolování zaměstnanců\nÚčast na pravidelných poradách vedení a přenos informací o situaci do výroby\nPodíl na vytváření strategie firmy, dává náměty pro zlepšení chodu firmy\nCílené zlepšování pracovního výkonu ve výrobě – zvyšování efektivity\nProvádění optimální údržby strojů k minimalizování prostojů\nDle potřeby absolvovat pracovní cesty\nDohled nad odesílanými kamiony\nObjednávání ND u dodavatele dle požadavků seřizovačů (musí být schváleno ředitelem společnosti)\nSpráva budovy\nÚčast na výstavách\nNamátkové kontroly dodržování technologických postupů\nZpracování roční statistiky\nPrůběžně zpracovávat vyhodnocení zakázek (produktivita, efektivita), u ruční práce průměrné hodinové výkony; vyhodnocení je součástí čtvrtletní porady, nebo bude předloženo řediteli společnosti na požádání\nPlnit konkrétní úkoly na požádání ředitele společnosti", "p": "Udělovat příkazy všem pracovníkům podléhajícím vedoucímu provozu dle organizačního schématu", "r": "Podřízen: Ředitel společnosti. Podřízení: Vedoucí skladu a logistiky, Referent skladu, Seřizovač, Přípravář výroby, Míchač, Obsluha stroje, Uklízečka. Zastupuje: neuvedeno. Je zastupován: Seřizovač. Pokyny obdrží od: Referent obchodu, ředitel společnosti. Pokyny dává: Všem přímo podřízeným.", "d": "", "src": "Vedouci provozu.doc", "upd": "2026-10-12", "note": ""}, {"t": "Vedoucí seřizovač", "s": "Výroba", "sup": "Vedoucí provozu", "a": "Oprava a údržba strojů, pravidelná nebo dle momentální potřeby\nZpracování ročního plánu odstavení strojů a jejich oprav a údržby\nUdržovat a doplňovat stav náhradních dílů\nSeřízení a nastavení strojů před každou konkrétní zakázkou\nPomoc při opravách externími techniky\nVčasné předávání požadavků na koupi náhradních dílů vedoucímu provozu, v jehož kompetenci je tyto díly u dodavatele objednat\nPéče o nářadí, brusky, vrtačky, vysavač apod.\nPovinnost hlásit vedoucímu provozu eventuální potřebu nákupu nebo zapůjčení dalšího stroje nebo zařízení\nNahlášení potřeby opravy elektroinstalace vedoucímu provozu\nVýroba drobných dílů a náměty na technické zlepšení\nZajištění čištění strojů dle požadavků kontroly kvality a vyplňování příslušných protokolů\nVedení knihy ke každému stroji\nDrobné údržbářské práce k zajištění provozu firmy\nZastupování seřizovače a dle potřeby ve věcech určených vedoucího provozu\nOkamžité upozornění vedoucího provozu na závady na strojích ohrožující bezpečnost práce\nDodržování bezpečnostních předpisů při práci na strojích\nVčasné zhotovení vzorků pro zákazníka\nVčasné zpracování podkladů (formulář „Údaje pro kalkulaci“) pro pracovníky obchodu\nAbsolvovat služební cesty dle potřeby\nPlnit konkrétní úkoly na požádání ředitele společnosti", "p": "", "r": "Podřízen: Vedoucí provozu. Podřízení: neuvedeno. Zastupuje: Vedoucí provozu. Je zastupován: Vedoucí seřizovač, seřizovač. Pokyny obdrží od: Vedoucí provozu. Pokyny dává: neuvedeno.", "d": "", "src": "Vedouci serizovac.doc", "upd": "2026-12-29", "note": "Obsah dokumentu je totožný s popisem pozice Seřizovač (v dokumentu je jako název profese uvedeno jen „Seřizovač\", stejných 20 úkolů; vedoucí role vyplývá jen ze zastupování vedoucího provozu). Založeno jako samostatná pozice – ředitel může později sloučit deaktivací."}, {"t": "Vedoucí skladu a logistiky", "s": "Sklad a logistika", "sup": "Vedoucí provozu", "a": "Řídí a organizuje činnost skladu a logistiky\nOdpovídá za příjem, skladování, výdej a expedici materiálu a hotových výrobků\nOrganizuje práci pracovníků skladu a kontroluje plnění jejich úkolů\nZajišťuje dostatek materiálu pro výrobu dle výrobního plánu\nOdpovídá za správnost evidence v systému RAYNET a evidence skladových zásob v systému ALVA\nKontroluje správnost příjmových, výdejových a dodacích dokladů\nZajišťuje včasné vystavení dodacích listů a podkladů pro expedici\nOdpovídá za správné uskladnění materiálu a dodržování systému FIFO\nProvádí a organizuje průběžné i roční inventury skladu\nSleduje aktuální stav zásob a navrhuje jejich doplnění\nKomunikuje s výrobou, obchodním oddělením a dopravci při zajištění expedic\nOdpovídá za evidenci materiálu zákazníků a materiálu společnosti M-Pack\nZajišťuje evidenci palet, vratných obalů a odpadového hospodářství\nKontroluje nakládku a vykládku zboží včetně kvality a množství dodávek\nOdpovídá za pořádek, bezpečnost a efektivní organizaci skladu\nNavrhuje a zavádí opatření ke zlepšení skladových a logistických procesů\nPřipravuje pravidelné reporty o stavu zásob a inventurách pro vedoucího provozu\nZpracovává bilance materiálu pro jednotlivé zakázky\nOdpovídá za dodržování interních směrnic, BOZP a požadavků systému IFS v oblasti skladu a logistiky\nSpolupracuje s ostatními odděleními při řešení provozních a logistických problémů\nPlní další pracovní úkoly dle pokynů vedoucího provozu nebo jednatele společnosti", "p": "Nepřevzít dodávku bez řádné dokumentace nebo při zjištění závažných nesrovnalostí.", "r": "Podřízen: Vedoucí provozu. Podřízení: Referent skladu, přípravář výroby. Zastupuje: Referent skladu, přípravář výroby. Je zastupován: Vedoucí provozu, referent skladu. Pokyny obdrží od: Vedoucí provozu, referent obchodu. Pokyny dává: Referent skladu, přípravář výroby.", "d": "", "src": "Vedouci skladu a logistiky.doc", "upd": "2026-12-29", "note": ""}];
+function posCatId(name){return 'poz-'+foldStr(name).replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');} /* deterministické id pozice ze seedu (stejné na každém zařízení) */
+function posNewRecord(name){return {id:posCatId(name),name:name,section:'',superiorId:'',superiorName:'',purpose:'',activities:'',powers:'',relations:'',reqEducation:'',reqPractice:'',reqSkills:'',risks:'',sourceDoc:'',sourceUpdated:'',note:'',active:true};}
+function posBuildCatalog(s){ /* postaví/doplní katalog v settings: stávající názvy číselníku + obsahy 17 popisů; existující záznamy ani ředitelovy úpravy obsahu se nepřepisují (obsah z dokumentu se doplní jen pozici bez zdrojového dokumentu) */
+  if(!s)return;
+  const cat=Array.isArray(s.positionCatalog)?s.positionCatalog:[];
+  const byName={};cat.forEach(p=>{if(p&&p.name)byName[p.name]=p;});
+  const names=Array.isArray(s.empPositions)?s.empPositions:[];
+  for(const n of names){if(!byName[n]){const r=posNewRecord(n);cat.push(r);byName[n]=r;}}
+  for(const d of POS_SEED_DOCS_V6521){
+    let r=byName[d.t];
+    if(!r){r=posNewRecord(d.t);cat.push(r);byName[d.t]=r;}
+    if(!r.sourceDoc){r.section=d.s||'';r.superiorName=d.sup||'';r.activities=d.a||'';r.powers=d.p||'';r.relations=d.r||'';r.reqSkills=d.d||'';r.sourceDoc=d.src||'';r.sourceUpdated=d.upd||'';if(d.note)r.note=d.note;}
+  }
+  for(const r of cat){if(r&&!r.superiorId&&r.superiorName){const first=String(r.superiorName).split(',')[0].trim();const target=POS_SUPERIOR_ALIAS[first]||first;if(byName[target]&&byName[target]!==r)r.superiorId=byName[target].id;}}
+  s.positionCatalog=cat;
+  s.empPositions=cat.map(p=>p.name);
+}
+function posCatalog(){return (typeof DB!=='undefined'&&DB.settings&&Array.isArray(DB.settings.positionCatalog))?DB.settings.positionCatalog:[];}
+function posById(id){return posCatalog().find(p=>p.id===id)||null;}
+function posByName(name){return posCatalog().find(p=>p.name===name)||null;}
+function posActive(p){return !!p&&p.active!==false;}
+function posSyncNames(){if(typeof DB!=='undefined'&&DB.settings&&Array.isArray(DB.settings.positionCatalog))DB.settings.empPositions=DB.settings.positionCatalog.map(p=>p.name);}
+function posMapLegacy(text){ /* textová pozice mimo katalog (stará karta) → záznam katalogu: přesná shoda názvu, jinak alias synonyma z dokumentů; nenamapovatelné = null */
+  if(!text)return null;
+  const c=posByName(text);if(c)return c;
+  const a=POS_LEGACY_ALIAS[text];if(a)return posByName(a);
+  return null;
+}
+function posEmpPositionId(e){ /* účinná vazba zaměstnance na katalog: vlastní positionId, jinak namapování textového snímku */
+  if(!e)return '';
+  if(e.positionId&&posById(e.positionId))return e.positionId;
+  const m=posMapLegacy(e.position||'');return m?m.id:'';
+}
+function posEmpPositionName(e){const id=posEmpPositionId(e);const p=id?posById(id):null;return p?p.name:(e&&e.position)||'';}
+function empTerminated(e){return !!(e&&e.endedAt);} /* v65.21: ukončený pracovní poměr – samostatný stav vedle deaktivace (datum v endedAt, důvod v endedReason) */
+function empSelectable(e){return empActive(e)&&!empTerminated(e);} /* zaměstnanec nabízený ve výběrech a na terminálu: aktivní a bez ukončeného PP */
+
 /* v54 (PEOPLE 360° – etapa P8): řízené zavádění – výchozí vlny dle rozhodnutí D4
    (pořadí: sklad → výroba → kvalita a údržba → obchod, administrativa, expedice)
    a výchozí mapování pozic na vlny. Obojí žije jako DATA v settings (rolloutWaves /
@@ -1335,9 +1383,11 @@ function fixSettings(s){s=s||(typeof DB!=='undefined'&&DB.settings);if(!s)return
   if(typeof s.financeF7V61!=='boolean')s.financeF7V61=false; /* v61 (FINANCE 360° F7): příznak verze migrace přípravy účetní integrace – datová migrace běží líně v S() (salesMigrateF7) a jen zajistí existenci evidence exportů pro účetnictví (DB.sales.acctExports) a čítače čísel exportů (DB.sales.seq.acctExport). Čistě DOPLŇUJÍCÍ: žádná existující data, doklady ani výsledky se nemění; export vzniká až ručním vytvořením oprávněným uživatelem a nic se nikam automaticky neposílá. */
   if(typeof s.connectF1V62!=='boolean')s.connectF1V62=true; /* v62 (CONNECT 360° SMART – fáze 1): příznak verze migrace. Migrace je čistě DOPLŇUJÍCÍ a žádná data nemění: data Connectu (DB.connect – konverzace, zprávy, požadavky přivolání, nástěnka, přítomnost) vznikají líně přes connectEnsure() prázdná, příznak modulu connect doplní smyčka MODULE_FLAGS_DEFAULT výše (výchozí true). Žádná existující data, doklady, nastavení ani práva se nemění; nové právo „connectSprava" se do uložených práv samo nepřidává (nesou ho předvolby pozic vedoucí výroby / vedoucí směn a role ředitel/vedoucí, konkrétní práva dál nastavuje ředitel v Přístupech). */
   if(typeof s.connectPushV63!=='boolean')s.connectPushV63=true; /* v63 (CONNECT 360° – push + grafika): příznak verze migrace. Migrace je čistě DOPLŇUJÍCÍ a žádná data nemění: kolekce DB.connect.pushSubs (push předplatná zařízení) a nastavení DB.connect.settings.vapidPublic (veřejný VAPID klíč) vznikají líně přes connectEnsure() prázdné; grafika Connectu (varianta B pro Přivolání, A pro ostatní pohledy) je jen prezentační vrstva z nových CSS tříd ve vlastním bloku v63style. Žádná existující data, doklady, nastavení ani práva se nemění. */
+  if(!Array.isArray(s.positionCatalog))s.positionCatalog=[]; /* v65.21: katalog pozic žije v settings.positionCatalog (objekty); empPositions je z něj odvozený seznam názvů */
+  if(!s.posCatalogV6521){s.posCatalogV6521=true; /* v65.21 (ETAPA A katalogu pozic): jednorázová DOPLŇUJÍCÍ migrace – posBuildCatalog postaví katalog z číselníku empPositions a 17 popisů pozic ze ZIPu ředitele (16 stávajících + 7 nových + 7 odlišných variant = 30; 3 shody sloučeny do existujících pozic vč. jejich popisů) a empPositions přepíše na názvy katalogu. Karty zaměstnanců ani jiná data se nemění – vazba zaměstnance na pozici (positionId) vzniká až při prvním uložení karty v empSave, do té doby se pozice čte z textového snímku přes posEmpPositionId. */ if(typeof posBuildCatalog==='function')posBuildCatalog(s);}
 }
 function emptyDB(){return {settings:Object.assign({},SUPPLIER_DEFAULTS,{tolerance:5,worker:'',modules:{sklad:true,kalkulant:false,vyroba:false,office:false,kalendar:false,testovani:true,skoleni:true,connect:true}}),
- materials:[],suppliers:[],positions:[],centers:[],products:[],boms:[],orders:[],jobs:[],lots:[],receipts:[],issues:[],consumptions:[],reservations:[],dispatches:[],customers:[],audit:[],auditArchive:[],documents:[],sales:null,connect:null,seedImport:null,seedWarehouses:null,warehouses:[],rackPositions:[],rackStock:[],rackMoves:[],seedPositions:null,transfers:[],workplaces:[],machines:[],prodRecords:[],prodOrders:[],nonconformities:[],sections:[],employees:[],workLogs:[],termCalls:[],attendance:[],shiftPatterns:[],shiftPlan:[],leaveRequests:[],attClosings:[],jobClosings:[],attFixRequests:[],rolloutIssues:[],inventories:[],qmsSamples:[],complaints:[],qmsAudits:[],qmsDocs:[],sanPlan:[],sanLogs:[],swabs:[],dddLog:[],chemicals:[],prospects:[],prospectBatches:[],competitors:[],fairs:[],hunterTrips:[],hunterCosts:[],hunterSourceChecks:[],testScenarios:[],testRuns:[],testResults:[],testDefects:[],trainings:[],trainingRecords:[],seq:{order:0,job:0,receipt:0,issue:0,dispatch:0,transfer:0,inv:0,prodOrder:0,nc:0,sample:0,complaint:0,qmsAudit:0,prospectBatch:0,testRun:0,testDefect:0,hunterTrip:0,hunterCost:0,hunterSourceCheck:0}};}
+ materials:[],suppliers:[],positions:[],centers:[],products:[],boms:[],orders:[],jobs:[],lots:[],receipts:[],issues:[],consumptions:[],reservations:[],dispatches:[],customers:[],audit:[],auditArchive:[],documents:[],sales:null,connect:null,seedImport:null,seedWarehouses:null,warehouses:[],rackPositions:[],rackStock:[],rackMoves:[],seedPositions:null,transfers:[],workplaces:[],machines:[],prodRecords:[],prodOrders:[],nonconformities:[],sections:[],employees:[],empPositionHistory:[],workLogs:[],termCalls:[],attendance:[],shiftPatterns:[],shiftPlan:[],leaveRequests:[],attClosings:[],jobClosings:[],attFixRequests:[],rolloutIssues:[],inventories:[],qmsSamples:[],complaints:[],qmsAudits:[],qmsDocs:[],sanPlan:[],sanLogs:[],swabs:[],dddLog:[],chemicals:[],prospects:[],prospectBatches:[],competitors:[],fairs:[],hunterTrips:[],hunterCosts:[],hunterSourceChecks:[],testScenarios:[],testRuns:[],testResults:[],testDefects:[],trainings:[],trainingRecords:[],seq:{order:0,job:0,receipt:0,issue:0,dispatch:0,transfer:0,inv:0,prodOrder:0,nc:0,sample:0,complaint:0,qmsAudit:0,prospectBatch:0,testRun:0,testDefect:0,hunterTrip:0,hunterCost:0,hunterSourceCheck:0}};}
 function loadCache(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.settings){const db=Object.assign(emptyDB(),d);fixSettings(db.settings);return db;}}catch(e){logErr('Načtení lokální cache',e);}return emptyDB();}
 /* v65.2 (etapa E1, můstek proti růstu stavu – riziko P0-3): lokální kopie stavu v zařízení.
    Stav aplikace je jeden JSON (produkce 28. 12. 2026 ≈ 3,4 mil. znaků a roste hlavně
@@ -3864,12 +3914,17 @@ function dw4NormKey(s){
   return String(s||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
 }
 /* Záznamy kolekce: jobPositions je virtuální kolekce odvozená ze
-   settings.empPositions (seznam názvů; identita záznamu = název). */
+   settings.empPositions (seznam názvů; identita záznamu = název).
+   v65.21: záznam nese i příznak active z katalogu pozic
+   (settings.positionCatalog) – dw4MirrorPosition/dw4Reconcile ho promítají
+   do job_positions.is_active; bez katalogu (starý stav) je pozice aktivní. */
 function dw4Records(coll){
   if(coll==='jobPositions'){
     const st=(typeof DB!=='undefined'&&DB.settings)||{};
     const names=Array.isArray(st.empPositions)?st.empPositions:[];
-    return names.map(n=>({id:String(n),name:String(n)}));
+    const cat=Array.isArray(st.positionCatalog)?st.positionCatalog:[];
+    const byName={};cat.forEach(p=>{if(p&&p.name)byName[p.name]=p;});
+    return names.map(n=>{const c=byName[n];return {id:String(n),name:String(n),active:c?c.active!==false:true};});
   }
   const jsonKey=DW4_COLL[coll].json||coll;
   return (typeof DB!=='undefined'&&DB[jsonKey])||[];
@@ -3907,6 +3962,10 @@ async function dw4Ctx(coll){
       const n=dwNormName(p.name);
       if(!ctx.posIdByNorm[n])ctx.posIdByNorm[n]=[];ctx.posIdByNorm[n].push(p.id);
     });
+    /* v65.21: vazba zaměstnance na katalog pozic – id katalogu → název pozice (pro position_id v relačním řádku) */
+    ctx.posNameById={};
+    const cat2=(typeof DB!=='undefined'&&DB.settings&&Array.isArray(DB.settings.positionCatalog))?DB.settings.positionCatalog:[];
+    cat2.forEach(p=>{if(p&&p.id)ctx.posNameById[p.id]=p.name;});
   }
   if(coll==='trainingRecords'){
     ctx.trainingById={};
@@ -4009,10 +4068,13 @@ function dw4RowShiftPattern(rec){
 }
 function dw4RowEmployee(rec,ctx){
   const nm=dw4SplitName(rec.name);
+  /* v65.21: pozice se řeší přednostně z vazby na katalog (positionId → název
+     z katalogu přes ctx.posNameById), jinak z textového snímku na kartě */
+  const posName=(rec.positionId&&ctx&&ctx.posNameById&&ctx.posNameById[rec.positionId])||rec.position||null;
   return {id:dwUuid('emp:'+rec.id),legacy_id:String(rec.id),
     personal_no:rec.personalNo||null,first_name:nm.first,last_name:nm.last,
     email:rec.email||null,phone:rec.phone||null,
-    position_id:dw4PosId(ctx,rec.position),position_name:rec.position||null,
+    position_id:dw4PosId(ctx,posName),position_name:posName,
     section_id:rec.sectionId?dwUuid('sec:'+rec.sectionId):null,
     supervisor_id:rec.supervisorId?dwUuid('emp:'+rec.supervisorId):null,
     access_email:rec.accessEmail||null,
@@ -4359,9 +4421,42 @@ async function dw4MirrorPosition(rec,ctx,source){
     try{inserted=await dwInsertRow(table,row);}
     catch(e){await dw4AuditInsertError('jobPositions',legacyId,table,e,source==='reconcile');throw e;}
     await dw4Audit('jobPositions',source==='reconcile'?'reconcile-insert':'insert',legacyId,'Dvojí zápis DW4: založeno v '+table);
+    if(rec.active===false){ /* v65.21: pozice deaktivovaná v katalogu se založí rovnou jako neaktivní */
+      const okD=await dw4Deactivate('jobPositions',inserted,source,'Deaktivováno v aplikaci (katalog pozic) – promítnuto dvojím zápisem DW4 (v65.21).');
+      if(!okD)return {action:'conflict'};
+      const m=Object.assign({},inserted);m.is_active=false;
+      return {action:'insert',row:m};
+    }
     return {action:'insert',row:inserted};
   }
   let cur=existing,reactivated=false;
+  if(rec.active===false){
+    /* v65.21: aktivitu pozice řídí katalog (záznam v JSON zůstává, jen je
+       neaktivní) – DW4 ji promítá do is_active vč. deaktivačních metadat
+       a dorovnání takovou pozici NEREAKTIVUJE (opačná hrana opravy v65.12
+       u skladových pozic). Obsahové změny (perm_preset) se propsají i u
+       deaktivované pozice. */
+    const diff0=dw3RowDiff(row,cur);
+    if(diff0){
+      const upd0=await dwUpdateRow(table,legacyId,diff0,cur.row_version);
+      if(!upd0.length){
+        const msg='Konflikt verzí '+table+'/'+legacyId+': záznam mezitím změnil někdo jiný; JSON změna se do tabulky NEpropsala.';
+        (DB.dwConflicts=DB.dwConflicts||[]).push({at:new Date().toISOString(),coll:'jobPositions',legacyId:legacyId,msg:msg});
+        logErr('Dvojí zápis DW4 – konflikt',new Error(msg));
+        await dw4Audit('jobPositions','conflict',legacyId,msg,'konflikt');
+        return {action:'conflict'};
+      }
+      cur=upd0[0];
+      await dw4Audit('jobPositions','update',legacyId,'Dvojí zápis DW4: aktualizováno v '+table+' (verze '+existing.row_version+' → '+upd0[0].row_version+')');
+    }
+    if(cur.is_active!==false){
+      const okD=await dw4Deactivate('jobPositions',cur,source,'Deaktivováno v aplikaci (katalog pozic) – promítnuto dvojím zápisem DW4 (v65.21).');
+      if(!okD)return {action:'conflict'};
+      const m=Object.assign({},cur);m.is_active=false;
+      return {action:'deactivate',row:m};
+    }
+    return {action:diff0?'update':'noop',row:cur};
+  }
   if(cur.is_active===false){
     const re=await dw4Reactivate('jobPositions',cur,source);
     if(!re)return {action:'conflict'};
@@ -4587,6 +4682,16 @@ async function dw4Reconcile(coll,onlyIds){
         continue;
       }
       let cur=ex;
+      if(rec.active===false){
+        /* v65.21: pozice deaktivovaná v katalogu se při dorovnání
+           NEREAKTIVUJE – jen se případně deaktivuje */
+        if(cur.is_active!==false){
+          const okD=await dw4Deactivate(coll,cur,'reconcile','Deaktivováno v aplikaci (katalog pozic) – promítnuto dvojím zápisem DW4 (v65.21).');
+          if(!okD){rep.conflicts++;continue;}
+          rep.deactivated++;
+        }else rep.alreadyInactive++;
+        continue;
+      }
       if(cur.is_active===false){
         const re=await dw4Reactivate(coll,cur,'reconcile');
         if(!re){rep.conflicts++;continue;}
@@ -4678,7 +4783,7 @@ async function dw4Reconcile(coll,onlyIds){
    z localStorage (záložně z DB.dw4BootProgress) jen nedokončenými
    kolekcemi. */
 const DW4_BOOT_LS_KEY='mpack-sklad-dw4-boot';
-const DW4_BOOT_SCHEMA=2; /* v65.19: změna DW4_COLL (employees appActive) – dokončený boot reconcile se po nasazení jednou zopakuje */
+const DW4_BOOT_SCHEMA=3; /* v65.21: projekce aktivity pozic z katalogu (dw4Records/dw4MirrorPosition/dw4Reconcile jobPositions) – dokončený boot reconcile se po nasazení jednou zopakuje; v65.19: schéma 2 (employees appActive) */
 function dw4BootProgressLoad(){
   const cand=[];
   try{const raw=localStorage.getItem(DW4_BOOT_LS_KEY);if(raw){const p=JSON.parse(raw);if(p&&typeof p==='object')cand.push(p);}}catch(_){}
@@ -14030,7 +14135,7 @@ function vProdNastaveni(el){
   <br><button class="btn" onclick="qcChecklistSaveFrom('pv_qccl','pv_qcmsg')">Uložit checklist</button> <span class="okmsg" id="pv_qcmsg"></span></div>
   <div class="card"><h3>👥 Číselníky zaměstnanců a prostojů</h3>
   <p style="color:var(--mut)">Pracovní pozice a důvody prostojů jsou nastavitelné bez programátora – jeden záznam na řádek. Používají se na kartách zaměstnanců a v záznamech činností.</p>
-  <div class="row"><div style="flex:1"><label>Pracovní pozice (jedna na řádek)</label><textarea id="pv_pos" rows="6">${esc((DB.settings.empPositions||[]).join('\n'))}</textarea></div>
+  <div class="row"><div style="flex:1"><label>Pracovní pozice (jedna na řádek)</label><textarea id="pv_pos" rows="6">${esc((DB.settings.empPositions||[]).join('\n'))}</textarea><p style="color:var(--mut);font-size:12px">Pozice se primárně spravují v katalogu pozic (Výroba → Zaměstnanci a kvalifikace) – tam mají popisy, nadřízené a historii. Úprava tady se do katalogu promítne: nový název založí prázdnou kartu, chybějící název pozici deaktivuje (nikdy nemaže).</p></div>
   <div style="flex:1"><label>Důvody prostojů (jeden na řádek)</label><textarea id="pv_down" rows="6">${esc((DB.settings.downtimeReasons||[]).join('\n'))}</textarea></div></div>
   <br><button class="btn" onclick="prodListsSaveFrom('pv_pos','pv_down','pv_lists_msg')">Uložit číselníky</button> <span class="okmsg" id="pv_lists_msg"></span></div>
   <div class="card"><h3>🕐 Typy dnů docházky (číselník, etapa 04 PEOPLE)</h3>
@@ -15578,6 +15683,7 @@ function prodListsSaveFrom(posId,downId,msgId){
   const pos=parse(posId),down=parse(downId);
   if(!pos.length||!down.length){alert('Číselníky nesmí být prázdné.');return;}
   DB.settings.empPositions=pos;DB.settings.downtimeReasons=down;
+  posReconcileNames(pos); /* v65.21: ruční úprava číselníku pozic se promítne do katalogu pozic (nové názvy = prázdné karty, chybějící názvy = deaktivace karty, nikdy mazání) a názvy se přepíší z katalogu */
   auditLog('Výroba','upravil','Číselníky výroby','Číselníky upraveny: pracovní pozice ('+pos.length+'), důvody prostojů ('+down.length+').','');
   save();const m=document.getElementById(msgId);if(m)m.textContent='Uloženo.';
 }
@@ -15932,6 +16038,34 @@ function empPositionValid(value,oldValue){ /* pozice smí být prázdná (neurč
   if(peoplePositionKey(value))return true;
   return !!oldValue&&value===oldValue;
 }
+/* v65.21 (ETAPA A katalogu pozic): historie obsazení pozic – záznam se zakládá
+   automaticky při nástupu, změně pozice a ukončení PP (empSave /
+   empTerminateSave); ručně se needituje. Kolekce DB.empPositionHistory:
+   {id, empId, positionId, positionName (snímek názvu z doby přiřazení), from,
+   to (prázdné = aktuální), type (nastup|zmena|ukonceni), closeType, reason,
+   by, at}. Historie drží snímky názvů – přejmenování pozice minulost
+   nepřepisuje. */
+function posHistList(){return (DB.empPositionHistory=DB.empPositionHistory||[]);}
+function posHistOpen(empId){return posHistList().find(h=>h.empId===empId&&!h.to)||null;}
+function posHistAdd(empId,positionId,from,type,reason){
+  const p=positionId?posById(positionId):null;
+  const rec={id:uid(),empId:empId,positionId:positionId||'',positionName:p?p.name:'',from:from||today(),to:'',type:type||'nastup',reason:reason||'',by:(typeof currentUserEmail==='function'?currentUserEmail():'')||'',at:new Date().toISOString()};
+  posHistList().push(rec);return rec;
+}
+function posHistClose(empId,to,closeType,reason){
+  const h=posHistOpen(empId);if(!h)return null;
+  h.to=to||today();h.closeType=closeType||'';if(reason)h.reason=reason;
+  return h;
+}
+function posReconcileNames(names){ /* v65.21: ruční úprava číselníku pozic v Nastavení – názvy bez karty dostanou prázdnou kartu, karty bez názvu se DEAKTIVUJÍ (nikdy nemažou); katalog pak přebere vedení a názvy se přepíší z katalogu */
+  if(!DB.settings||!Array.isArray(DB.settings.positionCatalog)||!DB.settings.positionCatalog.length)return;
+  const cat=posCatalog();
+  names.forEach(n=>{if(!posByName(n)){const r=posNewRecord(n);r.id=uid();cat.push(r);}});
+  const set=new Set(names);
+  cat.forEach(p=>{if(!set.has(p.name))p.active=false;});
+  posSyncNames();
+}
+
 /* ============================================================
    v48 – MOJE PRÁCE: osobní pracovní centrum zaměstnance (PEOPLE 360° – etapa P2)
    Zásada izolace: všechny funkce této sekce berou zaměstnance VÝHRADNĚ z vazby
@@ -16355,22 +16489,25 @@ function vProdZamestnanci(el){
   el.innerHTML=`<h2>Zaměstnanci a kvalifikace</h2>
   <p style="color:var(--mut)">Základní karty zaměstnanců (bez personálních dokumentů a mezd – ty do této etapy nepatří). Hodinové náklady vidí a edituje jen ředitel. Kvalifikace se upravuje v kvalifikační matici níže a hlídá přidělování lidí ke strojům u výrobních zakázek.</p>
   <p><button class="btn sec" onclick="openTrainingCenter()">🎓 Otevřít školicí centrum →</button> <span style="color:var(--mut)">Splněná školení ze školicího centra (v52) se ukazují ve sloupci Školení u každého zaměstnance vedle dosavadní evidence; kvalifikace v matici se jimi samy nemění.</span></p>
+  ${posCatalogCardHtml(canEdit)}
   <div class="card"><h3>Karty zaměstnanců (${DB.employees.length})</h3>
-  ${DB.employees.length?table(['Jméno','Osobní číslo','Pozice','Úsek','Nadřízený','Účet v aplikaci','Školení','Nárok dovolené','Hodinové náklady',''],DB.employees.map(e=>{const ts=empTrainingState(e);const acc=empAccountEmail(e.id);return `<tr${empActive(e)?'':' style="opacity:.55"'}><td><b>${esc(e.name)}</b>${empActive(e)?'':' <span style="color:var(--mut)">(deaktivovaný)</span>'}</td><td>${esc(e.personalNo||'—')}</td><td>${esc(e.position||'neurčeno')}</td><td>${esc(sectionName(e.sectionId))}</td><td>${esc(e.supervisorId?empName(e.supervisorId):'—')}</td><td>${acc?esc(acc):'<span style="color:var(--mut)">bez vazby</span>'}</td><td>${ts.expired.length?'<span class="pill bad">po platnosti: '+esc(ts.expired.map(x=>x.name).join(', '))+'</span>':''}${ts.soon.length?'<span class="pill warn">končí do 30 dnů: '+esc(ts.soon.map(x=>x.name).join(', '))+'</span>':''}${!ts.expired.length&&!ts.soon.length?'<span style="color:var(--mut)">v pořádku / bez údajů</span>':''}${trEmpCellHtml(e)}</td><td class="num">${e.vacationDays==null||e.vacationDays===''?'<span style="color:var(--mut)">nenastaven</span>':fmt(e.vacationDays)+' dnů/rok'}</td><td class="num">${dir?(e.hourlyCost?fmt(e.hourlyCost)+' Kč/h':'—'):'<span style="color:var(--mut)">jen ředitel</span>'}</td><td style="white-space:nowrap">${canEdit?`<button class="btn small sec" onclick="empEdit('${e.id}')">Upravit</button> ${empActive(e)?`<button class="btn small danger" onclick="toggleEmployeeActive('${e.id}')">Deaktivovat</button>`:`<button class="btn small sec" onclick="toggleEmployeeActive('${e.id}')">Znovu aktivovat</button>`} <button class="btn small danger" onclick="empDelete('${e.id}')">Smazat</button>`:''}</td></tr>`;}).join('')):'<p style="color:var(--mut)">Zatím žádní zaměstnanci – založte prvního ve formuláři níže.</p>'}
-  <p style="color:var(--mut);font-size:12.5px">Pozice se vybírá z uzavřeného seznamu 13 pozic People 360° (v47) a určuje předvolbu práv účtu v Přístupech. Vazbu karty na přihlašovací účet nastavuje ředitel v sekci Přístupy; tady se jen zobrazuje. Deaktivace (v65.19) kartu nemaže: deaktivovaný zaměstnanec se nenabízí na výrobním terminálu ani k přidělení, zůstává v evidenci i v historii a jde kdykoli znovu aktivovat – naproti tomu „Smazat" kartu z aplikace fyzicky odstraňuje.</p></div>
+  ${DB.employees.length?table(['Jméno','Osobní číslo','Pozice','Úsek','Nadřízený','Účet v aplikaci','Školení','Nárok dovolené','Hodinové náklady',''],DB.employees.map(e=>{const ts=empTrainingState(e);const acc=empAccountEmail(e.id);const term=e.endedAt?true:false;
+    return `<tr${(!empActive(e)||term)?' style="opacity:.55"':''}><td><b>${esc(e.name)}</b>${term?` <span style="color:var(--mut)">(ukončený PP ${esc(fmtDate(e.endedAt))}${e.endedReason?', '+esc(e.endedReason):''})</span>`:empActive(e)?'':' <span style="color:var(--mut)">(deaktivovaný)</span>'}</td><td>${esc(e.personalNo||'—')}</td><td>${esc(posEmpPositionName(e)||'neurčeno')}${e.altPositions?`<br><span style="color:var(--mut);font-size:11.5px">zástup: ${esc(e.altPositions)}</span>`:''}</td><td>${esc(sectionName(e.sectionId))}</td><td>${esc(e.supervisorId?empName(e.supervisorId):'—')}</td><td>${acc?esc(acc):'<span style="color:var(--mut)">bez vazby</span>'}</td><td>${ts.expired.length?'<span class="pill bad">po platnosti: '+esc(ts.expired.map(x=>x.name).join(', '))+'</span>':''}${ts.soon.length?'<span class="pill warn">končí do 30 dnů: '+esc(ts.soon.map(x=>x.name).join(', '))+'</span>':''}${!ts.expired.length&&!ts.soon.length?'<span style="color:var(--mut)">v pořádku / bez údajů</span>':''}${trEmpCellHtml(e)}</td><td class="num">${e.vacationDays==null||e.vacationDays===''?'<span style="color:var(--mut)">nenastaven</span>':fmt(e.vacationDays)+' dnů/rok'}</td><td class="num">${dir?(e.hourlyCost?fmt(e.hourlyCost)+' Kč/h':'—'):'<span style="color:var(--mut)">jen ředitel</span>'}</td><td style="white-space:nowrap">${canEdit?`<button class="btn small sec" onclick="empEdit('${e.id}')">Upravit</button> <button class="btn small sec" onclick="empHistDlg('${e.id}')">Historie pozic</button> ${e.endedAt?'':`${empActive(e)?`<button class="btn small danger" onclick="toggleEmployeeActive('${e.id}')">Deaktivovat</button>`:`<button class="btn small sec" onclick="toggleEmployeeActive('${e.id}')">Znovu aktivovat</button>`} <button class="btn small danger" onclick="empTerminateDlg('${e.id}')">Ukončit PP</button>`} <button class="btn small danger" onclick="empDelete('${e.id}')">Smazat</button>`:''}</td></tr>`;}).join('')):'<p style="color:var(--mut)">Zatím žádní zaměstnanci – založte prvního ve formuláři níže.</p>'}
+  <p style="color:var(--mut);font-size:12.5px">Pozice se vybírá z katalogu pozic výše (v65.21) – ukládá se vazba na kartu pozice, ne volný text; název pozice dál určuje předvolbu práv účtu v Přístupech. Vazbu karty na přihlašovací účet nastavuje ředitel v sekci Přístupy; tady se jen zobrazuje. Deaktivace (v65.19) kartu nemaže: deaktivovaný zaměstnanec se nenabízí na výrobním terminálu ani k přidělení, zůstává v evidenci i v historii a jde kdykoli znovu aktivovat. Ukončení pracovního poměru (v65.21) je samostatný stav vedle deaktivace: datum a důvod jsou povinné, karta i historie obsazení zůstávají, ukončený zaměstnanec se nenabízí v žádných výběrech a terminál ho odmítne; přístup do aplikace se ukončuje zvlášť v sekci Přístupy. „Smazat" kartu z aplikace fyzicky odstraňuje.</p></div>
   ${canEdit?`<div class="card"><h3>${empEditId?'Úprava zaměstnance':'Nový zaměstnanec'}</h3>
   <form onsubmit="return empSave(event)"><input type="hidden" id="em_id" value="${esc(empEditId)}">
   <div class="row"><div style="flex:2"><label>Jméno *</label><input id="em_name" required></div>
   <div><label>Osobní číslo</label><input id="em_pno"></div>
-  <div><label>Pracovní pozice (People 360° – uzavřený seznam 13 pozic)</label><select id="em_pos"><option value="">— neurčeno —</option>${PEOPLE_POSITIONS.map(p=>`<option value="${esc(p[1])}">${esc(p[1])}</option>`).join('')}${(()=>{const cur=empEditId?empById(empEditId):null;return cur&&cur.position&&!peoplePositionKey(cur.position)?`<option value="${esc(cur.position)}">${esc(cur.position)} (původní hodnota mimo seznam – lze ponechat)</option>`:'';})()}</select></div>
+  <div><label>Pracovní pozice (katalog pozic)</label><select id="em_pos"><option value="">— neurčeno —</option>${posCatalog().filter(p=>posActive(p)||(empEditId&&empById(empEditId)&&posEmpPositionId(empById(empEditId))===p.id)).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}${posActive(p)?'':' (deaktivovaná)'}</option>`).join('')}${(()=>{const cur=empEditId?empById(empEditId):null;return cur&&cur.position&&!posEmpPositionId(cur)?`<option value="__legacy__">${esc(cur.position)} (původní hodnota mimo katalog – lze ponechat)</option>`:'';})()}</select></div>
   <div><label>Úsek</label><select id="em_section"><option value="">— bez úseku —</option>${(DB.sections||[]).map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></div></div>
-  <div class="row"><div><label>Nadřízený</label><select id="em_sup"><option value="">— neurčeno —</option>${DB.employees.filter(x=>x.id!==empEditId).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>
-  <div style="flex:2"><label>Zastupitelnost (alternativní pozice)</label><input id="em_alt" placeholder="např. Mistr výroby, Operátor výroby"></div>
+  <div class="row"><div><label>Nadřízený</label><select id="em_sup"><option value="">— neurčeno —</option>${DB.employees.filter(x=>x.id!==empEditId&&(empSelectable(x)||(empEditId&&empById(empEditId)&&empById(empEditId).supervisorId===x.id))).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>
+  <div style="flex:2"><label>Zastupitelnost (další pozice z katalogu)</label><select id="em_altpos"><option value="">— žádná —</option>${posCatalog().filter(p=>posActive(p)).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}${(()=>{const cur=empEditId?empById(empEditId):null;return cur&&cur.altPositions&&!cur.altPositionId&&!posByName(cur.altPositions)?`<option value="__legacy__">${esc(cur.altPositions)} (původní text – lze ponechat)</option>`:'';})()}</select></div>
   <div><label>Nárok dovolené (dnů / rok) – ruční údaj</label><input id="em_vac" type="number" step="any" min="0" placeholder="prázdné = nenastaveno"></div>
   ${dir?`<div><label>Hodinové náklady (Kč/h) – vidí jen ředitel</label><input id="em_cost" type="number" step="any" min="0"></div>`:''}</div>
   <div class="row"><div><label>Vlna zavádění (People 360° P8) – ruční zařazení má přednost před odvozením z pozice</label><select id="em_wave"><option value="">— odvozené z pozice —</option>${(DB.settings.rolloutWaves||[]).slice().sort((a,b)=>(a.order||0)-(b.order||0)).map(w=>`<option value="${esc(w.id)}">${esc(w.order+'. '+w.name)}</option>`).join('')}</select></div>
   <div style="flex:2"><label>&nbsp;</label><p style="color:var(--mut);margin:6px 0 0">Prázdné = vlna se odvodí z pozice zaměstnance podle mapování v pohledu 🚀 Zavádění a adopce (nastavuje ředitel). Ruční zařazení použijte pro výjimky (např. člověk z výroby, který má jít se skladem).</p></div></div>
   <div class="row"><div><label>Stav karty zaměstnance (v65.19)</label><label style="font-weight:400;display:block"><input type="checkbox" id="em_active" style="width:auto;min-height:0" checked> Aktivní</label><p style="color:var(--mut);margin:4px 0 0">Neaktivní (deaktivovaný) zaměstnanec se nenabízí na výrobním terminálu ani k přidělení ke strojům. Karta, celá historie i PIN na serveru zůstávají zachovány a zaměstnance lze kdykoli znovu aktivovat – deaktivace není smazání.</p></div></div>
+  ${empEditId&&empById(empEditId)&&empById(empEditId).endedAt?`<p style="color:var(--mut);font-size:12.5px">⛔ Pracovní poměr tohoto zaměstnance byl ukončen ${esc(fmtDate(empById(empEditId).endedAt))} (${esc(empById(empEditId).endedReason||'')})${empById(empEditId).endedNote?': '+esc(empById(empEditId).endedNote):''}. Karta i historie zůstávají v evidenci; zaměstnanec se nenabízí v žádných výběrech ani na terminálu.</p>`:''}
   ${dir?`<div class="row"><div><label>PIN pro výrobní terminál (4–6 číslic, nepovinné)</label><input id="em_pin" type="password" inputmode="numeric" autocomplete="new-password" placeholder="vyplňte jen při nastavení / změně PINu"></div>
   <div><label>Stav PINu</label><br>${empEditId&&empById(empEditId)&&empById(empEditId).pinSet?'<span class="pill ok">PIN je nastaven (ověřuje server)</span>':'<span class="pill wait">PIN není nastaven</span>'}</div>
   <div><label>&nbsp;</label><label style="font-weight:400;display:block"><input type="checkbox" id="em_pin_clear" style="width:auto;min-height:0"> Zrušit nastavený PIN</label></div></div>`:''}
@@ -16382,30 +16519,48 @@ function vProdZamestnanci(el){
   <p style="color:var(--mut)">Úrovně: proškolen / v zácviku / bez oprávnění. Při přidělení zaměstnance ke stroji u výrobní zakázky systém varuje a bez plného oprávnění pustí přidělení jen s povinným důvodem.</p>
   ${DB.employees.length&&devices.length?`<div style="overflow:auto">${table(['Zaměstnanec'].concat(devices.map(d=>esc(d.name))),DB.employees.map(e=>`<tr><td><b>${esc(e.name)}</b></td>${devices.map(d=>{const lv=qualOf(e,d.id);return `<td><select ${canEdit?'':'disabled'} onchange="qualSet('${e.id}','${d.id}',this.value)" style="min-height:0"><option value="bez" ${lv==='bez'?'selected':''}>bez oprávnění</option><option value="zacvik" ${lv==='zacvik'?'selected':''}>v zácviku</option><option value="proskolen" ${lv==='proskolen'?'selected':''}>proškolen</option></select></td>`;}).join('')}</tr>`).join(''))}</div>`:'<p style="color:var(--mut)">Matice potřebuje aspoň jednoho zaměstnance a jedno zařízení (stroj/přístroj).</p>'}</div>`;
   if(empEditId){const e=empById(empEditId);if(e){const sv=(id,v)=>{const x=document.getElementById(id);if(x)x.value=(v==null?'':v);};
-    sv('em_name',e.name);sv('em_pno',e.personalNo||'');sv('em_pos',e.position||'');sv('em_section',e.sectionId||'');sv('em_sup',e.supervisorId||'');sv('em_wave',e.rolloutWaveId||'');sv('em_alt',e.altPositions||'');sv('em_vac',e.vacationDays==null?'':e.vacationDays);{const acb=document.getElementById('em_active');if(acb)acb.checked=empActive(e);} /* v65.19: přepínač Aktivní dle stavu karty */sv('em_cost',e.hourlyCost||'');sv('em_train',(e.trainings||[]).map(x=>x.name+(x.validTo?' | '+x.validTo:'')).join('\n'));}}
+    sv('em_name',e.name);sv('em_pno',e.personalNo||'');sv('em_pos',posEmpPositionId(e)||(e.position?'__legacy__':''));sv('em_section',e.sectionId||'');sv('em_sup',e.supervisorId||'');sv('em_wave',e.rolloutWaveId||'');sv('em_altpos',e.altPositionId&&posById(e.altPositionId)?e.altPositionId:(e.altPositions?(posByName(e.altPositions)?posByName(e.altPositions).id:'__legacy__'):''));sv('em_vac',e.vacationDays==null?'':e.vacationDays);{const acb=document.getElementById('em_active');if(acb)acb.checked=empActive(e);} /* v65.19: přepínač Aktivní dle stavu karty */sv('em_cost',e.hourlyCost||'');sv('em_train',(e.trainings||[]).map(x=>x.name+(x.validTo?' | '+x.validTo:'')).join('\n'));}}
+  if(posEditId&&posEditId!=='new'){const pr=posById(posEditId);if(pr){const sv3=(id,v)=>{const x=document.getElementById(id);if(x)x.value=(v==null?'':v);};
+    sv3('p_name',pr.name);sv3('p_section',pr.section||'');sv3('p_sup',pr.superiorId||'');sv3('p_activities',pr.activities||'');sv3('p_powers',pr.powers||'');sv3('p_relations',pr.relations||'');sv3('p_reqskills',pr.reqSkills||'');sv3('p_reqedu',pr.reqEducation||'');sv3('p_reqpraxe',pr.reqPractice||'');sv3('p_purpose',pr.purpose||'');sv3('p_risks',pr.risks||'');sv3('p_src',pr.sourceDoc||'');sv3('p_note',pr.note||'');const acb=document.getElementById('p_active');if(acb)acb.checked=posActive(pr);}}
 }
 async function empSave(e){
   e.preventDefault();if(!guard('vyrobaPlan'))return false;
   const g=id=>{const x=document.getElementById(id);return x?x.value:'';};
   const id=g('em_id');
   const vacRaw=g('em_vac').trim();
-  const data={name:g('em_name').trim(),personalNo:g('em_pno').trim(),position:g('em_pos'),sectionId:g('em_section'),supervisorId:g('em_sup'),altPositions:g('em_alt').trim(),vacationDays:vacRaw===''?null:(+vacRaw||0),trainings:empTrainingsParse(g('em_train'))}; /* v33: nárok dovolené – ruční pole, prázdné = nenastaveno (aplikace nic nedohaduje) */
+  /* v65.21 (ETAPA A katalogu pozic): pozice se vybírá z katalogu – ukládá se
+     vazba positionId + snímek názvu v poli position; původní text mimo katalog
+     lze při úpravě jen ponechat (volba __legacy__), nově zadat nejde.
+     Zastupitelnost stejně: altPositionId + snímek altPositions. */
+  const oldEmp=id?empById(id):null;
+  const posSel=g('em_pos');let dataPosId='',dataPosName='';
+  if(posSel==='__legacy__'){dataPosName=oldEmp?(oldEmp.position||''):'';}
+  else if(posSel){const pr=posById(posSel);if(!pr){alert('Vybraná pozice v katalogu pozic neexistuje – obnovte formulář a zkuste to znovu.');return false;}dataPosId=pr.id;dataPosName=pr.name;}
+  const altSel=g('em_altpos');let dataAltId='',dataAltName='';
+  if(altSel==='__legacy__'){dataAltName=oldEmp?(oldEmp.altPositions||''):'';}
+  else if(altSel){const pa=posById(altSel);if(pa){dataAltId=pa.id;dataAltName=pa.name;}}
+  const data={name:g('em_name').trim(),personalNo:g('em_pno').trim(),position:dataPosName,positionId:dataPosId,sectionId:g('em_section'),supervisorId:g('em_sup'),altPositions:dataAltName,altPositionId:dataAltId,vacationDays:vacRaw===''?null:(+vacRaw||0),trainings:empTrainingsParse(g('em_train'))}; /* v33: nárok dovolené – ruční pole, prázdné = nenastaveno (aplikace nic nedohaduje) */
   {const wv=g('em_wave');data.rolloutWaveId=(wv&&rollWaveById(wv))?wv:'';}
   {const acb=document.getElementById('em_active');data.active=acb?!!acb.checked:true;} /* v65.19: stav karty z přepínače Aktivní (bez přepínače = aktivní) */ /* v54 (PEOPLE 360° P8): ruční zařazení do vlny zavádění z karty zaměstnance – platné jen existující vlna, jinak odvození z pozice */
   if(!data.name)return false;
-  /* v47 (PEOPLE 360° P1): pozice jen z uzavřeného seznamu 13 pozic (prázdná = neurčeno);
-     dřívější hodnota mimo seznam se při úpravě smí ponechat, ale ne nově zadat – hlídá jádro, ne jen formulář */
-  const oldEmp=id?empById(id):null;
-  if(!empPositionValid(data.position,oldEmp?oldEmp.position||'':'')){alert('Pracovní pozice musí být jedna z 13 pozic People 360° (nebo prázdná = neurčeno). Hodnota „'+data.position+'“ v uzavřeném seznamu není.');return false;}
+  /* v65.21: validaci pozice hlídá katalog výše (výběr jen z katalogu, případně
+     ponechaná původní hodnota __legacy__); empPositionValid z v47 zůstává
+     v kódu pro ostatní konzumenty seznamu People 360°. */
   if(isDirectorUser())data.hourlyCost=+g('em_cost')||0;
   /* v65.17: PIN pro výrobní terminál se zakládá/ruší jen serverově přes RPC (blok po uložení karty níže); do dat se zapisuje jen ne-tajný příznak pinSet, hodnota PINu do aplikace ani auditu nepatří */
   let pinRaw='',pinClear=false;
   if(isDirectorUser()){const pe=document.getElementById('em_pin');pinRaw=pe?pe.value.trim():'';const pc=document.getElementById('em_pin_clear');pinClear=!!(pc&&pc.checked);
     if(pinRaw&&!/^\d{4,6}$/.test(pinRaw)){alert('PIN pro výrobní terminál musí mít 4–6 číslic.');return false;}}
-  if(id){const em=empById(id);if(!em)return false;const old=em.name;const oldPos=em.position||'';const wasActive=empActive(em);Object.assign(em,data);
-    auditLog('Výroba','upravil',data.name,'Karta zaměstnance upravena: '+old+' → '+data.name+', pozice '+(oldPos!==data.position?'„'+(oldPos||'neurčeno')+'“ → „'+(data.position||'neurčeno')+'“':(data.position||'neurčeno'))+', úsek '+sectionName(data.sectionId)+', školení '+data.trainings.length+' (hodinové náklady se do historie nezapisují).',id);if(empActive(em)!==wasActive)auditLog('Výroba',empActive(em)?'aktivoval':'deaktivoval',data.name,(empActive(em)?'Opětovná aktivace':'Deaktivace')+' zaměstnance přes formulář karty (v65.19): karta, historie i serverový PIN zůstávají zachovány.',id);}
+  if(id){const em=empById(id);if(!em)return false;const old=em.name;const oldPos=em.position||'';const oldPosIdEff=posEmpPositionId(em);const hadHist=!!posHistOpen(id);const wasActive=empActive(em);Object.assign(em,data);
+    auditLog('Výroba','upravil',data.name,'Karta zaměstnance upravena: '+old+' → '+data.name+', pozice '+(oldPos!==data.position?'„'+(oldPos||'neurčeno')+'“ → „'+(data.position||'neurčeno')+'“':(data.position||'neurčeno'))+', úsek '+sectionName(data.sectionId)+', školení '+data.trainings.length+' (hodinové náklady se do historie nezapisují).',id);
+    /* v65.21: historie obsazení pozic – změna pozice uzavře otevřený záznam a otevře nový; první přiřazení pozice staré kartě bez historie založí nástupní záznam */
+    if(data.positionId&&data.positionId!==oldPosIdEff){posHistClose(id,today(),'zmena','');posHistAdd(id,data.positionId,today(),hadHist?'zmena':'nastup','');}
+    else if(data.positionId&&!hadHist){posHistAdd(id,data.positionId,today(),'nastup','');}
+    if(empActive(em)!==wasActive)auditLog('Výroba',empActive(em)?'aktivoval':'deaktivoval',data.name,(empActive(em)?'Opětovná aktivace':'Deaktivace')+' zaměstnance přes formulář karty (v65.19): karta, historie i serverový PIN zůstávají zachovány.',id);}
   else{const rec=Object.assign({id:uid(),qualifications:[],hourlyCost:0},data);if(typeof data.hourlyCost==='number')rec.hourlyCost=data.hourlyCost;DB.employees.push(rec);
-    auditLog('Výroba','vytvořil',data.name,'Nový zaměstnanec: pozice '+data.position+', úsek '+sectionName(data.sectionId)+'.',rec.id);}
+    auditLog('Výroba','vytvořil',data.name,'Nový zaměstnanec: pozice '+data.position+', úsek '+sectionName(data.sectionId)+'.',rec.id);
+    if(data.positionId)posHistAdd(rec.id,data.positionId,today(),'nastup',''); /* v65.21: nástup zakládá první záznam historie obsazení */
+  }
   const savedEmp=id?empById(id):(DB.employees.length?DB.employees[DB.employees.length-1]:null);
   empEditId='';save();render();
   /* v65.17 (runbook D.2): PIN operace běží až po uložení karty a jejím
@@ -16446,11 +16601,153 @@ function toggleEmployeeActive(id){ /* v65.19: deaktivace místo mazání – kar
   }
   save();render();
 }
+
+/* v65.21 (ETAPA A katalogu pozic): správa katalogu pozic a ukončení pracovního
+   poměru. Katalog se edituje v pohledu Výroba → Zaměstnanci a kvalifikace
+   (karta nad kartami zaměstnanců). Ukončení PP je samostatný stav vedle
+   deaktivace: datum + důvod povinné, karta i historie zůstávají; přístup do
+   aplikace (access_list) aplikace sama NEMĚNÍ – ukončuje se v sekci Přístupy;
+   PIN terminálu se nabízí zrušit přes serverové RPC clear_terminal_pin
+   (jen ředitelská relace, s potvrzením). */
+let posEditId='';
+function posHolders(id){return (DB.employees||[]).filter(e=>posEmpPositionId(e)===id&&!empTerminated(e));}
+function posCatalogCardHtml(canEdit){
+  const cat=posCatalog();
+  const rows=cat.map(p=>{const sup=p.superiorId?posById(p.superiorId):null;const holders=posHolders(p.id).filter(empActive).length;
+    return `<tr${posActive(p)?'':' style="opacity:.55"'}><td><b>${esc(p.name)}</b>${posActive(p)?'':' <span style="color:var(--mut)">(deaktivovaná)</span>'}${p.sourceDoc?'':' <span class="pill wait">popis nedodán</span>'}</td><td>${esc(p.section||'—')}</td><td>${esc(sup?sup.name:(p.superiorName||'—'))}</td><td class="num">${holders}</td><td style="white-space:nowrap"><button class="btn small sec" onclick="posDetail('${p.id}')">Detail</button>${canEdit?` <button class="btn small sec" onclick="posEdit('${p.id}')">Upravit</button> ${posActive(p)?`<button class="btn small danger" onclick="posToggleActive('${p.id}')">Deaktivovat</button>`:`<button class="btn small sec" onclick="posToggleActive('${p.id}')">Znovu aktivovat</button>`}`:''}</td></tr>`;}).join('');
+  return `<div class="card"><h3>📋 Katalog pracovních pozic (${cat.length})</h3>
+  <p style="color:var(--mut)">Jeden katalog pozic pro celý systém (etapa A, v65.21): pozice se zakládají a upravují tady, na kartě zaměstnance se vybírají ze seznamu a ukládají jako vazba – ne volný text. Popisy vycházejí z dokumentů PRACOVNÍ NÁPLŇ dodaných ředitelem (17 popisů sloučeno se stávajícím číselníkem: 3 shody převzaly popis existující pozice, ostatní jsou samostatné karty). Pozice se nikdy nemažou – jen deaktivují; deaktivovaná se ve výběrech nenabízí, historické záznamy ji dál zobrazují.</p>
+  ${cat.length?table(['Pozice','Úsek','Nadřízená pozice','Zaměstnanci',''],rows):'<p style="color:var(--mut)">Katalog je prázdný.</p>'}
+  ${canEdit?`<p><button class="btn add" onclick="posEdit('new')">+ Nová pozice</button></p>`:''}
+  ${posEditId?posFormHtml():''}
+  </div>`;
+}
+function posFormHtml(){
+  const isNew=posEditId==='new';const rec=isNew?null:posById(posEditId);if(!isNew&&!rec)return '';
+  return `<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px"><h4>${isNew?'Nová pozice':'Úprava pozice: '+esc(rec.name)}</h4>
+  <form onsubmit="return posSave(event)">
+  <div class="row"><div style="flex:2"><label>Název pozice *</label><input id="p_name" required></div>
+  <div><label>Úsek</label><input id="p_section" placeholder="např. Výroba, Kvalita, Sklad"></div>
+  <div><label>Nadřízená pozice</label><select id="p_sup"><option value="">— žádná —</option>${posCatalog().filter(p=>!rec||p.id!==rec.id).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></div></div>
+  <div><label>Činnosti a odpovědnosti</label><textarea id="p_activities" rows="6" placeholder="jeden bod na řádek"></textarea></div>
+  <div class="row"><div style="flex:1"><label>Pravomoci</label><textarea id="p_powers" rows="3"></textarea></div>
+  <div style="flex:1"><label>Vztahy a podřízenost</label><textarea id="p_relations" rows="3"></textarea></div></div>
+  <div class="row"><div><label>Požadavky – dovednosti a znalosti</label><textarea id="p_reqskills" rows="3"></textarea></div>
+  <div><label>Požadavky – vzdělání</label><textarea id="p_reqedu" rows="3"></textarea></div>
+  <div><label>Požadavky – praxe</label><textarea id="p_reqpraxe" rows="3"></textarea></div></div>
+  <div class="row"><div style="flex:1"><label>Účel / charakteristika</label><textarea id="p_purpose" rows="2"></textarea></div>
+  <div style="flex:1"><label>Rizika / BOZP poznámky</label><textarea id="p_risks" rows="2"></textarea></div></div>
+  <div class="row"><div><label>Zdrojový dokument</label><input id="p_src" placeholder="název souboru popisu pozice"></div>
+  <div><label>Poznámka</label><input id="p_note"></div>
+  ${isNew?'':`<div><label>Stav pozice</label><label style="font-weight:400;display:block"><input type="checkbox" id="p_active" style="width:auto;min-height:0"> Aktivní</label></div>`}</div>
+  <br><button class="btn">Uložit pozici</button> <button type="button" class="btn sec" onclick="posEditId='';render()">Zrušit</button></form></div>`;
+}
+function posEdit(id){posEditId=id;render();}
+function posSave(e){
+  e.preventDefault();if(!guard('vyrobaPlan'))return false;
+  const g=id=>{const x=document.getElementById(id);return x?x.value:'';};
+  const name=g('p_name').trim();if(!name){alert('Vyplňte název pozice.');return false;}
+  const cat=posCatalog();
+  const isNew=posEditId==='new';const rec=isNew?null:posById(posEditId);if(!isNew&&!rec)return false;
+  const dup=cat.find(p=>(!rec||p.id!==rec.id)&&foldStr(p.name)===foldStr(name));
+  if(dup){alert('Pozice s názvem „'+name+'“ už v katalogu je („'+dup.name+'“) – použijte existující, duplicity se nezakládají.');return false;}
+  const supId=g('p_sup');const supRec=supId?posById(supId):null;
+  const fields={name:name,section:g('p_section').trim(),superiorId:supRec?supRec.id:'',superiorName:supRec?supRec.name:'',activities:g('p_activities'),powers:g('p_powers'),relations:g('p_relations'),reqSkills:g('p_reqskills'),reqEducation:g('p_reqedu'),reqPractice:g('p_reqpraxe'),purpose:g('p_purpose'),risks:g('p_risks'),sourceDoc:g('p_src').trim(),note:g('p_note').trim()};
+  if(rec){
+    const oldName=rec.name;const wasActive=posActive(rec);
+    Object.assign(rec,fields);
+    const acb=document.getElementById('p_active');if(acb)rec.active=!!acb.checked;
+    if(oldName!==name){ /* přejmenování: aktuálním držitelům se přepíše snímek názvu (historie obsazení drží své snímky z doby přiřazení) */
+      (DB.employees||[]).forEach(em=>{if(em.positionId===rec.id)em.position=name;if(em.altPositionId===rec.id)em.altPositions=name;});
+    }
+    posSyncNames();
+    auditLog('Výroba','upravil',name,'Karta pozice upravena: '+oldName+' → '+name+', úsek '+(fields.section||'—')+'.',rec.id);
+    if(posActive(rec)!==wasActive)auditLog('Výroba',posActive(rec)?'aktivoval':'deaktivoval',name,(posActive(rec)?'Opětovná aktivace':'Deaktivace')+' pozice přes formulář karty (v65.21).',rec.id);
+  }else{
+    const r=Object.assign(posNewRecord(name),fields,{id:uid()});
+    cat.push(r);posSyncNames();
+    auditLog('Výroba','vytvořil',name,'Nová pozice v katalogu (v65.21): úsek '+(fields.section||'—')+'.',r.id);
+  }
+  posEditId='';save();render();
+  return false;
+}
+function posToggleActive(id){
+  if(!guard('vyrobaPlan'))return;
+  const p=posById(id);if(!p)return;
+  if(posActive(p)){
+    const holders=posHolders(id).length;
+    if(!confirm('Deaktivovat pozici „'+p.name+'“? Přestane se nabízet ve výběrech na kartách zaměstnanců'+(holders?' (aktuálně ji má přiřazenou '+holders+' zaměstnanců – jejich karty ani historie se nemění)':'')+'. Pozice se nemažou – jde ji kdykoli znovu aktivovat.'))return;
+    p.active=false;auditLog('Výroba','deaktivoval',p.name,'Deaktivace pozice v katalogu (v65.21): pozice se přestává nabízet ve výběrech; karty zaměstnanců ani historie se nemění.',id);
+  }else{
+    p.active=true;auditLog('Výroba','aktivoval',p.name,'Opětovná aktivace pozice v katalogu (v65.21).',id);
+  }
+  save();render();
+}
+function posDetail(id){
+  const p=posById(id);if(!p)return;
+  const sup=p.superiorId?posById(p.superiorId):null;
+  const holders=posHolders(id);
+  const hist=posHistList().filter(h=>h.positionId===id).slice().sort((a,b)=>String(a.from||'').localeCompare(String(b.from||'')));
+  const fld=(l,v)=>v?`<p><b>${l}:</b></p><p style="white-space:pre-wrap">${esc(v)}</p>`:'';
+  const hline=h=>`<p>${esc(fmtDate(h.from))} – ${h.to?esc(fmtDate(h.to)):'dosud'} · ${esc(empName(h.empId))} <span style="color:var(--mut)">(${esc(h.type)}${h.closeType?', '+esc(h.closeType):''}${h.reason?': '+esc(h.reason):''})</span></p>`;
+  openDlg(`<h3>📋 ${esc(p.name)}${posActive(p)?'':' (deaktivovaná)'}</h3>
+  <p style="color:var(--mut)">Úsek: ${esc(p.section||'—')} · Nadřízená pozice: ${esc(sup?sup.name:(p.superiorName||'—'))}${p.sourceDoc?` · Zdroj: ${esc(p.sourceDoc)}${p.sourceUpdated?' (aktualizace '+esc(fmtDate(p.sourceUpdated))+')':''}`:''}</p>
+  ${fld('Účel / charakteristika',p.purpose)}${fld('Činnosti a odpovědnosti',p.activities)}${fld('Pravomoci',p.powers)}${fld('Vztahy a podřízenost',p.relations)}${fld('Požadavky – dovednosti a znalosti',p.reqSkills)}${fld('Požadavky – vzdělání',p.reqEducation)}${fld('Požadavky – praxe',p.reqPractice)}${fld('Rizika / BOZP',p.risks)}${fld('Poznámka',p.note)}
+  ${!p.activities&&!p.powers&&!p.relations?'<p style="color:var(--mut)">Popis pozice zatím nebyl dodán – karta čeká na doplnění obsahu.</p>':''}
+  <h4>Aktuální zaměstnanci (${holders.length})</h4>
+  ${holders.length?holders.map(e=>`<p>👤 ${esc(e.name)}${empTerminated(e)?' (ukončený PP)':empActive(e)?'':' (deaktivovaný)'}</p>`).join(''):'<p style="color:var(--mut)">Pozici teď nemá přiřazenou žádný zaměstnanec.</p>'}
+  <h4>Historie obsazení</h4>
+  ${hist.length?hist.map(hline).join(''):'<p style="color:var(--mut)">Zatím žádné záznamy historie.</p>'}`,true);
+}
+function empHistDlg(empId){
+  const e=empById(empId);if(!e)return;
+  const hist=posHistList().filter(h=>h.empId===empId).slice().sort((a,b)=>String(a.from||'').localeCompare(String(b.from||'')));
+  openDlg(`<h3>🕘 Historie pozic – ${esc(e.name)}</h3>
+  ${hist.length?hist.map(h=>`<p>${esc(fmtDate(h.from))} – ${h.to?esc(fmtDate(h.to)):'dosud'} · <b>${esc(h.positionName||'—')}</b> <span style="color:var(--mut)">(${esc(h.type)}${h.closeType?', '+esc(h.closeType):''}${h.reason?': '+esc(h.reason):''})</span></p>`).join(''):'<p style="color:var(--mut)">Zatím žádné záznamy – historie se zakládá automaticky při nástupu, změně pozice a ukončení (v65.21).</p>'}`);
+}
+function empTerminateDlg(id){
+  if(!guard('vyrobaPlan'))return;
+  const e=empById(id);if(!e||e.endedAt)return;
+  const fut=(DB.shiftPlan||[]).filter(s=>s.empId===id&&s.date&&s.date>=today()).length;
+  const pend=(DB.leaveRequests||[]).filter(r=>r.empId===id&&r.status==='ceka').length;
+  const dir=isDirectorUser();
+  openDlg(`<h3>⛔ Ukončení pracovního poměru – ${esc(e.name)}</h3>
+  <p style="color:var(--mut)">Ukončení je samostatný stav vedle deaktivace a je nevratné z tohoto dialogu: datum a důvod jsou povinné. Karta zaměstnance i celá historie zůstávají v evidenci; ukončený zaměstnanec se přestane nabízet v žádných výběrech (plán směn, žádosti, kvalifikace) a výrobní terminál ho odmítne. Přístup do aplikace se ukončuje zvlášť v sekci Přístupy – aplikace sama seznam přístupů nemění.</p>
+  ${fut||pend?`<p style="color:var(--mut)">⚠ Pozor: zaměstnanec má ${fut} naplánovaných směn od dneška dál a ${pend} čekajících žádostí – po ukončení je bude potřeba přeplánovat / vyřídit.</p>`:''}
+  <div class="row"><div><label>Datum ukončení *</label><input type="date" id="et_date" value="${today()}"></div>
+  <div style="flex:2"><label>Důvod ukončení *</label><select id="et_reason">${POS_TERM_REASONS.map(r=>`<option>${esc(r)}</option>`).join('')}</select></div></div>
+  <div><label>Poznámka</label><input id="et_note" placeholder="nepovinné"></div>
+  ${dir&&e.pinSet?`<label style="font-weight:400;display:block;margin-top:8px"><input type="checkbox" id="et_pin" checked style="width:auto;min-height:0"> Zrušit i PIN pro výrobní terminál (serverové RPC clear_terminal_pin – zaměstnanec se na terminál už nepřihlásí)</label>`:''}
+  <br><button class="btn danger" onclick="empTerminateSave('${id}')">Ukončit pracovní poměr</button> <button class="btn sec" onclick="closeDlg()">Zrušit</button>`);
+}
+async function empTerminateSave(id){
+  const e=empById(id);if(!e||e.endedAt)return;
+  const g=x=>{const el=document.getElementById(x);return el?el.value:'';};
+  const date=g('et_date');const reason=g('et_reason');const note=g('et_note').trim();
+  if(!date){alert('Vyplňte datum ukončení pracovního poměru.');return;}
+  if(!reason){alert('Vyberte důvod ukončení pracovního poměru.');return;}
+  const pinEl=document.getElementById('et_pin');const wantPin=!!(pinEl&&pinEl.checked&&e.pinSet);
+  e.endedAt=date;e.endedReason=reason;e.endedNote=note;e.endedBy=currentUserEmail()||'';e.endedAtTs=new Date().toISOString();
+  const openRec=posHistOpen(id);const lastPosId=openRec?openRec.positionId:(e.positionId||posEmpPositionId(e));
+  posHistClose(id,date,'ukonceni',reason+(note?': '+note:''));
+  const hr=posHistAdd(id,lastPosId,date,'ukonceni',reason+(note?': '+note:''));hr.to=date;
+  auditLog('Výroba','ukončil PP',e.name,'Ukončení pracovního poměru (v65.21): datum '+fmtDate(date)+', důvod '+reason+(note?', '+note:'')+'. Karta i historie zůstávají; přístup do aplikace se řeší v Přístupech zvlášť.',id);
+  closeDlg();
+  empEditId='';save();render();
+  if(wantPin){
+    try{
+      if(typeof dwSyncAll==='function'&&typeof dwEnabled==='function'&&dwEnabled()){try{await dwSyncAll();}catch(_){/* synchronizace stínu nesmí zrušení PINu blokovat – PIN se ruší serverově */}}
+      const r=await empClearPinRpc(e);
+      if(r&&r.ok){e.pinSet=false;auditLog('Výroba','zrušil PIN',e.name,'PIN terminálu zrušen serverově (clear_terminal_pin) při ukončení PP (v65.21).',id);save();render();}
+      else{const msg='PIN se při ukončení PP nepodařilo zrušit ('+((r&&r.msg)||'neznámá chyba')+'). PIN zůstává nastavený – zrušte ho prosím ručně na kartě zaměstnance (ředitelská akce) nebo ověřte v Supabase.';auditLog('Výroba','chyba PIN',e.name,msg,id);alert(msg);}
+    }catch(err){const msg='PIN se při ukončení PP nepodařilo zrušit ('+((err&&err.message)||err)+'). PIN zůstává nastavený – zrušte ho prosím ručně na kartě zaměstnance.';auditLog('Výroba','chyba PIN',e.name,msg,id);alert(msg);}
+  }
+}
 /* ---------- obsazení výrobní zakázky (kvalifikační kontrola) ---------- */
 function poAssignDlg(poId){
   const po=prodOrderById(poId);if(!po)return;
   openDlg(`<h3>Přidělit zaměstnance ke stroji – ${esc(po.number)}</h3>
-  <div class="row"><div><label>Zaměstnanec</label><select id="as_emp">${DB.employees.length?DB.employees.map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join(''):'<option value="">— nejdřív založte zaměstnance —</option>'}</select></div>
+  <div class="row"><div><label>Zaměstnanec</label><select id="as_emp">${DB.employees.filter(empSelectable).length?DB.employees.filter(empSelectable).map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join(''):'<option value="">— žádný aktivní zaměstnanec —</option>'}</select></div>
   <div><label>Stroj / zařízení operace</label><select id="as_dev">${DB.machines.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('')||'<option value="">— žádné zařízení —</option>'}</select></div></div>
   <p style="color:var(--mut)">Kvalifikace se ověří proti kvalifikační matici. Zaměstnance <b>bez oprávnění</b> nebo jen <b>v zácviku</b> lze přidělit pouze s povinným důvodem – zapíše se do historie zakázky.</p>
   <div><label>Důvod přidělení bez plného oprávnění</label><input id="as_reason" placeholder="povinné při „v zácviku“ / „bez oprávnění“"></div>
@@ -16505,7 +16802,7 @@ function vProdCinnosti(el){
   <div class="card"><h3>🟢 Živý přehled – kdo je kde a na čem pracuje (dnes)</h3>
   ${workLogStats(today()).active.length?table(['Zaměstnanec','Činnost','Od','Koje','Stroj','Zakázka',''],workLogStats(today()).active.map(w=>`<tr><td><b>${esc(empName(w.employeeId))}</b></td><td>${esc(w.type)}</td><td>${esc(w.from||'')}</td><td>${esc(w.koje||'—')}</td><td>${esc(machineById(w.deviceId)?machineById(w.deviceId).name:'—')}</td><td>${esc(w.prodOrderId?(prodOrderById(w.prodOrderId)||{}).number||'—':'—')}</td><td>${canEdit?`<button class="btn small" onclick="workLogFinish('${w.id}')">Ukončit teď</button>`:''}</td></tr>`).join('')):'<p style="color:var(--mut)">Právě teď neběží žádný záznam činnosti.</p>'}</div>
   ${canEdit?`<div class="card"><h3>Nový záznam činnosti</h3>
-  <div class="row"><div><label>Zaměstnanec *</label><select id="wl_emp">${DB.employees.map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join('')||'<option value="">— nejdřív založte zaměstnance —</option>'}</select></div>
+  <div class="row"><div><label>Zaměstnanec *</label><select id="wl_emp">${DB.employees.filter(empSelectable).map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join('')||'<option value="">— žádný aktivní zaměstnanec —</option>'}</select></div>
   <div><label>Typ činnosti</label><select id="wl_type">${WORKLOG_TYPES.map(x=>`<option>${x}</option>`).join('')}</select></div>
   <div><label>Datum</label><input id="wl_date" type="date" value="${today()}"></div>
   <div><label>Od *</label><input id="wl_from" type="time"></div>
@@ -22320,11 +22617,12 @@ function termGuideHtml(po){
 /* ---------- obrazovka terminálu (dotyková, velká tlačítka) ---------- */
 let termMachineId='',termEmpId='',termPoId='',termOverlay='',termPadVal='',termPinEmp='',termPinVal='',termMsg='',termScrapReason='',termQcTaskId='',termPinBusy=false;
 function termQualifiedEmps(machineId){
-  return (DB.employees||[]).filter(e=>e.active!==false&&qualOf(e,machineId)!=='bez'); /* v65.19: deaktivovaný zaměstnanec se na terminálu nenabízí */
+  return (DB.employees||[]).filter(e=>empSelectable(e)&&qualOf(e,machineId)!=='bez'); /* v65.19: deaktivovaný zaměstnanec se na terminálu nenabízí; v65.21: ani zaměstnanec s ukončeným PP */
 }
 function termGo(machineId){termMachineId=machineId||'';termEmpId='';termPoId='';termOverlay='';termPinEmp='';termPinVal='';render();}
 function termEmpPick(empId){
   const e=empById(empId);if(!e)return;
+  if(e.endedAt){termMsg='Zaměstnanec '+e.name+' má ukončený pracovní poměr – terminál ho nepřihlásí.';termOverlay='';render();return;} /* v65.21: pojistka i mimo seznam a QR */
   if(e.active===false){termMsg='Zaměstnanec '+e.name+' je deaktivovaný – terminál ho nepřihlásí.';termOverlay='';render();return;} /* v65.19: pojistka i mimo seznam a QR */
   if(e.pinSet){termPinEmp=empId;termPinVal='';termMsg='';}
   else{termEmpId=empId;termPinEmp='';termMsg='';}
