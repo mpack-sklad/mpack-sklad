@@ -1378,6 +1378,7 @@ function fixSettings(s){s=s||(typeof DB!=='undefined'&&DB.settings);if(!s)return
   if(typeof s.peopleP8V54!=='boolean')s.peopleP8V54=true; /* v54 (PEOPLE 360° P8): příznak verze migrace – řízené zavádění a přehled adopce. Migrace je čistě DOPLŇUJÍCÍ: nová kolekce rolloutIssues přijde prázdná z emptyDB při načtení stavu, vlny a mapování pozic se doplní výše. Žádná existující data, doklady, nastavení ani práva se nemění; připravenost i aktivita se vždy počítají z reálných dat (vazba účtu z P1, pozice, PIN, školení z P6, záznamy činnosti), nic se ručně neodškrtává. */
   if(typeof s.financeF1V55!=='boolean')s.financeF1V55=false; /* v55 (FINANCE 360° F1): příznak verze migrace sazebníků. Samotná datová migrace sad sazeb běží líně v S() (salesMigrateF1), protože fixSettings se při načítání stavu volá dřív, než je DB.sales navázané na globální DB; tady se jen zakládá příznak. Migrace je čistě DOPLŇUJÍCÍ: sadám doplní nová pole F1 (energie/QC/sanitace/skladování/manipulace, rozdělená režie, členěné sazby) a nastavení minimálních marží podle segmentu; existující hodnoty, snapshoty kalkulací ani výsledky se nemění. */
   if(typeof s.financeF2V56!=='boolean')s.financeF2V56=false; /* v56 (FINANCE 360° F2): příznak verze migrace sazebníků pro sazbu likvidace odpadu (wasteRate) – datová migrace běží líně v S() (salesMigrateF2), stejně jako F1; čistě DOPLŇUJÍCÍ, existující hodnoty ani snapshoty se nemění. Jádro F2 se uplatní jen u kalkulací s coreV>=2 (nově založené od v56 a jejich kopie). */
+  if(typeof s.financeJadroV6521!=='boolean')s.financeJadroV6521=false; /* v65.21 (opravy kalkulačního jádra): příznak verze migrace sazebníků pro pole gzPct (GZ – režie na materiál) – datová migrace běží líně v S() (salesMigrateJadro), stejně jako F1/F2; čistě DOPLŇUJÍCÍ, existující hodnoty ani snapshoty se nemění (výchozí 0 = bez vlivu na výsledky). */
   if(typeof s.financeF3V57!=='boolean')s.financeF3V57=false; /* v57 (FINANCE 360° F3): příznak verze migrace ekonomických uzávěrek zakázek – datová migrace běží líně v S() (salesMigrateF3) a jen zajistí existenci kolekce DB.jobClosings (ekonomické uzávěrky nákladů zakázek). Čistě DOPLŇUJÍCÍ: žádná existující data, kalkulace, zakázky ani výsledky se nemění; skutečné náklady se počítají vždy znovu ze skutečných záznamů (výdeje/spotřeby, výrobní záznamy, zmetky) a sazeb snapshotu kalkulace, nic se nedopočítává odhadem. */
   if(typeof s.financeF4V58!=='boolean')s.financeF4V58=false; /* v58 (FINANCE 360° F4): příznak verze migrace nabídek – datová migrace běží líně v S() (salesMigrateF4) a jen zajistí existenci evidence verzí nabídek (DB.sales.quoteVersions) a čítače automatických čísel nabídek (DB.sales.seq.quote). Čistě DOPLŇUJÍCÍ: žádná existující data, kalkulace, nabídky ani výsledky se nemění; verze nabídky vzniká až ručním vystavením nabídky (tisk/PDF) obchodníkem. */
   if(typeof s.financeF7V61!=='boolean')s.financeF7V61=false; /* v61 (FINANCE 360° F7): příznak verze migrace přípravy účetní integrace – datová migrace běží líně v S() (salesMigrateF7) a jen zajistí existenci evidence exportů pro účetnictví (DB.sales.acctExports) a čítače čísel exportů (DB.sales.seq.acctExport). Čistě DOPLŇUJÍCÍ: žádná existující data, doklady ani výsledky se nemění; export vzniká až ručním vytvořením oprávněným uživatelem a nic se nikam automaticky neposílá. */
@@ -16881,10 +16882,18 @@ function calcOpCompute(op,qty,rates){
   const effPerHour=basePerMin*effMin;
   const prodRaw=(o.enabled===false||effPerHour<=0||!(qty>0))?0:qty/effPerHour;
   const prodHours=prodRaw*(1+(+o.downtimePct||0)/100);
-  const auxHours=((+o.prepMin||0)+(+o.setupMin||0)+(+o.changeoverMin||0)+(+o.cleanMin||0))/60;
-  const manProd=prodHours*(+o.workers||0),manAux=auxHours*(+o.auxWorkers||0);
-  const machProd=prodHours*(+o.machines||0),machAux=auxHours*(+o.auxMachines||0);
-  const devProd=prodHours*(+o.devices||0),devAux=auxHours*(+o.auxDevices||0);
+  const auxSharedMin=(+o.prepMin||0)+(+o.setupMin||0)+(+o.changeoverMin||0)+(+o.cleanMin||0);
+  /* v65.21 (opravy jádra): vedlejší (přípravné) časy lze zadat zvlášť pro personál
+     (auxPersMin) a pro stroje/přístroje (auxMachMin) – vzor Excelu, kde má stroj
+     vedlejší čas 8 h a personál 1 h. Nevyplněné pole (null/prázdné) znamená, že
+     platí dosavadní společný součet příprava+seřízení+přestavba+čištění, takže
+     existující kalkulace počítají přesně jako dřív. */
+  const auxPersMin=(o.auxPersMin!=null&&o.auxPersMin!=='')?(+o.auxPersMin||0):auxSharedMin;
+  const auxMachMin=(o.auxMachMin!=null&&o.auxMachMin!=='')?(+o.auxMachMin||0):auxSharedMin;
+  const auxHours=auxSharedMin/60;
+  const manProd=prodHours*(+o.workers||0),manAux=(auxPersMin/60)*(+o.auxWorkers||0);
+  const machProd=prodHours*(+o.machines||0),machAux=(auxMachMin/60)*(+o.auxMachines||0);
+  const devProd=prodHours*(+o.devices||0),devAux=(auxMachMin/60)*(+o.auxDevices||0);
   const devRate=(o.deviceAlt?+rates.deviceRateAlt:+rates.deviceRate)||0;
   const workerCost=(manProd+manAux)*(+rates.workerRate||0);
   const machineCost=(machProd+machAux)*(+rates.machineRate||0);
@@ -16893,7 +16902,7 @@ function calcOpCompute(op,qty,rates){
   /* v56 (FINANCE 360° F2): náklad pomocných (přípravných) časů zvlášť – vstup pro
      fixní náklady bodu zvratu. Čistě doplňující pole; dosavadní čísla se nemění. */
   const auxCost=manAux*(+rates.workerRate||0)+machAux*(+rates.machineRate||0)+devAux*devRate;
-  return {effPerHour:cr3(effPerHour),prodHours:cr3(prodHours),auxHours:cr3(auxHours),
+  return {effPerHour:cr3(effPerHour),prodHours:cr3(prodHours),auxHours:cr3(auxHours),auxPersHours:cr3(auxPersMin/60),auxMachHours:cr3(auxMachMin/60),
     manHours:cr3(manProd+manAux),machineHours:cr3(machProd+machAux),deviceHours:cr3(devProd+devAux),
     manProdHours:cr3(manProd),manAuxHours:cr3(manAux),
     workerCost:cr2(workerCost),machineCost:cr2(machineCost),deviceCost:cr2(deviceCost),
@@ -16907,6 +16916,7 @@ function calcOpCompute(op,qty,rates){
 function calcMatCompute(m,qty){
   const per=+m.perUnit||0,clean=per*(+qty||0),loss=+m.lossPct||0;
   let planned=clean*(1+loss/100);
+  planned+=(+m.setupWaste||0); /* v65.21 (opravy jádra): seřizovací odpad materiálu (Einricht-Ausschuß) – pevné množství v jednotce materiálu na celou zakázku; přičítá se jednou, ne na kus. Výchozí 0 = bez vlivu. */
   const roundUp=(m.category==='Fólie'||m.category==='Etikety')&&String(m.unit||'ks')==='ks';
   if(roundUp)planned=Math.ceil(planned-1e-9);
   const evidenced=planned*(+m.purchasePrice||0);
@@ -16994,6 +17004,19 @@ function calcCompute(c,qty){
     mats=(c.materials||[]).map(m=>Object.assign({row:m},calcMatCompute(m,qty)));
   }
   const matsCost=mats.reduce((s,x)=>s+x.cost,0);
+  /* v65.21 (opravy jádra): GZ – režijní přirážka jen na materiál (% z nákladů na
+     materiál M-Pack; materiál zákazníka má náklad 0 a do základu nevstupuje).
+     Pole kalkulace c.gzPct má přednost, jinak snapshot sazeb (rates.gzPct);
+     nevyplněno = 0 = bez vlivu na výsledek. GZ vstupuje do přímých nákladů
+     PŘED režií – vzor Excelu (režie se tam počítá z přímých nákladů včetně GZ). */
+  const gzPct=(c.gzPct!=null&&c.gzPct!=='')?(+c.gzPct||0):(+rates.gzPct||0);
+  const gzCost=matsCost*gzPct/100;
+  /* v65.21 (opravy jádra): farma mechanismus (vzor Excelu pro segmenty
+     Pharma/Medizin) – volitelný přepínač c.farmaMode, výchozí VYPNUTO. Výrobní
+     náklady operací se dělí 1,35 a cena se pak odvozuje přirážkou 35 % místo
+     zadané marže/přirážky (viz výpočet ceny níže). */
+  const farmaMode=!!c.farmaMode;
+  const opsCostCalc=farmaMode?opsCost/1.35:opsCost;
   const pack=calcPackCompute(c.packaging,qty,rates);
   const svcCtx={qty:qty,weightKg:pack.weightKg,pallets:pack.pallets,prodHours:prodHoursTotal};
   const svcs=(c.services||[]).map(s=>Object.assign({row:s},calcSvcCompute(s,svcCtx)));
@@ -17016,7 +17039,7 @@ function calcCompute(c,qty){
     wasteKg=cr3(wasteKg);wasteCost=cr2(wasteKg*(+rates.wasteRate||0));
   }
   const adminCost=f2?cr2(+c.adminFlat||0):0;
-  const direct=opsCost+matsCost+pack.cost+svcCost+(f2?(energyCost+qcCost+sanCost+storageCost+handlingCost+wasteCost):0);
+  const direct=opsCostCalc+matsCost+gzCost+pack.cost+svcCost+(f2?(energyCost+qcCost+sanCost+storageCost+handlingCost+wasteCost):0);
   let overhead,overheadProd=null,overheadAdmin=null;
   if(f2){
     const pp=c.overheadProdPct!=null?+c.overheadProdPct||0:(+c.overheadPct||0);
@@ -17030,6 +17053,24 @@ function calcCompute(c,qty){
   let price=null,priceError='';
   if(mode==='marze'){if(pct>=100)priceError='Marže musí být nižší než 100 % – cenu nelze spočítat.';else if(pct<0)priceError='Marže nesmí být záporná.';else price=totalCosts/(1-pct/100);}
   else{if(pct<=-100)priceError='Přirážka musí být vyšší než −100 %.';else price=totalCosts*(1+pct/100);}
+  /* v65.21 (opravy jádra): farma přirážka 35 % – při zapnutém farmaMode nahrazuje
+     marži/přirážku (základ ceny už nese výrobní náklady dělené 1,35). */
+  if(farmaMode&&price!=null)price=totalCosts*1.35;
+  /* v65.21 (opravy jádra): dispoziční riziko – % z celkových nákladů přičtené
+     k ceně (vzor Excelu); výchozí 0 = bez vlivu. */
+  const dispoPct=+c.dispoPct||0;
+  const dispoCost=price!=null?totalCosts*dispoPct/100:0;
+  if(price!=null)price+=dispoCost;
+  /* v65.21 (opravy jádra): skonto – cena se navyšuje tak, aby po odečtení skonta
+     zákazníkem zůstala cílová cena (cena / (1 − skonto)); výchozí 0 = bez vlivu. */
+  const skontoPct=+c.skontoPct||0;
+  let skontoGross=0;
+  if(price!=null&&skontoPct>0&&skontoPct<100){const np=price/(1-skontoPct/100);skontoGross=np-price;price=np;}
+  /* v65.21 (opravy jádra): minimální hodnota zakázky – spočtená cena pod tuto
+     částku neklesne; výchozí 0 = bez vlivu. */
+  const minOrderValue=+c.minOrderValue||0;
+  let minOrderApplied=false;
+  if(price!=null&&minOrderValue>0&&price<minOrderValue){price=minOrderValue;minOrderApplied=true;}
   const profit=price==null?null:price-totalCosts;
   const realMargin=(price&&price>0&&profit!=null)?(profit/price*100):0;
   const sc=+rates.scenarioPct||0;
@@ -17058,6 +17099,9 @@ function calcCompute(c,qty){
     energyCost:cr2(energyCost),qcCost:cr2(qcCost),qcHours:cr3(qcHours),sanCost:cr2(sanCost),sanHours:cr3(sanHours),
     storageCost:cr2(storageCost),handlingCost:cr2(handlingCost),wasteKg:wasteKg,wasteCost:cr2(wasteCost),
     adminCost:cr2(adminCost),scrapCost:cr2(scrapOpsDelta+scrapMatsDelta),
+    gzCost:cr2(gzCost),gzPct:cr2(gzPct),farmaMode:farmaMode,farmaAdj:cr2(opsCostCalc-opsCost),
+    dispoPct:cr2(dispoPct),dispoCost:cr2(dispoCost),skontoPct:cr2(skontoPct),skontoGross:cr2(skontoGross),
+    minOrderValue:cr2(minOrderValue),minOrderApplied:minOrderApplied,
     overheadProd:overheadProd==null?null:cr2(overheadProd),overheadAdmin:overheadAdmin==null?null:cr2(overheadAdmin),
     directCosts:cr2(direct),overhead:cr2(overhead),totalCosts:cr2(totalCosts),
     price:price==null?null:cr2(price),priceError:priceError,profit:profit==null?null:cr2(profit),realMargin:cr2(realMargin),
@@ -17134,6 +17178,18 @@ function calcChecks(c,res,avail){
       if(planned>avail[m.materialId])W.push({level:'warn',text:'NEDOSTATEK SKLADU: materiálu „'+(m.name||('řádek '+(i+1)))+'“ je potřeba '+cnum(planned)+' '+(m.unit||'ks')+', dostupné množství (po odečtení rezervací) je jen '+cnum(avail[m.materialId])+' '+(m.unit||'ks')+' – chybí '+cnum(planned-avail[m.materialId])+' '+(m.unit||'ks')+'. Materiál je potřeba objednat, nebo kalkulaci upravit.',ref:'materiál č. '+(i+1)});
     }
   });
+  /* v65.21 (opravy jádra): hlídání pasti efektivních minut – výkon operace jádro
+     přepočítává efektivním časem sazeb. Kdo opíše výkon z Excelu/praxe (za
+     skutečnou hodinu), musí zadat přepočtenou hodnotu, jinak se výrobní čas
+     prodlouží o 60/effMinutes. Jen neblokující upozornění, výpočet se nemění. */
+  {const em=+rates.effMinutes||0;
+   if(em>0&&em!==60)ops.forEach((o,i)=>{const pv=+o.perfValue||0;if(!(pv>0))return;
+     if(o.perfUnit==='hod')W.push({level:'warn',text:'Operace „'+(o.name||('řádek '+(i+1)))+'“: efektivní čas sazeb je '+cnum(em)+' min/h – zadaný výkon '+cnum(pv)+' ks/hod jádro počítá jako '+cnum(pv*em/60)+' ks za skutečnou hodinu. Pokud je '+cnum(pv)+' výkon za skutečnou hodinu (jako v Excelu), zadejte '+cnum(pv*60/em)+' ks/hod, nebo v sazbách nastavte efektivní čas 60 min/h.',ref:'operace č. '+(i+1)});
+     else W.push({level:'warn',text:'Operace „'+(o.name||('řádek '+(i+1)))+'“: efektivní čas sazeb je '+cnum(em)+' min/h – výkon se zadává za efektivní minutu. Zadaných '+cnum(pv)+' ks/min jádro počítá jako '+cnum(pv*em)+' ks za efektivní hodinu.',ref:'operace č. '+(i+1)});});}
+  if((+c.gzPct||0)<0)W.push({level:'warn',text:'GZ – režie na materiál je záporná – zkontrolujte zadání.',ref:'cena'});
+  if((+c.dispoPct||0)<0)W.push({level:'warn',text:'Dispoziční riziko je záporné – zkontrolujte zadání.',ref:'cena'});
+  if((+c.skontoPct||0)>=100)W.push({level:'bad',text:'Skonto musí být nižší než 100 % – jádro ho proto nepočítá.',ref:'cena'});
+  if((+c.minOrderValue||0)<0)W.push({level:'warn',text:'Minimální hodnota zakázky je záporná – zkontrolujte zadání.',ref:'cena'});
   if(res&&res.priceError)W.push({level:'bad',text:res.priceError,ref:'výsledek'});
   if(res&&res.price!=null&&rates.minMarginPct!=null&&res.realMargin<+rates.minMarginPct)
     W.push({level:'bad',text:'Skutečná marže '+cnum(res.realMargin)+' % je pod minimální marží '+cnum(rates.minMarginPct)+' % – kalkulaci smí schválit jen oprávněná osoba (právo Schvalování kalkulací).',ref:'výsledek'});
@@ -17432,6 +17488,7 @@ function defaultRateSet(){
        u kalkulací s coreV>=2 skutečně počítá; starší kalkulace je dál ignorují.
        Rozdělená režie: výrobní = dosavadní společná režie, správní = 0, takže součet (overheadPct) a tím i výsledky zůstávají beze změny. */
     energyRate:0,qcRate:0,sanitationRate:0,storageRate:0,handlingRate:0,wasteRate:0, /* wasteRate (Kč/kg odpadu) doplněna v56 (etapa F2) */
+    gzPct:0, /* v65.21 (opravy jádra): GZ – režijní přirážka jen na materiál (% z nákladů na materiál); 0 = bez vlivu */
     overheadProdPct:39,overheadAdminPct:0,
     workerRateByPosition:{},machineRateByMachine:{},
     createdAt:new Date().toISOString(),createdBy:''};
@@ -17469,6 +17526,7 @@ function S(){ /* líná inicializace – starší uložené stavy DB.sales nemaj
   salesMigrateF3();
   salesMigrateF4();
   salesMigrateF7();
+  salesMigrateJadro();
   return s;
 }
 /* v55 (FINANCE 360° F1): datová migrace sad sazeb – čistě DOPLŇUJÍCÍ.
@@ -17515,6 +17573,23 @@ function salesMigrateF2(){
   if(!s||!Array.isArray(s.rates))return;
   s.rates.forEach(rateSetMigrateF2);
   st.financeF2V56=true;
+}
+/* v65.21 (opravy kalkulačního jádra): datová migrace sazeb – pole gzPct (GZ –
+   režijní přirážka jen na materiál, %). Čistě DOPLŇUJÍCÍ (výchozí 0 = žádný
+   náklad navíc), existující hodnoty se nikdy nepřepisují a snapshoty
+   kalkulací se nemění. Běží líně z S() stejně jako migrace F1/F2. */
+function rateSetMigrateJadro(r){
+  if(!r||typeof r!=='object')return r;
+  if(r.gzPct==null)r.gzPct=0;
+  return r;
+}
+function salesMigrateJadro(){
+  const st=(typeof DB!=='undefined'&&DB&&DB.settings)||null;
+  if(!st||st.financeJadroV6521)return;
+  const s=DB.sales;
+  if(!s||!Array.isArray(s.rates))return;
+  s.rates.forEach(rateSetMigrateJadro);
+  st.financeJadroV6521=true;
 }
 /* v57 (FINANCE 360° F3): datová migrace ekonomických uzávěrek zakázek. Čistě
    DOPLŇUJÍCÍ: jen zajistí existenci kolekce DB.jobClosings (záznamy uzávěrek
@@ -17578,6 +17653,7 @@ function rateSnapshot(rs){
        bez nich počítají přesně jako před F2. */
     energyRate:+rs.energyRate||0,qcRate:+rs.qcRate||0,sanitationRate:+rs.sanitationRate||0,storageRate:+rs.storageRate||0,handlingRate:+rs.handlingRate||0,
     wasteRate:+rs.wasteRate||0, /* v56 (F2): sazba likvidace odpadu Kč/kg */
+    gzPct:+rs.gzPct||0, /* v65.21 (opravy jádra): GZ – režie na materiál (%) */
     overheadProdPct:rs.overheadProdPct!=null?+rs.overheadProdPct||0:null,overheadAdminPct:rs.overheadAdminPct!=null?+rs.overheadAdminPct||0:null};
 }
 /* v55 (FINANCE 360° F1): zobrazení stavu sady sazeb se odvozuje VÝHRADNĚ z uložených dat.
@@ -17795,7 +17871,7 @@ function vSSazby(el){
   <div class="row"><div><label>Efektivní výrobní čas (min/h)</label><input id="rs_eff" type="number" step="any" value="${cur.effMinutes}"></div><div><label>Paleta (Kč/ks)</label><input id="rs_pallet" type="number" step="any" value="${cur.palletPrice}"></div><div><label>Paletování (Kč/paleta)</label><input id="rs_palletizing" type="number" step="any" value="${cur.palletizingPrice}"></div><div><label>Kurz EUR (Kč)</label><input id="rs_eur" type="number" step="any" value="${cur.eurRate}"></div></div>
   <div class="row"><div><label>Režie výrobní (%)</label><input id="rs_overheadProd" type="number" step="any" value="${cur.overheadProdPct!=null?cur.overheadProdPct:cur.overheadPct}"></div><div><label>Režie správní (%)</label><input id="rs_overheadAdmin" type="number" step="any" value="${cur.overheadAdminPct!=null?cur.overheadAdminPct:0}"></div><div><label>Výchozí marže (%)</label><input id="rs_margin" type="number" step="any" value="${cur.defaultMarginPct}"></div><div><label>Minimální marže (%)</label><input id="rs_minmargin" type="number" step="any" value="${cur.minMarginPct}"></div></div>
   <div class="row"><div><label>Alternativní cenový scénář – marže (%)</label><input id="rs_scenario" type="number" step="any" value="${cur.scenarioPct}"></div><div><label>Energie (Kč/h stroje)</label><input id="rs_energy" type="number" step="any" value="${cur.energyRate||0}"></div><div><label>Kontrola kvality (Kč/h)</label><input id="rs_qc" type="number" step="any" value="${cur.qcRate||0}"></div><div><label>Sanitace (Kč/h)</label><input id="rs_sanitation" type="number" step="any" value="${cur.sanitationRate||0}"></div></div>
-  <div class="row"><div><label>Skladování (Kč/paleta a den)</label><input id="rs_storage" type="number" step="any" value="${cur.storageRate||0}"></div><div><label>Manipulace (Kč/paleta)</label><input id="rs_handling" type="number" step="any" value="${cur.handlingRate||0}"></div><div><label>Likvidace odpadu (Kč/kg)</label><input id="rs_waste" type="number" step="any" value="${cur.wasteRate||0}"></div></div>
+  <div class="row"><div><label>Skladování (Kč/paleta a den)</label><input id="rs_storage" type="number" step="any" value="${cur.storageRate||0}"></div><div><label>Manipulace (Kč/paleta)</label><input id="rs_handling" type="number" step="any" value="${cur.handlingRate||0}"></div><div><label>Likvidace odpadu (Kč/kg)</label><input id="rs_waste" type="number" step="any" value="${cur.wasteRate||0}"></div><div><label>Režie na materiál – GZ (% z materiálu)</label><input id="rs_gz" type="number" step="any" value="${cur.gzPct||0}"></div></div>
   <p style="color:var(--mut)">Režie se do sady ukládá rozdělená na výrobní a správní část; společná režie je jejich <b>součet</b>. Rozšířené sazby (energie, kontrola kvality, sanitace, skladování, manipulace, likvidace odpadu) a členěné sazby používá jádro od etapy F2 (v56) – jen u nově založených kalkulací a jejich kopií; výsledky historických a schválených kalkulací se tím nemění.</p>
   <h4>Sazba pracovníka podle pozic (nepovinné – prázdné pole = obecná sazba pracovníka)</h4>
   <div class="row">${segPosHtml}</div>
@@ -17827,7 +17903,7 @@ function rateSaveNew(e){
   const rec={id:uid(),name:g('rs_name'),validFrom:document.getElementById('rs_from').value||today(),approved:false,historical:false,
     workerRate:n('rs_worker'),machineRate:n('rs_machine'),deviceRate:n('rs_device'),deviceRateAlt:n('rs_deviceAlt'),effMinutes:n('rs_eff'),
     palletPrice:n('rs_pallet'),palletizingPrice:n('rs_palletizing'),overheadPct:ohProd+ohAdmin,overheadProdPct:ohProd,overheadAdminPct:ohAdmin,defaultMarginPct:n('rs_margin'),minMarginPct:n('rs_minmargin'),scenarioPct:n('rs_scenario'),eurRate:n('rs_eur'),
-    energyRate:n('rs_energy'),qcRate:n('rs_qc'),sanitationRate:n('rs_sanitation'),storageRate:n('rs_storage'),handlingRate:n('rs_handling'),wasteRate:n('rs_waste'),
+    energyRate:n('rs_energy'),qcRate:n('rs_qc'),sanitationRate:n('rs_sanitation'),storageRate:n('rs_storage'),handlingRate:n('rs_handling'),wasteRate:n('rs_waste'),gzPct:n('rs_gz'),
     workerRateByPosition:rateSegCollect(posPairs),machineRateByMachine:rateSegCollect(macPairs),
     createdAt:new Date().toISOString(),createdBy:currentUserEmail()};
   S().rates.push(rec);
@@ -18045,6 +18121,9 @@ function calcBlank(prefill){
     overheadProdPct:rs?(rs.overheadProdPct!=null?+rs.overheadProdPct||0:+rs.overheadPct||0):0,
     overheadAdminPct:rs?(rs.overheadAdminPct!=null?+rs.overheadAdminPct||0:0):0,
     scrapPct:0,energyMode:'stroj',energyFlat:0,storageDays:0,handlingBasis:'paleta',adminFlat:0,
+    /* v65.21 (opravy jádra): nová volitelná pole – výchozí hodnoty bez vlivu na výpočet;
+       GZ se při založení přebírá ze sady sazeb (stejně jako ostatní snapshotové hodnoty). */
+    gzPct:rs?+rs.gzPct||0:0,farmaMode:false,minOrderValue:0,dispoPct:0,skontoPct:0,
     operations:[],materials:[],services:[],packaging:{pcsPerCarton:0,cartonsPerPallet:0,cartonPrice:0,stretchPrice:0,unitWeightKg:0,cartonWeightKg:0},
     variants:[],validDays:30,quoteDate:today(),deliveryTerms:'',paymentTerms:'Splatnost faktury 14 dní.',approvals:[],jobId:''};
   if(prefill)Object.assign(c,prefill);
@@ -18071,9 +18150,13 @@ function ceOpRow(o,i){
   <div><label>Počet strojů</label><input id="ce_op_m_${i}" type="number" step="any" value="${o.machines||0}"></div>
   <div><label>Počet přístrojů</label><input id="ce_op_d_${i}" type="number" step="any" value="${o.devices||0}"></div>
   <div><label>Přístroj alt. sazba</label><select id="ce_op_dalt_${i}"><option value="0" ${!o.deviceAlt?'selected':''}>základní</option><option value="1" ${o.deviceAlt?'selected':''}>alternativní</option></select></div>
-  <div><label>Výkon (hodnota)</label><input id="ce_op_perf_${i}" type="number" step="any" value="${o.perfValue||0}"></div>
+  <div><label>Výkon (hodnota) – za efektivní čas</label><input id="ce_op_perf_${i}" type="number" step="any" value="${o.perfValue||0}"></div>
   <div><label>Výkon za</label><select id="ce_op_pu_${i}"><option value="min" ${o.perfUnit!=='hod'?'selected':''}>minutu</option><option value="hod" ${o.perfUnit==='hod'?'selected':''}>hodinu</option></select></div>
   <div><label>Prostoje %</label><input id="ce_op_down_${i}" type="number" step="any" value="${o.downtimePct||0}"></div></div>
+  ${(()=>{const em=calcWork&&calcWork.rates?+calcWork.rates.effMinutes||0:0;const pv=+o.perfValue||0;
+    if(!(em>0)||em===60||!(pv>0))return '';
+    if(o.perfUnit==='hod')return '<p style="color:#b8860b;margin:2px 0 6px">⚠️ Efektivní čas sazeb je '+fmt(em)+' min/h a výkon se zadává za efektivní hodinu: zadaných '+fmt(pv)+' ks/hod jádro počítá jako '+fmt(cr2(pv*em/60))+' ks za skutečnou hodinu. Pokud je '+fmt(pv)+' výkon za skutečnou hodinu (jako v Excelu), zadejte '+fmt(cr2(pv*60/em))+' ks/hod – nebo v sazbách nastavte efektivní čas 60 min/h.</p>';
+    return '<p style="color:#b8860b;margin:2px 0 6px">⚠️ Efektivní čas sazeb je '+fmt(em)+' min/h a výkon se zadává za efektivní minutu: zadaných '+fmt(pv)+' ks/min jádro počítá jako '+fmt(cr2(pv*em))+' ks za efektivní hodinu.</p>';})()}
   <div class="row"><div><label>Příprava (min)</label><input id="ce_op_prep_${i}" type="number" step="any" value="${o.prepMin||0}"></div>
   <div><label>Seřízení (min)</label><input id="ce_op_setup_${i}" type="number" step="any" value="${o.setupMin||0}"></div>
   <div><label>Přestavba (min)</label><input id="ce_op_chg_${i}" type="number" step="any" value="${o.changeoverMin||0}"></div>
@@ -18081,6 +18164,8 @@ function ceOpRow(o,i){
   <div><label>Přípr. práce – pracovníci</label><input id="ce_op_aw_${i}" type="number" step="any" value="${o.auxWorkers||0}"></div>
   <div><label>Přípr. práce – stroje</label><input id="ce_op_am_${i}" type="number" step="any" value="${o.auxMachines||0}"></div>
   <div><label>Přípr. práce – přístroje</label><input id="ce_op_ad_${i}" type="number" step="any" value="${o.auxDevices||0}"></div>
+  <div><label>Vedlejší čas – personál celkem (min)</label><input id="ce_op_apm_${i}" type="number" step="any" value="${o.auxPersMin==null?'':o.auxPersMin}" placeholder="prázdné = součet výše"></div>
+  <div><label>Vedlejší čas – stroje celkem (min)</label><input id="ce_op_amm_${i}" type="number" step="any" value="${o.auxMachMin==null?'':o.auxMachMin}" placeholder="prázdné = součet výše"></div>
   <div><label>Souběžná s předchozí</label><select id="ce_op_par_${i}"><option value="0" ${!o.parallel?'selected':''}>Ne</option><option value="1" ${o.parallel?'selected':''}>Ano (paralelní)</option></select></div>
   <div><label>Započítat</label><select id="ce_op_en_${i}"><option value="1" ${o.enabled!==false?'selected':''}>Ano</option><option value="0" ${o.enabled===false?'selected':''}>Ne (vypnuto)</option></select></div></div>${calcWork&&(+calcWork.coreV||0)>=2?`
   <div class="row"><div><label>Kontrola kvality (min)</label><input id="ce_op_qc_${i}" type="number" step="any" value="${o.qcMin||0}"></div>
@@ -18113,6 +18198,7 @@ function ceMatRow(m,i){
   <div><label>Jednotka</label><input id="ce_mt_unit_${i}" value="${esc(m.unit||'ks')}"></div>
   <div><label>Spotřeba na 1 ks</label><input id="ce_mt_per_${i}" type="number" step="any" value="${m.perUnit||0}"></div>
   <div><label>Ztráta %</label><input id="ce_mt_loss_${i}" type="number" step="any" value="${m.lossPct||0}"></div>
+  <div><label>Seřizovací odpad (jedn./zakázku)</label><input id="ce_mt_setupw_${i}" type="number" step="any" value="${m.setupWaste||0}"></div>
   <div><label>Nákupní cena (Kč/jedn.)</label><input id="ce_mt_price_${i}" type="number" step="any" value="${m.purchasePrice||0}"></div>
   <div><label>Min. objednací množství</label><input id="ce_mt_moq_${i}" type="number" step="any" value="${m.minOrderQty||0}"></div>
   <div><label>Termín dodání (text)</label><input id="ce_mt_lead_${i}" value="${esc(m.leadTime||'')}"></div></div></div>`;
@@ -18143,6 +18229,9 @@ function calcCollect(){
       c.storageDays=n('ce_stDays');c.handlingBasis=v('ce_hBasis');c.adminFlat=n('ce_adminFlat');
     }
     c.marginPct=n('ce_margin');c.priceMode=v('ce_mode');
+    if(document.getElementById('ce_gz')){ /* v65.21 (opravy jádra): nová volitelná pole ceny */
+      c.gzPct=n('ce_gz');c.minOrderValue=n('ce_minorder');c.dispoPct=n('ce_dispo');c.skontoPct=n('ce_skonto');c.farmaMode=v('ce_farma')==='1';
+    }
     if(document.getElementById('ce_type'))c.type=v('ce_type');
     if(document.getElementById('ce_dp_w')){
       c.doypack={bagType:g('ce_dp_type'),widthMm:n('ce_dp_w'),heightMm:n('ce_dp_h'),bottomFoldMm:n('ce_dp_fold'),filmThicknessUm:n('ce_dp_thick'),laminate:g('ce_dp_lam'),
@@ -18159,6 +18248,8 @@ function calcCollect(){
       ops.push({name:g('ce_op_name_'+i),workplace:g('ce_op_wp_'+i),machine:g('ce_op_mc_'+i),workers:n('ce_op_w_'+i),machines:n('ce_op_m_'+i),devices:n('ce_op_d_'+i),deviceAlt:v('ce_op_dalt_'+i)==='1',
         perfValue:n('ce_op_perf_'+i),perfUnit:v('ce_op_pu_'+i),downtimePct:n('ce_op_down_'+i),prepMin:n('ce_op_prep_'+i),setupMin:n('ce_op_setup_'+i),changeoverMin:n('ce_op_chg_'+i),cleanMin:n('ce_op_clean_'+i),
         auxWorkers:n('ce_op_aw_'+i),auxMachines:n('ce_op_am_'+i),auxDevices:n('ce_op_ad_'+i),parallel:v('ce_op_par_'+i)==='1',enabled:v('ce_op_en_'+i)==='1',
+        auxPersMin:document.getElementById('ce_op_apm_'+i)?(document.getElementById('ce_op_apm_'+i).value.trim()===''?null:(+document.getElementById('ce_op_apm_'+i).value||0)):(o.auxPersMin!=null?o.auxPersMin:null),
+        auxMachMin:document.getElementById('ce_op_amm_'+i)?(document.getElementById('ce_op_amm_'+i).value.trim()===''?null:(+document.getElementById('ce_op_amm_'+i).value||0)):(o.auxMachMin!=null?o.auxMachMin:null),
         qcMin:document.getElementById('ce_op_qc_'+i)?n('ce_op_qc_'+i):(+o.qcMin||0),
         sanMin:document.getElementById('ce_op_san_'+i)?n('ce_op_san_'+i):(+o.sanMin||0),
         scrapPct:document.getElementById('ce_op_scrap_'+i)?(document.getElementById('ce_op_scrap_'+i).value.trim()===''?null:(+document.getElementById('ce_op_scrap_'+i).value||0)):(o.scrapPct!=null?o.scrapPct:null)});});
@@ -18166,7 +18257,7 @@ function calcCollect(){
     const mats=[];
     (c.materials||[]).forEach((m,i)=>{if(!document.getElementById('ce_mt_name_'+i))return;
       mats.push({materialId:v('ce_mt_mid_'+i),name:g('ce_mt_name_'+i),sku:g('ce_mt_sku_'+i),category:v('ce_mt_cat_'+i),owner:v('ce_mt_owner_'+i),supplier:g('ce_mt_sup_'+i),unit:g('ce_mt_unit_'+i)||'ks',
-        perUnit:n('ce_mt_per_'+i),lossPct:n('ce_mt_loss_'+i),purchasePrice:n('ce_mt_price_'+i),minOrderQty:n('ce_mt_moq_'+i),leadTime:g('ce_mt_lead_'+i),doypackFilm:!!m.doypackFilm,caseSalePrice:+m.caseSalePrice||0});});
+        perUnit:n('ce_mt_per_'+i),lossPct:n('ce_mt_loss_'+i),purchasePrice:n('ce_mt_price_'+i),minOrderQty:n('ce_mt_moq_'+i),leadTime:g('ce_mt_lead_'+i),setupWaste:document.getElementById('ce_mt_setupw_'+i)?n('ce_mt_setupw_'+i):(+m.setupWaste||0),doypackFilm:!!m.doypackFilm,caseSalePrice:+m.caseSalePrice||0});});
     c.materials=mats;
     const svcs=[];
     (c.services||[]).forEach((sv,i)=>{if(!document.getElementById('ce_sv_name_'+i))return;
@@ -18177,12 +18268,12 @@ function calcCollect(){
   }
 }
 function calcAddOp(libName){
-  calcCollect();calcWork.operations.push({name:libName||'',workplace:'',machine:'',workers:1,machines:0,devices:0,deviceAlt:false,perfValue:0,perfUnit:'min',downtimePct:0,prepMin:0,setupMin:0,changeoverMin:0,cleanMin:0,auxWorkers:0,auxMachines:0,auxDevices:0,parallel:false,enabled:true,qcMin:0,sanMin:0,scrapPct:null});render();
+  calcCollect();calcWork.operations.push({name:libName||'',workplace:'',machine:'',workers:1,machines:0,devices:0,deviceAlt:false,perfValue:0,perfUnit:'min',downtimePct:0,prepMin:0,setupMin:0,changeoverMin:0,cleanMin:0,auxWorkers:0,auxMachines:0,auxDevices:0,auxPersMin:null,auxMachMin:null,parallel:false,enabled:true,qcMin:0,sanMin:0,scrapPct:null});render();
 }
 function calcDelOp(i){calcCollect();calcWork.operations.splice(i,1);render();}
 function calcDupOp(i){calcCollect();const cp=JSON.parse(JSON.stringify(calcWork.operations[i]));calcWork.operations.splice(i+1,0,cp);render();}
 function calcMoveOp(i,d){calcCollect();const j=i+d;if(j<0||j>=calcWork.operations.length)return;const tmp=calcWork.operations[i];calcWork.operations[i]=calcWork.operations[j];calcWork.operations[j]=tmp;render();}
-function calcAddMat(){calcCollect();calcWork.materials.push({materialId:'',name:'',sku:'',category:'Ostatní materiál',owner:'mpack',supplier:'',unit:'ks',perUnit:0,lossPct:0,purchasePrice:0,minOrderQty:0,leadTime:''});render();}
+function calcAddMat(){calcCollect();calcWork.materials.push({materialId:'',name:'',sku:'',category:'Ostatní materiál',owner:'mpack',supplier:'',unit:'ks',perUnit:0,lossPct:0,setupWaste:0,purchasePrice:0,minOrderQty:0,leadTime:''});render();}
 function calcDelMat(i){calcCollect();calcWork.materials.splice(i,1);render();}
 function calcMatPick(i){
   calcCollect();const m=calcWork.materials[i];if(!m)return;
@@ -18222,9 +18313,11 @@ function calcResultsHtml(c,res){
   <h4>Struktura nákladů</h4>
   ${svgBarsH((()=>{const bars=[{label:'Pracovníci',value:res.workerCost,color:'#a81067'},{label:'Stroje',value:res.machineCost,color:'#67707f'},{label:'Přístroje',value:res.deviceCost,color:'#9a4a7d'},{label:'Materiál (M-Pack)',value:res.matsCost,color:'#4a6b8a'},{label:'Balení (kartony/palety)',value:res.packCost,color:'#7d9a4a'},{label:'Služby a doprava',value:res.svcCost,color:'#8a4a6b'}];
     if(res.coreV>=2){bars.push({label:'Energie',value:res.energyCost,color:'#b8860b'},{label:'Kontrola kvality',value:res.qcCost,color:'#2e7d6b'},{label:'Sanitace',value:res.sanCost,color:'#3a7ca5'},{label:'Skladování',value:res.storageCost,color:'#6b5b95'},{label:'Manipulace',value:res.handlingCost,color:'#95556b'},{label:'Likvidace odpadu',value:res.wasteCost,color:'#7a6a53'});}
+    if(res.gzCost>0)bars.push({label:'Režie na materiál (GZ)',value:res.gzCost,color:'#8a6d3b'});
     bars.push({label:'Režie',value:res.overhead,color:'#c0a062'});
     if(res.coreV>=2)bars.push({label:'Administrativa (paušál)',value:res.adminCost,color:'#555f6e'});
     return bars;})(),'Kč')}
+  ${(res.dispoCost>0||res.skontoGross>0||res.minOrderApplied||res.farmaMode)?`<p style="color:var(--mut)">${res.farmaMode?'Farma mechanismus je zapnutý: výrobní náklady operací jsou v celkových nákladech dělené 1,35 a cena je odvozena přirážkou 35 % místo marže/přirážky. ':''}${res.dispoCost>0?'Dispoziční riziko '+fmt(res.dispoPct)+' % z celkových nákladů = '+fmt(res.dispoCost)+' Kč je přičteno k ceně. ':''}${res.skontoGross>0?'Cena je navýšena o skonto '+fmt(res.skontoPct)+' % ('+fmt(res.skontoGross)+' Kč), aby po jeho odečtení zákazníkem zůstala cílová cena. ':''}${res.minOrderApplied?'Spočtená cena byla pod minimální hodnotou zakázky '+fmt(res.minOrderValue)+' Kč – platí minimální hodnota.':''}</p>`:''}
   ${res.coreV>=2&&res.scrapCost>0?`<p style="color:var(--mut)">Zmetkovitost navyšuje náklady operací a materiálu o <b>${fmt(res.scrapCost)} Kč</b> – částka je již započtena v řádcích operací a materiálu výše (zde jen informativně, nepřičítá se znovu).</p>`:''}
   ${res.variants&&res.variants.length?`<h4>Množstevní varianty</h4>${table(['Množství','Náklady celkem','Náklad / ks','Cena celkem bez DPH','Cena / ks'],res.variants.map(v=>`<tr><td class="num">${fmt(v.qty)} ${esc(c.unit||'ks')}</td><td class="num">${fmt(v.totalCosts)} Kč</td><td class="num">${fmt(v.unitCost)} Kč</td><td class="num">${v.price!=null?fmt(v.price)+' Kč':'—'}</td><td class="num">${fmt(v.unitPrice)} Kč</td></tr>`).join(''))}`:''}
   ${showMargin?(()=>{const sens=calcSensitivity(c,res);return `<h4>Minimální cena, bod zvratu a citlivost (etapa F2 – jen interní)</h4>
@@ -18388,7 +18481,13 @@ function vSKalkEdit(el){
   <div><label>Způsob ceny</label><select id="ce_mode"><option value="marze" ${c.priceMode!=='prirazka'?'selected':''}>z marže (cena = náklady / (1 − marže))</option><option value="prirazka" ${c.priceMode==='prirazka'?'selected':''}>z přirážky (cena = náklady × (1 + přirážka))</option></select></div>
   <div><label>${c.priceMode==='prirazka'?'Přirážka':'Marže'} (%)</label><input id="ce_margin" type="number" step="any" value="${c.marginPct||0}"></div>
   <div><label>Množstevní varianty (oddělené čárkou)</label><input id="ce_variants" value="${esc((c.variants||[]).join(', '))}" placeholder="1000, 5000, 10000"></div></div>
-  <p style="color:var(--mut)">Snapshot sazeb: <b>${esc(c.rates?c.rates.rateSetName||'—':'—')}</b> (platnost od ${c.rates?esc(fmtDate(c.rates.validFrom||'')):'—'}${c.rates&&!c.rates.approved?', <span class="pill warn">neschváleno vedením</span>':''}). ${showRates&&c.rates?`Pracovník ${fmt(c.rates.workerRate)} Kč/h · stroj ${fmt(c.rates.machineRate)} Kč/h · přístroj ${fmt(c.rates.deviceRate)}/${fmt(c.rates.deviceRateAlt)} Kč/h · efektivní čas ${fmt(c.rates.effMinutes)} min/h · min. marže ${fmt(c.rates.minMarginPct)} % · kurz EUR ${fmt(c.rates.eurRate)} Kč.`:'Konkrétní sazby vidí jen uživatelé s právem „Sazby – zobrazit".'}</p>
+  <div class="row"><div><label>Režie na materiál – GZ (%)</label><input id="ce_gz" type="number" step="any" value="${c.gzPct!=null?c.gzPct:(c.rates?c.rates.gzPct||0:0)}"></div>
+  <div><label>Minimální hodnota zakázky (Kč)</label><input id="ce_minorder" type="number" step="any" value="${c.minOrderValue||0}"></div>
+  <div><label>Dispoziční riziko (% z nákladů)</label><input id="ce_dispo" type="number" step="any" value="${c.dispoPct||0}"></div>
+  <div><label>Skonto (%)</label><input id="ce_skonto" type="number" step="any" value="${c.skontoPct||0}"></div>
+  <div><label>Farma mechanismus (Pharma/Medizin)</label><select id="ce_farma"><option value="0" ${!c.farmaMode?'selected':''}>vypnuto</option><option value="1" ${c.farmaMode?'selected':''}>zapnuto (výrobní náklady / 1,35, přirážka 35 %)</option></select></div></div>
+  <p style="color:var(--mut)">Volitelné položky oprav jádra (v65.21, dle ověření proti excelové metodice): <b>GZ</b> je režijní přirážka počítaná jen z nákladů na materiál – vstupuje do přímých nákladů před režií a v rozpisu má vlastní řádek; 0 = bez vlivu. <b>Dispoziční riziko</b> se přičítá k ceně jako % z celkových nákladů. <b>Skonto</b> cenu navyšuje tak, aby po jeho odečtení zákazníkem zůstala cílová cena. <b>Minimální hodnota zakázky</b> cenu pod stanovenou částku nepustí. <b>Farma mechanismus</b> je přepínač pro segmenty Pharma/Medizin – výchozí vypnuto.</p>
+  <p style="color:var(--mut)">Snapshot sazeb: <b>${esc(c.rates?c.rates.rateSetName||'—':'—')}</b> (platnost od ${c.rates?esc(fmtDate(c.rates.validFrom||'')):'—'}${c.rates&&!c.rates.approved?', <span class="pill warn">neschváleno vedením</span>':''}). ${showRates&&c.rates?`Pracovník ${fmt(c.rates.workerRate)} Kč/h · stroj ${fmt(c.rates.machineRate)} Kč/h · přístroj ${fmt(c.rates.deviceRate)}/${fmt(c.rates.deviceRateAlt)} Kč/h · efektivní čas ${fmt(c.rates.effMinutes)} min/h · GZ na materiál ${fmt(c.rates.gzPct||0)} % · min. marže ${fmt(c.rates.minMarginPct)} % · kurz EUR ${fmt(c.rates.eurRate)} Kč.`:'Konkrétní sazby vidí jen uživatelé s právem „Sazby – zobrazit".'}</p>
   <div class="row"><button type="button" class="btn sec" onclick="calcRecalc()">🔄 Přepočítat</button>
   <button type="button" class="btn" onclick="calcSave()">💾 Uložit kalkulaci</button>
   ${stored?`<button type="button" class="btn sec" onclick="calcSetStatus('${c.id}',document.getElementById('ce_status').value)">Nastavit stav z hlavičky</button>
@@ -18927,9 +19026,11 @@ function calcAiComponents(res){
   const line=(key,label,value,note)=>({key:key,label:label,value:cr2(+value||0),share:tot>0?cr2((+value||0)/tot*100):0,note:note||''});
   const rows=[
     line('material','Materiál (M-Pack)',res.matsCost),
+    line('gz','Režie na materiál (GZ)',res.gzCost),
     line('prace','Práce (pracovníci)',res.workerCost),
     line('stroje','Strojní čas',res.machineCost),
     line('pristroje','Přístroje',res.deviceCost),
+    line('farma','Farma – úprava výrobních nákladů (dělení 1,35)',res.farmaAdj),
     line('baleni','Balení a paletizace',res.packCost),
     line('sluzby','Služby a doprava',res.svcCost),
     line('energie','Energie',res.energyCost),
