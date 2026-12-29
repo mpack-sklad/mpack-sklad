@@ -1085,6 +1085,46 @@ main td[style*="min-width"]{min-width:0!important}
 .hbiEst{background:#fff7e6;border:1px solid #f0d9a8;border-radius:10px;padding:8px 12px;margin:6px 0}
 @media (max-width:700px){.hbiMap{grid-template-columns:repeat(4,1fr)}}
 </style>
+<style id="v66style">
+/* v66 AI CONTROL TOWER: Palantir Dark (výchozí) + Linear Light – jen pohledy Control Tower (.ctWrap), zbytek aplikace beze změny.
+   Tokeny dle design systému 08b: dark bg #0B0F16, panely #171E2A, hrany #2A3444, text #F1F5F9/#A0AEC0, akcent magenta #C21875. */
+.ctWrap{background:#0B0F16;color:#F1F5F9;border-radius:16px;padding:18px;font-variant-numeric:tabular-nums}
+.ctWrap h2{color:#F1F5F9;border-bottom:1px solid #2A3444}
+.ctWrap h3{color:#F1F5F9}
+.ctHead{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.ctHead p{color:#A0AEC0;margin:4px 0}
+.ctBtn{background:#202938;color:#F1F5F9;border:1px solid #2A3444;border-radius:10px;padding:9px 13px;cursor:pointer;min-height:44px}
+.ctGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin:12px 0}
+.ctKpi{background:#171E2A;border:1px solid #2A3444;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:4px}
+.ctKpi span{color:#A0AEC0;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.ctKpi b{font-size:30px;font-weight:800;color:#F1F5F9}
+.ctKpi small{color:#A0AEC0}
+.ctPanel{background:#171E2A;border:1px solid #2A3444;border-radius:12px;padding:16px;margin:12px 0}
+.ctRow{display:flex;justify-content:space-between;gap:14px;padding:8px 0;border-bottom:1px solid #2A3444}
+.ctRow:last-child{border-bottom:none}
+.ctFind{display:flex;justify-content:space-between;gap:14px;background:#202938;border:1px solid #2A3444;border-radius:10px;padding:12px;margin:8px 0;align-items:flex-start}
+.ctFind small,.ctRow small{color:#A0AEC0}
+.ctMut{color:#A0AEC0}
+.ctMgrGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.ctMgrGrid .ctPanel{margin:0}
+.ctWrap select,.ctWrap input{background:#111722;color:#F1F5F9;border:1px solid #2A3444;border-radius:10px;padding:9px;min-height:44px}
+.ctTable{width:100%;border-collapse:collapse}
+.ctTable th,.ctTable td{border:1px solid #2A3444;padding:8px;text-align:center;color:#F1F5F9;background:#171E2A}
+.ctWall{font-size:19px}
+.ctWall .ctKpi b{font-size:44px}
+.ctWrap.ctLight{background:#F4F6F9;color:#172033}
+.ctWrap.ctLight h2,.ctWrap.ctLight h3{color:#172033;border-color:#DCE2EA}
+.ctWrap.ctLight .ctHead p,.ctWrap.ctLight .ctMut,.ctWrap.ctLight .ctKpi span,.ctWrap.ctLight .ctKpi small,.ctWrap.ctLight .ctFind small,.ctWrap.ctLight .ctRow small{color:#64748B}
+.ctWrap.ctLight .ctKpi,.ctWrap.ctLight .ctPanel{background:#FFFFFF;border-color:#DCE2EA}
+.ctWrap.ctLight .ctKpi b{color:#172033}
+.ctWrap.ctLight .ctFind{background:#E9EDF3;border-color:#DCE2EA}
+.ctWrap.ctLight .ctRow{border-color:#DCE2EA}
+.ctWrap.ctLight .ctBtn{background:#FFFFFF;color:#172033;border-color:#DCE2EA}
+.ctWrap.ctLight select,.ctWrap.ctLight input{background:#FFFFFF;color:#172033;border-color:#DCE2EA}
+.ctWrap.ctLight .ctTable th,.ctWrap.ctLight .ctTable td{background:#FFFFFF;color:#172033;border-color:#DCE2EA}
+@media (max-width:700px){.ctFind{flex-direction:column}.ctRow{flex-direction:column;gap:4px}.ctGrid{grid-template-columns:1fr 1fr}.ctWrap{padding:12px}}
+@media (prefers-reduced-motion: reduce){.ctWrap *{transition:none!important;animation:none!important}}
+</style>
 <style id="v656style">
 /* ===== v65.6: pevná navigační lišta „← Zpět / ⌂ Rozcestník" =====
    Lišta je poslední řádek hlavičky aplikace: na mobilu je hlavička position:sticky
@@ -1300,7 +1340,7 @@ const WORKLOG_TYPES=['výroba','přestavba','sanitace','prostoj','školení','ma
 const DEVICE_TYPES={stroj:'Stroj',pristroj:'Přístroj',meridlo:'Měřidlo'}; /* v27: jeden registr zařízení (stroje + přístroje + měřidla z QMS) */
 const DEVICE_STATUSES=['Volný','Ve výrobě','Přestavba','Sanitace','Porucha','Servis','Odstávka','Mimo provoz']; /* v27: stavy zařízení */
 const MODULE_FLAGS_DEFAULT={sklad:true,kalkulant:false,vyroba:false,office:false,kalendar:false,testovani:true,skoleni:true,connect:true}; /* v62: + connect – CONNECT 360° je komunikační vrstva všech schválených uživatelů (jako testovani/skoleni se v Nastavení modulů nevypíná) */ /* v22: zapnutí modulů rozcestníku – rozhodnutím ředitele (15. 12. 2026) je prioritou dodělat SKLAD, ostatní moduly jsou zatím vypnuté a nepoužívají se. Data vypnutých modulů se NEMAZÍ. Znovu zapnout jde v Nastavení skladu (karta Moduly aplikace) nebo úpravou DB.settings.modules. v46: + testovani – TEST CENTER je evidence testování viditelná všem schváleným uživatelům (jen čtení bez práva „Testování"), proto je trvale zapnuté a v Nastavení modulů se nevypíná. v52: + skoleni – ŠKOLÍCÍ CENTRUM je osobní vrstva zaměstnanců (každý vidí jen svá školení), proto je trvale zapnuté stejně jako TEST CENTER a v Nastavení modulů se nevypíná. */
-const MODULE_KEY_BY_ID={sklad:'sklad',obchod:'kalkulant',vyroba:'vyroba',office:'office',kalendar:'kalendar',akvizice:'akvizice',testovani:'testovani',skoleni:'skoleni',connect:'connect'}; /* id modulu v aplikaci → klíč v settings.modules; v37: + akvizice; v46: + testovani; v52: + skoleni; v62: + connect */
+const MODULE_KEY_BY_ID={sklad:'sklad',obchod:'kalkulant',vyroba:'vyroba',office:'office',kalendar:'kalendar',akvizice:'akvizice',testovani:'testovani',skoleni:'skoleni',connect:'connect',tower:'tower'}; /* id modulu v aplikaci → klíč v settings.modules; v37: + akvizice; v46: + testovani; v52: + skoleni; v62: + connect; v66: + tower */
 function moduleOn(id){const key=MODULE_KEY_BY_ID[id]||id;if(key==='sklad')return true; /* sklad je hlavní modul – vždy zapnutý */
   const m=(typeof DB!=='undefined'&&DB.settings&&DB.settings.modules);if(m&&typeof m[key]==='boolean')return m[key];return !!MODULE_FLAGS_DEFAULT[key];}
 function moduleAvailable(id){ /* dostupnost modulu pro render() – hlídá i hlubokou navigaci mimo rozcestník */
@@ -1313,6 +1353,7 @@ function moduleAvailable(id){ /* dostupnost modulu pro render() – hlídá i hl
   if(id==='connect')return moduleOn('connect'); /* v62: CONNECT 360° – komunikační modul všech schválených uživatelů; soukromí hlídají až jádra Connectu (konverzaci vidí jen její členové, Control Center jen ředitel / právo connectSprava) */
   if(id==='mojeprace')return true; /* v48: MOJE PRÁCE – osobní centrum zaměstnance, dostupné každému schválenému uživateli (render() neschválené dovnitř nepustí); bez vazby na zaměstnance ukáže jen výzvu k propojení účtu */
   if(id==='akvizice')return moduleUserOn('akvizice'); /* v37: Akvizice – samostatný modul, zatím jen pro ředitele */
+  if(id==='tower')return moduleUserOn('tower'); /* v66: AI Control Tower – jen pro ředitele */
   if(id==='terminal')return termCanUse(); /* v32: terminál má vlastní oprávnění, ne příznak modulu */
   if(id==='tv')return tvCanUse(); /* v36: živé nástěnky (TV režim) – vlastní oprávnění jako terminál */
   return false;}
@@ -1342,6 +1383,7 @@ function fixSettings(s){s=s||(typeof DB!=='undefined'&&DB.settings);if(!s)return
   if(typeof s.moduleDirectorOnly.vyroba!=='boolean')s.moduleDirectorOnly.vyroba=true; /* Výroba se od 24. 12. 2026 připravuje jen pro ředitele */
   if(typeof s.modules.akvizice!=='boolean')s.modules.akvizice=false; /* v37: modul Akvizice – samostatný adresář firem, pro všechny zatím vypnutý */
   if(typeof s.moduleDirectorOnly.akvizice!=='boolean')s.moduleDirectorOnly.akvizice=true; /* v37: Akvizice je od 25. 12. 2026 zapnutá jen pro ředitele (stejný model jako Výroba v27) */
+  if(typeof s.modules.tower!=='boolean')s.modules.tower=false; if(typeof s.moduleDirectorOnly.tower!=='boolean')s.moduleDirectorOnly.tower=true; /* v66: AI Control Tower – modul jen pro ředitele (stejný model) */
   if(!s.officeOpenedV42){s.officeOpenedV42=true;s.modules.office=true;} /* v42: ředitel 25. 12. 2026 výslovně nařídil modul OFFICE otevřít – jednorázová migrace ho zapne i na stávajících uložených (cloudových) datech. Příznak officeOpenedV42 ve stavu zajistí, že pozdější rozhodnutí ředitele (vypnutí v Nastavení modulů) už migrace nikdy nepřepíše. */
   if(!Array.isArray(s.qcChecklist)||!s.qcChecklist.length)s.qcChecklist=QC_CHECKLIST_DEFAULT.slice();
   if(!Array.isArray(s.qcFinalChecklist)||!s.qcFinalChecklist.length)s.qcFinalChecklist=QC_FINAL_CHECKLIST_DEFAULT.slice(); /* v30: sada výstupní kontroly */ /* v27: předvýrobní checklist uvolnění linky (QMS) – upravitelný v Nastavení výroby */
@@ -1390,7 +1432,7 @@ function fixSettings(s){s=s||(typeof DB!=='undefined'&&DB.settings);if(!s)return
   if(!s.posCatalogV6521){s.posCatalogV6521=true; /* v65.21 (ETAPA A katalogu pozic): jednorázová DOPLŇUJÍCÍ migrace – posBuildCatalog postaví katalog z číselníku empPositions a 17 popisů pozic ze ZIPu ředitele (16 stávajících + 7 nových + 7 odlišných variant = 30; 3 shody sloučeny do existujících pozic vč. jejich popisů) a empPositions přepíše na názvy katalogu. Karty zaměstnanců ani jiná data se nemění – vazba zaměstnance na pozici (positionId) vzniká až při prvním uložení karty v empSave, do té doby se pozice čte z textového snímku přes posEmpPositionId. */ if(typeof posBuildCatalog==='function')posBuildCatalog(s);}
 }
 function emptyDB(){return {settings:Object.assign({},SUPPLIER_DEFAULTS,{tolerance:5,worker:'',modules:{sklad:true,kalkulant:false,vyroba:false,office:false,kalendar:false,testovani:true,skoleni:true,connect:true}}),
- materials:[],suppliers:[],positions:[],centers:[],products:[],boms:[],orders:[],jobs:[],lots:[],receipts:[],issues:[],consumptions:[],reservations:[],dispatches:[],customers:[],audit:[],auditArchive:[],documents:[],sales:null,connect:null,seedImport:null,seedWarehouses:null,warehouses:[],rackPositions:[],rackStock:[],rackMoves:[],seedPositions:null,transfers:[],workplaces:[],machines:[],prodRecords:[],prodOrders:[],nonconformities:[],sections:[],employees:[],empPositionHistory:[],workLogs:[],termCalls:[],attendance:[],shiftPatterns:[],shiftPlan:[],leaveRequests:[],attClosings:[],jobClosings:[],attFixRequests:[],rolloutIssues:[],inventories:[],qmsSamples:[],complaints:[],qmsAudits:[],qmsDocs:[],sanPlan:[],sanLogs:[],swabs:[],dddLog:[],chemicals:[],prospects:[],prospectBatches:[],competitors:[],fairs:[],hunterTrips:[],hunterCosts:[],hunterSourceChecks:[],testScenarios:[],testRuns:[],testResults:[],testDefects:[],trainings:[],trainingRecords:[],seq:{order:0,job:0,receipt:0,issue:0,dispatch:0,transfer:0,inv:0,prodOrder:0,nc:0,sample:0,complaint:0,qmsAudit:0,prospectBatch:0,testRun:0,testDefect:0,hunterTrip:0,hunterCost:0,hunterSourceCheck:0}};}
+ materials:[],suppliers:[],positions:[],centers:[],products:[],boms:[],orders:[],jobs:[],lots:[],receipts:[],issues:[],consumptions:[],reservations:[],dispatches:[],customers:[],audit:[],auditArchive:[],documents:[],sales:null,connect:null,seedImport:null,seedWarehouses:null,warehouses:[],rackPositions:[],rackStock:[],rackMoves:[],seedPositions:null,transfers:[],workplaces:[],machines:[],prodRecords:[],prodOrders:[],nonconformities:[],sections:[],employees:[],empPositionHistory:[],workLogs:[],termCalls:[],attendance:[],shiftPatterns:[],shiftPlan:[],leaveRequests:[],attClosings:[],jobClosings:[],attFixRequests:[],rolloutIssues:[],inventories:[],qmsSamples:[],complaints:[],qmsAudits:[],qmsDocs:[],sanPlan:[],sanLogs:[],swabs:[],dddLog:[],chemicals:[],prospects:[],prospectBatches:[],competitors:[],fairs:[],hunterTrips:[],hunterCosts:[],hunterSourceChecks:[],ctActions:[],ctSessions:[],testScenarios:[],testRuns:[],testResults:[],testDefects:[],trainings:[],trainingRecords:[],seq:{order:0,job:0,receipt:0,issue:0,dispatch:0,transfer:0,inv:0,prodOrder:0,nc:0,sample:0,complaint:0,qmsAudit:0,prospectBatch:0,testRun:0,testDefect:0,hunterTrip:0,hunterCost:0,hunterSourceCheck:0,ctAction:0,ctSession:0}};}
 function loadCache(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.settings){const db=Object.assign(emptyDB(),d);fixSettings(db.settings);return db;}}catch(e){logErr('Načtení lokální cache',e);}return emptyDB();}
 /* v65.2 (etapa E1, můstek proti růstu stavu – riziko P0-3): lokální kopie stavu v zařízení.
    Stav aplikace je jeden JSON (produkce 28. 12. 2026 ≈ 3,4 mil. znaků a roste hlavně
@@ -9245,11 +9287,12 @@ const MODULES=[
   {id:'office',icon:'🗂️',name:'M-PACK OFFICE',desc:'Centrum dokumentů firmy: prezentace, firemní profil, certifikáty, smlouvy a ceníky na jednom místě, s verzemi a schvalováním ředitele. Dokumenty schválené a označené „pro Huntera" používá Sales Hunter jako přílohy nabídek – OFFICE je jejich jediný zdroj.',active:true},
   {id:'testovani',icon:'🧪',name:'TEST CENTER',desc:'Evidence testování a připravenosti na ostrý provoz: katalog 38 scénářů (sklad, výroba a tvrdá brána, nestandardní situace), běhy testů, evidence vad a přehled připravenosti modulů počítaný pravidlem. Jsou to jen metadata o testování – do zásob, bilancí ani firemních statistik nikdy nevstupují.',active:true},
   {id:'skoleni',icon:'🎓',name:'ŠKOLÍCÍ CENTRUM',desc:'Katalog školení a návodů firmy: školení přiřazená podle pozice nebo úseku, seznámení zaměstnance s obsahem, znalostní testy a přehled vedoucího, kdo má splněno a komu končí platnost. Katalog plní lidé (vedoucí kvality s vedoucími úseků) – aplikace žádný obsah nevymýšlí.',active:true},
+  {id:'tower',icon:'🗼',name:'AI CONTROL TOWER 360°',desc:'Řídicí věž celé firmy: deterministická pravidla nad skutečnými daty aplikace – zdraví firmy, AI manažeři, rizika, rozhodnutí a opatření, digitální dvojče, simulace a nástěnka. Jen doporučuje; nic nemění a neodesílá. Jen pro ředitele.',active:true},
   {id:'connect',icon:'💬',name:'M-PACK CONNECT 360°',desc:'Firemní komunikace uvnitř aplikace: soukromé a skupinové zprávy, konverzace úseků a zakázek, adresář s dostupností, přivolání pomoci s reakcemi a eskalací, firemní nástěnka a Control Center požadavků. Upozornění fungují, jen když je aplikace otevřená – Connect nenahrazuje zákonné bezpečnostní ani nouzové systémy.',active:true}
 ];
 let currentModule='hub'; /* 'hub' = rozcestník modulů, 'sklad' = modul skladu */
 function showHub(){currentModule='hub';render();}
-function enterModule(id){const m=MODULES.find(x=>x.id===id);if(!m)return;if(!moduleUserOn(id)){moduleOffAlert();return;}if(!m.active){alert('Modul se zatím připravuje – nemá ještě vlastní obrazovky.');return;}if(id==='terminal'&&!termCanUse()){alert('Výrobní terminál smí používat jen schválený uživatel s právem „Výroba – zobrazit plán výroby“ nebo „Výdej“. Práva nastavuje ředitel v sekci Přístupy.');return;}if(id==='vyroba'&&!can('vyrobaZobrazit')){alert('Na modul Výroba nemáte oprávnění – chybí právo „Výroba – zobrazit plán výroby“. Práva nastavuje ředitel v sekci Přístupy.');return;}currentModule=id;render();}
+function enterModule(id){const m=MODULES.find(x=>x.id===id);if(!m)return;if(!moduleUserOn(id)){moduleOffAlert();return;}if(!m.active){alert('Modul se zatím připravuje – nemá ještě vlastní obrazovky.');return;}if(id==='terminal'&&!termCanUse()){alert('Výrobní terminál smí používat jen schválený uživatel s právem „Výroba – zobrazit plán výroby“ nebo „Výdej“. Práva nastavuje ředitel v sekci Přístupy.');return;}if(id==='tower'&&!isDirectorUser()){alert('AI Control Tower je jen pro ředitele.');return;}if(id==='vyroba'&&!can('vyrobaZobrazit')){alert('Na modul Výroba nemáte oprávnění – chybí právo „Výroba – zobrazit plán výroby“. Práva nastavuje ředitel v sekci Přístupy.');return;}currentModule=id;render();}
 /* Hlavička v duchu Raynetu: název aktuální sekce/modulu v horní liště. */
 function updateChrome(){
   const t=document.getElementById('hdrTitle'),s=document.getElementById('hdrSub');if(!t)return;
@@ -9263,6 +9306,7 @@ function updateChrome(){
   else if(currentModule==='skoleni'){t.innerHTML='ŠKOLÍCÍ <span>CENTRUM</span>';if(s)s.textContent='M-PACK 360° · PEOPLE 360° · školení, návody a testy znalostí';}
   else if(currentModule==='mojeprace'){t.innerHTML='MOJE <span>PRÁCE</span>';if(s)s.textContent='M-PACK 360° · PEOPLE 360° · osobní pracovní centrum zaměstnance';}
   else if(currentModule==='tv'){t.innerHTML='ŽIVÉ <span>NÁSTĚNKY</span>';if(s)s.textContent='M-PACK 360° · velké obrazovky';}
+  else if(currentModule==='tower'){t.innerHTML='AI CONTROL <span>TOWER 360°</span>';if(s)s.textContent='M-PACK 360° · AI CONTROL TOWER · řídicí věž firmy';}
   else if(currentModule==='sklad'){t.innerHTML='M-PACK <span>SKLAD</span>';if(s)s.textContent='WMS AI PREMIUM · modul SKLAD · cloud';}
   else{t.innerHTML='M-PACK <span>360°</span>';if(s)s.textContent='Firemní intranet · rozcestník modulů';}
 }
@@ -9509,6 +9553,11 @@ function render(){
   if(currentModule==='obchod'){
     if(scanB)scanB.style.display='none';if(aiB)aiB.style.display='none';
     renderSales(document.getElementById('app'));
+    return;
+  }
+  if(currentModule==='tower'){ /* v66: AI CONTROL TOWER – přehledová/doporučovací vrstva, jen ředitel */
+    if(scanB)scanB.style.display='none';if(aiB)aiB.style.display='none';
+    renderTower(document.getElementById('app'));
     return;
   }
   if(currentModule==='vyroba'){
@@ -29482,7 +29531,7 @@ connectPushTickStart();
    ani jejich renderery se nemění). Pohledy Connectu (CN_VIEWS) se vědomě
    NEPŘEPISUJÍ – jejich grafika je schválená samostatně (v62/v63, varianty A/B). */
 function ic(name){return '<svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-'+name+'"></use></svg>';}
-const MOD_ICONS={sklad:'box',obchod:'calculator',vyroba:'factory',terminal:'monitor',akvizice:'target',office:'folder',testovani:'flask',skoleni:'grad',connect:'chat'};
+const MOD_ICONS={sklad:'box',obchod:'calculator',vyroba:'factory',terminal:'monitor',akvizice:'target',office:'folder',testovani:'flask',skoleni:'grad',connect:'chat',tower:'compass'};
 const NAV_ICONS={
  prehled:'chart',materialy:'layers',sklady:'building',dodavatele:'truck',zakaznici:'users',pozice:'pin',regaly:'grid',prevody:'swap',strediska:'building',zasoby:'box',inventura:'clipboard',objednavky:'file',raynet:'briefcase',kusovniky:'ruler',zakazky:'target',prijem:'inbox-down',vydej:'inbox-up',spotreba:'flame',expedice:'truck',hotove:'check-circle',potvrzeni:'shield',ukoly:'list-checks',ai:'bot',nastaveni:'sliders',
  pprehled:'chart',preditel:'compass',pexec:'crown',pzakazky:'factory',pplan:'kanban',pgantt:'gantt',ptyden:'calendar',pkoje:'flame',pmapa:'map',pstroje:'wrench',pvyrobky:'flask',pzamestnanci:'users',pdochazka:'clock',padopce:'rocket',pcinnosti:'timer',pkalkulacka:'calculator',pkvalita:'shield',pdohled:'search',pnastaveni:'sliders',
@@ -29500,6 +29549,407 @@ navIconize(O_VIEWS);
 navIconize(TC_VIEWS,{tkatalog:'list'});
 navIconize(TR_VIEWS,{tprehled:'users'});
 /* CN_VIEWS se záměrně nepřepisuje – schválená grafika Connectu (v62/v63). */
+/* ============================================================
+   AI CONTROL TOWER 360° (v66) – přehledová a doporučovací vrstva
+   nad skutečnými daty aplikace (etapy A–K dle specifikace
+   ředitele z 27. 12. 2026). ZÁSADY: žádná falešná AI – jen
+   deterministická pravidla nad daty aplikace; každé zjištění má
+   důvod a zdroj; kde data nejsou, stojí „chybí data". Control
+   Tower NIKDY nemění sklad, ceny, kvalitu, mzdy ani práva,
+   neposílá nabídky a nemaže data – jen doporučuje; opatření
+   vznikají a schvalují se výhradně rukou ředitele a zapisují
+   se do auditu. Žádné externí LLM ani síťová volání v této vrstvě.
+   Design: vlastní blok v66style (Palantir Dark / Linear Light),
+   zbytek aplikace se nemění. Modul je jen pro ředitele.
+   ============================================================ */
+const CT_MANAGERS=[
+ ['ceo','AI CEO – ředitel','Vedení','execCenterData, zdraví firmy, fronta rozhodnutí'],
+ ['coo','AI COO – provozní ředitel','Provoz','výrobní zakázky, volání terminálů, průchod zakázek'],
+ ['cfo','AI CFO – finanční ředitel','Finance','kalkulace a obchodní případy modulu Obchod'],
+ ['sales','AI SALES DIRECTOR – obchodní ředitel','Obchod','obchodní případy a úkoly k případům'],
+ ['hunter','AI SALES HUNTER – akvizice','Obchod','adresář firem Sales Huntera (v37/v65)'],
+ ['customersuccess','AI CUSTOMER SUCCESS – péče o zákazníky','Obchod','zákazníci skladu a jejich zakázky'],
+ ['production','AI PRODUCTION MANAGER – výroba','Výroba','výrobní zakázky, stroje, kóje'],
+ ['planner','AI MASTER PLANNER – plánování','Výroba','termíny výrobních zakázek a plán operací'],
+ ['warehouse','AI WAREHOUSE MANAGER – sklad','Sklad a logistika','materiály, šarže, expirace, objednávky materiálu'],
+ ['procurement','AI PROCUREMENT – nákup','Sklad a logistika','objednávky materiálu a jejich termíny'],
+ ['quality','AI QUALITY DIRECTOR – kvalita','Kvalita','kontroly, neshody, reklamace, blokace, kalibrace'],
+ ['maintenance','AI MAINTENANCE MANAGER – údržba','Technologie','stroje mimo provoz, kalibrace měřidel'],
+ ['hr','AI HR MANAGER – personalistika','Lidé','docházka, směny, otevřené činnosti'],
+ ['cost','AI COST ENGINEER – kalkulant','Finance','kalkulace modulu Obchod (plánované marže)'],
+ ['logistics','AI LOGISTICS MANAGER – logistika','Sklad a logistika','expedice a dodací listy'],
+ ['assistant','AI EXECUTIVE ASSISTANT – sekretářka','Vedení','úkoly po termínu a otevřené činnosti'],
+ ['auditor','AI PROCESS AUDITOR – auditor','Kvalita','povinné kroky: zmeškané kontroly, blokace'],
+ ['dataguardian','AI DATA GUARDIAN – správce dat','Technologie','duplicity, neoceněné materiály, neúplné profily firem'],
+ ['strategy','AI STRATEGY DIRECTOR – strategie','Strategie','zdraví firmy, rizika a ROI opatření'],
+ ['sysadmin','AI SYSTEM ADMIN – technická správa','Technologie','integrace a kvalita dat aplikace']];
+const CT_VIEWS=[['prehled','Command Center'],['manazeri','AI Management'],['prikazy','AI Příkazy'],['boardroom','Boardroom'],['rizika','Risk Center'],['akce','Action & Decision'],['twin','Live Factory'],['simulace','Simulace'],['pamet','Paměť firmy'],['integrace','Integrace a správa'],['mobil','Mobilní přehled'],['wallboard','Wallboard']];
+const CT_ACTION_STATES=['zjisteno','analyzovano','navrzeno','schvaleno','prideleno','realizovano','overeno','vyhodnoceno'];
+const CT_ACTION_STATE_LBL={zjisteno:'Zjištěno',analyzovano:'Analyzováno',navrzeno:'Navrženo – čeká na rozhodnutí',schvaleno:'Schváleno',zamítnuto:'Zamítnuto',odlozeno:'Odloženo',prideleno:'Přiděleno',realizovano:'Realizováno',overeno:'Ověřeno',vyhodnoceno:'Vyhodnoceno'};
+let ctview='prehled';let ctAskResult=null;let ctSimResult=null;
+function ctEnsure(){
+  if(!Array.isArray(DB.ctActions))DB.ctActions=[];
+  if(!Array.isArray(DB.ctSessions))DB.ctSessions=[];
+  if(!DB.seq||typeof DB.seq!=='object')DB.seq={};
+  if(DB.seq.ctAction==null)DB.seq.ctAction=0;
+  if(DB.seq.ctSession==null)DB.seq.ctSession=0;
+  if(!DB.settings||typeof DB.settings!=='object')DB.settings={};
+  if(!DB.settings.ctAutonomy||typeof DB.settings.ctAutonomy!=='object'||Array.isArray(DB.settings.ctAutonomy))DB.settings.ctAutonomy={};
+  CT_MANAGERS.forEach(m=>{if(typeof DB.settings.ctAutonomy[m[0]]!=='string')DB.settings.ctAutonomy[m[0]]='L2';});
+  if(typeof DB.settings.ctTheme!=='string')DB.settings.ctTheme='dark';
+  DB.settings.controlTowerV66=true; /* aditivní migrace v66 */
+  return true;
+}
+function ctCanUse(){return isDirectorUser();}
+function ctManagerName(id){const m=CT_MANAGERS.find(x=>x[0]===id);return m?m[1]:id;}
+function ctExec(){try{return execCenterData();}catch(e){return null;}}
+/* ---------- zjištění (deterministická pravidla, každé s důvodem a zdrojem) ---------- */
+function ctFindings(){
+  ctEnsure();
+  const d=ctExec();const out=[];
+  const aut=DB.settings.ctAutonomy||{};
+  const push=(manager,sev,title,reason,source,impact,owner,horizon)=>{if(aut[manager]==='L0')return;out.push({id:manager+':'+title,manager:manager,severity:sev,title:title,reason:reason,source:source,impact:impact,owner:owner,horizonDays:horizon});};
+  if(!d)return out;
+  if(d.sklad.low>0)push('warehouse',d.sklad.low>=3?'kriticka':'vysoka','Materiály pod minimální zásobou: '+d.sklad.low,'Skladem je méně než nastavené minimum u '+d.sklad.low+' materiálů ('+d.sklad.lowList.map(m=>m.name).join(', ')+').','Sklad – zásoby (execCenterData)','Hrozí zastavení výroby pro nedostatek materiálu.','Vedoucí skladu',1);
+  if(d.sklad.expN>0)push('warehouse','stredni','Šarže s expirací do 30 dnů: '+d.sklad.expN,d.sklad.expN+' šarží má expiraci do 30 dnů nebo už prošlou.','Sklad – šarže a expirace','Materiál po expiraci nelze použít; nutná FEFO kontrola.','Vedoucí skladu',7);
+  if(d.sklad.ordLate>0)push('procurement','vysoka','Objednávky materiálu po termínu: '+d.sklad.ordLate,d.sklad.ordLate+' z '+d.sklad.ordOpen+' otevřených objednávek materiálu je po požadovaném termínu.','Sklad – objednávky materiálu','Pozdní dodávky ohrožují materiálovou připravenost výroby.','Nákup',3);
+  if(d.vyroba.atRisk.length)push('planner','kriticka','Ohrožené termíny výrobních zakázek: '+d.vyroba.atRisk.length,'Zakázky s termínem do 3 dnů bez kompletního plánu nebo po termínu: '+d.vyroba.atRisk.map(r=>r.number).join(', ')+'.','Výroba – dirBriefing (plán a termíny)','Riziko zpoždění dodávek zákazníkům.','Vedoucí výroby',3);
+  if(d.vyroba.down.length)push('maintenance','vysoka','Stroje mimo provoz: '+d.vyroba.down.length,'Stroje ve stavu mimo provoz: '+d.vyroba.down.map(m=>m.name||m.id).join(', ')+'.','Výroba – stroje','Snížená výrobní kapacita.','Údržba',1);
+  if(d.vyroba.openCalls.length)push('coo','stredni','Otevřená volání z výrobních terminálů: '+d.vyroba.openCalls.length,'Obsluha strojů čeká na reakci u '+d.vyroba.openCalls.length+' volání.','Výroba – terminály (termCallsOpen)','Prostoje a čekání ve výrobě.','Vedoucí výroby',1);
+  if(d.kvalita.missed>0)push('quality','vysoka','Zmeškané průběžné kontroly kvality: '+d.kvalita.missed,d.kvalita.missed+' kontrol je po termínu bez výsledku.','Kvalita – qcMissedTasks','Nekontrolovaná výroba; povinný krok procesu chybí.','Vedoucí kvality',1);
+  if(d.kvalita.blockedLots>0||d.kvalita.blockedPo>0)push('auditor','vysoka','Blokace kvality: '+d.kvalita.blockedLots+' šarží, '+d.kvalita.blockedPo+' zakázek','Blokované šarže/zakázky nelze použít ani posunout v životním cyklu, dokud kvalita blokaci neuvolní.','Kvalita – blokace šarží a zakázek','Blokovaný materiál a zakázky stojí.','Vedoucí kvality',3);
+  if(d.kvalita.openNc>0)push('quality','stredni','Otevřené neshody: '+d.kvalita.openNc,d.kvalita.openNc+' neshod není uzavřených.','Kvalita – neshody','Opakování stejných chyb bez uzavřené nápravy.','Vedoucí kvality',14);
+  if(d.kvalita.openComplaints>0)push('quality','stredni','Otevřené reklamace: '+d.kvalita.openComplaints,d.kvalita.openComplaints+' reklamací není uzavřených.','Kvalita – reklamace','Riziko ztráty důvěry zákazníků.','Vedoucí kvality',14);
+  if(d.kvalita.calibExpired>0)push('maintenance','vysoka','Měřidla po platnosti kalibrace: '+d.kvalita.calibExpired,d.kvalita.calibExpired+' měřidel má prošlou kalibraci (dalších '+d.kvalita.calibSoon+' končí do 30 dnů).','Kvalita – kalibrace měřidel','Měření prošlým měřidlem není průkazné.','Údržba / kvalita',7);
+  if(d.akvizice.pending>0)push('hunter','stredni','Firmy Huntera čekají na schválení: '+d.akvizice.pending,d.akvizice.pending+' firem z denních dávek čeká na rozhodnutí ředitele; bez něj se nic neodesílá.','Sales Hunter – schvalovací fronta','Akvizice stojí na schválení člověkem (záměrně).','Ředitel',7);
+  if(d.obchod&&d.obchod.loaded&&d.obchod.tasksLate>0)push('sales','stredni','Úkoly k obchodním případům po termínu: '+d.obchod.tasksLate,d.obchod.tasksLate+' úkolů k případům je po termínu.','Obchod – úkoly k případům','Follow-upy se zpožďují, případy mohou vychladnout.','Obchodní ředitel',3);
+  if(d.lide.openLogs>0)push('hr','nizka','Otevřené činnosti zaměstnanců: '+d.lide.openLogs,d.lide.openLogs+' záznamů činností nemá ukončení.','Lidé – záznamy činností (workLogs)','Neúplná evidence odpracovaného času a prostojů.','Vedoucí výroby',3);
+  if(d.lide.plannedOnly>0)push('hr','nizka','Zaměstnanci v plánu směn zatím bez příchodu: '+d.lide.plannedOnly,d.lide.plannedOnly+' zaměstnanců má dnes směnu, ale zatím žádný zapsaný příchod.','Lidé – docházka a plán směn','Možná absence nebo jen nezapsaný příchod – ověřit člověkem.','Vedoucí směn',1);
+  if(d.sklad.unpricedN>0)push('dataguardian','stredni','Materiály bez ceny: '+d.sklad.unpricedN,d.sklad.unpricedN+' materiálů nemá u žádné šarže cenu – hodnota zásob je proto neúplná.','Sklad – ocenění šarží','Neúplné finanční přehledy skladu.','Správce dat',30);
+  try{const dup=(typeof hbiDuplicates==='function')?hbiDuplicates():[];if(dup.length)push('dataguardian','stredni','Možné duplicity v adresáři Huntera: '+dup.length,dup.length+' podezření na duplicitu (adresář / zákazníci / Raynet / případy) – rozhoduje člověk, nic se samo nemaže ani neslučuje.','Hunter BI – kontrola duplicit (v65)','Duplicitní oslovení nebo roztříštěná historie firmy.','Správce dat',30);}catch(e){}
+  const sevRank={kriticka:0,vysoka:1,stredni:2,nizka:3};
+  out.sort((a,b)=>sevRank[a.severity]-sevRank[b.severity]);
+  return out;
+}
+/* ---------- Risk Register ---------- */
+function ctRisks(){
+  return ctFindings().map((f,i)=>({id:'RIZ-'+(i+1),title:f.title,severity:f.severity,probability:f.severity==='kriticka'?'vysoká':(f.severity==='vysoka'?'střední':'nižší'),source:f.source,reason:f.reason,impact:f.impact,owner:f.owner,horizonDays:f.horizonDays,manager:f.manager,suggestion:'Vytvořit opatření v Action Center a nechat schválit ředitelem.'}));
+}
+function ctPredictData(){
+  const r=ctRisks();const bucket=h=>r.filter(x=>x.horizonDays<=h).length;
+  return {h24:bucket(1),h3:bucket(3),h7:bucket(7),h14:bucket(14),h30:bucket(30),h90:bucket(90),total:r.length};
+}
+/* ---------- Company Health Score (transparentní, kritická oblast se neschová) ---------- */
+function ctHealthData(){
+  const d=ctExec();
+  const dom=(key,label,score,formula,source)=>({key:key,label:label,score:score,formula:formula,source:source,critical:score!=null&&score<40});
+  if(!d)return {overall:null,domains:[],unavailable:['veškerá data (execCenterData nedostupné)'],critical:[]};
+  const pen=(base,items)=>{let s=base;items.forEach(n=>{s-=n;});return Math.max(0,Math.min(100,Math.round(s)));};
+  const domains=[];
+  const mats=(DB.materials||[]).length;
+  domains.push(dom('sklad','Sklad a materiál',mats?pen(100,[d.sklad.low*10,Math.min(20,d.sklad.expN*2)]):null,'100 − 10× materiály pod minimem − 2× expirace do 30 dnů (max −20)','Sklad'));
+  const pos=(DB.prodOrders||[]).length;
+  domains.push(dom('vyroba','Výroba',pos?pen(100,[d.vyroba.atRisk.length*15,d.vyroba.down.length*20,d.vyroba.openCalls.length*5]):null,'100 − 15× ohrožené termíny − 20× stroje mimo provoz − 5× otevřená volání','Výroba'));
+  const hasQ=(DB.lots||[]).length||pos||(DB.qmsSamples||[]).length;
+  domains.push(dom('kvalita','Kvalita',hasQ?pen(100,[d.kvalita.missed*10,d.kvalita.blockedLots*5,d.kvalita.openNc*3,d.kvalita.openComplaints*5,d.kvalita.calibExpired*10]):null,'100 − 10× zmeškané kontroly − 5× blokované šarže − 3× otevřené neshody − 5× reklamace − 10× prošlé kalibrace','Kvalita'));
+  let finScore=null,finFormula='chybí data – modul Obchod nemá žádné kalkulace, finanční zdraví se nedopočítává';
+  try{const s=(typeof S==='function'&&DB.sales)?S():null;const calcs=s?(s.calculations||[]):[];if(calcs.length){const loss=calcs.filter(c=>(+c.marginPct<0)||(+c.margin<0)).length;finScore=pen(100,[loss*25]);finFormula='100 − 25× ztrátové kalkulace (z '+calcs.length+' kalkulací)';}}catch(e){}
+  domains.push(dom('finance','Finance',finScore,finFormula,'Obchod – kalkulace'));
+  const emps=(DB.employees||[]).length;
+  domains.push(dom('lide','Lidé',emps?pen(100,[d.lide.openLogs*2,d.lide.plannedOnly*5]):null,'100 − 2× otevřené činnosti − 5× směna bez příchodu','Lidé / docházka'));
+  const hasSales=(DB.prospects||[]).length||(d.obchod&&d.obchod.loaded);
+  domains.push(dom('obchod','Obchod',hasSales?pen(100,[d.akvizice.pending*2,(d.obchod&&d.obchod.loaded?d.obchod.tasksLate*5:0)]):null,'100 − 2× firmy čekající na schválení − 5× úkoly po termínu','Obchod / Hunter'));
+  const hasLog=(DB.orders||[]).length||(DB.dispatches||[]).length;
+  domains.push(dom('logistika','Logistika',hasLog?pen(100,[d.sklad.ordLate*10]):null,'100 − 10× objednávky materiálu po termínu','Expedice / objednávky'));
+  const mach=(DB.machines||[]).length;
+  domains.push(dom('technika','Technika a údržba',mach?pen(100,[d.vyroba.down.length*20,d.kvalita.calibExpired*10]):null,'100 − 20× stroje mimo provoz − 10× prošlé kalibrace','Stroje / kalibrace'));
+  let dupN=0;try{dupN=(typeof hbiDuplicates==='function')?hbiDuplicates().length:0;}catch(e){}
+  const records=['materials','lots','prodOrders','prospects','customers','employees'].reduce((s,k)=>s+((DB[k]||[]).length),0);
+  domains.push(dom('data','Data',records?pen(100,[d.sklad.unpricedN*3,dupN*5]):null,'100 − 3× materiály bez ceny − 5× podezření na duplicity','Data aplikace'));
+  const avail=domains.filter(x=>x.score!=null);
+  const critical=domains.filter(x=>x.critical);
+  let overall=avail.length?Math.round(avail.reduce((s,x)=>s+x.score,0)/avail.length):null;
+  let capped=false;
+  if(overall!=null&&critical.length){overall=Math.min(overall,49);capped=true;}
+  return {overall:overall,capped:capped,domains:domains,unavailable:domains.filter(x=>x.score==null).map(x=>x.label),critical:critical.map(x=>x.label)};
+}
+/* ---------- AI Brain / CEO briefing ---------- */
+function ctBrainData(){
+  const h=ctHealthData();const f=ctFindings();const r=ctRisks();
+  const byManager={};f.forEach(x=>{byManager[x.manager]=(byManager[x.manager]||0)+1;});
+  const queue=(DB.ctActions||[]).filter(a=>a.status==='navrzeno');
+  return {date:today(),health:h,findings:f,risks:r,predict:ctPredictData(),priorities:f.slice(0,3),decisionQueue:queue,byManager:byManager,
+    summary:f.length?('Dnes je prioritou: '+f.slice(0,3).map(x=>x.title.toLowerCase()).join('; ')+'. Čeká '+queue.length+' rozhodnutí ředitele.'):'Z aktuálních dat aplikace teď nevyplývá žádné zjištění – všechny sledované oblasti jsou bez odchylek, nebo pro ně chybí data (viz zdraví firmy).'};
+}
+/* ---------- Action & Decision Center ---------- */
+function ctActionCreate(data){
+  ctEnsure();
+  if(!ctCanUse())return {error:'Opatření Control Tower smí zakládat jen ředitel.'};
+  data=data||{};
+  const title=String(data.title||'').trim();
+  if(!title)return {error:'Opatření musí mít název.'};
+  DB.seq.ctAction++;
+  const a={id:'ct-a-'+DB.seq.ctAction,number:'AKCE-'+new Date().getFullYear()+'-'+String(DB.seq.ctAction).padStart(4,'0'),title:title,reason:String(data.reason||''),source:String(data.source||''),manager:data.manager||'ceo',owner:String(data.owner||''),due:String(data.due||''),status:'navrzeno',expectedBenefit:(data.expectedBenefit==null||data.expectedBenefit==='')?null:+data.expectedBenefit,actualBenefit:null,createdAt:new Date().toISOString(),createdBy:(session&&session.user&&session.user.email)||'',history:[{at:new Date().toISOString(),text:'Navrženo z Control Tower (čeká na rozhodnutí ředitele)'}]};
+  DB.ctActions.push(a);
+  auditLog('Control Tower','vytvořil',a.number,'Navrženo opatření: '+title+' (zdroj: '+(a.source||'neuveden')+')',a.id);
+  save();return {ok:true,action:a};
+}
+function ctActionCreateFromFinding(findingId){
+  const f=ctFindings().find(x=>x.id===findingId);
+  if(!f)return {error:'Zjištění už v aktuálních datech není (stav se změnil) – opatření nevzniklo.'};
+  const dup=(DB.ctActions||[]).find(a=>a.findingId===f.id&&!['zamítnuto','vyhodnoceno'].includes(a.status));
+  if(dup)return {error:'K tomuto zjištění už existuje otevřené opatření '+dup.number+'.'};
+  const r=ctActionCreate({title:f.title,reason:f.reason,source:f.source,manager:f.manager,owner:f.owner});
+  if(r.ok){r.action.findingId=f.id;save();}
+  return r;
+}
+const CT_TRANSITIONS={zjisteno:['analyzovano'],analyzovano:['navrzeno'],navrzeno:['schvaleno','zamítnuto','odlozeno'],schvaleno:['prideleno','odlozeno'],odlozeno:['navrzeno'],prideleno:['realizovano'],realizovano:['overeno'],overeno:['vyhodnoceno'],zamítnuto:[],vyhodnoceno:[]};
+function ctActionSetStatus(id,status,note){
+  ctEnsure();
+  if(!ctCanUse())return {error:'Stav opatření smí měnit jen ředitel.'};
+  const a=(DB.ctActions||[]).find(x=>x.id===id);
+  if(!a)return {error:'Opatření nenalezeno.'};
+  if(!(CT_TRANSITIONS[a.status]||[]).includes(status))return {error:'Přechod '+CT_ACTION_STATE_LBL[a.status]+' → '+(CT_ACTION_STATE_LBL[status]||status)+' není povolený.'};
+  if((status==='zamítnuto'||status==='odlozeno')&&!String(note||'').trim())return {error:'Zamítnutí i odložení vyžaduje důvod.'};
+  a.status=status;a.history.push({at:new Date().toISOString(),text:'Stav → '+(CT_ACTION_STATE_LBL[status]||status)+(note?' · '+note:'')});
+  auditLog('Control Tower','upravil',a.number,'Opatření '+a.title+': stav → '+(CT_ACTION_STATE_LBL[status]||status)+(note?' ('+note+')':''),a.id);
+  save();return {ok:true,action:a};
+}
+function ctActionSetBenefit(id,expected,actual){
+  ctEnsure();
+  if(!ctCanUse())return {error:'Přínos smí zapsat jen ředitel.'};
+  const a=(DB.ctActions||[]).find(x=>x.id===id);if(!a)return {error:'Opatření nenalezeno.'};
+  if(expected!=null&&expected!==''&&!(+expected>=0))return {error:'Očekávaný přínos musí být nezáporné číslo (Kč).'};
+  if(actual!=null&&actual!==''&&!(+actual>=0))return {error:'Skutečný přínos musí být nezáporné číslo (Kč).'};
+  if(expected!=null&&expected!=='')a.expectedBenefit=+expected;
+  if(actual!=null&&actual!=='')a.actualBenefit=+actual;
+  a.history.push({at:new Date().toISOString(),text:'Přínos: očekávaný '+(a.expectedBenefit==null?'—':fmt(a.expectedBenefit)+' Kč')+', skutečný '+(a.actualBenefit==null?'—':fmt(a.actualBenefit)+' Kč')});
+  auditLog('Control Tower','upravil',a.number,'Zapsán přínos opatření '+a.title,a.id);
+  save();return {ok:true,action:a};
+}
+function ctRoiData(){
+  const acts=DB.ctActions||[];
+  const withExp=acts.filter(a=>a.expectedBenefit!=null);
+  const withAct=acts.filter(a=>a.actualBenefit!=null);
+  return {count:acts.length,expected:withExp.length?withExp.reduce((s,a)=>s+a.expectedBenefit,0):null,actual:withAct.length?withAct.reduce((s,a)=>s+a.actualBenefit,0):null,expectedN:withExp.length,actualN:withAct.length,
+    note:'Očekávaný přínos se nikdy nemíchá se skutečným; součty jsou jen z opatření, kde ředitel částku výslovně zapsal. Náklady AI: chybí data – aplikace nepoužívá žádné placené AI API.'};
+}
+/* ---------- Boardroom ---------- */
+function ctBoardroomData(){
+  const b=ctBrainData();
+  const positions=Object.keys(b.byManager).map(mid=>({manager:mid,name:ctManagerName(mid),findings:b.findings.filter(f=>f.manager===mid).map(f=>f.title)}));
+  return {topic:'Nejzávažnější aktuální zjištění napříč firmou',positions:positions,
+    variants:[{name:'Varianta A – okamžitá opatření',pros:'Kritická zjištění se hned převádějí na opatření v Action Center se schválením ředitele.',cons:'Vyžaduje čas vedení ještě dnes.',risk:'Bez opatření hrozí dopady uvedené u rizik.'},{name:'Varianta B – odložit a sledovat',pros:'Žádná okamžitá administrativní zátěž.',cons:'Rizika zůstávají otevřená a mohou eskalovat (viz horizonty Risk Center).',risk:'Zpoždění termínů, blokace a prostoje se mohou prohloubit.'}],
+    recommendation:b.findings.length?'AI CEO doporučuje variantu A pro kritická a vysoká zjištění; ostatní převést na opatření s termínem. Rozhodnutí je vždy na řediteli.':'Žádné zjištění k projednání – porada není potřeba.',
+    sources:'execCenterData, Risk Register v66 – vše z aktuálních dat aplikace k '+fmtDate(b.date)};
+}
+function ctSessionCreate(){
+  ctEnsure();
+  if(!ctCanUse())return {error:'Záznam porady smí uložit jen ředitel.'};
+  const bd=ctBoardroomData();
+  DB.seq.ctSession++;
+  const s={id:'ct-s-'+DB.seq.ctSession,number:'PORADA-'+new Date().getFullYear()+'-'+String(DB.seq.ctSession).padStart(4,'0'),at:new Date().toISOString(),topic:bd.topic,positions:bd.positions.map(p=>({manager:p.manager,findings:p.findings})),recommendation:bd.recommendation};
+  DB.ctSessions.push(s);
+  auditLog('Control Tower','vytvořil',s.number,'Uložen záznam AI porady: '+bd.topic,s.id);
+  save();return {ok:true,session:s};
+}
+/* ---------- Digitální dvojče / Live Factory ---------- */
+function ctTwinData(){
+  const d=ctExec();
+  return {machines:(DB.machines||[]).map(m=>({name:m.name||m.id,koje:m.koje||'',status:m.status||''})),
+    running:d?d.vyroba.running:[],atRisk:d?d.vyroba.atRisk:[],
+    counts:{zakazkyVyroba:(DB.prodOrders||[]).length,materialy:(DB.materials||[]).length,sarze:(DB.lots||[]).length,zakaznici:(DB.customers||[]).length,zamestnanci:(DB.employees||[]).length,expedice:(DB.dispatches||[]).length,objednavkyMaterialu:(DB.orders||[]).length},
+    note:'Digitální dvojče je odvozený pohled nad živými daty aplikace (žádná samostatná kopie dat). Rozmístění kójí odpovídá poli koje u strojů; půdorys se nevymýšlí.'};
+}
+/* ---------- Simulation Center (striktně oddělené od ostrých dat) ---------- */
+function ctSimCompute(inp){
+  inp=inp||{};
+  const growth=+inp.growthPct||0,price=+inp.pricePct||0,wage=+inp.wagePct||0,downDays=+inp.downDays||0;
+  let casesAmount=null,casesN=0;
+  try{const s=(typeof S==='function'&&DB.sales)?S():null;(s?s.ownCases||[]:[]).forEach(c=>{if(+c.amount>0){casesAmount=(casesAmount||0)+(+c.amount);casesN++;}});}catch(e){}
+  const d=ctExec();const stockValue=d?d.sklad.value:null;
+  if(casesAmount==null&&stockValue==null)return {available:false,note:'chybí data – simulace nemá z čeho vycházet (žádné částky vlastních případů ani oceněné zásoby). Nic se nedopočítává.'};
+  const revAdj=casesAmount==null?null:Math.round(casesAmount*(1+growth/100)*(1+price/100));
+  return {available:true,simulation:true,assumptions:{growthPct:growth,pricePct:price,wagePct:wage,downDays:downDays},
+    base:{casesAmount:casesAmount,casesN:casesN,stockValue:stockValue},
+    result:{casesAmountAfter:revAdj,delta:revAdj==null?null:revAdj-casesAmount},
+    wageNote:'Mzdový dopad: chybí data – aplikace nemá ověřený mzdový základ, procento mezd se proto nikam nezapočítává, jen se eviduje jako předpoklad scénáře ('+wage+' %).',
+    downNote:'Výpadek '+downDays+' dnů: dopad na termíny se nepočítá bez ověřené denní kapacity – sledujte ohrožené zakázky v Risk Center.',
+    note:'SIMULACE – výsledek není ostrý údaj firmy a nikam se neukládá. Vzorec: částky vlastních případů × (1+růst %) × (1+ceny %).'};
+}
+/* ---------- Command Center (deterministické dotazy) ---------- */
+function ctAsk(q){
+  const query=foldStr(String(q||''));
+  const d=ctExec();const f=ctFindings();
+  const ans=(title,rows,source,rec)=>({title:title,rows:rows,source:source,recommendation:rec,updated:today()});
+  if(!query)return ans('Prázdný dotaz',[],'—','Zadejte dotaz, např. „ohrožené zakázky", „chybí materiál", „kvalita", „rizika", „briefing".');
+  if(query.includes('ohrozen')||query.includes('termin'))return ans('Ohrožené zakázky',d?d.vyroba.atRisk.map(r=>({label:r.number,detail:'termín '+(r.dueDate?fmtDate(r.dueDate):'—')+' · stav '+(r.status||'')})):[],'Výroba – dirBriefing','Založte opatření z Risk Center pro zakázky po termínu.');
+  if(query.includes('material')||query.includes('chybi')||query.includes('sklad'))return ans('Materiálová připravenost',d?d.sklad.lowList.map(m=>({label:m.name,detail:'skladem '+fmt(m.stock)+' / minimum '+fmt(m.min)+' '+(m.unit||'')})):[],'Sklad – zásoby',d&&d.sklad.low?'Objednejte chybějící materiály; Control Tower sám nic neobjednává.':'Žádný materiál není pod minimem.');
+  if(query.includes('kvalit')||query.includes('neshod')||query.includes('reklamac'))return ans('Kvalita',d?[{label:'Zmeškané kontroly',detail:String(d.kvalita.missed)},{label:'Otevřené neshody',detail:String(d.kvalita.openNc)},{label:'Otevřené reklamace',detail:String(d.kvalita.openComplaints)},{label:'Blokované šarže',detail:String(d.kvalita.blockedLots)}]:[],'Kvalita','Otevřete pohled Kvalita ve Výrobě a uzavírejte nejstarší položky.');
+  if(query.includes('stroj')||query.includes('kapacit')||query.includes('poruch'))return ans('Stroje a kapacity',d?d.vyroba.down.map(m=>({label:m.name||m.id,detail:m.status||'mimo provoz'})):[],'Výroba – stroje',d&&d.vyroba.down.length?'Údržba: ověřte poruchy a plánujte náhradní kapacity.':'Žádný stroj není mimo provoz.');
+  if(query.includes('hunter')||query.includes('firm')||query.includes('akvizic'))return ans('Sales Hunter',d?[{label:'Firem v adresáři',detail:String(d.akvizice.total)},{label:'Čeká na schválení',detail:String(d.akvizice.pending)},{label:'Odesláno / odpovědělo',detail:d.akvizice.sent+' / '+d.akvizice.replied}]:[],'Sales Hunter (v37/v65)','Schválení firem je jen na řediteli – aplikace sama nic neodesílá.');
+  if(query.includes('rizik'))return ans('Rizika',ctRisks().map(r=>({label:r.title,detail:r.severity+' · horizont '+r.horizonDays+' dny · '+r.owner})),'Risk Register v66','Kritická rizika převeďte na opatření v Action Center.');
+  if(query.includes('briefing')||query.includes('priority')||query.includes('dnes')){const b=ctBrainData();return ans('Denní briefing AI CEO',b.priorities.map(p=>({label:p.title,detail:p.reason})),'AI Brain v66',b.summary);}
+  if(query.includes('lide')||query.includes('zamestnan')||query.includes('dochazk'))return ans('Lidé dnes',d?[{label:'V práci',detail:String(d.lide.present)},{label:'Otevřené činnosti',detail:String(d.lide.openLogs)}]:[],'Lidé – docházka','Absence a zastupitelnost rozhoduje vždy člověk.');
+  if(query.includes('ztrat')||query.includes('marz')||query.includes('finance')){let rows=[];try{const s=(typeof S==='function'&&DB.sales)?S():null;(s?s.calculations||[]:[]).filter(c=>(+c.marginPct<0)||(+c.margin<0)).forEach(c=>rows.push({label:c.number||c.customerName||'kalkulace',detail:'marže '+(c.marginPct!=null?fmt(c.marginPct)+' %':(c.margin!=null?fmt(c.margin)+' Kč':'chybí data'))}));}catch(e){}
+    return ans('Ztrátové kalkulace',rows,'Obchod – kalkulace',rows.length?'Prověřte ztrátové kalkulace v modulu Obchod; ceny mění jen člověk.':'Žádná ztrátová kalkulace se v datech nenašla (nebo modul Obchod nemá data – pak platí „chybí data").');}
+  return ans('Nerozpoznaný dotaz',f.slice(0,5).map(x=>({label:x.title,detail:x.reason})),'AI Brain v66','Zkuste: ohrožené zakázky · chybí materiál · kvalita · stroje · hunter · rizika · briefing · lidé · ztrátové kalkulace.');
+}
+/* ---------- Integrace a kvalita dat ---------- */
+function ctIntegrations(){
+  const out=[];
+  out.push({name:'Data aplikace M-PACK 360° (tento systém)',status:'dostupné',detail:'Control Tower čte stejná data jako ostatní moduly; nic se nekopíruje.'});
+  out.push({name:'Raynet CRM (obchodní případy)',status:(typeof raynetRows!=='undefined'&&raynetRows!==null)?'načteno v této relaci':'nenačteno v této relaci',detail:'Případy se synchronizují do databáze; Control Tower je jen čte přes execCenterData.'});
+  out.push({name:'Sales Hunter – denní dávky firem',status:'dostupné',detail:(DB.prospectBatches||[]).length+' dávek v evidenci; aplikace sama firmy nevyhledává.'});
+  out.push({name:'OFFICE – dokumenty firmy',status:'dostupné',detail:(DB.documents||[]).length+' dokumentů v evidenci aplikace.'});
+  ['Gmail','Google Calendar','Google Drive','Účetnictví','ALVA','Výrobní senzory'].forEach(n=>out.push({name:n,status:'nenapojeno – chybí data',detail:'Integrace v této aplikaci neexistuje; Control Tower si ji nevymýšlí.'}));
+  out.push({name:'Externí AI modely (LLM API)',status:'nepoužívá se',detail:'Control Tower běží deterministicky v aplikaci. Žádné API klíče ve frontendu, žádné náklady na AI API se neevidují, protože nevznikají.'});
+  return out;
+}
+function ctDataQuality(){
+  const out=[];
+  const unpriced=(DB.materials||[]).filter(m=>!(DB.lots||[]).some(l=>l.materialId===m.id&&l.qty>0&&lotUnitPrice(l)>0));
+  if(unpriced.length)out.push({title:'Materiály bez oceněné šarže: '+unpriced.length,detail:unpriced.slice(0,5).map(m=>m.name).join(', '),source:'Sklad – šarže'});
+  const noMail=(DB.prospects||[]).filter(p=>!p.email&&!((p.contacts||[]).length));
+  if(noMail.length)out.push({title:'Firmy Huntera bez e-mailu i kontaktu: '+noMail.length,detail:'Oslovení těchto firem není možné – doplnit z ověřeného zdroje.',source:'Sales Hunter – adresář'});
+  let dup=[];try{dup=(typeof hbiDuplicates==='function')?hbiDuplicates():[];}catch(e){}
+  if(dup.length)out.push({title:'Podezření na duplicity: '+dup.length,detail:'Jen upozornění ke kontrole člověkem – nic se samo nemaže ani neslučuje.',source:'Hunter BI (v65)'});
+  const noMin=(DB.materials||[]).filter(m=>!(+m.minStock>0));
+  if(noMin.length)out.push({title:'Materiály bez nastaveného minima: '+noMin.length,detail:'Bez minima pravidlo „pod minimem" materiál nikdy neohlásí.',source:'Sklad – materiály'});
+  return out;
+}
+function ctAutonomySet(manager,level){
+  ctEnsure();
+  if(!ctCanUse())return {error:'Autonomii smí nastavovat jen ředitel.'};
+  if(!CT_MANAGERS.some(m=>m[0]===manager))return {error:'Neznámý AI manažer.'};
+  if(!['L0','L1','L2','L3','L4','L5'].includes(level))return {error:'Neplatná úroveň autonomie.'};
+  DB.settings.ctAutonomy[manager]=level;
+  auditLog('Control Tower','upravil',manager,'Autonomie '+ctManagerName(manager)+' nastavena na '+level+' (L4/L5 v této aplikaci neznamenají žádné automatické zásahy – Control Tower je jen doporučovací vrstva)',null);
+  save();return {ok:true};
+}
+/* ---------- HTML pomocné ---------- */
+function ctSevPill(s){const map={kriticka:'bad',vysoka:'warn',stredni:'warn',nizka:'info'};const lbl={kriticka:'KRITICKÁ',vysoka:'VYSOKÁ',stredni:'STŘEDNÍ',nizka:'NÍZKÁ'};return '<span class="pill '+(map[s]||'info')+'">'+(lbl[s]||s)+'</span>';}
+function ctKpi(label,value,sub){return '<div class="ctKpi"><span>'+esc(label)+'</span><b>'+value+'</b><small>'+esc(sub||'')+'</small></div>';}
+function ctFindingHtml(f){return '<div class="ctFind"><div>'+ctSevPill(f.severity)+' <b>'+esc(f.title)+'</b><br><small>'+esc(f.reason)+'<br>Zdroj: '+esc(f.source)+' · Dopad: '+esc(f.impact)+' · Odpovědnost: '+esc(f.owner)+' · Horizont: '+f.horizonDays+' dny · '+esc(ctManagerName(f.manager))+'</small></div><button class="btn small" onclick="ctActionFromFindingUI(\''+esc(f.id)+'\')">Vytvořit opatření</button></div>';}
+function ctActionFromFindingUI(fid){const r=ctActionCreateFromFinding(fid);if(r.error){alert(r.error);return;}alert('Vytvořeno opatření '+r.action.number+' – čeká na vaše rozhodnutí v Action & Decision Center.');render();}
+function ctGoView(v){ctview=v;render();}
+function ctAutonomyUI(mid,sel){const r=ctAutonomySet(mid,sel.value);if(r.error)alert(r.error);render();}
+function ctSetStatusUI(id,st){let note='';if(st==='zamítnuto'||st==='odlozeno'){note=prompt('Důvod (povinný):')||'';}const r=ctActionSetStatus(id,st,note);if(r.error)alert(r.error);render();}
+function ctBenefitUI(id){const exp=prompt('Očekávaný přínos v Kč (prázdné = neměnit):');if(exp===null)return;const act=prompt('Skutečný (ověřený) přínos v Kč (prázdné = neměnit):');if(act===null)return;const r=ctActionSetBenefit(id,exp,act);if(r.error)alert(r.error);render();}
+function ctAskUI(){const inp=document.getElementById('ct_q');ctAskResult=ctAsk(inp?inp.value:'');render();}
+function ctSimUI(){const g=id=>{const e=document.getElementById(id);return e?+e.value||0:0;};ctSimResult=ctSimCompute({growthPct:g('ct_sim_g'),pricePct:g('ct_sim_p'),wagePct:g('ct_sim_w'),downDays:g('ct_sim_d')});render();}
+function ctSessionUI(){const r=ctSessionCreate();if(r.error){alert(r.error);return;}alert('Záznam porady '+r.session.number+' uložen do Paměti firmy.');render();}
+function ctThemeUI(){ctEnsure();DB.settings.ctTheme=DB.settings.ctTheme==='dark'?'light':'dark';save();render();}
+function ctNewActionUI(){const t=document.getElementById('ct_na_title'),o=document.getElementById('ct_na_owner'),du=document.getElementById('ct_na_due'),e=document.getElementById('ct_na_exp');const r=ctActionCreate({title:t?t.value:'',owner:o?o.value:'',due:du?du.value:'',expectedBenefit:e?e.value:'',source:'ruční zadání ředitele v Control Tower',reason:'Ručně založené opatření ředitelem.'});if(r.error){alert(r.error);return;}render();}
+/* ---------- pohledy ---------- */
+function renderTower(el){
+  if(!ctCanUse()){el.innerHTML='<div class="card" style="max-width:640px;margin:40px auto;text-align:center;padding:28px"><h2 style="margin:8px 0">AI Control Tower je jen pro ředitele</h2><p style="color:var(--mut)">Řídicí věž celé firmy (přehled, rizika, rozhodnutí) vidí jen ředitel. Control Tower nic nemění – jen doporučuje.</p></div>';document.getElementById('mainNav').innerHTML='';return;}
+  ctEnsure();
+  document.getElementById('mainNav').innerHTML='<div class="navHead">AI Control Tower 360°</div>'+CT_VIEWS.map(([k,l])=>'<button data-k="'+k+'" class="'+(ctview===k?'active':'')+'" onclick="ctGoView(\''+k+'\')"><span class="nvLbl">'+l+'</span></button>').join('')+'<button id="navMore" onclick="toggleNavMore()">☰ Více</button>';
+  const fn={prehled:vCtPrehled,manazeri:vCtManazeri,prikazy:vCtPrikazy,boardroom:vCtBoardroom,rizika:vCtRizika,akce:vCtAkce,twin:vCtTwin,simulace:vCtSimulace,pamet:vCtPamet,integrace:vCtIntegrace,mobil:vCtMobil,wallboard:vCtWallboard}[ctview]||vCtPrehled;
+  fn(el);
+}
+function ctWrapOpen(title,sub){const dark=DB.settings.ctTheme!=='light';return '<div class="ctWrap'+(dark?'':' ctLight')+'"><div class="ctHead"><div><h2>'+esc(title)+'</h2><p>'+esc(sub||'')+'</p></div><button class="ctBtn" onclick="ctThemeUI()">'+(dark?'Světlý režim (Linear Light)':'Tmavý režim (Palantir Dark)')+'</button></div>';}
+function vCtPrehled(el){
+  const b=ctBrainData();const d=ctExec();
+  const matReady=d&&((DB.materials||[]).length)?Math.round(100*(1-(d.sklad.low/Math.max(1,(DB.materials||[]).length)))):null;
+  let h=ctWrapOpen('Executive Command Center','AI Control Tower 360° · stav k '+fmtDate(b.date)+' · jen deterministická pravidla nad daty aplikace, žádné odhady bez označení');
+  h+='<div class="ctGrid">'+ctKpi('Company Health Score',b.health.overall==null?'<span class="ctMut">chybí data</span>':fmt(b.health.overall)+' / 100',(b.health.capped?'zastropováno kvůli kritické oblasti: ':'')+(b.health.unavailable.length?'nedostupné: '+b.health.unavailable.join(', '):'všechny oblasti mají data'))
+    +ctKpi('Kritická a vysoká rizika',fmt(b.risks.filter(r=>r.severity==='kriticka'||r.severity==='vysoka').length),'z celkem '+b.risks.length+' rizik v Risk Registeru')
+    +ctKpi('Čekající rozhodnutí',fmt(b.decisionQueue.length),'opatření ve stavu „Navrženo"')
+    +ctKpi('Zakázek ve výrobě',d?fmt(d.vyroba.running.length):'—',d&&d.vyroba.atRisk.length?('ohrožené termíny: '+d.vyroba.atRisk.length):'žádné ohrožené termíny')
+    +ctKpi('Materiálová připravenost',matReady==null?'<span class="ctMut">chybí data</span>':fmt(matReady)+' %',d?('materiálů pod minimem: '+d.sklad.low):'')
+    +ctKpi('Firmy Huntera ke schválení',d?fmt(d.akvizice.pending):'—','aplikace sama nic neodesílá')
+    +ctKpi('Hodnota zásob',d?(d.sklad.value==null?'<span class="ctMut">chybí data</span>':fmt(d.sklad.value)+' Kč'):'—',d&&d.sklad.unpricedN?('materiálů bez ceny: '+d.sklad.unpricedN):'jen oceněné šarže')
+    +ctKpi('Predikce rizik 7 / 30 dní',b.predict.h7+' / '+b.predict.h30,'počty rizik podle horizontu dopadu')+'</div>';
+  h+='<div class="ctPanel"><h3>AI CEO – Executive briefing</h3><p>'+esc(b.summary)+'</p>'+(b.priorities.length?b.priorities.map(ctFindingHtml).join(''):'<p class="ctMut">Žádná aktuální zjištění.</p>')+'</div>';
+  h+='<div class="ctPanel"><h3>Zdraví firmy podle oblastí</h3>'+b.health.domains.map(x=>'<div class="ctRow"><span>'+esc(x.label)+'</span><span>'+(x.score==null?'<span class="ctMut">chybí data</span>':'<b>'+fmt(x.score)+' / 100</b>')+(x.critical?' <span class="pill bad">KRITICKÁ</span>':'')+'<br><small>'+esc(x.formula)+' · zdroj: '+esc(x.source)+'</small></span></div>').join('')+'</div>';
+  h+='<div class="ctPanel"><h3>Fronta rozhodnutí</h3>'+(b.decisionQueue.length?b.decisionQueue.map(a=>'<div class="ctRow"><span><b>'+esc(a.number)+'</b> '+esc(a.title)+'</span><button class="btn small" onclick="ctGoView(\'akce\')">Otevřít</button></div>').join(''):'<p class="ctMut">Žádné opatření nečeká na rozhodnutí.</p>')+'</div>';
+  h+='<div class="ctPanel"><h3>Aktivita AI manažerů (jen manažeři se zjištěními)</h3>'+(Object.keys(b.byManager).length?Object.keys(b.byManager).map(k=>'<div class="ctRow"><span>'+esc(ctManagerName(k))+'</span><b>'+b.byManager[k]+' zjištění</b></div>').join(''):'<p class="ctMut">Žádný manažer teď nemá zjištění.</p>')+'<p class="ctMut">Živá továrna, rizika, opatření, simulace a nástěnka jsou v navigaci Control Tower výše. Ředitelské centrum (v36) zůstává beze změny – Control Tower na něj navazuje a neduplikuje jeho karty.</p></div>';
+  el.innerHTML=h+'</div>';
+}
+function vCtManazeri(el){
+  const b=ctBrainData();
+  let h=ctWrapOpen('AI Management Team','20 specializovaných rolí. Stav = počet aktuálních zjištění z dat aplikace; „bez zjištění" není nečinnost, jen teď není odchylka. Autonomie L0–L5 nastavuje ředitel; ani L5 v této aplikaci neznamená automatické zásahy do dat.');
+  h+='<div class="ctMgrGrid">'+CT_MANAGERS.map(m=>{const n=b.byManager[m[0]]||0;return '<div class="ctPanel"><h3>'+esc(m[1])+'</h3><p class="ctMut">'+esc(m[2])+' · zdroje: '+esc(m[3])+'</p><div class="ctRow"><span> Aktuální zjištění</span><b>'+n+'</b></div><div class="ctRow"><span>Poslední analýza</span><span>při otevření tohoto pohledu ('+fmtDate(b.date)+')</span></div><label>Autonomie <select onchange="ctAutonomyUI(\''+m[0]+'\',this)">'+['L0','L1','L2','L3','L4','L5'].map(l=>'<option '+(DB.settings.ctAutonomy[m[0]]===l?'selected':'')+'>'+l+'</option>').join('')+'</select></label>'+(DB.settings.ctAutonomy[m[0]]==='L0'?'<p class="ctMut">Manažer je vypnutý (L0) – jeho zjištění se nezobrazují.</p>':'')+'</div>';}).join('')+'</div>';
+  el.innerHTML=h+'</div>';
+}
+function vCtPrikazy(el){
+  let h=ctWrapOpen('AI Command Center','Deterministické dotazy nad daty aplikace – odpověď vždy uvádí zdroj a datum. Hlasové zadávání aplikace nenabízí (žádná integrace), proto se nezobrazuje.');
+  h+='<div class="ctPanel"><div class="row"><input id="ct_q" style="flex:1" placeholder="Např. Které zakázky jsou ohrožené? / Chybí materiál? / Ztrátové kalkulace" value=""><button class="btn" onclick="ctAskUI()">Zeptat se</button></div><div class="row" style="margin-top:8px">'+['ohrožené zakázky','chybí materiál','kvalita','stroje','hunter','rizika','briefing','lidé','ztrátové kalkulace'].map(q=>'<button class="btn small sec" onclick="document.getElementById(\'ct_q\').value=\''+q+'\';ctAskUI()">'+q+'</button>').join('')+'</div>';
+  if(ctAskResult){const a=ctAskResult;h+='<h3>'+esc(a.title)+'</h3>'+(a.rows.length?a.rows.map(r=>'<div class="ctRow"><span>'+esc(r.label)+'</span><span>'+esc(r.detail)+'</span></div>').join(''):'<p class="ctMut">V datech se nic nenašlo (nebo chybí data).</p>')+'<p class="ctMut">Zdroj: '+esc(a.source)+' · aktualizace '+fmtDate(a.updated)+'<br>Doporučení: '+esc(a.recommendation)+'</p>';}
+  el.innerHTML=h+'</div></div>';
+}
+function vCtBoardroom(el){
+  const bd=ctBoardroomData();
+  let h=ctWrapOpen('AI Boardroom','Digitální porada vedení nad skutečnými zjištěními – žádné simulované rozhovory. Každé stanovisko je seznam zjištění daného manažera.');
+  h+='<div class="ctPanel"><h3>'+esc(bd.topic)+'</h3><p class="ctMut">Zdroje: '+esc(bd.sources)+'</p>'+(bd.positions.length?bd.positions.map(p=>'<div class="ctRow"><span><b>'+esc(p.name)+'</b></span><span>'+p.findings.map(esc).join('<br>')+'</span></div>').join(''):'<p class="ctMut">Žádný manažer nemá zjištění – porada nemá co projednat.</p>')
+    +bd.variants.map(v=>'<div class="ctFind"><div><b>'+esc(v.name)+'</b><br><small>Výhody: '+esc(v.pros)+'<br>Nevýhody: '+esc(v.cons)+'<br>Rizika: '+esc(v.risk)+'</small></div></div>').join('')
+    +'<p><b>Doporučení AI CEO:</b> '+esc(bd.recommendation)+'</p><button class="btn" onclick="ctSessionUI()">Uložit záznam porady do Paměti firmy</button></div>';
+  el.innerHTML=h+'</div>';
+}
+function vCtRizika(el){
+  const risks=ctRisks();const p=ctPredictData();
+  let h=ctWrapOpen('Risk Center','Risk Register z aktuálních dat. Matice: řádky závažnost, sloupce pravděpodobnost (odvozená ze závažnosti pravidlem uvedeným u rizika).');
+  const sevs=['kriticka','vysoka','stredni','nizka'];const probs=['vysoká','střední','nižší'];
+  h+='<div class="ctPanel"><table class="ctTable"><tr><th></th>'+probs.map(x=>'<th>'+x+'</th>').join('')+'</tr>'+sevs.map(s=>'<tr><th>'+s+'</th>'+probs.map(pr=>'<td>'+risks.filter(r=>r.severity===s&&r.probability===pr).length+'</td>').join('')+'</tr>').join('')+'</table><p class="ctMut">Horizonty: 24 h '+p.h24+' · 3 dny '+p.h3+' · 7 dní '+p.h7+' · 14 dní '+p.h14+' · 30 dní '+p.h30+' · 90 dní '+p.h90+' rizik.</p></div>';
+  h+='<div class="ctPanel"><h3>Rizika ('+risks.length+')</h3>'+(risks.length?risks.map(r=>'<div class="ctFind"><div>'+ctSevPill(r.severity)+' <b>'+esc(r.id)+' · '+esc(r.title)+'</b><br><small>Příčina/zjištění: '+esc(r.reason)+'<br>Zdroj: '+esc(r.source)+' · Dopad: '+esc(r.impact)+' · Odpovědnost: '+esc(r.owner)+' · Horizont: '+r.horizonDays+' dny<br>Návrh: '+esc(r.suggestion)+'</small></div><button class="btn small" onclick="ctActionFromFindingUI(\''+esc(r.manager+':'+r.title)+'\')">Vytvořit opatření</button></div>').join(''):'<p class="ctMut">Žádná rizika z aktuálních dat nevyplývají.</p>')+'<p class="ctMut">Kořenová analýza: u každého rizika je uvedeno ověřené zjištění (fakt ze zdroje) – hypotézy o příčinách aplikace nevydává za fakta; 5 WHY / Ishikawa vede člověk v rámci opatření.</p></div>';
+  el.innerHTML=h+'</div>';
+}
+function vCtAkce(el){
+  ctEnsure();const acts=DB.ctActions||[];const roi=ctRoiData();
+  const queue=acts.filter(a=>a.status==='navrzeno');
+  let h=ctWrapOpen('Action & Decision Center','Životní cyklus: zjištěno → analyzováno → navrženo → schváleno → přiděleno → realizováno → ověřeno → vyhodnoceno. Rozhoduje jen ředitel; zamítnutí/odložení vyžaduje důvod. Nic se nemaže.');
+  h+='<div class="ctPanel"><h3>Čekající rozhodnutí ('+queue.length+')</h3>'+(queue.length?queue.map(a=>'<div class="ctFind"><div><b>'+esc(a.number)+' · '+esc(a.title)+'</b><br><small>'+esc(a.reason)+'<br>Zdroj: '+esc(a.source)+' · odpovědnost: '+esc(a.owner||'neurčena')+' · termín: '+(a.due?fmtDate(a.due):'—')+' · očekávaný přínos: '+(a.expectedBenefit==null?'chybí data':fmt(a.expectedBenefit)+' Kč')+'</small></div><span><button class="btn small" onclick="ctSetStatusUI(\''+a.id+'\',\'schvaleno\')">Schválit</button> <button class="btn small danger" onclick="ctSetStatusUI(\''+a.id+'\',\'zamítnuto\')">Zamítnout</button> <button class="btn small sec" onclick="ctSetStatusUI(\''+a.id+'\',\'odlozeno\')">Odložit</button></span></div>').join(''):'<p class="ctMut">Fronta rozhodnutí je prázdná.</p>')+'</div>';
+  h+='<div class="ctPanel"><h3>Nové opatření (ručně)</h3><div class="row"><input id="ct_na_title" placeholder="Název opatření" style="flex:2"><input id="ct_na_owner" placeholder="Odpovědná osoba" style="flex:1"><input id="ct_na_due" type="date"><input id="ct_na_exp" type="number" min="0" placeholder="Oček. přínos Kč" style="max-width:150px"><button class="btn" onclick="ctNewActionUI()">Navrhnout opatření</button></div></div>';
+  h+='<div class="ctPanel"><h3>Všechna opatření ('+acts.length+')</h3>'+(acts.length?acts.map(a=>'<div class="ctRow"><span><b>'+esc(a.number)+'</b> '+esc(a.title)+'<br><small>'+esc(CT_ACTION_STATE_LBL[a.status]||a.status)+' · '+esc(ctManagerName(a.manager))+' · historie: '+a.history.length+' záznamů</small></span><span>'+(CT_TRANSITIONS[a.status]||[]).filter(s=>s!=='schvaleno'&&s!=='zamítnuto').map(s=>'<button class="btn small sec" onclick="ctSetStatusUI(\''+a.id+'\',\''+s+'\')">'+esc(CT_ACTION_STATE_LBL[s]||s)+'</button>').join(' ')+' <button class="btn small sec" onclick="ctBenefitUI(\''+a.id+'\')">Přínos…</button></span></div>').join(''):'<p class="ctMut">Zatím žádná opatření. Vytvořte je z rizik nebo ručně výše.</p>')+'</div>';
+  h+='<div class="ctPanel"><h3>ROI opatření</h3><div class="ctRow"><span>Očekávaný přínos (jen zapsané částky, '+roi.expectedN+' opatření)</span><b>'+(roi.expected==null?'chybí data':fmt(roi.expected)+' Kč')+'</b></div><div class="ctRow"><span>Skutečný ověřený přínos ('+roi.actualN+' opatření)</span><b>'+(roi.actual==null?'chybí data':fmt(roi.actual)+' Kč')+'</b></div><p class="ctMut">'+esc(roi.note)+'</p></div>';
+  el.innerHTML=h+'</div>';
+}
+function vCtTwin(el){
+  const t=ctTwinData();
+  let h=ctWrapOpen('Live Factory – digitální dvojče','Skutečný stav strojů a běžících zakázek z dat aplikace. Poslední aktualizace = otevření pohledu; starší data se za živá nevydávají.');
+  h+='<div class="ctGrid">'+Object.keys(t.counts).map(k=>ctKpi(k,fmt(t.counts[k]),'entita v datech aplikace')).join('')+'</div>';
+  h+='<div class="ctPanel"><h3>Stroje a kóje ('+t.machines.length+')</h3>'+(t.machines.length?t.machines.map(m=>'<div class="ctRow"><span><b>'+esc(m.name)+'</b>'+(m.koje?' · kóje '+esc(m.koje):'')+'</span><span>'+esc(m.status||'—')+'</span></div>').join(''):'<p class="ctMut">chybí data – žádné stroje nejsou evidované.</p>')+'</div>';
+  h+='<div class="ctPanel"><h3>Běžící zakázky ('+t.running.length+')</h3>'+(t.running.length?t.running.map(r=>'<div class="ctRow"><span><b>'+esc(r.number)+'</b></span><span>'+(r.pct==null?'chybí data':fmt(r.pct)+' % ('+fmt(r.made)+' / '+fmt(r.planned)+' ks)')+'</span></div>').join(''):'<p class="ctMut">Žádná zakázka není ve výrobě.</p>')+'<p class="ctMut">'+esc(t.note)+'</p></div>';
+  el.innerHTML=h+'</div>';
+}
+function vCtSimulace(el){
+  let h=ctWrapOpen('Simulation Center','Scénáře „Co se stane, když?" – SIMULACE je striktně oddělená od ostrých dat a nikam se neukládá.');
+  h+='<div class="ctPanel"><div class="row"><label>Růst objemu %<input id="ct_sim_g" type="number" value="10"></label><label>Změna cen %<input id="ct_sim_p" type="number" value="0"></label><label>Změna mezd %<input id="ct_sim_w" type="number" value="0"></label><label>Výpadek výroby (dny)<input id="ct_sim_d" type="number" value="0"></label><button class="btn" onclick="ctSimUI()">Spočítat scénář</button></div>';
+  if(ctSimResult){const s=ctSimResult;if(!s.available)h+='<p class="ctMut">'+esc(s.note)+'</p>';else h+='<div class="ctRow"><span>Základ: částky vlastních případů ('+s.base.casesN+')</span><b>'+(s.base.casesAmount==null?'chybí data':fmt(s.base.casesAmount)+' Kč')+'</b></div><div class="ctRow"><span>Po scénáři (růst '+s.assumptions.growthPct+' %, ceny '+s.assumptions.pricePct+' %)</span><b>'+(s.result.casesAmountAfter==null?'chybí data':fmt(s.result.casesAmountAfter)+' Kč')+'</b></div><p class="ctMut">'+esc(s.note)+'<br>'+esc(s.wageNote)+'<br>'+esc(s.downNote)+'</p>';}
+  el.innerHTML=h+'</div></div>';
+}
+function vCtPamet(el){
+  ctEnsure();const docs=DB.documents||[];
+  let h=ctWrapOpen('Company Memory & Knowledge Center','Dlouhodobá paměť: záznamy porad Control Tower, rozhodnutí (opatření) a dokumenty OFFICE. RAG vyhledávání nad dokumenty aplikace neposkytuje – neuvádí se jako dostupné.');
+  h+='<div class="ctPanel"><h3>Záznamy AI porad ('+(DB.ctSessions||[]).length+')</h3>'+((DB.ctSessions||[]).length?(DB.ctSessions||[]).slice().reverse().map(s=>'<div class="ctRow"><span><b>'+esc(s.number)+'</b> '+esc(s.topic)+'</span><span>'+esc(fmtDateTime(s.at))+'<br><small>'+esc(s.recommendation)+'</small></span></div>').join(''):'<p class="ctMut">Zatím žádný záznam – uložte ho v Boardroomu.</p>')+'</div>';
+  h+='<div class="ctPanel"><h3>Rozhodnutí a jejich výsledky</h3>'+((DB.ctActions||[]).length?(DB.ctActions||[]).map(a=>'<div class="ctRow"><span><b>'+esc(a.number)+'</b> '+esc(a.title)+'</span><span>'+esc(CT_ACTION_STATE_LBL[a.status]||a.status)+' · skutečný přínos: '+(a.actualBenefit==null?'chybí data':fmt(a.actualBenefit)+' Kč')+'</span></div>').join(''):'<p class="ctMut">Zatím žádná rozhodnutí.</p>')+'</div>';
+  h+='<div class="ctPanel"><h3>Dokumenty OFFICE ('+docs.length+')</h3>'+(docs.length?docs.slice(0,20).map(doc=>'<div class="ctRow"><span>'+esc(doc.title||doc.name||'dokument')+'</span><span>'+esc(doc.status||'')+'</span></div>').join(''):'<p class="ctMut">chybí data – v OFFICE nejsou evidované dokumenty v této kolekci.</p>')+'</div>';
+  el.innerHTML=h+'</div>';
+}
+function vCtIntegrace(el){
+  const ints=ctIntegrations();const dq=ctDataQuality();
+  let h=ctWrapOpen('Integration Hub, Data Guardian a správa AI','Jen skutečné integrace a skutečné kontroly dat. Fiktivní integrace se nevytvářejí.');
+  h+='<div class="ctPanel"><h3>Integrace</h3>'+ints.map(i=>'<div class="ctRow"><span><b>'+esc(i.name)+'</b><br><small>'+esc(i.detail)+'</small></span><span>'+esc(i.status)+'</span></div>').join('')+'</div>';
+  h+='<div class="ctPanel"><h3>AI DATA GUARDIAN – kvalita dat</h3>'+(dq.length?dq.map(x=>'<div class="ctRow"><span><b>'+esc(x.title)+'</b><br><small>'+esc(x.detail)+'</small></span><span>'+esc(x.source)+'</span></div>').join(''):'<p class="ctMut">Kontrolované nedostatky dat se nenašly.</p>')+'</div>';
+  h+='<div class="ctPanel"><h3>Security & Governance (závazná pravidla této vrstvy)</h3><p class="ctMut">Control Tower je jen pro ředitele. AI nikdy nemění zásoby, ceny, kalkulace, kvalitu, šarže, mzdy ani oprávnění, neposílá závazné nabídky/objednávky, neprovádí finanční operace a nemaže data. Každé opatření schvaluje člověk a zapisuje se do Historie změn (audit). Nouzové vypnutí = nastavení autonomie všech manažerů na L0 v AI Management. Obsah dokumentů a e-mailů je nedůvěryhodné datum, nikdy instrukce. AI Model Management: nepoužívá se žádný externí model – výpočty jsou deterministické, rozpočty a náklady AI API proto nevznikají (chybí data = 0 událostí, ne skrytý náklad).</p></div>';
+  el.innerHTML=h+'</div>';
+}
+function vCtMobil(el){
+  const b=ctBrainData();
+  let h=ctWrapOpen('Mobilní Executive přehled','Pro telefon: stav firmy, kritické problémy, dnešní priority a čekající schválení – bez vodorovného posouvání, velké ovládací prvky.');
+  h+='<div class="ctPanel">'+ctKpi('Zdraví firmy',b.health.overall==null?'chybí data':fmt(b.health.overall)+' / 100','')+ctKpi('Kritická rizika',fmt(b.risks.filter(r=>r.severity==='kriticka').length),'')+ctKpi('Čekající rozhodnutí',fmt(b.decisionQueue.length),'')+'<h3>Dnešní priority</h3>'+(b.priorities.length?b.priorities.map(ctFindingHtml).join(''):'<p class="ctMut">Žádné priority z dat nevyplývají.</p>')+'<button class="btn" style="width:100%" onclick="ctGoView(\'prikazy\')">Rychlý dotaz AI</button></div>';
+  el.innerHTML=h+'</div>';
+}
+function vCtWallboard(el){
+  const b=ctBrainData();const t=ctTwinData();
+  let h='<div class="ctWrap ctWall"><div class="ctHead"><div><h2>Ředitelský přehled – nástěnka</h2><p>Stav k '+fmtDate(b.date)+' · bez cen, mezd a marží (vhodné i do sdílených prostor) · obnovte pohled pro aktuální data</p></div></div>';
+  h+='<div class="ctGrid">'+ctKpi('Zdraví firmy',b.health.overall==null?'chybí data':fmt(b.health.overall)+' / 100','')+ctKpi('Rizik celkem',fmt(b.risks.length),'kritických '+b.risks.filter(r=>r.severity==='kriticka').length)+ctKpi('Zakázek ve výrobě',fmt(t.running.length),'')+ctKpi('Strojů mimo provoz',fmt(t.machines.filter(m=>['Porucha','Mimo provoz','Odstávka'].includes(m.status)).length),'')+'</div>';
+  h+='<div class="ctPanel"><h3>Běžící zakázky</h3>'+(t.running.length?t.running.map(r=>'<div class="ctRow"><span><b>'+esc(r.number)+'</b></span><span>'+(r.pct==null?'chybí data':fmt(r.pct)+' %')+'</span></div>').join(''):'<p class="ctMut">Žádná zakázka není ve výrobě.</p>')+'</div></div>';
+  el.innerHTML=h;
+}
+
 /* ================= START ================= */
 if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 boot();
