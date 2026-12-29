@@ -10,9 +10,10 @@
 // v65.4: E4 oblast 1 – oprava dvojího zápisu (boot dorovnání + persistence chyb zrcadlení); jen index.html.
 // v65.5: E4 oblast 1 – zpracování odstranění jako deaktivace (vyžaduje schéma v65.5: sloupce is_active/deactivated_*).
 // v65.8: oprava pozic – sjednocení regálových pozic do skladových pozic, deaktivace místo mazání, založení pozice přímo v průvodci příjmem, právo „pozice“; jen index.html + zde název cache.
+// v65.9: spolehlivost cloudového ukládání – timeout (30 s) + omezené opakování uložení stavu, perzistentní diagnostika chyb uložení (DB.saveLastError), _rev až po potvrzení serverem, periodické přeuložení při neuloženém stavu, rozhodnutí o offline změnách při startu vlastním dialogem (nikdy tiché zahození); jen index.html + zde název cache.
 // v65.7: E4 oblast 2 – dvojí zápis rozšířen o skladové jádro (vyžaduje produkční schéma oblasti 2 nasazené před aplikací); navigace v65.6 zůstává.
 // v65.6: navigace – pevná lišta „← Zpět / ⌂ Rozcestník" v hlavičce + interní historie pohledů (jen index.html).
-const CACHE = 'mpack-sklad-v658';
+const CACHE = 'mpack-sklad-v659';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './logo-mpack.png', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

@@ -2950,47 +2950,138 @@ function hideRemoteBar(){
   delete b.dataset.mode;b.innerHTML=UNSYNCED_BAR_DEFAULT;
   if(!offlineChangesPending())b.style.display='none';
 }
+/* --- v65.9: spolehlivost cloudového ukládání (diagnóza zamrzlého ukládání v65.7) ---
+   Původní cloudSave posílalo jeden velký PATCH (~3,4 MB) bez timeoutu a bez
+   opakování; chyba se zahazovala do konzole a _rev se do DB zapisovala ještě
+   před odesláním, takže po neúspěchu zůstávala v lokálních datech fantomová
+   revize a relace zůstala trvale „neuložená" bez dohledatelné příčiny.
+   Opravy:
+   (1) Timeout + opakování jen pro uložení stavu: sbSaveReq přidává ke
+       volání sb() AbortController s limitem SAVE_TIMEOUT_MS; cloudSave
+       zkouší až SAVE_MAX_ATTEMPTS pokusů s rostoucím odstupem, opakuje ale
+       jen chyby přenosu/timeout a HTTP 429/5xx (chyby 4xx opakováním
+       nezmizí). Visící fetch už nemůže navždy držet saveInFlight.
+   (2) Perzistentní diagnostika: každé selhání pokusu zapíše saveNoteError
+       do stavu strukturovaný záznam DB.saveLastError (čas, druh chyby,
+       HTTP stav, číslo pokusu, zpráva) – dohledatelný i ze serveru.
+       saveNoteError sama save() NEvolá (proti smyčce ukládání); záznam se
+       do lokální kopie ukládá přes persistLocal s pojistkou podpisu a 10 s
+       (jako dwNoteError) a do cloudu ho donese nejbližší úspěšné uložení,
+       které ho zároveň vymaže (plus jedno následné uložení, aby zmizel
+       i z kopie stavu v cloudu).
+   (3) _rev se nemutuje před potvrzením: payload se skládá jako kopie
+       stavu s novou revizí; DB._rev/_lastBy/_lastAt se přepíšou až po
+       úspěšné odpovědi serveru.
+   (4) Periodické přeuložení: po prvním selhání se spustí hlídač
+       (ensureSaveRetryWatch), který každých SAVE_DIRTY_RETRY_MS a při
+       návratu aplikace do popředí zkusí uložení znovu, dokud je stav
+       dirty; pruh neuložených změn mezitím zůstává viditelný. */
+const SAVE_TIMEOUT_MS=30000,SAVE_MAX_ATTEMPTS=3,SAVE_RETRY_DELAYS=[2000,5000],SAVE_DIRTY_RETRY_MS=60000;
+let saveErrLastSig='',saveErrLastAt=0,saveRetryTimer=null;
+function saveSleep(ms){return new Promise(function(res){setTimeout(res,ms);});}
+async function sbSaveReq(path,opts){
+  let ctl=null,timer=null;
+  try{if(typeof AbortController!=='undefined')ctl=new AbortController();}catch(_){}
+  if(ctl)timer=setTimeout(function(){try{ctl.abort();}catch(_){}},SAVE_TIMEOUT_MS);
+  try{
+    const o=Object.assign({},opts||{});
+    if(ctl)o.signal=ctl.signal;
+    return await sb(path,o);
+  }finally{if(timer)clearTimeout(timer);}
+}
+function saveNoteError(info){
+  try{
+    if(typeof DB==='undefined'||!DB||!DB.settings)return;
+    const rec={at:new Date().toISOString(),
+      kind:String((info&&info.kind)||'error'),
+      status:(info&&typeof info.status==='number')?info.status:null,
+      attempt:(info&&info.attempt)||0,
+      msg:String((info&&info.msg)||'neznámá chyba').slice(0,300)};
+    DB.saveLastError=rec;
+    const sig=rec.kind+'|'+rec.status+'|'+rec.msg;
+    const now=Date.now();
+    if(sig!==saveErrLastSig||now-saveErrLastAt>=10000){
+      saveErrLastSig=sig;saveErrLastAt=now;
+      persistLocal(); /* záznam přežije i zavření aplikace; do cloudu ho donese nejbližší úspěšné uložení / hlídač přeuložení */
+    }
+  }catch(_){}
+}
+function saveClearError(){
+  try{if(typeof DB!=='undefined'&&DB&&DB.saveLastError){delete DB.saveLastError;saveErrLastSig='';}}catch(_){}
+}
+function ensureSaveRetryWatch(){
+  if(saveRetryTimer)return;
+  saveRetryTimer=setInterval(function(){saveDirtyRetryTick();},SAVE_DIRTY_RETRY_MS);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)saveDirtyRetryTick();});
+}
+function saveDirtyRetryTick(){
+  if(!cloudMode||offlineMode||!session||saveInFlight||pendingConflict)return;
+  if(localDirty||offlineChangesPending())cloudSave();
+}
+async function cloudSaveAttempt(attempt){
+  const email=session&&session.user?session.user.email:'';
+  const now=new Date().toISOString();
+  const newRev=(baseRev==null?0:baseRev)+1;
+  /* v65.9: payload je KOPIE stavu s novou revizí – DB se přepíše až po potvrzení serverem (žádná fantomová revize po neúspěchu) */
+  const payload=Object.assign({},DB,{_rev:newRev,_lastBy:email,_lastAt:now});
+  try{
+    let rows=null;
+    if(!serverRowExists){
+      /* první uložení vůbec: řádek zakládáme prostým INSERT – když ho mezitím založil někdo jiný, je to konflikt */
+      const r=await sbSaveReq('/rest/v1/app_state',{method:'POST',headers:{'Prefer':'return=representation'},body:JSON.stringify({id:1,data:payload,updated_at:now,updated_by:email})});
+      if(r.status===409)return{conflict:true};
+      if(!r.ok){saveNoteError({kind:'http',status:r.status,attempt:attempt,msg:'HTTP '+r.status+' při zakládání řádku stavu'});return{ok:false,kind:'http',status:r.status,error:new Error('save')};}
+      rows=await r.json().catch(()=>[]);serverRowExists=true;
+    }else{
+      const hdr={'Prefer':'return=representation'};
+      const body=JSON.stringify({data:payload,updated_at:now,updated_by:email});
+      let filter;
+      if(casJsonFilterOk)filter=baseRev==null?'&data->_rev=is.null':'&data->>_rev=eq.'+baseRev; /* staré stavy bez _rev: podmínka „revize zatím není" */
+      else filter='&updated_at=eq.'+encodeURIComponent(lastUpdatedAt||'');
+      let r=await sbSaveReq('/rest/v1/app_state?id=eq.1'+filter,{method:'PATCH',headers:hdr,body:body});
+      if(r.status===400&&casJsonFilterOk){
+        casJsonFilterOk=false; /* PostgREST filtr nad JSONB odmítl → záložní podmínka přes sloupec updated_at */
+        r=await sbSaveReq('/rest/v1/app_state?id=eq.1&updated_at=eq.'+encodeURIComponent(lastUpdatedAt||''),{method:'PATCH',headers:hdr,body:body});
+      }
+      if(!r.ok){saveNoteError({kind:'http',status:r.status,attempt:attempt,msg:'HTTP '+r.status+' při ukládání stavu'});return{ok:false,kind:'http',status:r.status,error:new Error('save')};}
+      rows=await r.json().catch(()=>[]);
+      if(!rows||!rows.length)return{conflict:true}; /* podmínka neseděla: mezitím uložil někdo jiný */
+    }
+    /* úspěch: teprve teď se revize a metadata potvrdí do DB */
+    const hadErrRec=!!DB.saveLastError;
+    DB._rev=newRev;DB._lastBy=email;DB._lastAt=now;
+    baseRev=newRev;
+    lastUpdatedAt=rows&&rows.length?rows[0].updated_at:now;
+    lastUpdatedBy=email;
+    localDirty=false;remoteNewer=false;hideRemoteBar();
+    saveClearError();
+    setSync('saved');clearUnsynced();
+    if(hadErrRec)savePending=true; /* ještě jedno uložení, aby záznam saveLastError zmizel i z kopie stavu v cloudu */
+    return{ok:true};
+  }catch(e){
+    const isAbort=!!(e&&(e.name==='AbortError'||e.code===20));
+    saveNoteError({kind:isAbort?'timeout':'network',status:null,attempt:attempt,msg:isAbort?('vypršel časový limit '+Math.round(SAVE_TIMEOUT_MS/1000)+' s pro uložení stavu'):String((e&&e.message)||e||'síťová chyba')});
+    return{ok:false,kind:isAbort?'timeout':'network',status:null,error:e};
+  }
+}
 async function cloudSave(){
   if(!cloudMode||offlineMode)return;
   if(pendingConflict){setSync('conflict');return;} /* konflikt se musí nejdřív vyřešit – jinak by se přepsala cizí práce */
   if(saveInFlight){savePending=true;return;}
   saveInFlight=true;setSync('saving');
-  let conflict=false;
+  let conflict=false,lastFail=null;
   try{
-    const email=session&&session.user?session.user.email:'';
-    const now=new Date().toISOString();
-    const newRev=(baseRev==null?0:baseRev)+1;
-    DB._rev=newRev;DB._lastBy=email;DB._lastAt=now; /* metadata revize v kořenu stavu */
-    let rows=null;
-    if(!serverRowExists){
-      /* první uložení vůbec: řádek zakládáme prostým INSERT – když ho mezitím založil někdo jiný, je to konflikt */
-      const r=await sb('/rest/v1/app_state',{method:'POST',headers:{'Prefer':'return=representation'},body:JSON.stringify({id:1,data:DB,updated_at:now,updated_by:email})});
-      if(r.status===409)conflict=true;
-      else if(!r.ok)throw new Error('save');
-      else{rows=await r.json().catch(()=>[]);serverRowExists=true;}
-    }else{
-      const hdr={'Prefer':'return=representation'};
-      const body=JSON.stringify({data:DB,updated_at:now,updated_by:email});
-      let filter;
-      if(casJsonFilterOk)filter=baseRev==null?'&data->_rev=is.null':'&data->>_rev=eq.'+baseRev; /* staré stavy bez _rev: podmínka „revize zatím není" */
-      else filter='&updated_at=eq.'+encodeURIComponent(lastUpdatedAt||'');
-      let r=await sb('/rest/v1/app_state?id=eq.1'+filter,{method:'PATCH',headers:hdr,body:body});
-      if(r.status===400&&casJsonFilterOk){
-        casJsonFilterOk=false; /* PostgREST filtr nad JSONB odmítl → záložní podmínka přes sloupec updated_at */
-        r=await sb('/rest/v1/app_state?id=eq.1&updated_at=eq.'+encodeURIComponent(lastUpdatedAt||''),{method:'PATCH',headers:hdr,body:body});
-      }
-      if(!r.ok)throw new Error('save');
-      rows=await r.json().catch(()=>[]);
-      if(!rows||!rows.length)conflict=true; /* podmínka neseděla: mezitím uložil někdo jiný */
+    for(let attempt=1;attempt<=SAVE_MAX_ATTEMPTS;attempt++){
+      if(attempt>1)await saveSleep(SAVE_RETRY_DELAYS[attempt-2]||5000);
+      const res=await cloudSaveAttempt(attempt);
+      if(res&&res.ok){lastFail=null;break;}
+      if(res&&res.conflict){conflict=true;lastFail=null;break;}
+      lastFail=res;
+      /* opakovat jen chyby, které mohou odeznít: přenos/timeout a HTTP 429/5xx */
+      if(!(res&&(res.kind==='network'||res.kind==='timeout'||res.status===429||(typeof res.status==='number'&&res.status>=500&&res.status<=599))))break;
     }
-    if(!conflict){
-      baseRev=newRev;
-      lastUpdatedAt=rows&&rows.length?rows[0].updated_at:now;
-      lastUpdatedBy=email;
-      localDirty=false;remoteNewer=false;hideRemoteBar();
-      setSync('saved');clearUnsynced();
-    }
-  }catch(e){logErr('Uložení do cloudu',e);setSync('error');markUnsynced();} /* v40 (audit B3): chyba uložení se loguje (viditelné ohlášení řeší pruh neuložených změn + stav synchronizace) */
+    if(lastFail)throw (lastFail.error||new Error('save'));
+  }catch(e){logErr('Uložení do cloudu',e);setSync('error');markUnsynced();ensureSaveRetryWatch();} /* chyba uložení se loguje a perzistentně zapisuje (saveNoteError výše); hlídač přeuložení běží, dokud je stav dirty */
   saveInFlight=false;
   if(conflict){await onSaveConflict();return;}
   if(savePending){savePending=false;cloudSave();}
@@ -3123,6 +3214,58 @@ async function reloadFromCloud(){
   }catch(e){setSync('error');}
   render();
 }
+/* --- v65.9: rozhodnutí o offline změnách při startu vlastním dialogem ---
+   Nativní confirm() in-app prohlížeče samy ruší (vrátí false okamžitě) a ve
+   větvi bez konfliktů to dřív znamenalo tiché ZAHODZENÍ offline změn
+   (diagnóza zamrzlého ukládání, oprava č. 5). Rozhodnutí se proto nově
+   děje vlastním dialogem aplikace (#dlg) s výslovnými tlačítky: zahodit
+   lze jen kliknutím na „Zahodit offline změny". Když dialog nelze zobrazit
+   (chyba, chybějící prvek, showModal nedostupné), výsledek je vždy
+   'offline' – změny se zachovají, cloud se nepřepíše a nabídka se zopakuje
+   při příštím přihlášení. Totéž platí pro zavření dialogu (Esc/zrušení). */
+let bootDlgResolve=null;
+function bootOfflineDecide(v){
+  const r=bootDlgResolve;bootDlgResolve=null;
+  try{const d=document.getElementById('dlg');if(d&&d.open)d.close();}catch(_){}
+  if(r)r(v);
+}
+function bootOfflineAsk(kind,offWhen,conflicts,warnings){
+  return new Promise(function(resolve){
+    try{
+      const d=document.getElementById('dlg');
+      if(!d||typeof d.showModal!=='function'){resolve('offline');return;}
+      bootDlgResolve=resolve;
+      const when=esc(fmtDateTime(offWhen));
+      let html='';
+      if(kind==='conflict'){
+        html='<div class="cfBox">'
+          +'<h3 style="margin-top:0">⚠️ Offline změny nelze bezpečně odeslat</h3>'
+          +'<p>Změny provedené offline (<b>'+when+'</b>) NELZE bezpečně odeslat do cloudu – zásoby se mezitím změnily:</p>'
+          +'<p>'+(conflicts||[]).map(function(c){return esc(c);}).join('<br>')+'</p>'
+          +'<p>Offline změny se <b>nikdy nezahazují bez vašeho výslovného rozhodnutí</b>. Zůstanete-li v offline režimu, cloud se nepřepíše, změny si můžete zkontrolovat a zadat znovu – a nabídnou se znovu i při příštím přihlášení.</p>'
+          +'<div class="row" style="margin-top:10px">'
+          +'<button class="btn" onclick="bootOfflineDecide(\'offline\')">Zůstat offline – změny zachovat</button>'
+          +'<button class="btn danger" onclick="bootOfflineDecide(\'discard\')">Zahodit offline změny</button>'
+          +'</div></div>';
+      }else{
+        html='<div class="cfBox">'
+          +'<h3 style="margin-top:0">Offline změny k odeslání</h3>'
+          +'<p>V zařízení jsou změny provedené OFFLINE (<b>'+when+'</b>). Prošly ověřením proti aktuálním zásobám v cloudu (výdeje sedí).</p>'
+          +(warnings&&warnings.length?'<p>Upozornění:<br>'+warnings.map(function(w){return esc(w);}).join('<br>')+'</p>':'')
+          +'<p>Odesláním se cloudový stav nahradí stavem z tohoto zařízení. Bez vašeho výslovného rozhodnutí se změny <b>nikdy nezahodí</b>: volba „Zůstat offline" je zachová a nabídne znovu při příštím přihlášení.</p>'
+          +'<div class="row" style="margin-top:10px">'
+          +'<button class="btn" onclick="bootOfflineDecide(\'send\')">Odeslat offline změny do cloudu</button>'
+          +'<button class="btn sec" onclick="bootOfflineDecide(\'offline\')">Zůstat offline – změny zachovat</button>'
+          +'<button class="btn danger" onclick="bootOfflineDecide(\'discard\')">Zahodit offline změny</button>'
+          +'</div></div>';
+      }
+      d.classList.remove('akvModal');d.classList.remove('wide');
+      d.innerHTML=html;
+      d.oncancel=function(e){e.preventDefault();bootOfflineDecide('offline');}; /* Esc / systémové zavření = zachovat, nikdy zahodit */
+      if(!d.open)d.showModal();
+    }catch(err){logErr('Dialog rozhodnutí o offline změnách při startu',err);resolve('offline');}
+  });
+}
 async function boot(){
   /* Návrat z e-mailu pro obnovu hesla má přednost před běžným startem:
      s type=recovery se rovnou nepřihlašuje, nejdřív se nastaví nové heslo. */
@@ -3157,22 +3300,33 @@ async function boot(){
       const warnings=offlineWarnings(localOff,row.data);
       if(conflicts.length){
         /* v24 (audit B3): konflikt se NIKDY nerozhodne potichu – člověk volí: zahodit offline změny,
-           nebo zůstat s daty z tohoto zařízení v offline režimu (cloud se nepřepíše). */
-        if(confirm('⚠️ Změny provedené offline ('+fmtDateTime(offWhen)+') NELZE bezpečně odeslat do cloudu – zásoby se mezitím změnily:\n\n'+conflicts.join('\n')+'\n\nOK = offline změny zahodit a pokračovat cloudovými daty (dotčené operace pak zadejte znovu)\nStorno = zůstat v offline režimu s daty z tohoto zařízení – cloud se nepřepíše a změny si můžete zkontrolovat a zadat znovu')){
+           nebo zůstat s daty z tohoto zařízení v offline režimu (cloud se nepřepíše).
+           v65.9: rozhodnutí vlastním dialogem aplikace (bootOfflineAsk) místo nativního confirm(),
+           které in-app prohlížeče samy ruší – zahodit lze jen výslovným kliknutím na tlačítko,
+           cokoli jiného (vč. nedostupnosti dialogu) znamená změny zachovat. */
+        const decC=await bootOfflineAsk('conflict',offWhen,conflicts,warnings);
+        if(decC==='discard'){
           clearOfflineDirty();
         }else{
           enterOffline();return;
         }
-      }else if(confirm('V zařízení jsou změny provedené OFFLINE ('+fmtDateTime(offWhen)+'). Prošly ověřením proti aktuálním zásobám v cloudu (výdeje sedí).'+(warnings.length?'\n\nUpozornění:\n'+warnings.join('\n'):'')+'\n\nOK = odeslat offline změny do cloudu (nahradí cloudový stav stavem z tohoto zařízení)\nStorno = offline změny zahodit a pokračovat cloudovými daty')){
-        DB=Object.assign(emptyDB(),localOff);if(cacheIsSlim())mergeTierB(DB,row.data);fixSettings();lastUpdatedAt=row.updated_at; /* v65.2: u zmenšené lokální kopie se před odesláním offline změn kolekce CACHE_TIER_B doplní z cloudu (mergeTierB), jinak by je odeslání přepsalo prázdnem */
-        clearOfflineDirty();
-        persistLocal();
-        document.getElementById('userBox').innerHTML=`<span>${esc(session.user&&session.user.email||'')}</span><button onclick="doLogout()">Odhlásit</button>`;
-        setSync('saved');showHub();raynetMasterLoad();
-        cloudSave();
-        startRevWatch(); /* v31 */
-        return;
-      }else clearOfflineDirty();
+      }else{
+        const decS=await bootOfflineAsk('send',offWhen,conflicts,warnings);
+        if(decS==='send'){
+          DB=Object.assign(emptyDB(),localOff);if(cacheIsSlim())mergeTierB(DB,row.data);fixSettings();lastUpdatedAt=row.updated_at; /* v65.2: u zmenšené lokální kopie se před odesláním offline změn kolekce CACHE_TIER_B doplní z cloudu (mergeTierB), jinak by je odeslání přepsalo prázdnem */
+          clearOfflineDirty();
+          persistLocal();
+          document.getElementById('userBox').innerHTML=`<span>${esc(session.user&&session.user.email||'')}</span><button onclick="doLogout()">Odhlásit</button>`;
+          setSync('saved');showHub();raynetMasterLoad();
+          cloudSave();
+          startRevWatch(); /* v31 */
+          return;
+        }else if(decS==='discard'){
+          clearOfflineDirty();
+        }else{
+          enterOffline();return; /* v65.9: bez výslovného rozhodnutí se offline změny nikdy nezahazují */
+        }
+      }
     }else clearOfflineDirty();
   }
   const fresh=!(row&&row.data&&row.data.settings);
