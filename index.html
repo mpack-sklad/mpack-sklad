@@ -976,6 +976,7 @@ table tr:not(:first-child):hover td{background:#f6f9fd}
 .modIco.tint-skoleni{background:linear-gradient(180deg,#e8f6fd,#d5eefc);color:#0369a1}
 .modIco.tint-connect{background:linear-gradient(180deg,#ffeef3,#ffdbe7);color:#c2185b}
 .modIco.tint-exec{background:linear-gradient(180deg,#fdf3d0,#f8e6ac);color:#96660a}
+.modIco.tint-reditel{background:linear-gradient(180deg,#fde8e8,#fbd5d5);color:#9b1c1c}
 .modIco.tint-kalendar{background:linear-gradient(180deg,#e9eef7,#d9e3f2);color:#31517a}
 .modIco.tint-work{background:linear-gradient(180deg,#e6f7fb,#d1eff7);color:#0e7490}
 
@@ -9331,6 +9332,10 @@ function vHub(el){
     <div class="modIco tint-${m.id}">${ic(MOD_ICONS[m.id]||'box')}</div><h3>${esc(m.name)}</h3><p>${esc(m.desc)}</p>${m.id==='connect'?connectHubBadgeHtml():''}
     ${act?'<button class="btn">Vstoupit do modulu →</button>'+(dirOnly?' <span class="pill info">🔒 Jen pro ředitele – modul se připravuje</span>':''):(off?'<span class="pill warn">Vypnuto – zatím nepoužíváme, doděláváme sklad</span>':(locked?'<span class="pill warn">Bez oprávnění – právo „Výroba – zobrazit plán výroby“ nastavuje ředitel v Přístupech</span>':'<span class="pill warn">Připravujeme</span>'))}
   </div>`;}).join('')}
+  ${isAdminUser()?`<div class="card modCard" onclick="openReditel()">
+    <div class="modIco tint-reditel">${ic('lock')}</div><h3>Ředitel</h3><p>Ředitelská sekce – nástroje, do kterých smí jen ředitel: Přístupy do skladu (schvalování přístupů, role a oprávnění uživatelů).</p>
+    <button class="btn">Otevřít sekci Ředitel →</button> <span class="pill info">🔒 Jen pro ředitele</span>
+  </div>`:''}
   ${isDirectorUser()&&moduleUserOn('vyroba')?`<div class="card modCard" onclick="execOpenCenter()">
     <div class="modIco tint-exec">${ic('crown')}</div><h3>Ředitelské centrum</h3><p>Celá firma na jedné obrazovce: sklad, výroba, kvalita, lidé a obchod z reálných dat, živé nástěnky pro velké obrazovky a periodické reporty.</p>
     <button class="btn">Otevřít centrum →</button> <span class="pill info">🔒 Jen pro ředitele</span>
@@ -9354,6 +9359,30 @@ function vModuleOff(el){
 }
 const VIEWS=[['prehled','📊 Přehled'],['materialy','🧱 Materiály'],['sklady','🏬 Sklady'],['dodavatele','🚚 Dodavatelé'],['zakaznici','👥 Zákazníci'],['pozice','📍 Pozice'],['regaly','🗄️ Regály'],['prevody','🔀 Převody'],['strediska','🏢 Střediska'],['zasoby','📦 Zásoby'],['inventura','🧮 Inventura'],['objednavky','🧾 Objednávky'],['raynet','🗂️ Obchodní případy (Raynet)'],['kusovniky','📐 Kusovníky'],['zakazky','🎯 Zakázky'],['prijem','📥 Příjem'],['vydej','📤 Výdej'],['spotreba','🔥 Spotřeba'],['expedice','🚛 Expedice'],['hotove','📦 Hotové výrobky'],['potvrzeni','✅ Potvrzení pro výrobu'],['ukoly','✅ Úkoly'],['ai','🤖 AI skladník'],['nastaveni','⚙️ Nastavení']];
 let view='prehled';
+/* ================= v65.26: ŘEDITELSKÁ SEKCE (jen ředitel) =================
+   Přístupy do skladu se přesunuly z modulu Sklad sem – příkaz ředitele
+   29. 12. 2026. Na rozcestníku je karta „Ředitel" viditelná JEN řediteli
+   (isAdminUser: účet ADMIN_EMAIL se schváleným přístupem); ostatním se
+   vůbec nezobrazí. Podpohledy sekce řídí rview: 'prehled' = ředitelský
+   přehled, 'pristupy' = stávající pohled vPristupy (logika schvalování
+   beze změny, tvrdý zámek v pohledu zůstává). Prostor pro další
+   ředitelské nástroje do budoucna – teď tu jsou jen Přístupy. */
+let rview='prehled';
+function openReditel(){if(!isAdminUser()){alert('Ředitelská sekce je jen pro ředitele.');return;}currentModule='reditel';rview='prehled';render();}
+function openPristupy(){if(!isAdminUser()){alert('Přístupy do skladu jsou jen pro ředitele.');return;}currentModule='reditel';rview='pristupy';render();}
+function renderReditel(el){
+  if(!isAdminUser()){el.innerHTML='<div class="empty">Tuto sekci vidí jen ředitel ('+esc(ADMIN_EMAIL)+').</div>';return;}
+  if(rview==='pristupy'){vPristupy(el);return;}
+  el.innerHTML=`<div style="max-width:980px;margin:0 auto">
+  <h2 style="margin:10px 0 2px">Ředitel</h2>
+  <p style="color:var(--mut);margin:0 0 6px">Ředitelská sekce – nástroje, do kterých smí jen ředitel (${esc(ADMIN_EMAIL)}).</p>
+  <div class="modGrid">
+  <div class="card modCard" onclick="openPristupy()">
+    <div class="modIco tint-reditel">${ic('lock')}</div><h3>🔒 Přístupy do skladu</h3><p>Schvalování žádostí o přístup, role a oprávnění uživatelů. Přístup schvalujete osobně vy jako ředitel.</p>
+    <button class="btn">Otevřít Přístupy →</button>
+  </div>
+  </div></div>`;
+}
 function go(v){view=v;const nv=document.getElementById('mainNav');if(nv)nv.classList.remove('open');render();}
 function toggleNavMore(){const nv=document.getElementById('mainNav');if(nv)nv.classList.toggle('open');}
 /* ================= v65.6: NAVIGACE „← Zpět / ⌂ Rozcestník" =================
@@ -9367,8 +9396,8 @@ function toggleNavMore(){const nv=document.getElementById('mainNav');if(nv)nv.cl
    vede na rozcestník. Viditelnost lišty řídí navBarSync(): viditelná je všude
    kromě rozcestníku, přihlašovacích/čekacích obrazovek a stavu bez schválení. */
 let navHist=[],navRestoring=false;
-function navSnap(){return {m:currentModule,view,sview,pview,aview,ofview,tcview,trview,trDetailId,cview,cThreadId,custDetailKey};}
-function navKey(s){return [s.m,s.view,s.sview,s.pview,s.aview,s.ofview,s.tcview,s.trview,s.trDetailId,s.cview,s.cThreadId,s.custDetailKey].join('|');}
+function navSnap(){return {m:currentModule,view,sview,pview,aview,ofview,tcview,trview,trDetailId,cview,cThreadId,custDetailKey,rview};}
+function navKey(s){return [s.m,s.view,s.sview,s.pview,s.aview,s.ofview,s.tcview,s.trview,s.trDetailId,s.cview,s.cThreadId,s.custDetailKey,s.rview].join('|');}
 function navTrack(){
   if(navRestoring)return;
   const s=navSnap();
@@ -9391,7 +9420,7 @@ function navBack(){
   if(!prev){showHub();return;}
   navRestoring=true;
   try{
-    currentModule=prev.m;view=prev.view;sview=prev.sview;pview=prev.pview;aview=prev.aview;ofview=prev.ofview;tcview=prev.tcview;trview=prev.trview;trDetailId=prev.trDetailId;cview=prev.cview;cThreadId=prev.cThreadId;custDetailKey=prev.custDetailKey;
+    currentModule=prev.m;view=prev.view;sview=prev.sview;pview=prev.pview;aview=prev.aview;ofview=prev.ofview;tcview=prev.tcview;trview=prev.trview;trDetailId=prev.trDetailId;cview=prev.cview;cThreadId=prev.cThreadId;custDetailKey=prev.custDetailKey;rview=prev.rview||'prehled';
     render();
   }finally{navRestoring=false;}
 }
@@ -9420,6 +9449,12 @@ function render(){
     document.getElementById('mainNav').innerHTML='';
     if(scanB)scanB.style.display='none';if(aiB)aiB.style.display='none';
     document.getElementById('app').innerHTML='';vHub(document.getElementById('app'));
+    return;
+  }
+  if(currentModule==='reditel'){ /* v65.26: ředitelská sekce – hlídá ji renderReditel/isAdminUser; neřediteli ukáže jen zamčený text */
+    if(scanB)scanB.style.display='none';if(aiB)aiB.style.display='none';
+    document.getElementById('mainNav').innerHTML='';
+    renderReditel(document.getElementById('app'));
     return;
   }
   if(!moduleAvailable(currentModule)){ /* v22: vypnutý modul – nepustí ani hluboká navigace (globální hledání, odkazy z karet, obnova pohledu) */
@@ -9484,13 +9519,13 @@ function render(){
   if(scanB)scanB.style.display='';if(aiB)aiB.style.display='';
   const extraViews=[];
   if(can('historie'))extraViews.push(['historie',ic('clock')+' Historie změn']);
-  if(can('pristupy'))extraViews.push(['pristupy',ic('lock')+' Přístupy']);
+  /* v65.26: Přístupy už NEJSOU pohledem modulu Sklad – přesunuty do ředitelské sekce (Rozcestník → Ředitel → Přístupy do skladu, jen ředitel). */
   const navViews=[...VIEWS.slice(0,-1),...extraViews,VIEWS[VIEWS.length-1]];
   /* v24 (audit Z10 + Z14): menu seskupené podle práce (ne plochý seznam 24 položek), akční pohledy
      (Příjem/Výdej/Spotřeba/Expedice/Objednávky) se bez příslušného práva vůbec nenabízejí – jen když
      jsou práva načtená (myPerms), aby prázdná práva neschovala menu omylem; na mobilu je v liště
      rovnou tlačítko Skenovat (data-k __scan, na PC skryté přes CSS). */
-  const NAV_GROUPS=[['Denní práce',['prehled','prijem','vydej','spotreba','expedice','potvrzeni','ukoly']],['Evidence a číselníky',['materialy','sklady','dodavatele','zakaznici','pozice','regaly','strediska','kusovniky']],['Doklady a přehledy',['zasoby','hotove','inventura','objednavky','raynet','zakazky','prevody','ai','historie']],['Nastavení',['pristupy','nastaveni']]];
+  const NAV_GROUPS=[['Denní práce',['prehled','prijem','vydej','spotreba','expedice','potvrzeni','ukoly']],['Evidence a číselníky',['materialy','sklady','dodavatele','zakaznici','pozice','regaly','strediska','kusovniky']],['Doklady a přehledy',['zasoby','hotove','inventura','objednavky','raynet','zakazky','prevody','ai','historie']],['Nastavení',['nastaveni']]];
   const NAV_RIGHT={prijem:'prijem',vydej:'vydej',spotreba:'spotreba',expedice:'expedice',objednavky:'objednavky'};
   const navLabel=k=>(navViews.find(v=>v[0]===k)||[])[1]||k;
   let navHtml='<div class="navHead">Modul Sklad</div>';
@@ -9510,7 +9545,7 @@ function render(){
   });
   document.getElementById('mainNav').innerHTML=navHtml+'<button id="navMore" onclick="toggleNavMore()">☰ Více</button>';
   const n=computeAlerts().length;document.getElementById('aiCount').textContent=n?`(${n})`:'';
-  const fn={prehled:vPrehled,materialy:vMaterialy,sklady:vSklady,dodavatele:vDodavatele,zakaznici:vZakaznici,pozice:vPozice,regaly:vRegaly,prevody:vPrevody,strediska:vStrediska,zasoby:vZasoby,inventura:vInventura,objednavky:vObjednavky,raynet:vRaynet,kusovniky:vKusovniky,zakazky:vZakazky,prijem:vPrijem,vydej:vVydej,spotreba:vSpotreba,expedice:vExpedice,hotove:vHotove,potvrzeni:vPotvrzeni,dledit:vDlEdit,historie:vHistorie,zakaznikdetail:vZakaznikDetail,ukoly:vUkoly,ai:vAI,pristupy:vPristupy,nastaveni:vNastaveni}[view];
+  const fn={prehled:vPrehled,materialy:vMaterialy,sklady:vSklady,dodavatele:vDodavatele,zakaznici:vZakaznici,pozice:vPozice,regaly:vRegaly,prevody:vPrevody,strediska:vStrediska,zasoby:vZasoby,inventura:vInventura,objednavky:vObjednavky,raynet:vRaynet,kusovniky:vKusovniky,zakazky:vZakazky,prijem:vPrijem,vydej:vVydej,spotreba:vSpotreba,expedice:vExpedice,hotove:vHotove,potvrzeni:vPotvrzeni,dledit:vDlEdit,historie:vHistorie,zakaznikdetail:vZakaznikDetail,ukoly:vUkoly,ai:vAI,nastaveni:vNastaveni}[view];
   document.getElementById('app').innerHTML='';fn(document.getElementById('app'));
   fillCustList();
   /* v24 (audit B3): offline režim NENÍ jen ke čtení – horní pruh slibuje, že operace jdou dokončit,
