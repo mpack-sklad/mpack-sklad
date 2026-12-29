@@ -1367,6 +1367,7 @@ function slimCacheCopy(db){const c=Object.assign({},db);for(const k of CACHE_TIE
 function showCacheWarn(){const b=document.getElementById('cacheWarnBar');if(b)b.style.display='block';}
 function hideCacheWarn(){const b=document.getElementById('cacheWarnBar');if(b)b.style.display='none';}
 function persistLocal(){
+  pinScrubState(); /* v65.17: pinHash se do žádné ukládané kopie stavu nedostane */
   let full;
   try{full=JSON.stringify(DB);}catch(e){logErr('Serializace stavu pro lokální kopii',e);showCacheWarn();return false;}
   if(full.length<=LOCAL_FULL_LIMIT){
@@ -6206,6 +6207,7 @@ async function cloudSaveAttempt(attempt){
   const now=new Date().toISOString();
   const newRev=(baseRev==null?0:baseRev)+1;
   /* v65.9: payload je KOPIE stavu s novou revizí – DB se přepíše až po potvrzení serverem (žádná fantomová revize po neúspěchu) */
+  pinScrubState(); /* v65.17: ani cloudový dokument app_state nesmí nést pinHash */
   const payload=Object.assign({},DB,{_rev:newRev,_lastBy:email,_lastAt:now});
   try{
     let rows=null;
@@ -15255,7 +15257,7 @@ function vProdZamestnanci(el){
   <div class="row"><div><label>Vlna zavádění (People 360° P8) – ruční zařazení má přednost před odvozením z pozice</label><select id="em_wave"><option value="">— odvozené z pozice —</option>${(DB.settings.rolloutWaves||[]).slice().sort((a,b)=>(a.order||0)-(b.order||0)).map(w=>`<option value="${esc(w.id)}">${esc(w.order+'. '+w.name)}</option>`).join('')}</select></div>
   <div style="flex:2"><label>&nbsp;</label><p style="color:var(--mut);margin:6px 0 0">Prázdné = vlna se odvodí z pozice zaměstnance podle mapování v pohledu 🚀 Zavádění a adopce (nastavuje ředitel). Ruční zařazení použijte pro výjimky (např. člověk z výroby, který má jít se skladem).</p></div></div>
   ${dir?`<div class="row"><div><label>PIN pro výrobní terminál (4–6 číslic, nepovinné)</label><input id="em_pin" type="password" inputmode="numeric" autocomplete="new-password" placeholder="vyplňte jen při nastavení / změně PINu"></div>
-  <div><label>Stav PINu</label><br>${empEditId&&empById(empEditId)&&empById(empEditId).pinHash?'<span class="pill ok">PIN je nastaven (uložen jen jako hash)</span>':'<span class="pill wait">PIN není nastaven</span>'}</div>
+  <div><label>Stav PINu</label><br>${empEditId&&empById(empEditId)&&empById(empEditId).pinSet?'<span class="pill ok">PIN je nastaven (ověřuje server)</span>':'<span class="pill wait">PIN není nastaven</span>'}</div>
   <div><label>&nbsp;</label><label style="font-weight:400;display:block"><input type="checkbox" id="em_pin_clear" style="width:auto;min-height:0"> Zrušit nastavený PIN</label></div></div>`:''}
   ${empEditId&&empAccountEmail(empEditId)?`<p style="color:var(--mut);font-size:12.5px">🔐 Účet v aplikaci: <b>${esc(empAccountEmail(empEditId))}</b> – vazbu účtu na kartu zaměstnance nastavuje a ruší ředitel v sekci Přístupy.</p>`:''}
   ${empEditId&&empById(empEditId)?`<div class="row" style="align-items:center;margin:6px 0"><div>${empQrHtml(empById(empEditId),92)}</div><div style="flex:2"><b>Osobní QR kód pro výrobní terminál (v50)</b><br><span style="color:var(--mut)">Obsah kódu je jen identifikátor zaměstnance (ZAM:id) – žádný tajný údaj. Zaměstnanec si kód na terminálu naskenuje místo hledání svého jména; přihlášení dál ověřuje jeho PIN (QR = identifikace, PIN = ověření). Stejný kód vidí zaměstnanec ve svém centru Moje práce.</span></div></div>`:''}
@@ -15267,7 +15269,7 @@ function vProdZamestnanci(el){
   if(empEditId){const e=empById(empEditId);if(e){const sv=(id,v)=>{const x=document.getElementById(id);if(x)x.value=(v==null?'':v);};
     sv('em_name',e.name);sv('em_pno',e.personalNo||'');sv('em_pos',e.position||'');sv('em_section',e.sectionId||'');sv('em_sup',e.supervisorId||'');sv('em_wave',e.rolloutWaveId||'');sv('em_alt',e.altPositions||'');sv('em_vac',e.vacationDays==null?'':e.vacationDays);sv('em_cost',e.hourlyCost||'');sv('em_train',(e.trainings||[]).map(x=>x.name+(x.validTo?' | '+x.validTo:'')).join('\n'));}}
 }
-function empSave(e){
+async function empSave(e){
   e.preventDefault();if(!guard('vyrobaPlan'))return false;
   const g=id=>{const x=document.getElementById(id);return x?x.value:'';};
   const id=g('em_id');
@@ -15280,17 +15282,33 @@ function empSave(e){
   const oldEmp=id?empById(id):null;
   if(!empPositionValid(data.position,oldEmp?oldEmp.position||'':'')){alert('Pracovní pozice musí být jedna z 13 pozic People 360° (nebo prázdná = neurčeno). Hodnota „'+data.position+'“ v uzavřeném seznamu není.');return false;}
   if(isDirectorUser())data.hourlyCost=+g('em_cost')||0;
-  /* v32: PIN pro výrobní terminál – do dat se ukládá JEN hash (sha256), nikdy čitelná hodnota; do auditu se PIN nezapisuje */
+  /* v65.17: PIN pro výrobní terminál se zakládá/ruší jen serverově přes RPC (blok po uložení karty níže); do dat se zapisuje jen ne-tajný příznak pinSet, hodnota PINu do aplikace ani auditu nepatří */
   let pinRaw='',pinClear=false;
   if(isDirectorUser()){const pe=document.getElementById('em_pin');pinRaw=pe?pe.value.trim():'';const pc=document.getElementById('em_pin_clear');pinClear=!!(pc&&pc.checked);
     if(pinRaw&&!/^\d{4,6}$/.test(pinRaw)){alert('PIN pro výrobní terminál musí mít 4–6 číslic.');return false;}}
-  if(id){const em=empById(id);if(!em)return false;const old=em.name;const oldPos=em.position||'';Object.assign(em,data);if(pinClear)em.pinHash='';else if(pinRaw)em.pinHash=termPinHash(pinRaw,em.id);
+  if(id){const em=empById(id);if(!em)return false;const old=em.name;const oldPos=em.position||'';Object.assign(em,data);
     auditLog('Výroba','upravil',data.name,'Karta zaměstnance upravena: '+old+' → '+data.name+', pozice '+(oldPos!==data.position?'„'+(oldPos||'neurčeno')+'“ → „'+(data.position||'neurčeno')+'“':(data.position||'neurčeno'))+', úsek '+sectionName(data.sectionId)+', školení '+data.trainings.length+' (hodinové náklady se do historie nezapisují).',id);}
   else{const rec=Object.assign({id:uid(),qualifications:[],hourlyCost:0},data);if(typeof data.hourlyCost==='number')rec.hourlyCost=data.hourlyCost;DB.employees.push(rec);
-    if(pinRaw)rec.pinHash=termPinHash(pinRaw,rec.id);
     auditLog('Výroba','vytvořil',data.name,'Nový zaměstnanec: pozice '+data.position+', úsek '+sectionName(data.sectionId)+'.',rec.id);}
-  if(pinClear||pinRaw)auditLog('Výroba','upravil',data.name,'PIN pro výrobní terminál '+(pinClear?'zrušen':'nastaven / změněn')+' (uložen jen jako hash, hodnota se do historie nezapisuje).',id||'');
-  empEditId='';save();render();return false;
+  const savedEmp=id?empById(id):(DB.employees.length?DB.employees[DB.employees.length-1]:null);
+  empEditId='';save();render();
+  /* v65.17 (runbook D.2): PIN operace běží až po uložení karty a jejím
+     zrcadlení do DB (dwSyncAll), aby relační řádek zaměstnance pro RPC
+     existoval. Chyba RPC kartu nevrátí – viditelně se nahlásí (alert)
+     a zapíše do auditu aplikace. */
+  if((pinRaw||pinClear)&&savedEmp){
+    if(typeof dwSyncAll==='function'&&typeof dwEnabled==='function'&&dwEnabled()){try{await dwSyncAll();}catch(_){}}
+    if(pinClear){
+      const rc=await empClearPinRpc(savedEmp.id);
+      if(rc.ok){savedEmp.pinSet=false;auditLog('Výroba','upravil',savedEmp.name,'PIN pro výrobní terminál zrušen serverově (RPC clear_terminal_pin); hodnota PINu se do historie nezapisuje.',savedEmp.id);save();render();}
+      else{alert('PIN se zrušit nepodařilo: '+rc.msg);auditLog('Výroba','chyba',savedEmp.name,'Zrušení PINu serverově se nezdařilo: '+rc.msg,savedEmp.id);save();}
+    }else{
+      const rs=await empSetPinRpc(savedEmp.id,pinRaw);
+      if(rs.ok){savedEmp.pinSet=true;delete savedEmp.pinHash;auditLog('Výroba','upravil',savedEmp.name,'PIN pro výrobní terminál nastaven serverově (RPC set_terminal_pin; hash žije jen na serveru); hodnota PINu se do historie nezapisuje.',savedEmp.id);save();render();}
+      else{alert('PIN se nastavit nepodařilo: '+rs.msg);auditLog('Výroba','chyba',savedEmp.name,'Nastavení PINu serverově se nezdařilo: '+rs.msg,savedEmp.id);save();}
+    }
+  }
+  return false;
 }
 function empEdit(id){empEditId=id;render();}
 function empDelete(id){
@@ -20784,7 +20802,7 @@ function techQcDel(i){techQcCollect();techDlgQc.splice(i,1);techQcRender();}
    technologii/soupisku a schvaluje ho jen ředitel.
    ============================================================ */
 
-/* ---------- SHA-256 (synchronní, čisté JS) – jen pro hash PINu terminálu ---------- */
+/* ---------- SHA-256 (synchronní, čisté JS) – otisk technologie; dřív i hash PINu terminálu (do v65.16 – od v65.17 PIN ověřuje výhradně server) ---------- */
 function sha256Sync(ascii){
   function rr(v,a){return (v>>>a)|(v<<(32-a));}
   const K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
@@ -20809,14 +20827,100 @@ function sha256Sync(ascii){
   }
   return H.map(x=>('00000000'+(x>>>0).toString(16)).slice(-8)).join('');
 }
-/* PIN zaměstnance pro terminál: ukládá se JEN hash (sha256, solený osobním id, 2000 iterací). */
-function termPinHash(pin,empId){let h=sha256Sync(String(pin)+'|'+empId+'|mpack-terminal-v32');for(let i=0;i<2000;i++)h=sha256Sync(h+'|'+empId);return h;}
-function empPinVerify(emp,pin){if(!emp||!emp.pinHash)return false;return termPinHash(pin,emp.id)===emp.pinHash;}
-function empSetPin(empId,pin){
-  const e=empById(empId);if(!e)return {err:'Zaměstnanec nenalezen – obnovte seznam zaměstnanců a zkuste to znovu.'};
-  if(!/^\d{4,6}$/.test(String(pin||'')))return {err:'PIN musí mít 4–6 číslic – zadejte prosím PIN jen z číslic.'};
-  e.pinHash=termPinHash(pin,empId);
-  auditLog('Výroba','upravil',e.name,'Nastaven PIN pro výrobní terminál (uložen jen jako hash).',empId);
+/* v65.17 (E4 oblast 4, runbook krok D.2): PIN terminálu se ověřuje VÝHRADNĚ
+   serverově přes RPC verify_terminal_pin (SECURITY DEFINER; bcrypt hash žije
+   jen v employee_pins s RLS deny-all, čítač pokusů a zámek drží server).
+   Klient hash nikdy nedostane, nepočítá ani neporovnává – lokální
+   termPinHash/empPinVerify z v32 jsou odstraněny. Do stavu (app_state) se
+   PIN ani jeho hash NEzapisuje: ukládá se jen ne-tajný příznak pinSet
+   (bool) = zaměstnanec má serverový PIN. Bez spojení se přihlášení PINem
+   ZAMÍTÁ (žádný lokální fallback). Zaměstnanec bez serverového PINu
+   (pinSet nenastaveno) se na terminálu vybírá dál přímo, jako dosud
+   zaměstnanec bez PINu – povinné serverové ověření se týká přihlášení PINem. */
+let pinScrubAudited=false;
+function pinScrubState(){
+  let n=0;
+  try{
+    (DB.employees||[]).forEach(e=>{if(e&&Object.prototype.hasOwnProperty.call(e,'pinHash')){delete e.pinHash;n++;}});
+  }catch(_){}
+  if(n>0&&!pinScrubAudited){
+    pinScrubAudited=true;
+    try{auditLog('Systém','upravil','PINy terminálu','Přepnutí na serverové ověřování PINů (v65.17, runbook D.2): ze stavu bylo při ukládání odstraněno '+n+' lokálních hashů PINů (pinHash). PINy se nově ověřují jen na serveru (RPC verify_terminal_pin) a zakládají se znovu ředitelem; ostatní data karet zaměstnanců zůstala beze změny.','');}catch(_){}
+  }
+  return n;
+}
+function termPinOfflineError(){const e=new Error('offline');e.code='TERM_OFFLINE';return e;}
+async function termPinRpc(name,args){
+  if(!cloudMode||offlineMode||!session)throw termPinOfflineError();
+  let r;
+  try{r=await sb('/rest/v1/rpc/'+name,{method:'POST',body:JSON.stringify(args)});}
+  catch(e){throw termPinOfflineError();}
+  if(!r.ok){const e=new Error('RPC '+name+' HTTP '+r.status);e.status=r.status;throw e;}
+  return r.json();
+}
+function termPinActor(){return currentUserEmail()||'';}
+function termPinUuid(empId){return (typeof dwUuid==='function')?dwUuid('emp:'+empId):null;}
+function termPinReasonMsg(res){
+  if(!res)return 'Ověření PINu se nezdařilo – zkuste to prosím znovu.';
+  switch(res.reason){
+    case 'bad_pin':return 'Nesprávný PIN – zkuste to znovu.'+((typeof res.attempts_left==='number')?' Zbývající pokusy: '+res.attempts_left+'.':'');
+    case 'locked':return 'PIN je po opakovaných špatných pokusech dočasně zamčený (zámek drží server, 15 minut). Počkejte a zkuste to znovu, nebo se obraťte na vedoucího.';
+    case 'no_pin':return 'Tento zaměstnanec nemá nastavený serverový PIN. PIN nastavuje ředitel na kartě zaměstnance (Výroba → Zaměstnanci a kvalifikace).';
+    case 'employee_inactive':return 'Karta zaměstnance není aktivní – přihlášení PINem nejde. Obraťte se na vedoucího.';
+    case 'not_director':return 'PIN smí nastavit nebo zrušit jen ředitel.';
+    case 'bad_format':return 'PIN musí mít 4–6 číslic.';
+    case 'employee_not_found':return 'Zaměstnanec zatím není uložen v databázi – PIN půjde nastavit po synchronizaci karty (zkuste to za chvíli znovu).';
+    default:return 'Ověření PINu se nezdařilo – zkuste to prosím znovu.';
+  }
+}
+async function empPinVerifyRpc(emp,pin){
+  if(!emp)return {ok:false,msg:'Zaměstnanec nenalezen – vyberte obsluhu znovu.'};
+  if(!/^\d{4,6}$/.test(String(pin||'')))return {ok:false,msg:'Zadejte PIN (4–6 číslic).'};
+  const uuid=termPinUuid(emp.id);
+  if(!uuid)return {ok:false,msg:'Ověření PINu teď nejde (chybí datová vrstva) – obraťte se na vedoucího.'};
+  let res;
+  try{res=await termPinRpc('verify_terminal_pin',{p_employee_id:uuid,p_pin:String(pin),p_actor:termPinActor()});}
+  catch(e){
+    if(e&&e.code==='TERM_OFFLINE')return {ok:false,offline:true,msg:'Bez spojení se serverem se PIN ověřit nedá – přihlášení bylo zamítnuto (žádné lokální ověření se neprovádí). Zkontrolujte připojení a zkuste to znovu.'};
+    return {ok:false,msg:'Ověření PINu se nezdařilo (chyba serveru'+(e&&e.status?(' HTTP '+e.status):'')+'). Zkuste to prosím znovu.'};
+  }
+  if(res&&res.ok)return {ok:true};
+  return {ok:false,reason:(res&&res.reason)||'',msg:termPinReasonMsg(res)};
+}
+async function empSetPinRpc(empId,pin){
+  const e=empById(empId);if(!e)return {ok:false,msg:'Zaměstnanec nenalezen – obnovte seznam zaměstnanců a zkuste to znovu.'};
+  if(!/^\d{4,6}$/.test(String(pin||'')))return {ok:false,msg:'PIN musí mít 4–6 číslic – zadejte prosím PIN jen z číslic.'};
+  if(!isDirectorUser())return {ok:false,msg:'PIN smí nastavit jen ředitel.'};
+  const uuid=termPinUuid(empId);if(!uuid)return {ok:false,msg:'PIN teď nastavit nejde (chybí datová vrstva).'};
+  let res;
+  try{res=await termPinRpc('set_terminal_pin',{p_employee_id:uuid,p_pin:String(pin),p_actor:termPinActor()});}
+  catch(e){
+    if(e&&e.code==='TERM_OFFLINE')return {ok:false,msg:'Bez spojení se serverem PIN nastavit nejde – zkuste to po obnovení spojení.'};
+    return {ok:false,msg:'Nastavení PINu se nezdařilo (chyba serveru'+(e&&e.status?(' HTTP '+e.status):'')+').'};
+  }
+  if(res&&res.ok)return {ok:true};
+  return {ok:false,reason:(res&&res.reason)||'',msg:termPinReasonMsg(res)};
+}
+async function empClearPinRpc(empId){
+  const e=empById(empId);if(!e)return {ok:false,msg:'Zaměstnanec nenalezen.'};
+  if(!isDirectorUser())return {ok:false,msg:'PIN smí zrušit jen ředitel.'};
+  const uuid=termPinUuid(empId);if(!uuid)return {ok:false,msg:'PIN teď zrušit nejde (chybí datová vrstva).'};
+  let res;
+  try{res=await termPinRpc('clear_terminal_pin',{p_employee_id:uuid,p_actor:termPinActor()});}
+  catch(e){
+    if(e&&e.code==='TERM_OFFLINE')return {ok:false,msg:'Bez spojení se serverem PIN zrušit nejde – zkuste to po obnovení spojení.'};
+    return {ok:false,msg:'Zrušení PINu se nezdařilo (chyba serveru'+(e&&e.status?(' HTTP '+e.status):'')+').'};
+  }
+  if(res&&res.ok)return {ok:true};
+  return {ok:false,reason:(res&&res.reason)||'',msg:termPinReasonMsg(res)};
+}
+/* empSetPin – dříve synchronní lokální nastavení z v32; nově vrací Promise
+   a PIN zakládá výhradně serverově přes RPC (volající v UI je empSave). */
+async function empSetPin(empId,pin){
+  const r=await empSetPinRpc(empId,pin);
+  if(!r.ok)return {err:r.msg};
+  const e=empById(empId);if(e){e.pinSet=true;delete e.pinHash;}
+  auditLog('Výroba','upravil',e?e.name:'','Nastaven PIN pro výrobní terminál serverově (RPC set_terminal_pin; hash žije jen na serveru).',empId);
   save();return {ok:true};
 }
 
@@ -20990,7 +21094,7 @@ function termQrScanned(value){
   const r=termQrIdentify(value);
   if(r.err){termMsg=r.err;render();return;}
   termMsg='';
-  termEmpPick(r.emp.id); /* zaměstnanec s PINem projde stávající PIN klávesnicí, bez PINu se vybere rovnou – PIN logika se nemění */
+  termEmpPick(r.emp.id); /* zaměstnanec se serverovým PINem (příznak pinSet) projde PIN klávesnicí, bez PINu se vybere rovnou; ověření PINu běží serverově přes RPC (v65.17) */
 }
 /* pracovní postup zakázky z technologie výrobku – jen data, která v technologii už jsou */
 function termProcedureData(po){
@@ -21086,24 +21190,30 @@ function termGuideHtml(po){
 }
 
 /* ---------- obrazovka terminálu (dotyková, velká tlačítka) ---------- */
-let termMachineId='',termEmpId='',termPoId='',termOverlay='',termPadVal='',termPinEmp='',termPinVal='',termMsg='',termScrapReason='',termQcTaskId='';
+let termMachineId='',termEmpId='',termPoId='',termOverlay='',termPadVal='',termPinEmp='',termPinVal='',termMsg='',termScrapReason='',termQcTaskId='',termPinBusy=false;
 function termQualifiedEmps(machineId){
   return (DB.employees||[]).filter(e=>qualOf(e,machineId)!=='bez');
 }
 function termGo(machineId){termMachineId=machineId||'';termEmpId='';termPoId='';termOverlay='';termPinEmp='';termPinVal='';render();}
 function termEmpPick(empId){
   const e=empById(empId);if(!e)return;
-  if(e.pinHash){termPinEmp=empId;termPinVal='';termMsg='';}
+  if(e.pinSet){termPinEmp=empId;termPinVal='';termMsg='';}
   else{termEmpId=empId;termPinEmp='';termMsg='';}
   termOverlay='';render();
 }
 function termPinKey(k){
   if(k==='back')termPinVal=termPinVal.slice(0,-1);
   else if(k==='ok'){
-    const e=empById(termPinEmp);
-    if(e&&empPinVerify(e,termPinVal)){termEmpId=e.id;termPinEmp='';termPinVal='';termMsg='';}
-    else{termMsg='Nesprávný PIN – zkuste to znovu.';termPinVal='';}
-    render();return;
+    if(termPinBusy)return; /* v65.17: ověření běží na serveru – opakované klepnutí během volání se ignoruje */
+    const e=empById(termPinEmp);if(!e){render();return;}
+    const pin=termPinVal;termPinBusy=true;termMsg='Ověřuji PIN na serveru…';render();
+    empPinVerifyRpc(e,pin).then(r=>{
+      termPinBusy=false;
+      if(r.ok){termEmpId=e.id;termPinEmp='';termPinVal='';termMsg='';}
+      else{termMsg=r.msg;termPinVal='';}
+      render();
+    });
+    return;
   }
   else if(termPinVal.length<6)termPinVal+=k;
   render();
@@ -21196,7 +21306,7 @@ function renderTerminal(el){
     const emps=termQualifiedEmps(termMachineId);
     el.innerHTML=head+`<div class="card"><h3>Kdo obsluhuje stroj ${esc(m.name)}? Klepněte na své jméno</h3>
     <div class="tGrid" style="margin-bottom:10px"><button class="tbtn tcall" onclick="termQrScanStart()">📷 Naskenovat můj osobní QR kód<small>QR kód je na vaší kartě zaměstnance a v Moje práce – po naskenování zadáte svůj PIN jako dosud</small></button></div>
-    ${emps.length?`<div class="tGrid">${emps.map(e=>`<button class="tbtn" onclick="termEmpPick('${e.id}')">👤 ${esc(e.name)}<small>${qualOf(e,termMachineId)==='proskolen'?'proškolen':'v zácviku'}${e.pinHash?' · 🔐 PIN':''}</small></button>`).join('')}</div>`:'<p style="color:var(--mut)">Pro tento stroj zatím nemá žádný zaměstnanec kvalifikaci. Kvalifikace nastavuje ředitel v modulu Výroba (Zaměstnanci a kvalifikace).</p>'}</div>`;
+    ${emps.length?`<div class="tGrid">${emps.map(e=>`<button class="tbtn" onclick="termEmpPick('${e.id}')">👤 ${esc(e.name)}<small>${qualOf(e,termMachineId)==='proskolen'?'proškolen':'v zácviku'}${e.pinSet?' · 🔐 PIN':''}</small></button>`).join('')}</div>`:'<p style="color:var(--mut)">Pro tento stroj zatím nemá žádný zaměstnanec kvalifikaci. Kvalifikace nastavuje ředitel v modulu Výroba (Zaměstnanci a kvalifikace).</p>'}</div>`;
     return;
   }
   /* krok 4: obrazovka stroje */
@@ -25752,7 +25862,7 @@ function empReadiness(emp){ /* kontrolní seznam připravenosti zaměstnance –
   items.push({key:'ucet',label:'Účet v aplikaci propojen s kartou',state:acc?'ok':'chybi',detail:acc?acc:'bez vazby – propojení účtu s kartou nastavuje ředitel v Přístupech'});
   const pk=empPositionKey(emp);
   items.push({key:'pozice',label:'Nastavená pozice (uzavřený seznam 13 pozic)',state:pk?'ok':'chybi',detail:pk?peoplePositionLabel(pk):'pozice je neurčená, nebo mimo seznam 13 pozic – nastavuje se na kartě zaměstnance'});
-  items.push({key:'pin',label:'PIN pro výrobní terminál nastaven',state:emp.pinHash?'ok':'chybi',detail:emp.pinHash?'PIN je nastaven (v systému je uložen jen jeho hash)':'PIN není nastaven – nastavuje ředitel na kartě zaměstnance'});
+  items.push({key:'pin',label:'PIN pro výrobní terminál nastaven',state:emp.pinSet?'ok':'chybi',detail:emp.pinSet?'PIN je nastaven (ověřuje server; hash v aplikaci není)':'PIN není nastaven – nastavuje ředitel na kartě zaměstnance'});
   const allMand=rollMandatoryTrainings();
   if(!allMand.length){
     items.push({key:'skoleni',label:'Povinná školení splněna',state:'neoveritelne',detail:'katalog školicího centra zatím neobsahuje žádné povinné školení – splnění nelze ověřit'});
@@ -25791,7 +25901,7 @@ function rolloutOverview(){
   const itemState=(r,k)=>{const it=r.readiness?r.readiness.items.find(i=>i.key===k):null;return it?it.state:'';};
   const issues=(DB.rolloutIssues||[]).slice();
   return {rows:rows,summary:agg(rows),byWave:byWave,noWave:rows.filter(r=>!r.wave),bySection:bySection,noSection:rows.filter(r=>!r.emp.sectionId),
-    actionList:{noAccount:rows.filter(r=>!r.account),noPosition:rows.filter(r=>!empPositionKey(r.emp)),noPin:rows.filter(r=>!r.emp.pinHash),trainingMissing:rows.filter(r=>itemState(r,'skoleni')==='chybi'),neverActive:rows.filter(r=>!r.activity)},
+    actionList:{noAccount:rows.filter(r=>!r.account),noPosition:rows.filter(r=>!empPositionKey(r.emp)),noPin:rows.filter(r=>!r.emp.pinSet),trainingMissing:rows.filter(r=>itemState(r,'skoleni')==='chybi'),neverActive:rows.filter(r=>!r.activity)},
     issues:{total:issues.length,open:issues.filter(i=>i.status!=='vyresena').length,nova:issues.filter(i=>i.status==='nova').length,reseni:issues.filter(i=>i.status==='reseni').length,vyresena:issues.filter(i=>i.status==='vyresena').length,list:issues.slice().reverse()}};
 }
 /* ---------- hlášení problémů ze zavádění ---------- */
