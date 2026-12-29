@@ -3184,6 +3184,7 @@ async function boot(){
   const seededPos=await seedPositionsImport(); /* jednorázový import pozic regálů a jejich obsahu (positions-seed.json, v18) */
   const seededGar=await seedGaranceFill(); /* jednorázové doplnění garance (šarže/expirace) ze seedu do prázdných polí (v20) */
   const rackMig=rackUnitMigrate(); /* jednorázový převod množství regálů na hodnotu + jednotku (v19) */
+  const posMig=positionsUnifyMigrate(); /* v65.8: sjednocení regálových pozic do skladových pozic (průvodce příjmem četl prázdnou kolekci positions) */
   persistLocal();
   document.getElementById('userBox').innerHTML=`<span>${esc(session.user&&session.user.email||'')}</span><button onclick="doLogout()">Odhlásit</button>`;
   setSync('saved');
@@ -3192,7 +3193,7 @@ async function boot(){
   if(!moduleOn('kalkulant')&&!moduleUserOn('vyroba')&&!moduleOn('kalendar')){currentModule='sklad';render();}
   else showHub(); /* jinak po přihlášení a schválení nejdřív rozcestník modulů */
   raynetMasterLoad(); /* kmenová data z Raynetu (firmy/produkty) – při nedostupnosti zůstane lokální fallback */
-  if(fresh||seeded||seededMat||seededWh||seededPos||seededGar||rackMig)cloudSave(); /* první inicializace / doseedování zákazníků / počáteční import materiálů, skladů a pozic se uloží do cloudu */
+  if(fresh||seeded||seededMat||seededWh||seededPos||seededGar||rackMig||posMig)cloudSave(); /* první inicializace / doseedování zákazníků / počáteční import materiálů, skladů a pozic se uloží do cloudu */
   startRevWatch(); /* v31: průběžná kontrola cizích změn (60 s + návrat do popředí) */
 }
 function uid(){return 'id'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
@@ -3215,7 +3216,7 @@ function prodName(id){const p=DB.products.find(p=>p.id===id);return p?p.name:'�
 
 /* ================= OPRÁVNĚNÍ UŽIVATELŮ (role = předvolby, práva nastavuje ředitel per uživatel) ================= */
 /* === PERMS START === */
-const PERM_DEFS=[['prijem','Příjem'],['vydej','Výdej'],['spotreba','Spotřeba a odpisy'],['expedice','Expedice a dodací listy'],['objednavky','Objednávky materiálu'],['zakazky','Zakázky (zakládání/úpravy)'],['raynetPrevzeti','Převzetí objednávek z Raynetu'],['kmenova','Kmenová data (materiály/dodavatelé/pozice/střediska/kusovníky)'],['mazani','Mazání dokladů a záznamů'],['historie','Historie změn (čtení)'],['pristupy','Správa přístupů'],['kalkulace','Kalkulace (tvorba/úpravy)'],['sazbyZobrazit','Sazby – zobrazit'],['sazbyUpravit','Sazby – upravit'],['marzeZobrazit','Marže a ziskovost – zobrazit'],['schvalovani','Schvalování kalkulací'],['schvalovaniSkladu','Schvalování ve skladu (nadspotřeba, kusovníky)'],['poptavky','Poptávky'],['obchodViewAll','Vidět data všech obchodníků (Obchod)'],['vyrobaZobrazit','Výroba – zobrazit plán výroby'],['vyrobaPlan','Výroba – upravovat plán, fáze a výrobní data'],['testovani','Testování (TEST CENTER – běhy, výsledky, vady)'],['skoleni','Školicí centrum (správa katalogu, přiřazení a přehledy)'],['connectSprava','Connect – Control Center a správa (přehled požadavků, eskalace, firemní nástěnka)']];
+const PERM_DEFS=[['prijem','Příjem'],['vydej','Výdej'],['spotreba','Spotřeba a odpisy'],['expedice','Expedice a dodací listy'],['objednavky','Objednávky materiálu'],['zakazky','Zakázky (zakládání/úpravy)'],['raynetPrevzeti','Převzetí objednávek z Raynetu'],['kmenova','Kmenová data (materiály/dodavatelé/střediska/kusovníky)'],['pozice','Skladové pozice (zakládání, úpravy a deaktivace)'],['mazani','Mazání dokladů a záznamů'],['historie','Historie změn (čtení)'],['pristupy','Správa přístupů'],['kalkulace','Kalkulace (tvorba/úpravy)'],['sazbyZobrazit','Sazby – zobrazit'],['sazbyUpravit','Sazby – upravit'],['marzeZobrazit','Marže a ziskovost – zobrazit'],['schvalovani','Schvalování kalkulací'],['schvalovaniSkladu','Schvalování ve skladu (nadspotřeba, kusovníky)'],['poptavky','Poptávky'],['obchodViewAll','Vidět data všech obchodníků (Obchod)'],['vyrobaZobrazit','Výroba – zobrazit plán výroby'],['vyrobaPlan','Výroba – upravovat plán, fáze a výrobní data'],['testovani','Testování (TEST CENTER – běhy, výsledky, vady)'],['skoleni','Školicí centrum (správa katalogu, přiřazení a přehledy)'],['connectSprava','Connect – Control Center a správa (přehled požadavků, eskalace, firemní nástěnka)']];
 const ROLE_NAMES={reditel:'Ředitel',vedouci:'Vedoucí',skladnik:'Skladník',obchodnik:'Obchodník',ucetni:'Účetní'};
 function rolePreset(role){
   const all={};PERM_DEFS.forEach(([k])=>all[k]=true);
@@ -3223,7 +3224,7 @@ function rolePreset(role){
   switch(role){
     case 'reditel':return all;
     case 'vedouci':{const p=Object.assign({},all);p.pristupy=false;return p;}
-    case 'skladnik':{const p=Object.assign({},none);p.prijem=true;p.vydej=true;p.spotreba=true;p.expedice=true;p.zakazky=true;p.vyrobaZobrazit=true;return p;}
+    case 'skladnik':{const p=Object.assign({},none);p.prijem=true;p.vydej=true;p.spotreba=true;p.expedice=true;p.zakazky=true;p.vyrobaZobrazit=true;p.pozice=true;return p;}
     case 'obchodnik':{const p=Object.assign({},none);p.raynetPrevzeti=true;p.kalkulace=true;p.poptavky=true;return p;}
     case 'ucetni':return none;
     default:{const p=Object.assign({},all);p.pristupy=false;return p;} /* neznámá/chybějící role (stav před zavedením rolí) = jako vedoucí, ať se nikdo nezamkne */
@@ -3246,10 +3247,10 @@ function positionPresetDefault(key){
   const mk=function(){const p=Object.assign({},none);for(let i=0;i<arguments.length;i++)p[arguments[i]]=true;return p;};
   switch(key){
     case 'reditel':return all;
-    case 'vedouciVyroby':return mk('prijem','vydej','spotreba','expedice','objednavky','zakazky','kmenova','historie','schvalovaniSkladu','vyrobaZobrazit','vyrobaPlan','testovani','skoleni','connectSprava');
+    case 'vedouciVyroby':return mk('prijem','vydej','spotreba','expedice','objednavky','zakazky','kmenova','historie','schvalovaniSkladu','vyrobaZobrazit','vyrobaPlan','testovani','skoleni','connectSprava','pozice');
     case 'vedouciSmen':return mk('zakazky','historie','vyrobaZobrazit','vyrobaPlan','testovani','connectSprava');
     case 'planovac':return mk('objednavky','zakazky','historie','vyrobaZobrazit','vyrobaPlan');
-    case 'skladnik':return mk('prijem','vydej','spotreba','expedice','zakazky','vyrobaZobrazit'); /* shodné s dosavadní předvolbou role skladník */
+    case 'skladnik':return mk('prijem','vydej','spotreba','expedice','zakazky','vyrobaZobrazit','pozice'); /* shodné s dosavadní předvolbou role skladník */
     case 'operatorVyroby':return mk('vyrobaZobrazit');
     case 'kontrolorKvality':return mk('historie','vyrobaZobrazit','testovani','skoleni');
     case 'micharna':return mk('spotreba','vyrobaZobrazit');
@@ -4752,7 +4753,7 @@ function vPrehled(el){
     return h;})()}
   <div class="grid">
     <div class="stat clickable" onclick="go('materialy')" title="Otevřít Materiály"><b>${DB.materials.length}</b><span>materiálů</span></div>
-    <div class="stat clickable" onclick="go('pozice')" title="Otevřít Pozice"><b>${DB.positions.length}</b><span>skladových pozic</span></div>
+    <div class="stat clickable" onclick="go('pozice')" title="Otevřít Pozice"><b>${activePositions().length}</b><span>skladových pozic</span></div>
     <div class="stat clickable" onclick="go('zasoby')" title="Otevřít Zásoby"><b>${fmt(value)} Kč</b><span>hodnota oceněných zásob${sv.unpriced.length?' ('+sv.unpriced.length+' materiálů bez ceny)':''}</span></div>
     <div class="stat clickable" onclick="go('objednavky')" title="Otevřít Objednávky"><b>${openOrders}</b><span>otevřených objednávek</span></div>
     <div class="stat clickable" onclick="stockLowOnly=true;go('zasoby')" title="Zobrazit v Zásobách jen položky pod minimem"><b>${low}</b><span>položek pod minimem</span></div>
@@ -5225,6 +5226,73 @@ function rackUnitMigrate(){ /* jednorázový převod už nahraných dat regálů
   if(changed){auditActorOverride=SEED_AUTHOR;try{auditLog('Pozice regálů','upravil','Jednotky množství (v19)','Převod množství regálů na hodnotu + jednotku: '+changed+' záznamů. Textová množství typu „1 pal" se převedla na množství 1 s jednotkou pal; čistá čísla dostala jednotku ks – původní evidence vedla sloupec „Počet ks/kg" bez rozlišení, jednotku lze u každého záznamu ručně opravit.','');}finally{auditActorOverride=null;}}
   return changed>0;
 }
+/* ===== POZICE – sjednocení a správa (v65.8) =====
+   Diagnóza: průvodce příjmem (a výdeje/převody/inventure) čtou kolekci
+   DB.positions (skladové pozice), ale počáteční import z Excelu založil
+   166 reálných pozic jen do DB.rackPositions (regálová evidence) – kolekce
+   positions zůstala od počátku prázdná, takže příjem nešel dokončit.
+   Oprava: (1) jednorázové sjednocení – z regálových pozic vzniknou
+   propojené skladové pozice (vazba rackId), nic se nepřepisuje ani nemaže;
+   (2) pozice se nedeaktivují mazáním, ale příznakem active (historie a vazby
+   šarží zůstávají); (3) pozici jde založit přímo v kroku 6 průvodce příjmem;
+   (4) správa pozic má vlastní právo „pozice" (vedle dosavadního kmenova). */
+function posActive(p){return !!p&&p.active!==false;}
+function activePositions(){return (DB.positions||[]).filter(posActive);}
+function canPozice(){return can('pozice')||can('kmenova');}
+function guardPozice(){if(canPozice())return true;return guard('pozice');}
+function positionsUnifyMigrate(){ /* jednorázové sjednocení regálových pozic do skladových pozic; idempotentní, jen přidává */
+  if(DB.positionsUnifiedV658)return false;
+  if(!Array.isArray(DB.positions))DB.positions=[];
+  const areaLabel=a=>a==='sklad'?'Sklad':(a==='mezisklad'?'Mezisklad':(a||''));
+  const used=new Set(DB.positions.map(p=>p.code));
+  const linked=new Set(DB.positions.map(p=>p.rackId).filter(Boolean));
+  let created=0,skipped=0;
+  (DB.rackPositions||[]).forEach(rp=>{
+    if(!rp||!rp.code){skipped++;return;}
+    if(rp.id&&linked.has(rp.id)){skipped++;return;}
+    let code=rp.code;
+    if(used.has(code))code=rp.code+' ['+areaLabel(rp.area)+']';
+    const base=code;let n=2;
+    while(used.has(code)){code=base+' #'+(n++);}
+    used.add(code);
+    DB.positions.push({id:uid(),code:code,zone:areaLabel(rp.area),place:rp.place||'M-Pack',capacity:0,rackId:rp.id||'',rackArea:rp.area||'',rackCode:rp.code,active:true});
+    created++;
+  });
+  DB.positionsUnifiedV658={at:new Date().toISOString(),created:created,skipped:skipped};
+  if(created){auditActorOverride=SEED_AUTHOR;try{auditLog('Pozice','sjednotil','Regálové pozice → skladové pozice','Sjednocení pozic (v65.8): ze '+created+' regálových pozic vznikly propojené skladové pozice (vazba rackId), '+skipped+' přeskočeno. Žádná existující pozice, zásoba ani pohyb se nezměnily.','');}finally{auditActorOverride=null;}}
+  return created>0;
+}
+function togglePositionActive(id){ /* deaktivace místo mazání – pozice i její historie zůstávají */
+  if(!guardPozice())return;
+  const p=DB.positions.find(x=>x.id===id);if(!p)return;
+  if(posActive(p)){
+    if(DB.lots.some(l=>l.positionId===id&&l.qty>0)){alert('Pozici nelze deaktivovat: leží na ní skladová zásoba. Nejdřív ji vydejte nebo přesuňte na jinou pozici.');return;}
+    if(!confirm('Deaktivovat pozici „'+p.code+'“? Přestane se nabízet u příjmů, výdejů a převodů, ale zůstane v evidenci i v historii a půjde kdykoli znovu aktivovat.'))return;
+    p.active=false;auditLog('Pozice','deaktivoval',p.code,'Deaktivace pozice: '+recordSummary('positions',p),id);
+  }else{
+    p.active=true;auditLog('Pozice','aktivoval',p.code,'Opětovná aktivace pozice: '+recordSummary('positions',p),id);
+  }
+  save();render();
+}
+function pozInlineHtml(){ /* založení pozice přímo v kroku 6 průvodce příjmem – bez opuštění průvodce a bez ztráty rozepsaných dat */
+  if(canPozice())return `<div style="border:1px dashed var(--line);border-radius:10px;padding:10px 12px;margin-top:10px"><b>➕ Chybí potřebná pozice? Založte ji rovnou tady</b><div class="row" style="margin-top:6px"><div style="flex:2"><label>Kód nové pozice *</label><input id="rnp_code" placeholder="např. A-05-03"></div><div><label>Fyzické místo</label><select id="rnp_place"><option value="">— neurčeno —</option>${placesList().map(pl=>`<option value="${esc(pl)}">${esc(pl)}</option>`).join('')}</select></div><div><label>&nbsp;</label><button class="btn sec" onclick="rNewPosition()">Založit pozici a použít</button></div></div><div id="rnp_msg" style="margin-top:4px"></div></div>`;
+  return `<p style="color:var(--mut)">Pokud potřebná pozice chybí, založí ji uživatel s právem „Skladové pozice" (vedoucí skladu, vedoucí výroby nebo ředitel) – tlačítkem přímo v tomto kroku, nebo v pohledu Pozice. Rozpracovaný příjem mezitím zůstává uložený, nic se neztratí.</p>`;
+}
+function rNewPosition(){
+  if(!guardPozice())return;
+  const r=receipt();if(!r)return;rCollect(r); /* nejdřív sesbírat rozepsané hodnoty kroku, ať se nic neztratí */
+  const codeEl=document.getElementById('rnp_code');const msg=document.getElementById('rnp_msg');
+  const code=codeEl?codeEl.value.trim():'';
+  if(!code){if(msg)msg.innerHTML='<span class="err">Zadejte kód nové pozice.</span>';return;}
+  if(DB.positions.some(p=>p.code===code)){if(msg)msg.innerHTML='<span class="err">Pozice s kódem '+esc(code)+' už existuje – vyberte ji v seznamu výše.</span>';return;}
+  const plEl=document.getElementById('rnp_place');
+  const rec={id:uid(),code:code,zone:'',place:plEl?plEl.value:'',capacity:0,active:true};
+  DB.positions.push(rec);
+  auditLog('Pozice','vytvořil',rec.code,'Nová pozice založená přímo z průvodce příjmem '+r.number+': '+recordSummary('positions',rec),rec.id);
+  r.items.forEach(it=>{if(!it.positionId)it.positionId=rec.id;});
+  save();render();
+}
+
 function rackQtyFields(r){ /* společná pole množství pro formuláře regálů: hodnota + jednotka + palety */
   const u=r?rackUnitOf(r):'ks';
   return `<div><label>Množství (hodnota)</label><input id="rk_f_qty" type="number" step="any" value="${r&&r.qty!=null?r.qty:''}" placeholder="např. 1600"></div>
@@ -5686,7 +5754,7 @@ function transferLotOpen(lotId){
   openDlg(`<h3>🔀 Převod zásoby</h3>
   <p style="color:var(--mut)">${esc(m?m.name:'')} · šarže ${esc(lot.batch||'—')} · skladem ${fmt(lot.qty)} ${esc(m?m.unit:'')}<br>Aktuálně: sklad ${esc(m?whLabel(m.sklad):'')} · fyzicky ${esc(lotPlaceLabel(lot))}</p>
   <div class="row"><div><label>Cílové fyzické místo (jiné než současné = převod mezi místy)</label><select id="tr_place"><option value="${esc(lot.place||'')}">${esc(lot.place||'neurčeno')} (současné)</option>${placesList().filter(p=>p!==(lot.place||'')).map(p=>`<option value="${esc(p)}">${esc(p)}</option>`).join('')}</select></div>
-  <div><label>Cílová pozice</label><select id="tr_pos">${DB.positions.map(p=>`<option value="${p.id}" ${lot.positionId===p.id?'selected':''}>${esc(p.code)}${p.place?' · '+esc(p.place):''}</option>`).join('')||'<option value="">— chybí pozice —</option>'}</select></div>
+  <div><label>Cílová pozice</label><select id="tr_pos">${activePositions().map(p=>`<option value="${p.id}" ${lot.positionId===p.id?'selected':''}>${esc(p.code)}${p.place?' · '+esc(p.place):''}</option>`).join('')||'<option value="">— chybí pozice —</option>'}</select></div>
   <div><label>Množství * (max ${fmt(lot.qty)})</label><input id="tr_qty" type="number" step="any" value="${lot.qty}"></div></div>
   <div class="row"><div><label>Odeslal</label><input id="tr_sent" value="${esc(currentWorkerName())}"></div><div><label>Převzal</label><input id="tr_recv"></div></div>
   <div><label>Důvod převodu *</label><input id="tr_reason" placeholder="povinný – zapíše se do Historie změn"></div>
@@ -5784,11 +5852,11 @@ function transferNewDlg(){
       if(t==='misto'){
         const others=placesList().filter(p=>p!==(lot.place||''));
         target=`<div><label>Kam – cílové fyzické místo</label><select id="tn_place">${others.map(p=>`<option value="${esc(p)}">${esc(p)}</option>`).join('')||'<option value="">— žádné jiné místo (seznam míst je v Nastavení) —</option>'}</select></div>
-        <div><label>Kam – pozice v cílovém místě</label><select id="tn_pos">${DB.positions.map(p=>`<option value="${p.id}" ${lot.positionId===p.id?'selected':''}>${esc(p.code)}</option>`).join('')||'<option value="">— chybí pozice —</option>'}</select></div>`;
+        <div><label>Kam – pozice v cílovém místě</label><select id="tn_pos">${activePositions().map(p=>`<option value="${p.id}" ${lot.positionId===p.id?'selected':''}>${esc(p.code)}</option>`).join('')||'<option value="">— chybí pozice —</option>'}</select></div>`;
         sentRecv=`<div class="row" style="margin-top:6px"><div><label>Odeslal</label><input id="tn_sent" value="${esc(currentWorkerName())}"></div><div><label>Převzal</label><input id="tn_recv"></div></div>`;
       }else{
-        const defPos=(DB.positions.find(p=>p.id!==lot.positionId)||{}).id||lot.positionId||'';
-        target=`<div><label>Kam – cílová pozice</label><select id="tn_pos">${DB.positions.map(p=>`<option value="${p.id}" ${defPos===p.id?'selected':''}>${esc(p.code)}${p.place?' · '+esc(p.place):''}</option>`).join('')||'<option value="">— chybí pozice —</option>'}</select></div>`;
+        const defPos=(activePositions().find(p=>p.id!==lot.positionId)||{}).id||lot.positionId||'';
+        target=`<div><label>Kam – cílová pozice</label><select id="tn_pos">${activePositions().map(p=>`<option value="${p.id}" ${defPos===p.id?'selected':''}>${esc(p.code)}${p.place?' · '+esc(p.place):''}</option>`).join('')||'<option value="">— chybí pozice —</option>'}</select></div>`;
       }
       qtyRow=`<div><label>Množství (max ${fmt(lot.qty)} ${esc(m.unit)})</label><input id="tn_qty" type="number" step="any" value="${lot.qty}"></div>`;
     }
@@ -5957,15 +6025,15 @@ function vPozice(el){
   <div class="err" id="p_err"></div><button class="btn">Uložit pozici</button></form></div>
   <div class="card"><h3>Seznam (${pozList.length}${pozQf?' z '+DB.positions.length:''})</h3>
   ${DB.positions.length?'<div class="row" style="margin-bottom:10px"><div style="flex:2"><label>Hledat (kód pozice nebo zóna)</label><input id="poz_q" value="'+esc(pozQ)+'" oninput="liveQ(this,v=>{pozQ=v})" placeholder="např. A-05…"></div><div><label>&nbsp;</label><button class="btn sec" onclick="printAllPositionLabels()">🖨 Tisk štítků všech pozic</button></div></div>':''}
-  ${pozList.length?table(['Kód','Zóna','Fyzické místo','Kapacita','Obsazeno (položek)',''],pozList.map(p=>{const occ=DB.lots.filter(l=>l.positionId===p.id&&l.qty>0).length;return `<tr><td><button class="btn small sec" onclick="pozContentOpen('${p.id}')">📍 ${esc(p.code)}</button></td><td>${esc(p.zone||'')}</td><td>${esc(p.place||'neurčeno')}</td><td>${fmt(p.capacity)}</td><td>${occ}</td><td class="acts" style="white-space:nowrap">${actsBtnHtml()}<button class="btn small sec" onclick="printPositionLabel('${p.id}')">🏷 Štítek</button> <button class="btn small sec" onclick="editPosition('${p.id}')">Upravit</button> <button class="btn small danger" onclick="delItem('positions','${p.id}','pozici')">Smazat</button></td></tr>`;}).join('')):'<div class="empty">'+(pozQf?'Žádná pozice neodpovídá hledání.':'Zatím žádná pozice. Příklad kódu: A-05-03 (ulička–regál–úroveň).')+'</div>'}</div>`;
+  ${pozList.length?table(['Kód','Zóna','Fyzické místo','Kapacita','Obsazeno (položek)',''],pozList.map(p=>{const occ=DB.lots.filter(l=>l.positionId===p.id&&l.qty>0).length;return `<tr${posActive(p)?'':' style="opacity:.55"'}><td><button class="btn small sec" onclick="pozContentOpen('${p.id}')">📍 ${esc(p.code)}</button>${posActive(p)?'':' <span style="color:var(--mut)">(deaktivovaná)</span>'}${p.rackId?' <span style="color:var(--mut)" title="Propojeno s regálovou pozicí (sjednocení v65.8)">🔗 regál</span>':''}</td><td>${esc(p.zone||'')}</td><td>${esc(p.place||'neurčeno')}</td><td>${fmt(p.capacity)}</td><td>${occ}</td><td class="acts" style="white-space:nowrap">${actsBtnHtml()}<button class="btn small sec" onclick="printPositionLabel('${p.id}')">🏷 Štítek</button> <button class="btn small sec" onclick="editPosition('${p.id}')">Upravit</button> ${posActive(p)?`<button class="btn small danger" onclick="togglePositionActive('${p.id}')">Deaktivovat</button>`:`<button class="btn small sec" onclick="togglePositionActive('${p.id}')">Znovu aktivovat</button>`}</td></tr>`;}).join('')):'<div class="empty">'+(pozQf?'Žádná pozice neodpovídá hledání.':'Zatím žádná pozice. Příklad kódu: A-05-03 (ulička–regál–úroveň).')+'</div>'}</div>`;
 }
 function editPosition(id){const p=DB.positions.find(x=>x.id===id);if(!p)return;document.getElementById('p_id').value=p.id;document.getElementById('p_code').value=p.code;document.getElementById('p_zone').value=p.zone||'';document.getElementById('p_place').value=p.place||'';document.getElementById('p_cap').value=p.capacity||0;window.scrollTo(0,0);}
-function savePosition(e){e.preventDefault();if(!guard('kmenova'))return false;const code=document.getElementById('p_code').value.trim();const id=document.getElementById('p_id').value;
+function savePosition(e){e.preventDefault();if(!guardPozice())return false;const code=document.getElementById('p_code').value.trim();const id=document.getElementById('p_id').value;
   if(DB.positions.some(p=>p.code===code&&p.id!==id)){document.getElementById('p_err').textContent='Kód pozice už existuje.';return false;}
   const data={code,zone:document.getElementById('p_zone').value.trim(),place:document.getElementById('p_place').value,capacity:+document.getElementById('p_cap').value||0};
   if(id){const old=Object.assign({},DB.positions.find(x=>x.id===id));Object.assign(DB.positions.find(x=>x.id===id),data);
     auditLog('Pozice','upravil',data.code,'Úprava pozice: '+diffSummary(old,data,['code','zone','place','capacity'],['kód','zóna','fyzické místo','kapacita']),id);}
-  else{const rec=Object.assign({id:uid()},data);DB.positions.push(rec);
+  else{const rec=Object.assign({id:uid(),active:true},data);DB.positions.push(rec);
     auditLog('Pozice','vytvořil',rec.code,'Nová pozice: '+recordSummary('positions',rec),rec.id);}
   save();render();return false;}
 
@@ -6881,7 +6949,7 @@ function receiptStepHtml(r){
     <div><label>&nbsp;</label><button class="btn sec" onclick="scanCode('ri_scanadd')">📷 Skenovat</button></div></div><div id="ri_addmsg" style="margin-top:4px"></div></div>`;
     case 4:return `${table(['Materiál','Šarže'],itemRows((it,i,m)=>`<td>${m&&m.trackBatch?`<input id="ri_b_${i}" value="${esc(it.batch||'')}" placeholder="povinné">`:'<span style="color:var(--mut)">nesleduje se</span>'}</td>`))}`;
     case 5:return `${table(['Materiál','Expirace'],itemRows((it,i,m)=>`<td>${m&&m.trackExpiry?`<input type="date" id="ri_e_${i}" value="${it.expiry||''}">`:'<span style="color:var(--mut)">nesleduje se</span>'}</td>`))}<p style="color:var(--mut)">AI skladník: zkontrolujte expiraci na obalu. Prošlý materiál nepřebírejte.</p>`;
-    case 6:return `${table(['Materiál','Fyzické místo','Skladová pozice *'],itemRows((it,i)=>{const rec=recommendedPosition(it);const selPos=it.positionId||rec.id;return `<td><select id="ri_pl_${i}"><option value="">— neurčeno —</option>${placesList().map(pl=>`<option value="${esc(pl)}" ${it.place===pl?'selected':''}>${esc(pl)}</option>`).join('')}</select></td><td><select id="ri_p_${i}">${DB.positions.map(p=>`<option value="${p.id}" ${selPos===p.id?'selected':''}>${esc(p.code)}${p.place?' · '+esc(p.place):''}${rec.id===p.id?' ★ doporučeno – '+esc(rec.reason):''}</option>`).join('')||'<option value="">— chybí pozice —</option>'}</select></td>`;}))}<p style="color:var(--mut)">Fyzické místo říká, kde materiál doopravdy leží (např. M-Pack nebo Sklad ELKO) – liší se od logického skladu (vlastníka) materiálu. Když místo nevyberete, zůstane „neurčeno" a AI skladník ho připomene k doplnění. Pozice označená ★ je předvybraná podle pravidla: stejná šarže → stejný materiál → volná pozice ve stejném místě; jde ji samozřejmě změnit.</p>`;
+    case 6:return `${table(['Materiál','Fyzické místo','Skladová pozice *'],itemRows((it,i)=>{const rec=recommendedPosition(it);const selPos=it.positionId||rec.id;return `<td><select id="ri_pl_${i}"><option value="">— neurčeno —</option>${placesList().map(pl=>`<option value="${esc(pl)}" ${it.place===pl?'selected':''}>${esc(pl)}</option>`).join('')}</select></td><td><select id="ri_p_${i}">${activePositions().map(p=>`<option value="${p.id}" ${selPos===p.id?'selected':''}>${esc(p.code)}${p.place?' · '+esc(p.place):''}${rec.id===p.id?' ★ doporučeno – '+esc(rec.reason):''}</option>`).join('')||'<option value="">— chybí pozice —</option>'}</select></td>`;}))}<p style="color:var(--mut)">Fyzické místo říká, kde materiál doopravdy leží (např. M-Pack nebo Sklad ELKO) – liší se od logického skladu (vlastníka) materiálu. Když místo nevyberete, zůstane „neurčeno" a AI skladník ho připomene k doplnění. Pozice označená ★ je předvybraná podle pravidla: stejná šarže → stejný materiál → volná pozice ve stejném místě; jde ji samozřejmě změnit.</p>${pozInlineHtml()}`;
     case 7:return `${receiptSummaryHtml(r)}
     <label><input type="checkbox" id="rs_photo" ${r.photo?'checked':''} style="width:auto;min-height:0"> Fotodokumentace dodávky byla pořízena podle pravidel firmy *</label>
     <div style="margin:8px 0">${dlFileInfoHtml(r)}<p style="color:var(--mut)">Originál dodacího listu z kroku 1 se při dokončení příjmu uloží do archivu (Supabase Storage, soukromý bucket „dodaci-listy") a půjde kdykoli otevřít z detailu příjemky.</p></div>
@@ -6920,16 +6988,17 @@ function rValidate(r){
       return true;}
     case 4:for(let i=0;i<r.items.length;i++){const m=mat(r.items[i].materialId);if(m&&m.trackBatch&&!r.items[i].batch)return err('U položky '+(m.name)+' chybí číslo šarže. Naskenujte etiketu nebo zadejte šarži ručně.');}return true;
     case 5:for(let i=0;i<r.items.length;i++){const m=mat(r.items[i].materialId);if(m&&m.trackExpiry&&!r.items[i].expiry)return err('U položky '+(m.name)+' chybí expirace – zadejte datum expirace z obalu materiálu.');if(r.items[i].expiry&&r.items[i].expiry<today())return err('Položka '+(m.name)+' má prošlou expiraci – příjem nelze dokončit. Prošlý materiál nepřebírejte a obraťte se na vedoucího skladu.');}return true;
-    case 6:if(!DB.positions.length)return err('V evidenci nejsou žádné skladové pozice – příjem nelze dokončit. Pozice zakládá vedoucí skladu v pohledu Pozice.');for(const it of r.items)if(!it.positionId)return err('Každá položka musí mít skladovou pozici – vyberte pozici u všech řádků. Pozice označená ★ je doporučená.');return true;
+    case 6:if(!activePositions().length)return err('V evidenci není žádná aktivní skladová pozice – příjem nelze dokončit. Pozici založte tlačítkem níže přímo v tomto kroku (právo Skladové pozice), nebo v pohledu Pozice. Rozpracovaný příjem zůstává uložený.');for(const it of r.items){if(!it.positionId)return err('Každá položka musí mít skladovou pozici – vyberte pozici u všech řádků. Pozice označená ★ je doporučená.');const pp=DB.positions.find(p=>p.id===it.positionId);if(pp&&!posActive(pp))return err('Pozice '+pp.code+' je deaktivovaná – vyberte jinou, nebo ji v pohledu Pozice znovu aktivujte.');}return true;
     case 7:if(DB.settings.receiptRequirePhoto!==false&&!r.photo)return err('Chybí potvrzení fotodokumentace – pořiďte fotografie dodávky podle pravidel firmy a potvrzení zaškrtněte.');if(DB.settings.receiptRequireLabels!==false&&!r.labels)return err('Chybí potvrzení tisku QR etiket – etikety vytiskněte tlačítkem Tisk etiket a potvrzení zaškrtněte. Etikety jdou dotisknout i později u dokončené příjemky.');return true;
   }return true;
 }
-function recommendedPosition(it){ /* v24 (Z8): doporučená pozice příjmu – stejná šarže → stejný materiál → volná pozice ve stejném fyzickém místě */
-  const sb=DB.lots.find(l=>l.materialId===it.materialId&&it.batch&&l.batch===it.batch&&l.qty>0&&l.positionId);
+function recommendedPosition(it){ /* v24 (Z8) + v65.8: doporučená pozice příjmu – stejná šarže → stejný materiál → volná pozice ve stejném fyzickém místě; jen aktivní pozice */
+  const act=id=>{const p=DB.positions.find(x=>x.id===id);return p&&posActive(p)?id:'';};
+  const sb=DB.lots.find(l=>l.materialId===it.materialId&&it.batch&&l.batch===it.batch&&l.qty>0&&l.positionId&&act(l.positionId));
   if(sb)return{id:sb.positionId,reason:'leží tu stejná šarže'};
-  const sm=DB.lots.find(l=>l.materialId===it.materialId&&l.qty>0&&l.positionId);
+  const sm=DB.lots.find(l=>l.materialId===it.materialId&&l.qty>0&&l.positionId&&act(l.positionId));
   if(sm)return{id:sm.positionId,reason:'leží tu stejný materiál'};
-  if(it.place){const free=DB.positions.find(p=>p.place===it.place&&!DB.lots.some(l=>l.positionId===p.id&&l.qty>0));if(free)return{id:free.id,reason:'volná pozice ve stejném místě'};}
+  if(it.place){const free=activePositions().find(p=>p.place===it.place&&!DB.lots.some(l=>l.positionId===p.id&&l.qty>0));if(free)return{id:free.id,reason:'volná pozice ve stejném místě'};}
   return{id:'',reason:''};
 }
 function receiptAddItem(materialId){ /* v24 (B2): ruční přidání řádku do příjmu – nejdřív sesbírá rozepsané hodnoty kroku, aby se nic neztratilo */
@@ -7081,7 +7150,7 @@ function ocrRenderConfirm(){
     <td><input id="ocr_u_${i}" value="${esc(rw.unit||'ks')}" style="width:56px"></td>
     <td><input id="ocr_b_${i}" value="${esc(rw.batch||'')}"></td>
     <td><input type="date" id="ocr_e_${i}" value="${rw.expiry||''}"></td>
-    <td><select id="ocr_p_${i}"><option value="">— pozice později —</option>${DB.positions.map(p=>`<option value="${p.id}" ${rw.positionId===p.id?'selected':''}>${esc(p.code)}</option>`).join('')}</select></td>
+    <td><select id="ocr_p_${i}"><option value="">— pozice později —</option>${activePositions().map(p=>`<option value="${p.id}" ${rw.positionId===p.id?'selected':''}>${esc(p.code)}</option>`).join('')}</select></td>
     <td><button class="btn small danger" onclick="ocrDelRow(${i})">✕</button></td></tr>`).join('');
   box.innerHTML=`<div class="card" style="box-shadow:none;border:2px solid var(--acc);margin-top:10px">
   <h3 style="margin-top:0">🧾 Načtené položky z dodacího listu – zkontrolujte a potvrďte</h3>
@@ -7128,7 +7197,7 @@ function editReceiptDone(id){
     <td class="cPrice"><input type="number" step="any" id="er_pr_${i}" value="${it.price||''}" placeholder="—"></td>
     <td class="cBatch"><input id="er_b_${i}" value="${esc(it.batch||'')}"></td>
     <td class="cExp"><input type="date" id="er_e_${i}" value="${it.expiry||''}"></td>
-    <td class="cPos"><select id="er_p_${i}">${DB.positions.map(p=>`<option value="${p.id}" ${it.positionId===p.id?'selected':''}>${esc(p.code)}</option>`).join('')}</select></td>
+    <td class="cPos"><select id="er_p_${i}">${activePositions().map(p=>`<option value="${p.id}" ${it.positionId===p.id?'selected':''}>${esc(p.code)}</option>`).join('')}</select></td>
     <td class="cPos"><select id="er_pl_${i}"><option value="">— neurčeno —</option>${placesList().map(pl=>`<option value="${esc(pl)}" ${it.place===pl?'selected':''}>${esc(pl)}</option>`).join('')}</select></td></tr>`;}).join('');
   openDlg(`<h3>Úprava příjemky ${esc(r.number)}</h3>
   <p style="color:var(--mut)">Úprava přepočítá šarže i dodané množství u objednávky. Množství nelze snížit pod už vydanou část šarže.</p>
@@ -7190,7 +7259,7 @@ function printPositionLabel(id){const p=DB.positions.find(x=>x.id===id);if(!p)re
   printLabelsSheet([labelHTML('Pozice '+p.code,'POZ:'+p.code,p.code,(p.zone||'')+' · QR: POZ:'+p.code)]);}
 function printAllPositionLabels(){
   if(!DB.positions.length){alert('Nejdřív založte skladové pozice.');return;}
-  printLabelsSheet(DB.positions.map(p=>labelHTML('Pozice '+p.code,'POZ:'+p.code,p.code,(p.zone||'')+' · QR: POZ:'+p.code)));}
+  printLabelsSheet(activePositions().map(p=>labelHTML('Pozice '+p.code,'POZ:'+p.code,p.code,(p.zone||'')+' · QR: POZ:'+p.code)));}
 function printMaterialLabel(id){const m=mat(id);if(!m)return;
   printLabelsSheet([labelHTML(m.name,'MAT:'+m.sku,m.sku,'Skladové číslo · '+fmt(stockRaw(m.id))+' '+m.unit+' skladem · QR: MAT:'+m.sku)]);}
 function printLotLabel(lotId){const l=DB.lots.find(x=>x.id===lotId);if(!l)return;const m=mat(l.materialId);
@@ -7720,7 +7789,7 @@ function finishProductionOpen(jobId,backPoId){
   <div><label>Šarže výrobku *</label><input id="fp_batch" value="${esc(hotNextBatchName(jobId))}"></div>
   <div><label>Expirace</label><input id="fp_exp" type="date" value="${esc(hotDefaultExpiry(j.productId,today()))}"></div></div>
   <div class="row"><div><label>Fyzické místo</label><select id="fp_place"><option value="">— neurčeno —</option>${placesList().map(pl=>`<option value="${esc(pl)}">${esc(pl)}</option>`).join('')}</select></div>
-  <div><label>Skladová pozice *</label><select id="fp_pos">${DB.positions.map(p=>`<option value="${p.id}">${esc(p.code)}${p.place?' · '+esc(p.place):''}</option>`).join('')||'<option value="">— chybí pozice —</option>'}</select></div></div>
+  <div><label>Skladová pozice *</label><select id="fp_pos">${activePositions().map(p=>`<option value="${p.id}">${esc(p.code)}${p.place?' · '+esc(p.place):''}</option>`).join('')||'<option value="">— chybí pozice —</option>'}</select></div></div>
   <div class="err" id="fp_err"></div>
   <div class="row" style="margin-top:12px"><button class="btn" onclick="finishProductionSave('${j.id}')">Naskladnit</button></div>`);
 }
@@ -7805,7 +7874,7 @@ function hotEnsureOnComplete(po){ /* přechod výrobní zakázky do Hotová/Expe
     const rest=hotToStockQty(po.jobId);
     if(!(rest>0))return null;
     const prev=hotLotsFefo(po.jobId).slice().sort((a,b)=>String(a.created)<String(b.created)?-1:1).pop();
-    const r=hotCreateLot(po.jobId,{qty:rest,positionId:(prev&&prev.positionId)||(DB.positions[0]?DB.positions[0].id:''),place:(prev&&prev.place)||'',expiry:hotDefaultExpiry(po.productId,today()),auto:true});
+    const r=hotCreateLot(po.jobId,{qty:rest,positionId:(prev&&prev.positionId)||(activePositions()[0]?activePositions()[0].id:''),place:(prev&&prev.place)||'',expiry:hotDefaultExpiry(po.productId,today()),auto:true});
     return r.ok?r.lot:null;
   }catch(e){return null;}}
 function hotDispatchCheck(l){ /* expedovatelnost šarže hotového výrobku – konkrétní důvod odmítnutí */
@@ -7894,7 +7963,7 @@ function hotLotEditDlg(lotId){
   <p style="color:var(--mut)">${esc(prodName(l.productId))} · zbývá ${fmt(l.qty)} ks · datum výroby ${l.prodDate?esc(fmtDate(l.prodDate)):''}. Expiraci, kterou aplikace nemá z čeho spočítat (výrobek nemá nastavenou trvanlivost), tu doplníte ručně – aplikace ji nikdy nedohaduje.</p>
   <div class="row"><div><label>Expirace</label><input id="he_exp" type="date" value="${esc(l.expiry||'')}"></div>
   <div><label>Fyzické místo</label><select id="he_place"><option value="">— neurčeno —</option>${placesList().map(pl=>`<option value="${esc(pl)}" ${l.place===pl?'selected':''}>${esc(pl)}</option>`).join('')}</select></div>
-  <div><label>Skladová pozice</label><select id="he_pos"><option value="">— bez pozice —</option>${DB.positions.map(p=>`<option value="${p.id}" ${l.positionId===p.id?'selected':''}>${esc(p.code)}${p.place?' · '+esc(p.place):''}</option>`).join('')}</select></div></div>
+  <div><label>Skladová pozice</label><select id="he_pos"><option value="">— bez pozice —</option>${activePositions().map(p=>`<option value="${p.id}" ${l.positionId===p.id?'selected':''}>${esc(p.code)}${p.place?' · '+esc(p.place):''}</option>`).join('')}</select></div></div>
   <div class="err" id="he_err"></div>
   <div class="row" style="margin-top:12px"><button class="btn" onclick="hotLotEditSave('${l.id}')">Uložit</button></div>`);
 }
@@ -8944,7 +9013,7 @@ function missingDataCompute(){ /* v23 (audit část B): co v datech chybí dopln
     rackNoBatch:rackActive.filter(r=>!String(r.batch||'').trim()),
     rackNoMhd:rackActive.filter(r=>!String(r.mhd||'').trim()),
     rackNoQty:rackActive.filter(r=>r.qty==null&&!String(r.qtyText||'').trim()),
-    elkoPositions:(DB.positions||[]).filter(p=>p.place==='Sklad ELKO'),
+    elkoPositions:activePositions().filter(p=>p.place==='Sklad ELKO'),
     custGroups:rackCustGroups()
   };
 }
