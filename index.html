@@ -3814,13 +3814,14 @@ dwBootReconcile=async function(){
        řádky job_positions z převodu, viz pravidlo 3 výše);
    (4) deaktivace se řídí příznakem ve stínu i v JSON (u pozic oprava
        v65.12 ukázala, že bez propsaného příznaku stín zaostává) –
-       proto DW4 u employees čte výhradně relační příznak `active`
-       a u trainings příznak aktivní z katalogu aplikace.
+       proto DW4 aktivitu promítá z JSON příznaku active (appActive):
+       u employees do relačního sloupce `active` (od v65.19, kdy karta
+       zaměstnance příznak active nese), u trainings do is_active.
 */
 const DW4_COLL={
   jobPositions:{table:'job_positions',key:'name'},
   shiftPatterns:{table:'shift_patterns',key:'id'},
-  employees:{table:'employees',key:'id',flag:'active'},
+  employees:{table:'employees',key:'id',flag:'active',appActive:true}, /* v65.19: aktivita zaměstnance se promítá z JSON příznaku active (jako u trainings) */
   attendance:{table:'attendance_days',key:'id'},
   shiftPlans:{table:'shift_plans',key:'id',json:'shiftPlan'},
   leaveRequests:{table:'leave_requests',key:'id'},
@@ -4179,19 +4180,25 @@ async function dw4Reactivate(coll,existing,source){
     'Dvojí zápis DW4: záznam znovu aktivován v '+table+' (v JSON opět existuje)');
   return upd[0];
 }
-/* Trainings: aktivitu řídí příznak active v katalogu aplikace (záznam
-   v JSON zůstává) – DW4 ji promítá do is_active tabulky. */
+/* Trainings + employees (v65.19): aktivitu řídí příznak active v JSON
+   (záznam v JSON zůstává) – DW4 ji promítá do příznakového sloupce
+   tabulky (trainings: is_active, employees: active) vč. deaktivačních
+   metadat a auditu. Builder příznak do řádku NEzapisuje, aby prostý
+   diff neobcházel deaktivační metadata (vzor trainings od v65.13). */
 async function dw4ApplyAppActive(coll,rec,cur,source,rep){
+  const flag=dw4FlagCol(coll); /* v65.19: příznakový sloupec kolekce (employees: active, ostatní: is_active) */
   const wantActive=rec.active!==false;
-  if(cur.is_active===false&&wantActive){
+  if(cur[flag]===false&&wantActive){
     const re=await dw4Reactivate(coll,cur,source);
     if(!re){rep.conflicts++;return cur;}
     rep.reactivated++;return re;
   }
-  if(cur.is_active!==false&&!wantActive){
-    const reason='Deaktivováno v aplikaci (katalog školení) – promítnuto dvojím zápisem DW4 (v65.13).';
+  if(cur[flag]!==false&&!wantActive){
+    const reason=coll==='trainings'
+      ? 'Deaktivováno v aplikaci (katalog školení) – promítnuto dvojím zápisem DW4 (v65.13).'
+      : 'Deaktivováno v aplikaci – promítnuto dvojím zápisem DW4 (v65.19).';
     const ok=await dw4Deactivate(coll,cur,source,reason);
-    if(ok){rep.deactivated++;cur=Object.assign({},cur,{is_active:false});}
+    if(ok){rep.deactivated++;const m=Object.assign({},cur);m[flag]=false;cur=m;}
     else rep.conflicts++;
   }
   return cur;
@@ -4671,7 +4678,7 @@ async function dw4Reconcile(coll,onlyIds){
    z localStorage (záložně z DB.dw4BootProgress) jen nedokončenými
    kolekcemi. */
 const DW4_BOOT_LS_KEY='mpack-sklad-dw4-boot';
-const DW4_BOOT_SCHEMA=1;
+const DW4_BOOT_SCHEMA=2; /* v65.19: změna DW4_COLL (employees appActive) – dokončený boot reconcile se po nasazení jednou zopakuje */
 function dw4BootProgressLoad(){
   const cand=[];
   try{const raw=localStorage.getItem(DW4_BOOT_LS_KEY);if(raw){const p=JSON.parse(raw);if(p&&typeof p==='object')cand.push(p);}}catch(_){}
@@ -15916,6 +15923,7 @@ function vProdKvalita(el){
    ============================================================ */
 function empById(id){return (DB.employees||[]).find(e=>e.id===id)||null;}
 function empName(id){const e=empById(id);return e?e.name:'—';}
+function empActive(e){return !!e&&e.active!==false;} /* v65.19: aktivita zaměstnance – chybějící pole active = aktivní (zpětná kompatibilita se záznamy před v65.19) */
 /* v47 (PEOPLE 360° P1): vazba přihlášeného uživatele na kartu zaměstnance a pozice z uzavřeného seznamu */
 function currentEmployee(){return myEmployeeId?empById(myEmployeeId):null;} /* zaměstnanec přihlášeného uživatele – základ budoucího MOJE PRÁCE (P2) */
 function empPositionKey(e){return e?peoplePositionKey(e.position||''):'';} /* klíč pozice z 13 pozic People 360°; prázdné = neurčeno / původní hodnota mimo seznam */
@@ -16348,8 +16356,8 @@ function vProdZamestnanci(el){
   <p style="color:var(--mut)">Základní karty zaměstnanců (bez personálních dokumentů a mezd – ty do této etapy nepatří). Hodinové náklady vidí a edituje jen ředitel. Kvalifikace se upravuje v kvalifikační matici níže a hlídá přidělování lidí ke strojům u výrobních zakázek.</p>
   <p><button class="btn sec" onclick="openTrainingCenter()">🎓 Otevřít školicí centrum →</button> <span style="color:var(--mut)">Splněná školení ze školicího centra (v52) se ukazují ve sloupci Školení u každého zaměstnance vedle dosavadní evidence; kvalifikace v matici se jimi samy nemění.</span></p>
   <div class="card"><h3>Karty zaměstnanců (${DB.employees.length})</h3>
-  ${DB.employees.length?table(['Jméno','Osobní číslo','Pozice','Úsek','Nadřízený','Účet v aplikaci','Školení','Nárok dovolené','Hodinové náklady',''],DB.employees.map(e=>{const ts=empTrainingState(e);const acc=empAccountEmail(e.id);return `<tr><td><b>${esc(e.name)}</b></td><td>${esc(e.personalNo||'—')}</td><td>${esc(e.position||'neurčeno')}</td><td>${esc(sectionName(e.sectionId))}</td><td>${esc(e.supervisorId?empName(e.supervisorId):'—')}</td><td>${acc?esc(acc):'<span style="color:var(--mut)">bez vazby</span>'}</td><td>${ts.expired.length?'<span class="pill bad">po platnosti: '+esc(ts.expired.map(x=>x.name).join(', '))+'</span>':''}${ts.soon.length?'<span class="pill warn">končí do 30 dnů: '+esc(ts.soon.map(x=>x.name).join(', '))+'</span>':''}${!ts.expired.length&&!ts.soon.length?'<span style="color:var(--mut)">v pořádku / bez údajů</span>':''}${trEmpCellHtml(e)}</td><td class="num">${e.vacationDays==null||e.vacationDays===''?'<span style="color:var(--mut)">nenastaven</span>':fmt(e.vacationDays)+' dnů/rok'}</td><td class="num">${dir?(e.hourlyCost?fmt(e.hourlyCost)+' Kč/h':'—'):'<span style="color:var(--mut)">jen ředitel</span>'}</td><td style="white-space:nowrap">${canEdit?`<button class="btn small sec" onclick="empEdit('${e.id}')">Upravit</button> <button class="btn small danger" onclick="empDelete('${e.id}')">Smazat</button>`:''}</td></tr>`;}).join('')):'<p style="color:var(--mut)">Zatím žádní zaměstnanci – založte prvního ve formuláři níže.</p>'}
-  <p style="color:var(--mut);font-size:12.5px">Pozice se vybírá z uzavřeného seznamu 13 pozic People 360° (v47) a určuje předvolbu práv účtu v Přístupech. Vazbu karty na přihlašovací účet nastavuje ředitel v sekci Přístupy; tady se jen zobrazuje.</p></div>
+  ${DB.employees.length?table(['Jméno','Osobní číslo','Pozice','Úsek','Nadřízený','Účet v aplikaci','Školení','Nárok dovolené','Hodinové náklady',''],DB.employees.map(e=>{const ts=empTrainingState(e);const acc=empAccountEmail(e.id);return `<tr${empActive(e)?'':' style="opacity:.55"'}><td><b>${esc(e.name)}</b>${empActive(e)?'':' <span style="color:var(--mut)">(deaktivovaný)</span>'}</td><td>${esc(e.personalNo||'—')}</td><td>${esc(e.position||'neurčeno')}</td><td>${esc(sectionName(e.sectionId))}</td><td>${esc(e.supervisorId?empName(e.supervisorId):'—')}</td><td>${acc?esc(acc):'<span style="color:var(--mut)">bez vazby</span>'}</td><td>${ts.expired.length?'<span class="pill bad">po platnosti: '+esc(ts.expired.map(x=>x.name).join(', '))+'</span>':''}${ts.soon.length?'<span class="pill warn">končí do 30 dnů: '+esc(ts.soon.map(x=>x.name).join(', '))+'</span>':''}${!ts.expired.length&&!ts.soon.length?'<span style="color:var(--mut)">v pořádku / bez údajů</span>':''}${trEmpCellHtml(e)}</td><td class="num">${e.vacationDays==null||e.vacationDays===''?'<span style="color:var(--mut)">nenastaven</span>':fmt(e.vacationDays)+' dnů/rok'}</td><td class="num">${dir?(e.hourlyCost?fmt(e.hourlyCost)+' Kč/h':'—'):'<span style="color:var(--mut)">jen ředitel</span>'}</td><td style="white-space:nowrap">${canEdit?`<button class="btn small sec" onclick="empEdit('${e.id}')">Upravit</button> ${empActive(e)?`<button class="btn small danger" onclick="toggleEmployeeActive('${e.id}')">Deaktivovat</button>`:`<button class="btn small sec" onclick="toggleEmployeeActive('${e.id}')">Znovu aktivovat</button>`} <button class="btn small danger" onclick="empDelete('${e.id}')">Smazat</button>`:''}</td></tr>`;}).join('')):'<p style="color:var(--mut)">Zatím žádní zaměstnanci – založte prvního ve formuláři níže.</p>'}
+  <p style="color:var(--mut);font-size:12.5px">Pozice se vybírá z uzavřeného seznamu 13 pozic People 360° (v47) a určuje předvolbu práv účtu v Přístupech. Vazbu karty na přihlašovací účet nastavuje ředitel v sekci Přístupy; tady se jen zobrazuje. Deaktivace (v65.19) kartu nemaže: deaktivovaný zaměstnanec se nenabízí na výrobním terminálu ani k přidělení, zůstává v evidenci i v historii a jde kdykoli znovu aktivovat – naproti tomu „Smazat" kartu z aplikace fyzicky odstraňuje.</p></div>
   ${canEdit?`<div class="card"><h3>${empEditId?'Úprava zaměstnance':'Nový zaměstnanec'}</h3>
   <form onsubmit="return empSave(event)"><input type="hidden" id="em_id" value="${esc(empEditId)}">
   <div class="row"><div style="flex:2"><label>Jméno *</label><input id="em_name" required></div>
@@ -16362,6 +16370,7 @@ function vProdZamestnanci(el){
   ${dir?`<div><label>Hodinové náklady (Kč/h) – vidí jen ředitel</label><input id="em_cost" type="number" step="any" min="0"></div>`:''}</div>
   <div class="row"><div><label>Vlna zavádění (People 360° P8) – ruční zařazení má přednost před odvozením z pozice</label><select id="em_wave"><option value="">— odvozené z pozice —</option>${(DB.settings.rolloutWaves||[]).slice().sort((a,b)=>(a.order||0)-(b.order||0)).map(w=>`<option value="${esc(w.id)}">${esc(w.order+'. '+w.name)}</option>`).join('')}</select></div>
   <div style="flex:2"><label>&nbsp;</label><p style="color:var(--mut);margin:6px 0 0">Prázdné = vlna se odvodí z pozice zaměstnance podle mapování v pohledu 🚀 Zavádění a adopce (nastavuje ředitel). Ruční zařazení použijte pro výjimky (např. člověk z výroby, který má jít se skladem).</p></div></div>
+  <div class="row"><div><label>Stav karty zaměstnance (v65.19)</label><label style="font-weight:400;display:block"><input type="checkbox" id="em_active" style="width:auto;min-height:0" checked> Aktivní</label><p style="color:var(--mut);margin:4px 0 0">Neaktivní (deaktivovaný) zaměstnanec se nenabízí na výrobním terminálu ani k přidělení ke strojům. Karta, celá historie i PIN na serveru zůstávají zachovány a zaměstnance lze kdykoli znovu aktivovat – deaktivace není smazání.</p></div></div>
   ${dir?`<div class="row"><div><label>PIN pro výrobní terminál (4–6 číslic, nepovinné)</label><input id="em_pin" type="password" inputmode="numeric" autocomplete="new-password" placeholder="vyplňte jen při nastavení / změně PINu"></div>
   <div><label>Stav PINu</label><br>${empEditId&&empById(empEditId)&&empById(empEditId).pinSet?'<span class="pill ok">PIN je nastaven (ověřuje server)</span>':'<span class="pill wait">PIN není nastaven</span>'}</div>
   <div><label>&nbsp;</label><label style="font-weight:400;display:block"><input type="checkbox" id="em_pin_clear" style="width:auto;min-height:0"> Zrušit nastavený PIN</label></div></div>`:''}
@@ -16373,7 +16382,7 @@ function vProdZamestnanci(el){
   <p style="color:var(--mut)">Úrovně: proškolen / v zácviku / bez oprávnění. Při přidělení zaměstnance ke stroji u výrobní zakázky systém varuje a bez plného oprávnění pustí přidělení jen s povinným důvodem.</p>
   ${DB.employees.length&&devices.length?`<div style="overflow:auto">${table(['Zaměstnanec'].concat(devices.map(d=>esc(d.name))),DB.employees.map(e=>`<tr><td><b>${esc(e.name)}</b></td>${devices.map(d=>{const lv=qualOf(e,d.id);return `<td><select ${canEdit?'':'disabled'} onchange="qualSet('${e.id}','${d.id}',this.value)" style="min-height:0"><option value="bez" ${lv==='bez'?'selected':''}>bez oprávnění</option><option value="zacvik" ${lv==='zacvik'?'selected':''}>v zácviku</option><option value="proskolen" ${lv==='proskolen'?'selected':''}>proškolen</option></select></td>`;}).join('')}</tr>`).join(''))}</div>`:'<p style="color:var(--mut)">Matice potřebuje aspoň jednoho zaměstnance a jedno zařízení (stroj/přístroj).</p>'}</div>`;
   if(empEditId){const e=empById(empEditId);if(e){const sv=(id,v)=>{const x=document.getElementById(id);if(x)x.value=(v==null?'':v);};
-    sv('em_name',e.name);sv('em_pno',e.personalNo||'');sv('em_pos',e.position||'');sv('em_section',e.sectionId||'');sv('em_sup',e.supervisorId||'');sv('em_wave',e.rolloutWaveId||'');sv('em_alt',e.altPositions||'');sv('em_vac',e.vacationDays==null?'':e.vacationDays);sv('em_cost',e.hourlyCost||'');sv('em_train',(e.trainings||[]).map(x=>x.name+(x.validTo?' | '+x.validTo:'')).join('\n'));}}
+    sv('em_name',e.name);sv('em_pno',e.personalNo||'');sv('em_pos',e.position||'');sv('em_section',e.sectionId||'');sv('em_sup',e.supervisorId||'');sv('em_wave',e.rolloutWaveId||'');sv('em_alt',e.altPositions||'');sv('em_vac',e.vacationDays==null?'':e.vacationDays);{const acb=document.getElementById('em_active');if(acb)acb.checked=empActive(e);} /* v65.19: přepínač Aktivní dle stavu karty */sv('em_cost',e.hourlyCost||'');sv('em_train',(e.trainings||[]).map(x=>x.name+(x.validTo?' | '+x.validTo:'')).join('\n'));}}
 }
 async function empSave(e){
   e.preventDefault();if(!guard('vyrobaPlan'))return false;
@@ -16381,7 +16390,8 @@ async function empSave(e){
   const id=g('em_id');
   const vacRaw=g('em_vac').trim();
   const data={name:g('em_name').trim(),personalNo:g('em_pno').trim(),position:g('em_pos'),sectionId:g('em_section'),supervisorId:g('em_sup'),altPositions:g('em_alt').trim(),vacationDays:vacRaw===''?null:(+vacRaw||0),trainings:empTrainingsParse(g('em_train'))}; /* v33: nárok dovolené – ruční pole, prázdné = nenastaveno (aplikace nic nedohaduje) */
-  {const wv=g('em_wave');data.rolloutWaveId=(wv&&rollWaveById(wv))?wv:'';} /* v54 (PEOPLE 360° P8): ruční zařazení do vlny zavádění z karty zaměstnance – platné jen existující vlna, jinak odvození z pozice */
+  {const wv=g('em_wave');data.rolloutWaveId=(wv&&rollWaveById(wv))?wv:'';}
+  {const acb=document.getElementById('em_active');data.active=acb?!!acb.checked:true;} /* v65.19: stav karty z přepínače Aktivní (bez přepínače = aktivní) */ /* v54 (PEOPLE 360° P8): ruční zařazení do vlny zavádění z karty zaměstnance – platné jen existující vlna, jinak odvození z pozice */
   if(!data.name)return false;
   /* v47 (PEOPLE 360° P1): pozice jen z uzavřeného seznamu 13 pozic (prázdná = neurčeno);
      dřívější hodnota mimo seznam se při úpravě smí ponechat, ale ne nově zadat – hlídá jádro, ne jen formulář */
@@ -16392,8 +16402,8 @@ async function empSave(e){
   let pinRaw='',pinClear=false;
   if(isDirectorUser()){const pe=document.getElementById('em_pin');pinRaw=pe?pe.value.trim():'';const pc=document.getElementById('em_pin_clear');pinClear=!!(pc&&pc.checked);
     if(pinRaw&&!/^\d{4,6}$/.test(pinRaw)){alert('PIN pro výrobní terminál musí mít 4–6 číslic.');return false;}}
-  if(id){const em=empById(id);if(!em)return false;const old=em.name;const oldPos=em.position||'';Object.assign(em,data);
-    auditLog('Výroba','upravil',data.name,'Karta zaměstnance upravena: '+old+' → '+data.name+', pozice '+(oldPos!==data.position?'„'+(oldPos||'neurčeno')+'“ → „'+(data.position||'neurčeno')+'“':(data.position||'neurčeno'))+', úsek '+sectionName(data.sectionId)+', školení '+data.trainings.length+' (hodinové náklady se do historie nezapisují).',id);}
+  if(id){const em=empById(id);if(!em)return false;const old=em.name;const oldPos=em.position||'';const wasActive=empActive(em);Object.assign(em,data);
+    auditLog('Výroba','upravil',data.name,'Karta zaměstnance upravena: '+old+' → '+data.name+', pozice '+(oldPos!==data.position?'„'+(oldPos||'neurčeno')+'“ → „'+(data.position||'neurčeno')+'“':(data.position||'neurčeno'))+', úsek '+sectionName(data.sectionId)+', školení '+data.trainings.length+' (hodinové náklady se do historie nezapisují).',id);if(empActive(em)!==wasActive)auditLog('Výroba',empActive(em)?'aktivoval':'deaktivoval',data.name,(empActive(em)?'Opětovná aktivace':'Deaktivace')+' zaměstnance přes formulář karty (v65.19): karta, historie i serverový PIN zůstávají zachovány.',id);}
   else{const rec=Object.assign({id:uid(),qualifications:[],hourlyCost:0},data);if(typeof data.hourlyCost==='number')rec.hourlyCost=data.hourlyCost;DB.employees.push(rec);
     auditLog('Výroba','vytvořil',data.name,'Nový zaměstnanec: pozice '+data.position+', úsek '+sectionName(data.sectionId)+'.',rec.id);}
   const savedEmp=id?empById(id):(DB.employees.length?DB.employees[DB.employees.length-1]:null);
@@ -16423,6 +16433,17 @@ function empDelete(id){
   if(!confirm('Opravdu smazat zaměstnance „'+e.name+'“? Záznamy činností a obsazení zakázek na něj zůstanou v historii.'))return;
   DB.employees=DB.employees.filter(x=>x.id!==id);
   auditLog('Výroba','smazal',e.name,'Karta zaměstnance smazána.',id);
+  save();render();
+}
+function toggleEmployeeActive(id){ /* v65.19: deaktivace místo mazání – karta, historie i serverový PIN zůstávají; vzor togglePositionActive */
+  if(!guard('vyrobaPlan'))return;
+  const e=empById(id);if(!e)return;
+  if(empActive(e)){
+    if(!confirm('Deaktivovat zaměstnance „'+e.name+'“? Přestane se nabízet na výrobním terminálu a k přidělení ke strojům, ale karta, celá historie i PIN na serveru zůstávají zachovány a zaměstnance půjde kdykoli znovu aktivovat.'))return;
+    e.active=false;auditLog('Výroba','deaktivoval',e.name,'Deaktivace zaměstnance (v65.19): karta přestává být aktivní – záznam, historie ani serverový PIN se nemažou; terminál zaměstnance nenabídne.',id);
+  }else{
+    e.active=true;auditLog('Výroba','aktivoval',e.name,'Opětovná aktivace zaměstnance (v65.19).',id);
+  }
   save();render();
 }
 /* ---------- obsazení výrobní zakázky (kvalifikační kontrola) ---------- */
@@ -22191,6 +22212,7 @@ function termQrIdentify(value){
   if(!/^ZAM:/i.test(v))return {err:'Naskenovaný kód není osobní QR kód zaměstnance (osobní kód začíná „ZAM:"). Vyberte se ze seznamu jmen, nebo kód naskenujte znovu.'};
   const e=empByQrValue(v);
   if(!e)return {err:'K tomuto QR kódu v evidenci zaměstnanců nikdo nepatří – kód je neplatný, nebo karta zaměstnance byla zrušena. Vyberte se ze seznamu jmen.'};
+  if(e.active===false)return {err:'Zaměstnanec '+e.name+' je deaktivovaný – terminál ho nepřihlásí. Deaktivaci může zrušit ředitel v modulu Výroba (Zaměstnanci a kvalifikace).'};
   if(termMachineId&&qualOf(e,termMachineId)==='bez')return {err:'Zaměstnanec '+e.name+' nemá pro tento stroj kvalifikaci – terminál ho k tomuto stroji nepřihlásí. Kvalifikace nastavuje ředitel v modulu Výroba.'};
   return {emp:e};
 }
@@ -22298,11 +22320,12 @@ function termGuideHtml(po){
 /* ---------- obrazovka terminálu (dotyková, velká tlačítka) ---------- */
 let termMachineId='',termEmpId='',termPoId='',termOverlay='',termPadVal='',termPinEmp='',termPinVal='',termMsg='',termScrapReason='',termQcTaskId='',termPinBusy=false;
 function termQualifiedEmps(machineId){
-  return (DB.employees||[]).filter(e=>qualOf(e,machineId)!=='bez');
+  return (DB.employees||[]).filter(e=>e.active!==false&&qualOf(e,machineId)!=='bez'); /* v65.19: deaktivovaný zaměstnanec se na terminálu nenabízí */
 }
 function termGo(machineId){termMachineId=machineId||'';termEmpId='';termPoId='';termOverlay='';termPinEmp='';termPinVal='';render();}
 function termEmpPick(empId){
   const e=empById(empId);if(!e)return;
+  if(e.active===false){termMsg='Zaměstnanec '+e.name+' je deaktivovaný – terminál ho nepřihlásí.';termOverlay='';render();return;} /* v65.19: pojistka i mimo seznam a QR */
   if(e.pinSet){termPinEmp=empId;termPinVal='';termMsg='';}
   else{termEmpId=empId;termPinEmp='';termMsg='';}
   termOverlay='';render();
