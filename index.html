@@ -7486,6 +7486,7 @@ async function cloudSaveAttempt(attempt){
     lastUpdatedBy=email;
     localDirty=false;remoteNewer=false;hideRemoteBar();
     saveClearError();
+    mergeSetBase(DB);mergeAttempts=0;mergeFlushReport(); /* v65.24: základ pro automatické sloučení = právě serverem potvrzený stav; zpráva o provedeném sloučení (audit_log + oznámení) se odešle až teď, po potvrzeném uložení */
     setSync('saved');clearUnsynced();
     if(hadErrRec)savePending=true; /* ještě jedno uložení, aby záznam saveLastError zmizel i z kopie stavu v cloudu */
     return{ok:true};
@@ -7517,12 +7518,309 @@ async function cloudSave(){
   if(conflict){await onSaveConflict();return;}
   if(savePending){savePending=false;cloudSave();}
 }
+/* ================= v65.24: AUTOMATICKÉ SLOUČENÍ PŘI KONFLIKTU ULOŽENÍ =================
+   Mezikrok z testu souběhu 19 relací (test-soubehu-19-relaci-2026-12-29.md):
+   celodokumentový CAS byl bezpečný (0 ztrát), ale 83–93 % uložení při souběhu
+   končilo konfliktním dialogem a ručním přepisem práce. Nově se při konfliktu
+   uložení (CAS odmítne) NEJDŘÍV zkusí automatické sloučení a dialog se ukáže
+   jen tehdy, když sloučení nejde bezpečně provést.
+   Princip (třícestné porovnání): relace si pamatuje poslední serverem
+   POTVRZENÝ stav (mergeBase, nastavený po každém úspěšném uložení a po každém
+   načtení z cloudu) – to je základ, ze kterého její lokální změny vycházejí.
+   Při konfliktu se načte aktuální serverový stav a pro APPEND-ONLY kolekce se
+   k němu znovu připojí vlastní NOVÉ záznamy (ID, která nejsou v základu ani
+   na serveru). Bezpečnostní pravidla (porušení = sloučení se neprovede a
+   pokračuje dosavadní dialog beze změny):
+   (1) záznam existující na serveru se sloučením NIKDY nepřepíše – jakákoli
+       vlastní úprava existujícího záznamu (v základu je, lokálně se liší)
+       sloučení ruší a končí dialogem, i kdyby server záznam nezměnil;
+       výjimka je jen konvergence – když lokální i serverová verze záznamu
+       jsou totožné, není co přepsat;
+   (2) záznam, který kolega mezitím smazal, se NEobnoví – lokální nezměněná
+       kopie se tiše zahodí spolu s přijetím serverové verze; upravený
+       a mezitím smazaný záznam = dialog;
+   (3) vlastní fyzické odebrání záznamu ze slučované kolekce sloučení ruší
+       (dialog) – sloučení samo nic nemaže;
+   (4) skladové pohyby se nesmí zdvojit: připojení je čistě podle ID záznamu,
+       tentýž záznam se do výsledku dostane nejvýš jednou;
+   (5) výsledek sloučení (počet připojených záznamů po kolekcích) se po
+       potvrzeném uložení zapisuje do relačního audit_log (modul
+       system-slouceni) a jako záznam i do stavového auditu; uživatel dostane
+       oznámení, že ke sloučení došlo.
+   Slučované kolekce (záznamy vznikají celé, s vlastním uid, nezávisle na
+   ostatních; jejich pozdější úpravy jsou výjimečné kroky životního cyklu
+   a sloučení podle pravidla (1) bezpečně ruší): documents (dokumenty OFFICE),
+   receipts + issues (příjemky a výdejky vč. položek uvnitř záznamu), lots
+   (šarže zakládané příjmem), consumptions (spotřeby a vratky), dispatches
+   (dodací listy), transfers (převodky), rackMoves (protokol pohybů regálů),
+   reservations (rezervace), prodRecords + workLogs (výrobní záznamy a
+   záznamy práce), termCalls (přivolání z terminálu), leaveRequests +
+   attFixRequests (žádosti zaměstnanců), empPositionHistory (historie
+   obsazení pozic), testRuns + testResults + testDefects (běhy, výsledky
+   a vady Test Centra), trainingRecords (záznamy školení) a v sales:
+   calculations (kalkulace), inquiries (poptávky), quoteVersions (verze
+   nabídek), acctExports (účetní exporty), caseTasks + caseActivities
+   (úkoly a aktivity případů). audit + auditArchive se slučují společně
+   jako jedna append-only unie (rotace mezi nimi není změna).
+   NESLUČUJE SE (jakákoli vlastní změna mimo základ = dialog jako dosud):
+   kmenová data a číselníky (materials, suppliers, warehouses, positions,
+   rackPositions, rackStock – záznamy se průběžně upravují a u regálového
+   skladu se sdružují podle přirozeného klíče, customers, products, boms,
+   centers, workplaces, machines, sections, employees, trainings,
+   testScenarios, shiftPatterns, shiftPlan), živé pracovní objekty
+   (orders, jobs, prodOrders, inventories, attendance, QMS a sanitační
+   evidence, prospects a zbytek Huntera, connect vč. presence heartbeatu)
+   – tam je průběžná úprava existujících záznamů normální režim, ne výjimka.
+   Nastavení (settings) se porovnává po podklíčích: shoda lokální verze se
+   serverovou (konvergence) se přijímá vždy; jednosměrné migrační příznaky
+   verzí (booleovské podklíče zakončené V<číslo verze> – financeF1V55,
+   financeJadroV6521, tcSeedV46, hunterBiV65 apod.), které líně dopočítává
+   sám kód při prvním dotyku modulu a uživatel je nemění, se převezmou
+   i tehdy, když je server mezitím ještě nenastavil; každá jiná vlastní
+   změna nastavení (čísla, texty, pole i objekty – tolerance skladu, katalog
+   pozic, moduly, dwRead) dál ruší sloučení a končí dialogem.
+   Sales bez objektového základu (modul ještě nebyl na serveru založen) se
+   slučuje proti výchozí kostře defaultSales(): lokálně smí být jen kostra
+   a nové záznamy slučovaných kolekcí, jinak dialog. Jediná výjimka je
+   sales.rates: sazby zakládá líná migrace při prvním dotyku modulu jako
+   pevný seed „Historické sazby M-Pack" – dvě relace ho založí nezávisle se
+   stejným obsahem, liší se jen technické id a čas vytvoření; takový pár se
+   považuje za tentýž stav (platí serverová kopie), jakákoli obsahová
+   odchylka sazeb dál ruší sloučení a končí dialogem.
+   Čítače číselných řad (seq, sales.seq) se slučují po listech pravidlem
+   maxima (monotónní čítače; ID záznamů jsou uid, lidská čísla dokladů
+   vzniklých v souběhu se mohou výjimečně sejít dvě stejná – záznamy se liší
+   ID a číselná řada pokračuje od maxima).
+   Evidenční klíče dvojího zápisu a diagnostiky nejsou data uživatelů:
+   dw*BootProgress a dwLastError (postup reconcile a poslední chyba DW –
+   přepisuje je samotný mechanismus DW, při sloučení platí serverová verze),
+   saveLastError (diagnostika ukládání) a metadata (_rev, _lastBy, _lastAt)
+   se do porovnání neberou; dwConflicts (append-only diagnostika DW bez ID)
+   se slučuje obsahovou unií a do počtu připojených záznamů se nepočítá.
+   Kotva bootu (divfix) se nemění: snímek z cizí revize po přihlášení dál
+   nikdy nejde do sloučení, protože pro něj relace nemá synchronizovaný
+   základ – rozhoduje dialog jako dosud. */
+const MERGE_MAX_ATTEMPTS=5;
+const MERGE_COLLECTIONS=['documents','receipts','issues','lots','consumptions','dispatches','transfers','rackMoves','reservations','prodRecords','workLogs','termCalls','leaveRequests','attFixRequests','empPositionHistory','testRuns','testResults','testDefects','trainingRecords'];
+const MERGE_SALES_COLLECTIONS=['calculations','inquiries','quoteVersions','acctExports','caseTasks','caseActivities'];
+const MERGE_SKIP_ROOT=['_rev','_lastBy','_lastAt','saveLastError','dwLastError'];
+const MERGE_SKIP_ROOT_RE=/^dw\d+BootProgress$/;
+let mergeBase=null,mergeBaseRev=null,mergeAttempts=0,pendingMergeReport=null;
+function mergeClone(v){try{return JSON.parse(JSON.stringify(v==null?null:v));}catch(_){return null;}}
+function mergeSetBase(state){
+  if(!state||typeof state!=='object')return;
+  const c=mergeClone(state);if(!c)return;
+  mergeBase=c;mergeBaseRev=stateRevOf(c);
+}
+function mergeCanon(v){
+  if(v===null||typeof v!=='object')return JSON.stringify(v===undefined?null:v);
+  if(Array.isArray(v))return '['+v.map(mergeCanon).join(',')+']';
+  const ks=Object.keys(v).filter(k=>v[k]!==undefined).sort();
+  return '{'+ks.map(k=>JSON.stringify(k)+':'+mergeCanon(v[k])).join(',')+'}';
+}
+function mergeEq(a,b){return mergeCanon(a)===mergeCanon(b);}
+function mergeRecId(r){return (r&&typeof r==='object'&&(typeof r.id==='string'||typeof r.id==='number')&&String(r.id)!=='')?String(r.id):null;}
+function mergeCollection(L,B,S){
+  L=Array.isArray(L)?L:[];B=Array.isArray(B)?B:[];S=Array.isArray(S)?S:[];
+  for(const r of L)if(mergeRecId(r)===null)return {ok:false,why:'lokální záznam bez id'};
+  for(const r of B)if(mergeRecId(r)===null)return {ok:false,why:'záznam základu bez id'};
+  for(const r of S)if(mergeRecId(r)===null)return {ok:false,why:'serverový záznam bez id'};
+  const bMap=new Map(),sMap=new Map();
+  B.forEach(r=>bMap.set(mergeRecId(r),r));
+  S.forEach(r=>sMap.set(mergeRecId(r),r));
+  const out=S.slice();const added=[];const lIds=new Set();
+  for(const r of L){
+    const id=mergeRecId(r);lIds.add(id);
+    const b=bMap.get(id),s=sMap.get(id);
+    if(b===undefined&&s===undefined){out.push(r);added.push(id);continue;} /* vlastní nový záznam – připojit */
+    if(b===undefined&&s!==undefined){if(!mergeEq(r,s))return {ok:false,why:'kolize id '+id};continue;} /* tentýž záznam už na serveru je (dřívější uložení došlo) – nepřipojovat podruhé */
+    if(b!==undefined&&s===undefined){ /* kolega záznam mezitím smazal */
+      if(!mergeEq(r,b))return {ok:false,why:'vlastní úprava záznamu, který kolega smazal: '+id};
+      continue; /* neobnovovat – platí serverová verze (bez záznamu) */
+    }
+    if(mergeEq(r,s))continue; /* konvergence: obě strany drží tentýž obsah – není co přepsat */
+    if(!mergeEq(r,b))return {ok:false,why:'vlastní úprava existujícího záznamu: '+id}; /* pravidlo (1) – dialog */
+  }
+  for(const id of bMap.keys())if(!lIds.has(id))return {ok:false,why:'vlastní odebrání záznamu: '+id}; /* pravidlo (3) – dialog */
+  return {ok:true,arr:out,added:added};
+}
+function mergeAuditPair(L,B,S){
+  const uni=x=>{const m=new Map();(x||[]).forEach(r=>{const id=mergeRecId(r);if(id!==null)m.set(id,r);});return m;};
+  const bU=uni([].concat(B.audit||[],B.auditArchive||[]));
+  const sU=uni([].concat(S.audit||[],S.auditArchive||[]));
+  const newAct=[],newArc=[];
+  (Array.isArray(L.audit)?L.audit:[]).forEach(r=>{const id=mergeRecId(r);if(id!==null&&!bU.has(id)&&!sU.has(id))newAct.push(r);});
+  (Array.isArray(L.auditArchive)?L.auditArchive:[]).forEach(r=>{const id=mergeRecId(r);if(id!==null&&!bU.has(id)&&!sU.has(id))newArc.push(r);});
+  return {audit:(Array.isArray(S.audit)?S.audit:[]).concat(newAct),auditArchive:(Array.isArray(S.auditArchive)?S.auditArchive:[]).concat(newArc),added:newAct.length+newArc.length};
+}
+function mergeContentUnion(L,B,S){ /* append-only pole bez ID (dwConflicts): server + lokální položky, které nejsou v základu ani na serveru */
+  const canonSet=x=>new Set((Array.isArray(x)?x:[]).map(mergeCanon));
+  const bS=canonSet(B),sS=canonSet(S);
+  const out=(Array.isArray(S)?S:[]).slice();let added=0;
+  (Array.isArray(L)?L:[]).forEach(r=>{const c=mergeCanon(r);if(!bS.has(c)&&!sS.has(c)){out.push(r);added++;}});
+  return {arr:out,added:added};
+}
+function mergeCounter(L,B,S){
+  const isObj=x=>x&&typeof x==='object'&&!Array.isArray(x);
+  if(!isObj(L)||!isObj(B)||!isObj(S))return mergeEq(L,B)?{ok:true,val:S}:{ok:false};
+  const out={};const keys=new Set([].concat(Object.keys(B),Object.keys(L),Object.keys(S)));
+  for(const k of keys){
+    const b=B[k],l=L[k],s=S[k];
+    if(typeof l==='number'&&typeof s==='number'&&(b===undefined||typeof b==='number')){out[k]=Math.max(l,s);continue;}
+    if(mergeEq(l,b)){if(s!==undefined)out[k]=s;continue;}
+    if(mergeEq(s,b)){if(l!==undefined)out[k]=l;continue;}
+    return {ok:false};
+  }
+  return {ok:true,val:out};
+}
+function mergeSettings(L,B,S){
+  const isObj=x=>x&&typeof x==='object'&&!Array.isArray(x);
+  if(!isObj(L)||!isObj(B)||!isObj(S))return mergeEq(L,B)?{ok:true,val:S}:{ok:false};
+  const out={};const keys=new Set([].concat(Object.keys(B),Object.keys(L),Object.keys(S)));
+  for(const k of keys){
+    const b=B[k],l=L[k],s=S[k];
+    if(mergeEq(l,s)){if(l!==undefined)out[k]=l;continue;} /* konvergence (např. migrační příznaky dopočítané oběma stranami) */
+    if(mergeEq(l,b)){if(s!==undefined)out[k]=s;continue;} /* lokálně beze změny – platí server */
+    if(mergeEq(s,b)&&l===true&&(b===false||b===undefined)&&/^[a-z][A-Za-z]*V[0-9]{2,4}$/.test(k)){out[k]=l;continue;} /* jednosměrný migrační příznak verze dopočítaný kódem (finance*V…, tcSeedV46…), ne změna uživatele */
+    return {ok:false,why:'settings.'+k};
+  }
+  return {ok:true,val:out};
+}
+function mergeSeedRatesEq(a,b){ /* tentýž líně zakládaný seed sazeb (salesMigrateF1): shoda obsahu po odebrání technických polí id/createdAt/createdBy */
+  if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)return false;
+  const strip=r=>{if(!r||typeof r!=='object'||Array.isArray(r))return r;const c={};Object.keys(r).forEach(k=>{if(k!=='id'&&k!=='createdAt'&&k!=='createdBy')c[k]=r[k];});return c;};
+  return mergeEq(a.map(strip),b.map(strip));
+}
+function mergeSales(L,B,S){
+  const isObj=x=>x&&typeof x==='object'&&!Array.isArray(x);
+  if(!isObj(B)){
+    /* základ před prvním dotykem modulu Sales: porovnává se proti výchozí kostře */
+    if(!isObj(L))return mergeEq(L,B)?{ok:true,val:S,per:{}}:{ok:false,why:'sales bez základu'};
+    const dft=defaultSales();
+    for(const k of Object.keys(L)){
+      if(k==='seq'||MERGE_SALES_COLLECTIONS.indexOf(k)>=0)continue;
+      if(!mergeEq(L[k],dft[k])&&!(isObj(S)&&mergeEq(L[k],S[k]))&&!(k==='rates'&&isObj(S)&&mergeSeedRatesEq(L[k],S[k])))return {ok:false,why:'sales.'+k+' bez základu se liší od výchozí kostry'};
+    }
+    if(!isObj(S)){
+      const per={};MERGE_SALES_COLLECTIONS.forEach(k=>{if(Array.isArray(L[k])&&L[k].length)per[k]=L[k].length;});
+      return {ok:true,val:L,per:per};
+    }
+    const out={};const per={};
+    const keys=new Set([].concat(Object.keys(L),Object.keys(S)));
+    for(const k of keys){
+      if(k==='seq'){const r=mergeCounter(L[k],{},S[k]);if(!r.ok)return {ok:false,why:'sales.seq'};out[k]=r.val;continue;}
+      if(MERGE_SALES_COLLECTIONS.indexOf(k)>=0){
+        const r=mergeCollection(L[k],[],S[k]);
+        if(!r.ok)return {ok:false,why:'sales.'+k+': '+r.why};
+        out[k]=r.arr;if(r.added.length)per[k]=r.added.length;
+        continue;
+      }
+      if(S[k]!==undefined)out[k]=S[k];
+    }
+    return {ok:true,val:out,per:per};
+  }
+  if(!isObj(L)||!isObj(S))return {ok:false,why:'sales není objekt'};
+  const out={};const per={};
+  const keys=new Set([].concat(Object.keys(B),Object.keys(L),Object.keys(S)));
+  for(const k of keys){
+    if(k==='seq'){const r=mergeCounter(L[k],B[k],S[k]);if(!r.ok)return {ok:false,why:'sales.seq'};out[k]=r.val;continue;}
+    if(MERGE_SALES_COLLECTIONS.indexOf(k)>=0){
+      const r=mergeCollection(L[k],B[k],S[k]);
+      if(!r.ok)return {ok:false,why:'sales.'+k+': '+r.why};
+      out[k]=r.arr;if(r.added.length)per[k]=r.added.length;
+      continue;
+    }
+    if(!mergeEq(L[k],B[k]))return {ok:false,why:'neslučitelná změna: sales.'+k};
+    if(S[k]!==undefined)out[k]=S[k];
+  }
+  return {ok:true,val:out,per:per};
+}
+function tryAutoMerge(serverData){
+  try{
+    if(!mergeBase||mergeBaseRev===null||mergeBaseRev===undefined||baseRev===null||baseRev===undefined||mergeBaseRev!==baseRev)return {ok:false,why:'chybí synchronizovaný základ této relace'};
+    const B=mergeBase;
+    const L=mergeClone(DB),S=mergeClone(serverData);
+    if(!L||!S)return {ok:false,why:'stav nelze připravit ke sloučení'};
+    const out={};const per={};let total=0;
+    const keys=new Set([].concat(Object.keys(B),Object.keys(L),Object.keys(S)));
+    for(const k of keys){
+      if(MERGE_SKIP_ROOT.indexOf(k)>=0||MERGE_SKIP_ROOT_RE.test(k)){if(S[k]!==undefined)out[k]=S[k];continue;}
+      if(k==='audit'||k==='auditArchive')continue; /* řeší se společně jako unie níže */
+      if(k==='dwConflicts'){const r=mergeContentUnion(L[k],B[k],S[k]);out[k]=r.arr;continue;} /* diagnostika DW – nepočítá se do připojených záznamů */
+      if(k==='seq'){const r=mergeCounter(L[k],B[k],S[k]);if(!r.ok)return {ok:false,why:'čítače seq'};out[k]=r.val;continue;}
+      if(k==='settings'){const r=mergeSettings(L[k],B[k],S[k]);if(!r.ok)return {ok:false,why:r.why};out[k]=r.val;continue;}
+      if(k==='sales'){
+        const r=mergeSales(L[k],B[k],S[k]);
+        if(!r.ok)return {ok:false,why:r.why};
+        out[k]=r.val;Object.keys(r.per).forEach(c=>{per['sales.'+c]=r.per[c];total+=r.per[c];});
+        continue;
+      }
+      if(MERGE_COLLECTIONS.indexOf(k)>=0){
+        const r=mergeCollection(L[k],B[k],S[k]);
+        if(!r.ok)return {ok:false,why:k+': '+r.why};
+        out[k]=r.arr;if(r.added.length){per[k]=r.added.length;total+=r.added.length;}
+        continue;
+      }
+      if(mergeEq(L[k],S[k])){if(L[k]!==undefined)out[k]=L[k];continue;} /* konvergence mimo slučované kolekce */
+      if(!mergeEq(L[k],B[k]))return {ok:false,why:'neslučitelná vlastní změna mimo slučované kolekce: '+k};
+      if(S[k]!==undefined)out[k]=S[k];
+    }
+    const ap=mergeAuditPair(L,B,S);
+    out.audit=ap.audit;out.auditArchive=ap.auditArchive;
+    if(ap.added){per['audit']=ap.added;total+=ap.added;}
+    if(!total)return {ok:false,why:'žádné nové záznamy ke sloučení'};
+    const detail=Object.keys(per).map(k=>k+' +'+per[k]).join(', ');
+    return {ok:true,state:out,total:total,per:per,detail:detail};
+  }catch(e){logErr('Automatické sloučení při konfliktu',e);return {ok:false,why:'výjimka při slučování'};}
+}
+function mergeAuditReport(rep){
+  try{
+    if(typeof sb!=='function')return;
+    const email=(typeof dwUserEmail==='function')?dwUserEmail():((typeof session!=='undefined'&&session&&session.user&&session.user.email)||'');
+    const detail=Object.keys(rep.per).map(k=>k+' +'+rep.per[k]).join(', ');
+    const p=sb('/rest/v1/audit_log',{method:'POST',headers:{'Prefer':'return=minimal'},body:JSON.stringify({
+      user_email:email,module:'system-slouceni',action:'auto-slouceni',entity_type:'app_state',
+      entity_id:'1',ident:'app_state',summary:'Automatické sloučení při konfliktu uložení: připojeno '+rep.total+' nových záznamů ('+detail+'). Žádný existující záznam nebyl přepsán, smazaný obnoven ani pohyb zdvojen.',result:'ok',reason:null})});
+    if(p&&typeof p.catch==='function')p.catch(function(e){logErr('Automatické sloučení – zápis do audit_log',e);});
+  }catch(e){logErr('Automatické sloučení – zápis do audit_log',e);}
+}
+function mergeFlushReport(){
+  if(!pendingMergeReport)return;
+  const rep=pendingMergeReport;pendingMergeReport=null;
+  mergeAuditReport(rep);
+  showNotice('🔀 Kolega mezitím uložil vlastní práci – vaše nové záznamy ('+rep.total+') se s jeho daty automaticky sloučily. Nic se neztratilo ani nepřepsalo.');
+}
+
 async function onSaveConflict(){
   setSync('conflict');
+  let row=null;
   try{
-    const row=await cloudLoadRow();
-    if(row&&row.data)pendingConflict={serverRev:stateRevOf(row.data),serverBy:row.updated_by||'',serverAt:row.updated_at||'',serverData:row.data};
+    row=await cloudLoadRow();
   }catch(e){logErr('Řešení konfliktu uložení – načtení serverové verze',e);}
+  /* v65.24: než se ukáže konfliktní dialog, zkusí se automatické sloučení
+     vlastních nových záznamů ke stavu kolegy (blok výše). Když bezpečně nejde,
+     pokračuje se dosavadním dialogem beze změny. */
+  if(row&&row.data&&row.data.settings&&mergeAttempts<MERGE_MAX_ATTEMPTS){
+    mergeAttempts++;
+    const m=tryAutoMerge(row.data);
+    if(m&&m.ok){
+      DB=Object.assign(emptyDB(),m.state);fixSettings();
+      baseRev=stateRevOf(row.data);serverRowExists=true;
+      lastUpdatedAt=row.updated_at;lastUpdatedBy=row.updated_by||'';
+      mergeSetBase(row.data);
+      if(pendingMergeReport){pendingMergeReport.total+=m.total;Object.keys(m.per).forEach(k=>{pendingMergeReport.per[k]=(pendingMergeReport.per[k]||0)+m.per[k];});}
+      else{
+        pendingMergeReport={total:m.total,per:Object.assign({},m.per)};
+        auditLog('Systém','sloučil','Konflikt verzí dat','Automatické sloučení při konfliktu: ke stavu kolegy ('+(row.updated_by||'jiný uživatel')+') připojeno '+m.total+' nových záznamů ('+m.detail+'). Žádný existující záznam nebyl přepsán, smazaný obnoven ani pohyb zdvojen.','');
+      }
+      localDirty=true;remoteNewer=false;hideRemoteBar();
+      persistLocal();
+      await cloudSave();
+      if(!pendingConflict&&!localDirty)render();
+      return;
+    }
+  }
+  if(row&&row.data)pendingConflict={serverRev:stateRevOf(row.data),serverBy:row.updated_by||'',serverAt:row.updated_at||'',serverData:row.data};
   if(!pendingConflict)pendingConflict={serverRev:baseRev,serverBy:'',serverAt:'',serverData:null};
   showConflictDialog();
 }
@@ -7583,13 +7881,14 @@ function conflictBackup(){
 async function conflictLoadNew(){
   const pc=pendingConflict;
   const d=document.getElementById('dlg');if(d&&d.open)d.close();
-  pendingConflict=null;
+  pendingConflict=null;pendingMergeReport=null;mergeAttempts=0; /* v65.24: ruční řešení konfliktu – žádná zpráva o sloučení se neodešle */
   if(pc&&pc.serverData&&pc.serverData.settings){
     DB=Object.assign(emptyDB(),pc.serverData);fixSettings();
     baseRev=pc.serverRev;serverRowExists=true;
     lastUpdatedAt=pc.serverAt;lastUpdatedBy=pc.serverBy;
     localDirty=false;remoteNewer=false;hideRemoteBar();clearOfflineDirty(); /* divfix: načtení nové verze z cloudu je výslovné rozhodnutí o konfliktu – příznak neuložených změn tím zaniká */
     persistLocal();
+    mergeSetBase(DB);mergeAttempts=0; /* v65.24: přijatá serverová verze je nový základ pro sloučení */
     setSync('saved');render();
   }else{
     await reloadFromCloud();
@@ -7604,7 +7903,7 @@ async function conflictOverwrite(){
   auditLog('Systém','přepsal','Konflikt verzí dat','Ředitel přepsal cloudová data (poslední změna: '+(pc.serverBy?userDisplayName(pc.serverBy):'kolega')+(pc.serverAt?', '+fmtDateTime(pc.serverAt):'')+') svojí verzí. Důvod: '+reason,'');
   baseRev=pc.serverRev!=null?pc.serverRev:baseRev; /* pokračujeme od serverové revize – další uložení zapíše serverRev+1 */
   serverRowExists=true;
-  pendingConflict=null;
+  pendingConflict=null;pendingMergeReport=null;mergeAttempts=0; /* v65.24: ředitelský přepis není sloučení – žádná zpráva o sloučení */
   const d=document.getElementById('dlg');if(d&&d.open)d.close();
   localDirty=true;
   await cloudSave();
@@ -7647,7 +7946,7 @@ function startRevWatch(){
 }
 async function reloadFromCloud(){
   try{const row=await cloudLoadRow();
-    if(row&&row.data&&row.data.settings){DB=Object.assign(emptyDB(),row.data);fixSettings();lastUpdatedAt=row.updated_at;lastUpdatedBy=row.updated_by||'';baseRev=stateRevOf(row.data);serverRowExists=true;localDirty=false;remoteNewer=false;pendingConflict=null;hideRemoteBar();persistLocal();setSync('saved');}
+    if(row&&row.data&&row.data.settings){DB=Object.assign(emptyDB(),row.data);fixSettings();lastUpdatedAt=row.updated_at;lastUpdatedBy=row.updated_by||'';baseRev=stateRevOf(row.data);serverRowExists=true;localDirty=false;remoteNewer=false;pendingConflict=null;hideRemoteBar();mergeSetBase(DB);mergeAttempts=0;persistLocal();setSync('saved');}
   }catch(e){setSync('error');}
   render();
 }
@@ -7775,7 +8074,7 @@ async function boot(){
       }else{
         const decS=await bootOfflineAsk('send',offWhen,conflicts,warnings);
         if(decS==='send'){
-          DB=Object.assign(emptyDB(),localOff);if(cacheIsSlim())mergeTierB(DB,row.data);fixSettings();lastUpdatedAt=row.updated_at; /* v65.2: u zmenšené lokální kopie se před odesláním offline změn kolekce CACHE_TIER_B doplní z cloudu (mergeTierB), jinak by je odeslání přepsalo prázdnem */
+          DB=Object.assign(emptyDB(),localOff);if(cacheIsSlim())mergeTierB(DB,row.data);fixSettings();mergeSetBase(row.data);lastUpdatedAt=row.updated_at; /* v65.24: základ pro sloučení = serverový stav revize, ze které offline snímek vychází (revizní kotva výše prošla); v65.2: u zmenšené lokální kopie se před odesláním offline změn kolekce CACHE_TIER_B doplní z cloudu (mergeTierB), jinak by je odeslání přepsalo prázdnem */
           clearOfflineDirty();
           persistLocal();
           document.getElementById('userBox').innerHTML=`<span>${esc(session.user&&session.user.email||'')}</span><button onclick="doLogout()">Odhlásit</button>`;
@@ -7792,7 +8091,7 @@ async function boot(){
     }else clearOfflineDirty();
   }
   const fresh=!(row&&row.data&&row.data.settings);
-  if(!fresh){DB=Object.assign(emptyDB(),row.data);fixSettings();lastUpdatedAt=row.updated_at;lastUpdatedBy=row.updated_by||'';}
+  if(!fresh){DB=Object.assign(emptyDB(),row.data);fixSettings();lastUpdatedAt=row.updated_at;lastUpdatedBy=row.updated_by||'';mergeSetBase(DB);} /* v65.24: načtený cloudový stav je základ této relace pro automatické sloučení */
   else{DB=emptyDB();fixSettings();lastUpdatedAt=row?row.updated_at:null;lastUpdatedBy=row?(row.updated_by||''):'';} /* v42: i čerstvý stav (bez řádku v cloudu) musí projít fixSettings – jinak by se na něm neaplikovaly migrace nastavení (vč. zapnutí OFFICE) ani výchozí číselníky; ostatní větve bootu fixSettings volají */
   const seeded=await seedCustomers();
   const seededMat=await seedMaterialsImport(); /* jednorázový počáteční import materiálů ze seedu (materials-seed.json) */
