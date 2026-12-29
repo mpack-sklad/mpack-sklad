@@ -1379,6 +1379,7 @@ function fixSettings(s){s=s||(typeof DB!=='undefined'&&DB.settings);if(!s)return
   if(typeof s.financeF1V55!=='boolean')s.financeF1V55=false; /* v55 (FINANCE 360° F1): příznak verze migrace sazebníků. Samotná datová migrace sad sazeb běží líně v S() (salesMigrateF1), protože fixSettings se při načítání stavu volá dřív, než je DB.sales navázané na globální DB; tady se jen zakládá příznak. Migrace je čistě DOPLŇUJÍCÍ: sadám doplní nová pole F1 (energie/QC/sanitace/skladování/manipulace, rozdělená režie, členěné sazby) a nastavení minimálních marží podle segmentu; existující hodnoty, snapshoty kalkulací ani výsledky se nemění. */
   if(typeof s.financeF2V56!=='boolean')s.financeF2V56=false; /* v56 (FINANCE 360° F2): příznak verze migrace sazebníků pro sazbu likvidace odpadu (wasteRate) – datová migrace běží líně v S() (salesMigrateF2), stejně jako F1; čistě DOPLŇUJÍCÍ, existující hodnoty ani snapshoty se nemění. Jádro F2 se uplatní jen u kalkulací s coreV>=2 (nově založené od v56 a jejich kopie). */
   if(typeof s.financeJadroV6521!=='boolean')s.financeJadroV6521=false; /* v65.21 (opravy kalkulačního jádra): příznak verze migrace sazebníků pro pole gzPct (GZ – režie na materiál) – datová migrace běží líně v S() (salesMigrateJadro), stejně jako F1/F2; čistě DOPLŇUJÍCÍ, existující hodnoty ani snapshoty se nemění (výchozí 0 = bez vlivu na výsledky). */
+  if(typeof s.docsRelational!=='boolean')s.docsRelational=false; /* v65.25 (KROK G – dokumenty): příznak relačního čtení/zápisu registru dokumentů; výchozí VYPNUTÝ – přepnutí je samostatný krok ředitele po ověření parity v den přepnutí (realizační balíček kroku G). Migrace jen doplní chybějící klíč, nastavenou hodnotu nikdy nepřepíše. */
   if(typeof s.financeF3V57!=='boolean')s.financeF3V57=false; /* v57 (FINANCE 360° F3): příznak verze migrace ekonomických uzávěrek zakázek – datová migrace běží líně v S() (salesMigrateF3) a jen zajistí existenci kolekce DB.jobClosings (ekonomické uzávěrky nákladů zakázek). Čistě DOPLŇUJÍCÍ: žádná existující data, kalkulace, zakázky ani výsledky se nemění; skutečné náklady se počítají vždy znovu ze skutečných záznamů (výdeje/spotřeby, výrobní záznamy, zmetky) a sazeb snapshotu kalkulace, nic se nedopočítává odhadem. */
   if(typeof s.financeF4V58!=='boolean')s.financeF4V58=false; /* v58 (FINANCE 360° F4): příznak verze migrace nabídek – datová migrace běží líně v S() (salesMigrateF4) a jen zajistí existenci evidence verzí nabídek (DB.sales.quoteVersions) a čítače automatických čísel nabídek (DB.sales.seq.quote). Čistě DOPLŇUJÍCÍ: žádná existující data, kalkulace, nabídky ani výsledky se nemění; verze nabídky vzniká až ručním vystavením nabídky (tisk/PDF) obchodníkem. */
   if(typeof s.financeF7V61!=='boolean')s.financeF7V61=false; /* v61 (FINANCE 360° F7): příznak verze migrace přípravy účetní integrace – datová migrace běží líně v S() (salesMigrateF7) a jen zajistí existenci evidence exportů pro účetnictví (DB.sales.acctExports) a čítače čísel exportů (DB.sales.seq.acctExport). Čistě DOPLŇUJÍCÍ: žádná existující data, doklady ani výsledky se nemění; export vzniká až ručním vytvořením oprávněným uživatelem a nic se nikam automaticky neposílá. */
@@ -1420,13 +1421,13 @@ function hideCacheWarn(){const b=document.getElementById('cacheWarnBar');if(b)b.
 function persistLocal(){
   pinScrubState(); /* v65.17: pinHash se do žádné ukládané kopie stavu nedostane */
   let full;
-  try{full=JSON.stringify(DB);}catch(e){logErr('Serializace stavu pro lokální kopii',e);showCacheWarn();return false;}
+  try{full=JSON.stringify(gdocsStripCopy(DB));}catch(e){logErr('Serializace stavu pro lokální kopii',e);showCacheWarn();return false;} /* v65.25: gdocsStripCopy před serializací odstraní pracovní zámek docRv z dokumentů (vzor pinScrubState) */
   if(full.length<=LOCAL_FULL_LIMIT){
     try{localStorage.setItem(KEY,full);cacheMetaWrite(false,full.length,false);hideCacheWarn();return true;}
     catch(e){logErr('Lokální uložení stavu',e);} /* kvóta může být plná i pod limitem (sdílený origin) – pokračuje se zmenšenou kopií */
   }
   try{
-    localStorage.setItem(KEY,JSON.stringify(slimCacheCopy(DB)));
+    localStorage.setItem(KEY,JSON.stringify(gdocsStripCopy(slimCacheCopy(DB))));
     cacheMetaWrite(true,full.length,false);hideCacheWarn();return true;
   }catch(e){
     logErr('Lokální uložení zmenšené kopie stavu',e);
@@ -5866,6 +5867,7 @@ function dw5EnsureShadow(){
 async function dw5SyncCollection(coll){
   const spec=DW5_COLL[coll];
   const rep={inserted:0,updated:0,noop:0,conflicts:0,removed:[],deactivated:0,reactivated:0,foreign:0,optoutBlocked:0,errors:[]};
+  if(coll==='documents'&&typeof gdocsOn==='function'&&gdocsOn()){rep.skipped='krokG';return rep;} /* v65.25 (krok G): při zapnutém docsRelational je autoritou tabulek sám registr – DW5 dokumenty NEzrcadlí, jinak by zastaralá JSON kopie relační změny dorovnávala zpět */
   if(spec.gate&&!(await dw5HasPerm(spec.gate))){
     /* R-O5-2: bez práva se kolekce vůbec nepokouší a NEzapisuje do
        stínu – dorovná ji oprávněná relace (vzor DW4 sazby) */
@@ -5932,6 +5934,7 @@ async function dw5Reconcile(coll,onlyIds){
   const spec=DW5_COLL[coll];
   const table=spec.table;
   const rep={checked:0,inserted:0,updated:0,ok:0,conflicts:0,deactivated:0,reactivated:0,alreadyInactive:0,foreign:0,optoutBlocked:0,serverOps:[],errors:[]};
+  if(coll==='documents'&&typeof gdocsOn==='function'&&gdocsOn()){rep.skipped='krokG';return rep;} /* v65.25 (krok G): viz dw5SyncCollection – při zapnutém příznaku se dokumenty přes DW5 nedorovnávají */
   if(spec.gate&&!(await dw5HasPerm(spec.gate))){
     rep.skipped='perm:'+spec.gate;rep.permSkipped=true;
     rep.serverOps.push({op:'skip-perm',table:table,reason:'kolekce vyžaduje právo '+spec.gate+' (R-O5-2) – dorovná oprávněná relace'});
@@ -7455,6 +7458,7 @@ async function cloudSaveAttempt(attempt){
   /* v65.9: payload je KOPIE stavu s novou revizí – DB se přepíše až po potvrzení serverem (žádná fantomová revize po neúspěchu) */
   pinScrubState(); /* v65.17: ani cloudový dokument app_state nesmí nést pinHash */
   const payload=Object.assign({},DB,{_rev:newRev,_lastBy:email,_lastAt:now});
+  if(payload.documents&&payload.documents.some(d=>d&&'docRv' in d))payload.documents=payload.documents.map(gdocsStripRec); /* v65.25 (krok G): pracovní zámek docRv (row_version řádku) se do app_state nikdy neukládá – patří jen relační vrstvě této relace */
   try{
     let rows=null;
     if(!serverRowExists){
@@ -7534,8 +7538,6 @@ async function cloudSave(){
    (1) záznam existující na serveru se sloučením NIKDY nepřepíše – jakákoli
        vlastní úprava existujícího záznamu (v základu je, lokálně se liší)
        sloučení ruší a končí dialogem, i kdyby server záznam nezměnil;
-       výjimka je jen konvergence – když lokální i serverová verze záznamu
-       jsou totožné, není co přepsat;
    (2) záznam, který kolega mezitím smazal, se NEobnoví – lokální nezměněná
        kopie se tiše zahodí spolu s přijetím serverové verze; upravený
        a mezitím smazaný záznam = dialog;
@@ -7569,42 +7571,21 @@ async function cloudSave(){
    centers, workplaces, machines, sections, employees, trainings,
    testScenarios, shiftPatterns, shiftPlan), živé pracovní objekty
    (orders, jobs, prodOrders, inventories, attendance, QMS a sanitační
-   evidence, prospects a zbytek Huntera, connect vč. presence heartbeatu)
-   – tam je průběžná úprava existujících záznamů normální režim, ne výjimka.
-   Nastavení (settings) se porovnává po podklíčích: shoda lokální verze se
-   serverovou (konvergence) se přijímá vždy; jednosměrné migrační příznaky
-   verzí (booleovské podklíče zakončené V<číslo verze> – financeF1V55,
-   financeJadroV6521, tcSeedV46, hunterBiV65 apod.), které líně dopočítává
-   sám kód při prvním dotyku modulu a uživatel je nemění, se převezmou
-   i tehdy, když je server mezitím ještě nenastavil; každá jiná vlastní
-   změna nastavení (čísla, texty, pole i objekty – tolerance skladu, katalog
-   pozic, moduly, dwRead) dál ruší sloučení a končí dialogem.
-   Sales bez objektového základu (modul ještě nebyl na serveru založen) se
-   slučuje proti výchozí kostře defaultSales(): lokálně smí být jen kostra
-   a nové záznamy slučovaných kolekcí, jinak dialog. Jediná výjimka je
-   sales.rates: sazby zakládá líná migrace při prvním dotyku modulu jako
-   pevný seed „Historické sazby M-Pack" – dvě relace ho založí nezávisle se
-   stejným obsahem, liší se jen technické id a čas vytvoření; takový pár se
-   považuje za tentýž stav (platí serverová kopie), jakákoli obsahová
-   odchylka sazeb dál ruší sloučení a končí dialogem.
-   Čítače číselných řad (seq, sales.seq) se slučují po listech pravidlem
-   maxima (monotónní čítače; ID záznamů jsou uid, lidská čísla dokladů
-   vzniklých v souběhu se mohou výjimečně sejít dvě stejná – záznamy se liší
-   ID a číselná řada pokračuje od maxima).
-   Evidenční klíče dvojího zápisu a diagnostiky nejsou data uživatelů:
-   dw*BootProgress a dwLastError (postup reconcile a poslední chyba DW –
-   přepisuje je samotný mechanismus DW, při sloučení platí serverová verze),
-   saveLastError (diagnostika ukládání) a metadata (_rev, _lastBy, _lastAt)
-   se do porovnání neberou; dwConflicts (append-only diagnostika DW bez ID)
-   se slučuje obsahovou unií a do počtu připojených záznamů se nepočítá.
-   Kotva bootu (divfix) se nemění: snímek z cizí revize po přihlášení dál
-   nikdy nejde do sloučení, protože pro něj relace nemá synchronizovaný
-   základ – rozhoduje dialog jako dosud. */
+   evidence, prospects a zbytek Huntera, connect vč. presence heartbeatu,
+   settings a ostatní podstromy sales) – tam je průběžná úprava existujících
+   záznamů normální režim, ne výjimka. Čítače číselných řad (seq, sales.seq)
+   se slučují po listech pravidlem maxima (monotónní čítače; ID záznamů jsou
+   uid, lidská čísla dokladů vzniklých v souběhu se mohou výjimečně sejít
+   dvě stejná – záznamy se liší ID a číselná řada pokračuje od maxima).
+   Kořenové diagnostické klíče (saveLastError, dwLastError) a metadata
+   (_rev, _lastBy, _lastAt) se do porovnání neberou – přepisuje je samotný
+   mechanismus ukládání. Kotva bootu (divfix) se nemění: snímek z cizí
+   revize po přihlášení dál nikdy nejde do sloučení, protože pro něj relace
+   nemá synchronizovaný základ – rozhoduje dialog jako dosud. */
 const MERGE_MAX_ATTEMPTS=5;
 const MERGE_COLLECTIONS=['documents','receipts','issues','lots','consumptions','dispatches','transfers','rackMoves','reservations','prodRecords','workLogs','termCalls','leaveRequests','attFixRequests','empPositionHistory','testRuns','testResults','testDefects','trainingRecords'];
 const MERGE_SALES_COLLECTIONS=['calculations','inquiries','quoteVersions','acctExports','caseTasks','caseActivities'];
 const MERGE_SKIP_ROOT=['_rev','_lastBy','_lastAt','saveLastError','dwLastError'];
-const MERGE_SKIP_ROOT_RE=/^dw\d+BootProgress$/;
 let mergeBase=null,mergeBaseRev=null,mergeAttempts=0,pendingMergeReport=null;
 function mergeClone(v){try{return JSON.parse(JSON.stringify(v==null?null:v));}catch(_){return null;}}
 function mergeSetBase(state){
@@ -7638,7 +7619,6 @@ function mergeCollection(L,B,S){
       if(!mergeEq(r,b))return {ok:false,why:'vlastní úprava záznamu, který kolega smazal: '+id};
       continue; /* neobnovovat – platí serverová verze (bez záznamu) */
     }
-    if(mergeEq(r,s))continue; /* konvergence: obě strany drží tentýž obsah – není co přepsat */
     if(!mergeEq(r,b))return {ok:false,why:'vlastní úprava existujícího záznamu: '+id}; /* pravidlo (1) – dialog */
   }
   for(const id of bMap.keys())if(!lIds.has(id))return {ok:false,why:'vlastní odebrání záznamu: '+id}; /* pravidlo (3) – dialog */
@@ -7653,13 +7633,6 @@ function mergeAuditPair(L,B,S){
   (Array.isArray(L.auditArchive)?L.auditArchive:[]).forEach(r=>{const id=mergeRecId(r);if(id!==null&&!bU.has(id)&&!sU.has(id))newArc.push(r);});
   return {audit:(Array.isArray(S.audit)?S.audit:[]).concat(newAct),auditArchive:(Array.isArray(S.auditArchive)?S.auditArchive:[]).concat(newArc),added:newAct.length+newArc.length};
 }
-function mergeContentUnion(L,B,S){ /* append-only pole bez ID (dwConflicts): server + lokální položky, které nejsou v základu ani na serveru */
-  const canonSet=x=>new Set((Array.isArray(x)?x:[]).map(mergeCanon));
-  const bS=canonSet(B),sS=canonSet(S);
-  const out=(Array.isArray(S)?S:[]).slice();let added=0;
-  (Array.isArray(L)?L:[]).forEach(r=>{const c=mergeCanon(r);if(!bS.has(c)&&!sS.has(c)){out.push(r);added++;}});
-  return {arr:out,added:added};
-}
 function mergeCounter(L,B,S){
   const isObj=x=>x&&typeof x==='object'&&!Array.isArray(x);
   if(!isObj(L)||!isObj(B)||!isObj(S))return mergeEq(L,B)?{ok:true,val:S}:{ok:false};
@@ -7673,52 +7646,9 @@ function mergeCounter(L,B,S){
   }
   return {ok:true,val:out};
 }
-function mergeSettings(L,B,S){
-  const isObj=x=>x&&typeof x==='object'&&!Array.isArray(x);
-  if(!isObj(L)||!isObj(B)||!isObj(S))return mergeEq(L,B)?{ok:true,val:S}:{ok:false};
-  const out={};const keys=new Set([].concat(Object.keys(B),Object.keys(L),Object.keys(S)));
-  for(const k of keys){
-    const b=B[k],l=L[k],s=S[k];
-    if(mergeEq(l,s)){if(l!==undefined)out[k]=l;continue;} /* konvergence (např. migrační příznaky dopočítané oběma stranami) */
-    if(mergeEq(l,b)){if(s!==undefined)out[k]=s;continue;} /* lokálně beze změny – platí server */
-    if(mergeEq(s,b)&&l===true&&(b===false||b===undefined)&&/^[a-z][A-Za-z]*V[0-9]{2,4}$/.test(k)){out[k]=l;continue;} /* jednosměrný migrační příznak verze dopočítaný kódem (finance*V…, tcSeedV46…), ne změna uživatele */
-    return {ok:false,why:'settings.'+k};
-  }
-  return {ok:true,val:out};
-}
-function mergeSeedRatesEq(a,b){ /* tentýž líně zakládaný seed sazeb (salesMigrateF1): shoda obsahu po odebrání technických polí id/createdAt/createdBy */
-  if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)return false;
-  const strip=r=>{if(!r||typeof r!=='object'||Array.isArray(r))return r;const c={};Object.keys(r).forEach(k=>{if(k!=='id'&&k!=='createdAt'&&k!=='createdBy')c[k]=r[k];});return c;};
-  return mergeEq(a.map(strip),b.map(strip));
-}
 function mergeSales(L,B,S){
   const isObj=x=>x&&typeof x==='object'&&!Array.isArray(x);
-  if(!isObj(B)){
-    /* základ před prvním dotykem modulu Sales: porovnává se proti výchozí kostře */
-    if(!isObj(L))return mergeEq(L,B)?{ok:true,val:S,per:{}}:{ok:false,why:'sales bez základu'};
-    const dft=defaultSales();
-    for(const k of Object.keys(L)){
-      if(k==='seq'||MERGE_SALES_COLLECTIONS.indexOf(k)>=0)continue;
-      if(!mergeEq(L[k],dft[k])&&!(isObj(S)&&mergeEq(L[k],S[k]))&&!(k==='rates'&&isObj(S)&&mergeSeedRatesEq(L[k],S[k])))return {ok:false,why:'sales.'+k+' bez základu se liší od výchozí kostry'};
-    }
-    if(!isObj(S)){
-      const per={};MERGE_SALES_COLLECTIONS.forEach(k=>{if(Array.isArray(L[k])&&L[k].length)per[k]=L[k].length;});
-      return {ok:true,val:L,per:per};
-    }
-    const out={};const per={};
-    const keys=new Set([].concat(Object.keys(L),Object.keys(S)));
-    for(const k of keys){
-      if(k==='seq'){const r=mergeCounter(L[k],{},S[k]);if(!r.ok)return {ok:false,why:'sales.seq'};out[k]=r.val;continue;}
-      if(MERGE_SALES_COLLECTIONS.indexOf(k)>=0){
-        const r=mergeCollection(L[k],[],S[k]);
-        if(!r.ok)return {ok:false,why:'sales.'+k+': '+r.why};
-        out[k]=r.arr;if(r.added.length)per[k]=r.added.length;
-        continue;
-      }
-      if(S[k]!==undefined)out[k]=S[k];
-    }
-    return {ok:true,val:out,per:per};
-  }
+  if(!isObj(B))return mergeEq(L,B)?{ok:true,val:S,per:{}}:{ok:false,why:'sales bez objektového základu'};
   if(!isObj(L)||!isObj(S))return {ok:false,why:'sales není objekt'};
   const out={};const per={};
   const keys=new Set([].concat(Object.keys(B),Object.keys(L),Object.keys(S)));
@@ -7744,11 +7674,9 @@ function tryAutoMerge(serverData){
     const out={};const per={};let total=0;
     const keys=new Set([].concat(Object.keys(B),Object.keys(L),Object.keys(S)));
     for(const k of keys){
-      if(MERGE_SKIP_ROOT.indexOf(k)>=0||MERGE_SKIP_ROOT_RE.test(k)){if(S[k]!==undefined)out[k]=S[k];continue;}
+      if(MERGE_SKIP_ROOT.indexOf(k)>=0){if(S[k]!==undefined)out[k]=S[k];continue;}
       if(k==='audit'||k==='auditArchive')continue; /* řeší se společně jako unie níže */
-      if(k==='dwConflicts'){const r=mergeContentUnion(L[k],B[k],S[k]);out[k]=r.arr;continue;} /* diagnostika DW – nepočítá se do připojených záznamů */
       if(k==='seq'){const r=mergeCounter(L[k],B[k],S[k]);if(!r.ok)return {ok:false,why:'čítače seq'};out[k]=r.val;continue;}
-      if(k==='settings'){const r=mergeSettings(L[k],B[k],S[k]);if(!r.ok)return {ok:false,why:r.why};out[k]=r.val;continue;}
       if(k==='sales'){
         const r=mergeSales(L[k],B[k],S[k]);
         if(!r.ok)return {ok:false,why:r.why};
@@ -7761,7 +7689,6 @@ function tryAutoMerge(serverData){
         out[k]=r.arr;if(r.added.length){per[k]=r.added.length;total+=r.added.length;}
         continue;
       }
-      if(mergeEq(L[k],S[k])){if(L[k]!==undefined)out[k]=L[k];continue;} /* konvergence mimo slučované kolekce */
       if(!mergeEq(L[k],B[k]))return {ok:false,why:'neslučitelná vlastní změna mimo slučované kolekce: '+k};
       if(S[k]!==undefined)out[k]=S[k];
     }
@@ -7790,7 +7717,6 @@ function mergeFlushReport(){
   mergeAuditReport(rep);
   showNotice('🔀 Kolega mezitím uložil vlastní práci – vaše nové záznamy ('+rep.total+') se s jeho daty automaticky sloučily. Nic se neztratilo ani nepřepsalo.');
 }
-
 async function onSaveConflict(){
   setSync('conflict');
   let row=null;
@@ -13559,7 +13485,8 @@ async function companyFileUpload(input,key){
   const docId=uid();
   try{
     const path=await docUploadToStorage(docId,'firma-'+key,f);
-    docsRegister({id:docId,name:f.name,kind:'soubor',docKind,storagePath:path,companyRef:key});
+    const nd=docsRegister({id:docId,name:f.name,kind:'soubor',docKind,storagePath:path,companyRef:key});
+    if(gdocsOn()){try{await gdocsInsertDoc(nd);}catch(e2){DB.documents=docsReg().filter(x=>x.id!==nd.id);throw e2;}} /* v65.25 (krok G): relační zápis souboru firmy – při selhání se záznam zase odebere, aby se netvářil uložený */
     auditLog('Zákazníci','vytvořil',f.name,'Soubor ('+docKind+') nahrán k firmě (klíč '+key+').',docId);
     save();render();
   }catch(e){alert('Soubor se nepodařilo nahrát do archivu ('+e.message+'). Zkontrolujte připojení a zkuste to znovu – záznam o souboru nebyl vytvořen.');}
@@ -21096,6 +21023,411 @@ function caseNoteDel(ref,noteId){
   save();caseReopenDetail(ref);
 }
 
+/* ================= KROK G – DOKUMENTY: relační čtení/zápis registru (v65.25) =================
+   První oblast kroku G (realizační balíček files/krok-g-oblast-dokumenty-
+   realizacni-balicek.md; rozhodnutí ředitele G-D1 celý registr, G-D2 DB
+   pojistka zvlášť, G-D3 docDelete = deaktivace). Při zapnutém příznaku
+   settings.docsRelational (výchozí VYPNUTÝ – přepnutí je samostatný krok
+   ředitele po ověření parity v den přepnutí) je autoritou registru
+   dokumentů relační tabulka documents + document_versions:
+   – čtení: registr se sestavuje z tabulek mapováním shodným
+     s dw5LoadTables('documents'), jen BEZ filtru active (neaktivní
+     dokumenty registr dál nese s příznakem) a každý záznam si nese
+     pracovní zámek docRv = row_version řádku; docRv se do app_state
+     ani lokální kopie NIKDY neukládá (odstraňuje se před serializací
+     v persistLocal/cloudSaveAttempt, vzor pinScrubState z v65.17);
+   – zápis: každá mutace = INSERT/PATCH jednoho řádku přes idiom DW
+     (dwInsertRow / dwUpdateRow s podmínkou row_version). Konflikt
+     verze se týká jen toho jednoho dokumentu: řádek se přenačte,
+     uživateli se ukáže dialog a změna se zadává znovu – nikdy se
+     nepřepisuje naslepo a konflikt jednoho dokumentu neblokuje
+     práci na ostatních;
+   – DW5 pro kolekci documents při zapnutém příznaku NEzrcadlí
+     (pojistka přímo v dw5SyncCollection/dw5Reconcile), jinak by
+     zastaralá JSON kopie relační změny „dorovnávala" zpět. JSON
+     kopie registru v app_state se dál ukládá (pro starší relace
+     a jako podklad rollbacku), ale nikdo z ní nečte jako z autority;
+   – rollback: gdocsRollbackAlign() (blokující dorovnání registru
+     z tabulek do JSON přes stejnou čtecí cestu) a teprve pak vypnutí
+     příznaku – prosté vypnutí bez dorovnání by dokumenty vzniklé
+     po přepnutí skrylo (postup v NASAZENI.md balíčku).
+   Při vypnutém příznaku se tento blok vůbec neuplatní a aplikace se
+   chová přesně jako v65.24 (původní funkce OFFICE/registru zůstávají
+   beze změny – směrování je vždy první řádek s podmínkou gdocsOn()). */
+let gdocsFingerprint='';
+let gdocsRemoteNewer=false;
+let gdocsWatchBusy=false;
+let gdocsBootDone=false;
+const gdocsConflictMeta={};
+function gdocsOn(){return !!(typeof DB!=='undefined'&&DB&&DB.settings&&DB.settings.docsRelational===true);}
+function gdocsNormVersion(v){const n=parseInt(v,10);return (isFinite(n)&&n>=1)?n:1;} /* G-N1: sloupec documents.version je NOT NULL – soubory případů v JSON version nemají */
+function gdocsStripRec(r){if(!r||typeof r!=='object'||!('docRv' in r))return r;const c=Object.assign({},r);delete c.docRv;return c;}
+function gdocsStripCopy(db){
+  if(!db||!Array.isArray(db.documents)||!db.documents.some(d=>d&&'docRv' in d))return db;
+  const c=Object.assign({},db);c.documents=db.documents.map(gdocsStripRec);return c;
+}
+function gdocsRowFor(rec){const row=dw5BuildRow('documents',rec,{});row.version=gdocsNormVersion(row.version);return row;}
+function gdocsPatchFor(rec){const row=gdocsRowFor(rec);delete row.id;delete row.legacy_id;delete row.created_at;return row;} /* G-N2: created_at se PATCHem nikdy nepřepisuje */
+/* Složení záznamu z řádku: bajtově stejné mapování jako dw5LoadTables('documents'),
+   jen bez filtru active a s pracovním zámkem docRv navíc. */
+function gdocsMapRow(r,vers){
+  return {
+    id:r.legacy_id,jobId:r.job_legacy_id,receiptId:r.receipt_legacy_id,
+    kind:r.kind,docKind:r.doc_kind,category:r.category,name:r.name,note:r.note,lang:r.lang,
+    caseRef:r.case_ref,companyRef:r.company_ref,dlId:r.dl_id,version:r.version,approved:r.approved,
+    approvedBy:r.approved_by,approvedAt:r.approved_at,forHunter:r.for_hunter,active:r.active,
+    fileName:r.file_name,fileSize:r.file_size,fileType:r.file_type,storagePath:r.storage_path,
+    uploadedAt:r.uploaded_at,uploadedBy:r.uploaded_by,docRv:r.row_version,
+    versions:(vers||[]).slice().sort((a,b)=>(a.version||0)-(b.version||0)).map(v=>({
+      version:v.version,fileName:v.file_name,fileSize:v.file_size,fileType:v.file_type,
+      storagePath:v.storage_path,uploadedBy:v.uploaded_by,uploadedAt:v.uploaded_at}))
+  };
+}
+async function gdocsFetchRegistry(){
+  const rows=await dwFetchAll('documents','*');
+  const vers=await dwFetchAll('document_versions','*');
+  const versByD={};vers.forEach(v=>{(versByD[v.document_id]=versByD[v.document_id]||[]).push(v);});
+  return rows.map(r=>gdocsMapRow(r,versByD[r.id]||[]));
+}
+function gdocsFingerprintOf(recs){return (recs||[]).map(d=>String(d.id)+':'+(d.docRv||0)).sort().join('|');}
+/* Načtení registru z tabulek do DB.documents. Lokální záznamy, které
+   v tabulkách ještě nejsou (vznikly cestou docsRegister a čekají na
+   sweep – poznají se podle chybějícího docRv), se zachovají připojené
+   za relační část, aby přenačtení žádnou rozpracovanou práci neskrylo. */
+async function gdocsLoadRegistry(){
+  const recs=await gdocsFetchRegistry();
+  gdocsFingerprint=gdocsFingerprintOf(recs);
+  const ids={};recs.forEach(r=>{ids[r.id]=1;});
+  const pending=docsReg().filter(d=>d&&d.docRv==null&&!ids[d.id]);
+  DB.documents=recs.concat(pending);
+  return DB.documents;
+}
+async function gdocsReloadOne(id){
+  const row=await dwGetByLegacy('documents',id);
+  if(!row)return null;
+  gdocsConflictMeta[id]={by:row.updated_by||'',at:row.updated_at||''};
+  const vr=await sb('/rest/v1/document_versions?document_id=eq.'+encodeURIComponent(row.id)+'&select=*');
+  if(!vr.ok)throw new Error('Krok G: načtení verzí dokumentu HTTP '+vr.status);
+  const vers=await vr.json();
+  const rec=gdocsMapRow(row,vers);
+  const i=docsReg().findIndex(x=>x.id===id);
+  if(i>=0)DB.documents[i]=rec;else DB.documents.push(rec);
+  return rec;
+}
+async function gdocsInsertDoc(rec){
+  const row=gdocsRowFor(rec);
+  const ins=await dwInsertRow('documents',row);
+  if(ins)rec.docRv=ins.row_version;
+  const groups=dw5ChildGroups('documents',rec,{})||[];
+  for(const g of groups){
+    for(const vrow of (g.rows||[])){
+      try{await dwInsertRow(g.table,vrow);}
+      catch(e){if(!/HTTP 409|23505|duplicate/i.test(String(e&&e.message||e)))throw e;} /* verze jsou append-only: existující řádek = už zapsáno */
+    }
+  }
+  return ins;
+}
+function gdocsConflictError(id,serverRec){
+  const e=new Error('Dokument mezitím změnil jiný uživatel.');
+  e.gdocsConflict=true;e.docId=id;e.serverRec=serverRec||null;return e;
+}
+async function gdocsPatchDoc(rec,patch){
+  if(rec.docRv==null){
+    const cur=await dwGetByLegacy('documents',rec.id);
+    if(!cur)throw new Error('Dokument se v databázi nenašel – nelze ho relačně upravit.');
+    rec.docRv=cur.row_version;
+  }
+  const rows=await dwUpdateRow('documents',rec.id,patch,rec.docRv);
+  if(!rows||!rows.length){
+    const srv=await gdocsReloadOne(rec.id); /* konflikt jen tohoto záznamu: přenačte se a ukáže dialog */
+    throw gdocsConflictError(rec.id,srv);
+  }
+  rec.docRv=rows[0].row_version;
+  return rows[0];
+}
+function gdocsRestoreRec(d,snap){
+  const rv=d.docRv;
+  Object.keys(d).forEach(k=>{if(k!=='docRv')delete d[k];});
+  Object.assign(d,snap);
+  if(rv!=null)d.docRv=rv;else delete d.docRv;
+}
+function gdocsShowConflict(serverRec){
+  const dlg=document.getElementById('dlg');if(!dlg||!serverRec)return;
+  const meta=gdocsConflictMeta[serverRec.id]||{};
+  const who=meta.by?authorLabel(meta.by):'jiný uživatel';
+  dlg.innerHTML='<div class="dlg akvDlg"><h3 style="margin-top:0">⚠️ Dokument mezitím změnil jiný uživatel</h3>'
+    +'<p>Dokument <b>'+esc(serverRec.name||'')+'</b> mezitím upravil(a) '+esc(who)+(meta.at?' ('+esc(fmtDateTime(meta.at))+')':'')
+    +'. Vaše změna se <b>neuložila</b> – v evidenci je načtená aktuální verze z databáze. Zadejte prosím změnu znovu nad aktuální verzí. Žádná jiná práce ani jiný dokument tím nejsou dotčeny.</p>'
+    +'<div class="dlgBtns">'
+    +(serverRec.kind==='office'?'<button class="btn" onclick="ofcDetail(\''+serverRec.id+'\')">Zobrazit aktuální verzi</button>':'')
+    +'<button class="btn sec" onclick="ofcCloseDlg()">Zavřít</button></div></div>';
+  ofcOpenDlg();
+}
+/* --- relační varianty operací OFFICE (stejná pravidla i texty auditu
+       jako původní funkce; rozdíl je jen v zápisu do tabulek) --- */
+async function gdocsRegisterDoc(data){
+  if(!officeCanEdit())return {error:'Dokumenty smí nahrávat jen ředitel nebo uživatel s právem „Kalkulace (tvorba/úpravy)".'};
+  data=data||{};
+  const name=String(data.name||'').trim();
+  if(!name)return {error:'Vyplňte název dokumentu.'};
+  const f=data.file||{};
+  const rec={name,kind:'office',docKind:'',storagePath:f.path||'',caseRef:'',companyRef:'',jobId:'',dlId:'',receiptId:''};
+  if(data.id)rec.id=data.id;
+  const d=docsRegister(rec);
+  d.fileName=f.fileName||name;d.fileSize=+f.size||0;d.fileType=f.type||'';
+  d.category=OFC_CATEGORIES.includes(data.category)?data.category:'Ostatní';
+  d.lang=['cz','de','en'].includes(data.lang)?data.lang:'';
+  d.version=1;d.note=String(data.note||'');
+  d.approved=false;d.approvedBy='';d.approvedAt='';d.forHunter=false;d.active=true;
+  d.versions=[{version:1,storagePath:d.storagePath,fileName:d.fileName,fileSize:d.fileSize,fileType:d.fileType,uploadedBy:d.uploadedBy,uploadedAt:d.uploadedAt}];
+  try{await gdocsInsertDoc(d);}
+  catch(e){
+    DB.documents=docsReg().filter(x=>x.id!==d.id);
+    return {error:'Dokument se nepodařilo zapsat do databáze ('+(e&&e.message||e)+'). Záznam nebyl vytvořen – zkuste to prosím znovu.'};
+  }
+  auditLog('OFFICE – Dokumenty','vytvořil',name,'Nahrán dokument do centra dokumentů (kategorie '+d.category+', jazyk '+ofcLangLabel(d.lang)+', verze 1).',d.id);
+  return {doc:d};
+}
+async function gdocsUpdateMeta(id,data){
+  if(!officeCanEdit())return {error:'Úpravy dokumentů smí dělat jen ředitel nebo uživatel s právem „Kalkulace (tvorba/úpravy)".'};
+  const d=officeById(id);if(!d)return {error:'Dokument nebyl nalezen.'};
+  data=data||{};
+  const snap=JSON.parse(JSON.stringify(gdocsStripRec(d)));
+  if(data.name!=null&&String(data.name).trim())d.name=String(data.name).trim();
+  if(data.category!=null&&OFC_CATEGORIES.includes(data.category))d.category=data.category;
+  if(data.lang!=null)d.lang=['cz','de','en'].includes(data.lang)?data.lang:'';
+  if(data.note!=null)d.note=String(data.note);
+  try{await gdocsPatchDoc(d,gdocsPatchFor(d));}
+  catch(e){
+    gdocsRestoreRec(d,snap);
+    if(e&&e.gdocsConflict){gdocsShowConflict(e.serverRec);return {error:'Dokument mezitím změnil jiný uživatel – vaše změna nebyla uložena. Načetl jsem aktuální verzi z databáze, zadejte změnu prosím znovu.'};}
+    return {error:'Úpravu se nepodařilo zapsat do databáze ('+(e&&e.message||e)+'). Změna nebyla uložena.'};
+  }
+  auditLog('OFFICE – Dokumenty','upravil',d.name,'Upravena metadata dokumentu (kategorie '+d.category+', jazyk '+ofcLangLabel(d.lang)+').',d.id);
+  return {doc:d};
+}
+async function gdocsAddVersion(id,file){
+  if(!officeCanEdit())return {error:'Novou verzi dokumentu smí nahrát jen ředitel nebo uživatel s právem „Kalkulace (tvorba/úpravy)".'};
+  const d=officeById(id);if(!d)return {error:'Dokument nebyl nalezen.'};
+  const f=file||{};
+  const snap=JSON.parse(JSON.stringify(gdocsStripRec(d)));
+  const v=(d.version||1)+1;
+  d.versions.push({version:v,storagePath:f.path||'',fileName:f.fileName||d.fileName||'',fileSize:+f.size||0,fileType:f.type||'',uploadedBy:currentUserEmail(),uploadedAt:new Date().toISOString()});
+  d.version=v;d.storagePath=f.path||'';if(f.fileName)d.fileName=f.fileName;d.fileSize=+f.size||0;d.fileType=f.type||'';
+  const wasApproved=d.approved;
+  d.approved=false;d.approvedBy='';d.approvedAt=''; /* nová verze = nové schválení (pravidlo aplikace) */
+  try{
+    const groups=dw5ChildGroups('documents',d,{})||[];
+    for(const g of groups){
+      for(const vrow of (g.rows||[])){
+        if(!vrow||vrow.version!==v)continue;
+        try{await dwInsertRow(g.table,vrow);}
+        catch(e2){if(!/HTTP 409|23505|duplicate/i.test(String(e2&&e2.message||e2)))throw e2;}
+      }
+    }
+    await gdocsPatchDoc(d,gdocsPatchFor(d));
+  }
+  catch(e){
+    gdocsRestoreRec(d,snap);
+    if(e&&e.gdocsConflict){gdocsShowConflict(e.serverRec);return {error:'Dokument mezitím změnil jiný uživatel – nová verze nebyla uložena. Načetl jsem aktuální verzi z databáze, zkuste to prosím znovu.'};}
+    return {error:'Novou verzi se nepodařilo zapsat do databáze ('+(e&&e.message||e)+'). Změna nebyla uložena.'};
+  }
+  auditLog('OFFICE – Dokumenty','upravil',d.name,'Nahrána nová verze '+v+' dokumentu.'+(wasApproved?' Dosavadní schválení ředitele bylo zrušeno – novou verzi musí ředitel schválit znovu.':''),d.id);
+  return {doc:d,version:v};
+}
+async function gdocsSetApproved(id,val){
+  if(!requireDirector())return false;
+  const d=officeById(id);if(!d)return false;
+  const snap={approved:d.approved,approvedBy:d.approvedBy,approvedAt:d.approvedAt};
+  d.approved=!!val;d.approvedBy=d.approved?currentUserEmail():'';d.approvedAt=d.approved?new Date().toISOString():'';
+  try{await gdocsPatchDoc(d,{approved:d.approved,approved_by:d.approvedBy||null,approved_at:d.approvedAt||null});}
+  catch(e){
+    Object.assign(d,snap);
+    if(e&&e.gdocsConflict)gdocsShowConflict(e.serverRec);
+    else alert('Schválení se nepodařilo zapsat do databáze ('+(e&&e.message||e)+'). Změna nebyla uložena.');
+    return false;
+  }
+  auditLog('OFFICE – Dokumenty',d.approved?'schválil':'upravil',d.name,d.approved?'Ředitel schválil dokument (verze '+d.version+').':'Ředitel zrušil schválení dokumentu.',d.id);
+  return true;
+}
+async function gdocsSetForHunter(id,val){
+  if(!requireDirector())return false;
+  const d=officeById(id);if(!d)return false;
+  const prev=d.forHunter;
+  d.forHunter=!!val;
+  try{await gdocsPatchDoc(d,{for_hunter:d.forHunter});}
+  catch(e){
+    d.forHunter=prev;
+    if(e&&e.gdocsConflict)gdocsShowConflict(e.serverRec);
+    else alert('Označení „pro Huntera" se nepodařilo zapsat do databáze ('+(e&&e.message||e)+'). Změna nebyla uložena.');
+    return false;
+  }
+  auditLog('OFFICE – Dokumenty','upravil',d.name,d.forHunter?'Dokument označen „pro Huntera" – Sales Hunter ho smí přikládat k nabídkám (musí být zároveň schválený a aktivní).':'Zrušeno označení dokumentu „pro Huntera".',d.id);
+  return true;
+}
+async function gdocsSetActive(id,val){
+  if(!officeCanEdit())return {error:'Aktivaci dokumentu smí měnit jen ředitel nebo uživatel s právem „Kalkulace (tvorba/úpravy)".'};
+  const d=officeById(id);if(!d)return {error:'Dokument nebyl nalezen.'};
+  const patch=val
+    ?{active:true,deactivated_at:null,deactivated_by:null,deactivated_reason:null}
+    :{active:false,deactivated_at:new Date().toISOString(),deactivated_by:currentUserEmail()||null,deactivated_reason:'Deaktivováno v aplikaci (krok G).'};
+  try{await gdocsPatchDoc(d,patch);}
+  catch(e){
+    if(e&&e.gdocsConflict){gdocsShowConflict(e.serverRec);return {error:'Dokument mezitím změnil jiný uživatel – změna aktivace nebyla uložena. Načetl jsem aktuální verzi z databáze.'};}
+    return {error:'Změnu aktivace se nepodařilo zapsat do databáze ('+(e&&e.message||e)+').'};
+  }
+  d.active=!!val; /* jen deaktivace – záznam ani soubor se fyzicky nemažou */
+  auditLog('OFFICE – Dokumenty','upravil',d.name,d.active?'Dokument byl znovu aktivován.':'Dokument byl deaktivován (záznam i soubor zůstávají v evidenci – nic se nemaže).',d.id);
+  return {doc:d};
+}
+/* G-D3: „smazání" souboru případu/firmy je v relačním režimu jen
+   deaktivace – záznam i soubor v archivu zůstávají (trvalé pravidlo
+   „nic se nemaže"). Fyzické mazání dokumentů tímto režimem končí. */
+async function gdocsDeleteDoc(id){
+  const d=docsReg().find(x=>x.id===id);if(!d)return;
+  if(!confirm('Deaktivovat dokument „'+d.name+'"? Záznam i soubor v archivu zůstávají zachovány – nic se nemaže. Akce se zapíše do Historie změn.'))return;
+  try{
+    await gdocsPatchDoc(d,{active:false,deactivated_at:new Date().toISOString(),deactivated_by:currentUserEmail()||null,deactivated_reason:'Deaktivováno uživatelem v registru dokumentů (krok G – náhrada dřívějšího fyzického mazání).'});
+  }
+  catch(e){
+    if(e&&e.gdocsConflict){gdocsShowConflict(e.serverRec);render();}
+    else alert('Dokument se nepodařilo deaktivovat ('+(e&&e.message||e)+').');
+    return;
+  }
+  d.active=false;
+  auditLog('Obchod – Případy','upravil',d.name,'Dokument případu '+caseLabelForRef(d.caseRef)+' byl deaktivován (krok G) – záznam i soubor v archivu zůstávají, nic se nesmazalo.',id);
+  save();const dlg=document.getElementById('dlg');if(dlg&&dlg.open&&d.caseRef)caseReopenDetail(d.caseRef);else render();
+}
+/* Dohánění zápisů cest, které zakládají záznam synchronním docsRegister
+   (skeny DL z příjmu apod.): záznam bez docRv, který v tabulkách chybí,
+   se doplní INSERTem; který tam je, jen převezme jeho row_version. */
+async function gdocsSweepPending(){
+  if(!gdocsOn())return 0;
+  let n=0;
+  for(const d of docsReg()){
+    if(!d||d.docRv!=null)continue;
+    let cur=null;
+    try{cur=await dwGetByLegacy('documents',d.id);}catch(e){cur=null;}
+    if(cur){d.docRv=cur.row_version;continue;}
+    try{await gdocsInsertDoc(d);n++;}
+    catch(e){logErr('Krok G – doplnění dokumentu do databáze',e);}
+  }
+  return n;
+}
+/* Hlídka registru na stejné 60s hlídce jako checkRemoteRev: otisk
+   (legacy_id:row_version) se porovná s tabulkami; cizí změna dokumentu
+   se přenačte bez reloadu celého stavu – ale jen když uživatel právě
+   nepracuje a nemá neuložené změny (rozpracovanou práci nikdy sama
+   nepřepisuji, stejně jako u app_state). */
+async function gdocsWatchTick(){
+  if(!gdocsOn()||gdocsWatchBusy)return;
+  if(typeof cloudMode==='undefined'||!cloudMode)return;
+  if(typeof offlineMode!=='undefined'&&offlineMode)return;
+  if(typeof session==='undefined'||!session)return;
+  if(typeof pendingConflict!=='undefined'&&pendingConflict)return;
+  if(typeof saveInFlight!=='undefined'&&saveInFlight)return;
+  gdocsWatchBusy=true;
+  try{
+    await gdocsSweepPending();
+    const rows=await dwFetchAll('documents','legacy_id,row_version');
+    const fp=rows.map(r=>String(r.legacy_id)+':'+(r.row_version||0)).sort().join('|');
+    if(fp===gdocsFingerprint){gdocsRemoteNewer=false;return;}
+    const busy=(typeof localDirty!=='undefined'&&localDirty)||(typeof userBusy==='function'&&userBusy());
+    if(busy){gdocsRemoteNewer=true;return;}
+    await gdocsLoadRegistry();
+    gdocsRemoteNewer=false;
+    mergeSetBase(DB);persistLocal();render();
+  }
+  catch(e){logErr('Krok G – hlídka registru dokumentů',e);}
+  finally{gdocsWatchBusy=false;}
+}
+async function gdocsBootInit(){
+  if(gdocsBootDone)return;gdocsBootDone=true;
+  if(!gdocsOn())return;
+  if(typeof pendingConflict!=='undefined'&&pendingConflict)return; /* konfliktní dialog bootu má přednost – registr dorovná až hlídka/vyřešení konfliktu */
+  try{
+    await gdocsLoadRegistry();
+    await gdocsSweepPending();
+    mergeSetBase(DB);persistLocal();render();
+  }
+  catch(e){logErr('Krok G – načtení registru dokumentů z databáze při startu',e);}
+}
+/* Rollback (blokující krok): registr se z tabulek dorovná do JSON
+   stavu a uloží – teprve potom smí ředitel příznak vypnout, jinak by
+   dokumenty vzniklé po přepnutí v JSON kopii chyběly. */
+async function gdocsRollbackAlign(){
+  const recs=await gdocsFetchRegistry();
+  DB.documents=recs;
+  gdocsFingerprint=gdocsFingerprintOf(recs);
+  mergeSetBase(DB);
+  save();
+  return recs.length;
+}
+async function gdocsRollbackAlignUi(){
+  if(!isDirectorUser())return;
+  try{const n=await gdocsRollbackAlign();alert('Registr byl dorovnán z databáze ('+n+' dokumentů) a uložen do JSON stavu. Relační režim teď lze bezpečně vypnout.');}
+  catch(e){alert('Dorovnání registru z databáze selhalo ('+(e&&e.message||e)+') – režim zůstává zapnutý.');}
+}
+async function gdocsToggleUi(on){
+  if(!isDirectorUser())return;
+  if(on){
+    if(!confirm('Zapnout relační režim dokumentů (krok G)? Registr se načte z databázových tabulek a zápisy dokumentů půjdou přímo do nich. Před zapnutím musí být ověřená parita DW5 v den přepnutí (postup v NASAZENI.md balíčku v65.25).'))return;
+    try{await gdocsLoadRegistry();}
+    catch(e){alert('Registr se z databáze nepodařilo načíst ('+(e&&e.message||e)+') – režim zůstává vypnutý.');return;}
+    DB.settings.docsRelational=true;
+    await gdocsSweepPending();
+    mergeSetBase(DB);save();render();
+    alert('Relační režim dokumentů je zapnutý – registr se čte a zapisuje přímo do databáze.');
+  }else{
+    if(!confirm('Vypnout relační režim dokumentů? Nejdřív proběhne blokující dorovnání registru z databáze do JSON stavu a teprve pak se režim vypne.'))return;
+    try{await gdocsRollbackAlign();}
+    catch(e){alert('Dorovnání registru z databáze selhalo ('+(e&&e.message||e)+') – režim zůstává zapnutý.');return;}
+    DB.settings.docsRelational=false;
+    save();render();
+    alert('Relační režim je vypnutý. Registr dál žije v JSON stavu a DW5 ho opět zrcadlí.');
+  }
+}
+function gdocsAdminPanelHtml(){
+  const on=gdocsOn();
+  return '<div class="card"><b>🗄️ Krok G – dokumenty (jen ředitel)</b><br>'
+    +'<span style="color:var(--mut);font-size:12.5px">Relační režim registru dokumentů: <b>'+(on?'ZAPNUTÝ – registr se čte a zapisuje přímo do databázových tabulek documents / document_versions; app_state je jen kopie pro starší verze a rollback.':'VYPNUTÝ – registr žije v JSON stavu jako dosud a tabulky ho jen zrcadlí (DW5).')+'</b> Přepnutí je samostatný krok po ověření parity v den přepnutí (postup v NASAZENI.md balíčku v65.25); příznak po nasazení zůstává vypnutý.</span>'
+    +'<div class="dlgBtns" style="margin-top:8px">'
+    +(on
+      ?'<button class="btn sec" onclick="gdocsRollbackAlignUi()">↩️ Dorovnat registr z databáze (příprava rollbacku)</button><button class="btn sec" style="color:var(--bad)" onclick="gdocsToggleUi(false)">Vypnout relační režim</button>'
+      :'<button class="btn sec" onclick="gdocsToggleUi(true)">Zapnout relační režim</button>')
+    +'</div></div>';
+}
+/* Napojení na běh aplikace zabalením (vzor DW vrstev – původní funkce
+   se nemění): po obnově stavu z cloudu, po vyřešení boot konfliktu
+   načtením nové verze a na 60s hlídce se registr dokumentů dorovná
+   z tabulek; start hlídky zároveň spouští úvodní načtení registru. */
+const gdocsOrigCheckRemoteRev=checkRemoteRev;
+checkRemoteRev=async function(){
+  await gdocsOrigCheckRemoteRev();
+  try{await gdocsWatchTick();}catch(e){logErr('Krok G – hlídka dokumentů',e);}
+};
+const gdocsOrigReloadFromCloud=reloadFromCloud;
+reloadFromCloud=async function(){
+  await gdocsOrigReloadFromCloud();
+  if(gdocsOn()){
+    try{await gdocsLoadRegistry();mergeSetBase(DB);persistLocal();render();}
+    catch(e){logErr('Krok G – přenačtení registru po obnově stavu z cloudu',e);}
+  }
+};
+const gdocsOrigConflictLoadNew=conflictLoadNew;
+conflictLoadNew=async function(){
+  await gdocsOrigConflictLoadNew();
+  if(gdocsOn()){
+    try{await gdocsLoadRegistry();mergeSetBase(DB);persistLocal();render();}
+    catch(e){logErr('Krok G – přenačtení registru po načtení nové verze z cloudu',e);}
+  }
+};
+const gdocsOrigStartRevWatch=startRevWatch;
+startRevWatch=function(){
+  gdocsOrigStartRevWatch();
+  gdocsBootInit();
+};
+/* ================= KROK G – DOKUMENTY: konec ================= */
 /* ================= SDÍLENÝ REGISTR DOKUMENTŮ (Sklad ↔ Obchod) ================= */
 /* DB.documents[] = {id, name, kind, docKind, storagePath, caseRef, jobId, dlId, receiptId,
    uploadedBy, uploadedAt}. Registr drží nahrané soubory k případům a skeny DL dodavatele
@@ -21123,7 +21455,8 @@ async function caseFileUpload(input,ref){
   const docId=uid();
   try{
     const path=await docUploadToStorage(docId,ref,f);
-    docsRegister({id:docId,name:f.name,kind:'soubor',docKind,storagePath:path,caseRef:ref});
+    const nd=docsRegister({id:docId,name:f.name,kind:'soubor',docKind,storagePath:path,caseRef:ref});
+    if(gdocsOn()){try{await gdocsInsertDoc(nd);}catch(e2){DB.documents=docsReg().filter(x=>x.id!==nd.id);throw e2;}} /* v65.25 (krok G): relační zápis souboru případu – při selhání se záznam zase odebere, aby se netvářil uložený */
     auditLog('Obchod – Případy','vytvořil',f.name,'Soubor ('+docKind+') nahrán k případu '+caseLabelForRef(ref)+'.',docId);
     save();caseReopenDetail(ref);
   }catch(e){alert('Soubor se nepodařilo nahrát do archivu ('+e.message+'). Zkontrolujte připojení a zkuste to znovu – záznam o souboru nebyl vytvořen.');}
@@ -21140,6 +21473,7 @@ async function docViewFile(id){
 }
 function docDelete(id){
   if(!guard('mazani'))return;
+  if(gdocsOn()){gdocsDeleteDoc(id);return;} /* v65.25 (krok G, rozhodnutí G-D3): v relačním režimu se dokument jen deaktivuje – záznam i soubor v archivu zůstávají, fyzické mazání končí */
   const d=docsReg().find(x=>x.id===id);if(!d)return;
   if(!confirm('Smazat dokument „'+d.name+'" včetně souboru v archivu? Akce se zapíše do Historie změn.'))return;
   if(d.storagePath){sb('/storage/v1/object/dodaci-listy/'+d.storagePath.split('/').map(encodeURIComponent).join('/'),{method:'DELETE'}).catch(()=>{});}
@@ -26292,6 +26626,7 @@ function officeById(id){return officeDocs().find(d=>d.id===id)||null;}
 function officeCanEdit(){return isDirectorUser()||can('kalkulace');} /* viz hlavička modulu: právo „kalkulace" už hlídá nahrávání souborů k případům a firmám */
 function officeSizeLabel(n){n=+n||0;if(n<=0)return '—';if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1).replace('.',',')+' kB';return (n/1048576).toFixed(2).replace('.',',')+' MB';}
 function officeRegisterDoc(data){
+  if(gdocsOn())return gdocsRegisterDoc(data); /* v65.25 (krok G): relační cesta registru dokumentů – viz blok KROK G – DOKUMENTY */
   if(!officeCanEdit())return {error:'Dokumenty smí nahrávat jen ředitel nebo uživatel s právem „Kalkulace (tvorba/úpravy)".'};
   data=data||{};
   const name=String(data.name||'').trim();
@@ -26310,6 +26645,7 @@ function officeRegisterDoc(data){
   return {doc:d};
 }
 function officeUpdateMeta(id,data){
+  if(gdocsOn())return gdocsUpdateMeta(id,data); /* v65.25 (krok G): relační cesta registru dokumentů – viz blok KROK G – DOKUMENTY */
   if(!officeCanEdit())return {error:'Úpravy dokumentů smí dělat jen ředitel nebo uživatel s právem „Kalkulace (tvorba/úpravy)".'};
   const d=officeById(id);if(!d)return {error:'Dokument nebyl nalezen.'};
   data=data||{};
@@ -26321,6 +26657,7 @@ function officeUpdateMeta(id,data){
   return {doc:d};
 }
 function officeAddVersion(id,file){
+  if(gdocsOn())return gdocsAddVersion(id,file); /* v65.25 (krok G): relační cesta registru dokumentů – viz blok KROK G – DOKUMENTY */
   if(!officeCanEdit())return {error:'Novou verzi dokumentu smí nahrát jen ředitel nebo uživatel s právem „Kalkulace (tvorba/úpravy)".'};
   const d=officeById(id);if(!d)return {error:'Dokument nebyl nalezen.'};
   const f=file||{};
@@ -26333,6 +26670,7 @@ function officeAddVersion(id,file){
   return {doc:d,version:v};
 }
 function officeSetApproved(id,val){
+  if(gdocsOn())return gdocsSetApproved(id,val); /* v65.25 (krok G): relační cesta registru dokumentů – viz blok KROK G – DOKUMENTY */
   if(!requireDirector())return false; /* schválení mění jen ředitel – i při přímém zavolání funkce */
   const d=officeById(id);if(!d)return false;
   d.approved=!!val;d.approvedBy=d.approved?currentUserEmail():'';d.approvedAt=d.approved?new Date().toISOString():'';
@@ -26340,6 +26678,7 @@ function officeSetApproved(id,val){
   return true;
 }
 function officeSetForHunter(id,val){
+  if(gdocsOn())return gdocsSetForHunter(id,val); /* v65.25 (krok G): relační cesta registru dokumentů – viz blok KROK G – DOKUMENTY */
   if(!requireDirector())return false; /* příznak „pro Huntera" mění jen ředitel – i při přímém zavolání funkce */
   const d=officeById(id);if(!d)return false;
   d.forHunter=!!val;
@@ -26347,6 +26686,7 @@ function officeSetForHunter(id,val){
   return true;
 }
 function officeSetActive(id,val){
+  if(gdocsOn())return gdocsSetActive(id,val); /* v65.25 (krok G): relační cesta registru dokumentů – viz blok KROK G – DOKUMENTY */
   if(!officeCanEdit())return {error:'Aktivaci dokumentu smí měnit jen ředitel nebo uživatel s právem „Kalkulace (tvorba/úpravy)".'};
   const d=officeById(id);if(!d)return {error:'Dokument nebyl nalezen.'};
   d.active=!!val; /* jen deaktivace – záznam ani soubor se fyzicky nemažou */
@@ -26412,6 +26752,7 @@ function vOfcDokumenty(el){
   +(rows.length?table(['Dokument','Kategorie','Jazyk','Verze','Stav','Nahrál',''],rows.map(d=>'<tr><td class="ofcWrap"><b>'+esc(d.name)+'</b>'+(d.note?'<br><span style="color:var(--mut);font-size:12.5px">'+esc(d.note)+'</span>':'')+'<br><span style="color:var(--mut);font-size:12.5px">'+esc(d.fileName||'')+(d.fileSize?' · '+officeSizeLabel(d.fileSize):'')+'</span></td><td>'+esc(d.category)+'</td><td>'+esc(ofcLangLabel(d.lang))+'</td><td>v'+d.version+'</td><td>'+ofcPills(d)+'</td><td>'+esc(authorLabel(d.uploadedBy))+'<br><span style="color:var(--mut);font-size:12.5px">'+esc(fmtDate(d.uploadedAt))+'</span></td><td><button class="btn small sec" onclick="ofcDetail(\''+d.id+'\')">Detail</button></td></tr>').join(''),'ofcTbl')
     :(all.length?'<div class="empty">Žádný dokument neodpovídá filtru.</div>':'<div class="empty">Zatím tu nejsou žádné dokumenty. Nahrajte první – třeba certifikáty firmy nebo firemní prezentaci. Dokumenty, které ředitel schválí a označí „pro Huntera", bude Sales Hunter přikládat k nabídkám firem.</div>'))
   +'</div>'
+  +(isDirectorUser()?gdocsAdminPanelHtml():'')
   +'<p style="color:var(--mut);font-size:12.5px">Soubory se ukládají do zabezpečeného archivu firmy (Supabase Storage, bucket „dodaci-listy", složka dokumenty/). Dokumenty se nikdy fyzicky nemažou – jdou jen deaktivovat a starší verze zůstávají v historii dokumentu.</p>';
 }
 function ofcSearchRender(){ /* překreslení při psaní do hledání, bez ztráty fokusu a pozice kurzoru */
@@ -26442,7 +26783,7 @@ async function ofcUploadSubmit(){
   const docId=uid();
   try{
     const path=await officeUploadToStorage(docId,1,f);
-    const r=officeRegisterDoc({id:docId,name,category:document.getElementById('ofc_u_cat').value,lang:document.getElementById('ofc_u_lang').value,note:(document.getElementById('ofc_u_note').value||'').trim(),file:{path,fileName:f.name,size:f.size,type:f.type||''}});
+    const r=await officeRegisterDoc({id:docId,name,category:document.getElementById('ofc_u_cat').value,lang:document.getElementById('ofc_u_lang').value,note:(document.getElementById('ofc_u_note').value||'').trim(),file:{path,fileName:f.name,size:f.size,type:f.type||''}});
     if(r.error){alert('⛔ '+r.error);return;}
     save();ofview='odokumenty';render();
     alert('Dokument „'+name+'" byl nahrán do modulu OFFICE. Je zatím neschválený – schválení a označení „pro Huntera" provede ředitel v detailu dokumentu.');
@@ -26486,15 +26827,15 @@ async function ofcNewVersionSubmit(id){
   const d=officeById(id);if(!d)return;
   try{
     const path=await officeUploadToStorage(id,(d.version||1)+1,f);
-    const r=officeAddVersion(id,{path,fileName:f.name,size:f.size,type:f.type||''});
+    const r=await officeAddVersion(id,{path,fileName:f.name,size:f.size,type:f.type||''});
     if(r.error){alert('⛔ '+r.error);return;}
     save();ofcDetail(id);render();
     alert('Nová verze '+r.version+' byla nahrána. Dosavadní schválení bylo zrušeno – dokument musí ředitel znovu schválit.');
   }catch(e){alert('Novou verzi se nepodařilo nahrát do archivu ('+e.message+'). Zkontrolujte připojení a zkuste to znovu.');}
 }
-function ofcApproveUi(id,val){if(officeSetApproved(id,val)){save();ofcDetail(id);render();}}
-function ofcHunterUi(id,val){if(officeSetForHunter(id,val)){save();ofcDetail(id);render();}}
-function ofcActiveUi(id,val){const r=officeSetActive(id,val);if(r&&r.error)return alert('⛔ '+r.error);save();ofcDetail(id);render();}
+async function ofcApproveUi(id,val){if(await officeSetApproved(id,val)){save();ofcDetail(id);render();}} /* v65.25: await kvůli relační cestě kroku G */
+async function ofcHunterUi(id,val){if(await officeSetForHunter(id,val)){save();ofcDetail(id);render();}} /* v65.25: await kvůli relační cestě kroku G */
+async function ofcActiveUi(id,val){const r=await officeSetActive(id,val);if(r&&r.error)return alert('⛔ '+r.error);save();ofcDetail(id);render();} /* v65.25: await kvůli relační cestě kroku G */
 function ofcEditDlg(id){
   const d=officeById(id);if(!d)return;
   if(!officeCanEdit()){alert('Úpravy dokumentů smí dělat jen ředitel nebo uživatel s právem „Kalkulace (tvorba/úpravy)".');return;}
@@ -26507,9 +26848,9 @@ function ofcEditDlg(id){
   +'<div class="dlgBtns"><button class="btn" onclick="ofcEditSave(\''+d.id+'\')">Uložit</button><button class="btn sec" onclick="ofcDetail(\''+d.id+'\')">Zrušit</button></div></div>';
   ofcOpenDlg();
 }
-function ofcEditSave(id){
+async function ofcEditSave(id){
   const g=x=>{const e=document.getElementById(x);return e?e.value:'';};
-  const r=officeUpdateMeta(id,{name:g('ofc_e_name'),category:g('ofc_e_cat'),lang:g('ofc_e_lang'),note:g('ofc_e_note')});
+  const r=await officeUpdateMeta(id,{name:g('ofc_e_name'),category:g('ofc_e_cat'),lang:g('ofc_e_lang'),note:g('ofc_e_note')});
   if(r.error)return alert('⛔ '+r.error);
   save();ofcDetail(id);render();
 }
