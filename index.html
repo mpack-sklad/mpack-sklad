@@ -1125,6 +1125,31 @@ main td[style*="min-width"]{min-width:0!important}
 @media (max-width:700px){.ctFind{flex-direction:column}.ctRow{flex-direction:column;gap:4px}.ctGrid{grid-template-columns:1fr 1fr}.ctWrap{padding:12px}}
 @media (prefers-reduced-motion: reduce){.ctWrap *{transition:none!important;animation:none!important}}
 </style>
+<style id="v67style">
+/* v67 MIGRATION CONTROL CENTER (ONE SYSTEM / ERP NEZÁVISLOST): jen pohledy Migration Control Center (.mcWrap) – přehledová a evidenční vrstva přechodu na jeden systém. Světlý profesionální vzhled v duchu Premium Light, magenta akcent M-PACKu. Zbytek aplikace beze změny. */
+.mcWrap{background:#F4F6F9;color:#172033;border-radius:16px;padding:18px;font-variant-numeric:tabular-nums}
+.mcWrap h2{color:#172033;border-bottom:1px solid #DCE2EA}
+.mcWrap h3{color:#172033}
+.mcHead{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.mcHead p{color:#64748B;margin:4px 0}
+.mcWarn{background:#FFF4E5;border:1px solid #F0D9A8;border-radius:12px;padding:12px 14px;margin:12px 0;color:#7A4A00}
+.mcGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin:12px 0}
+.mcKpi{background:#FFFFFF;border:1px solid #DCE2EA;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:4px}
+.mcKpi span{color:#64748B;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.mcKpi b{font-size:26px;font-weight:800;color:#172033}
+.mcKpi small{color:#64748B}
+.mcPanel{background:#FFFFFF;border:1px solid #DCE2EA;border-radius:12px;padding:16px;margin:12px 0}
+.mcRow{display:flex;justify-content:space-between;gap:14px;padding:8px 0;border-bottom:1px solid #DCE2EA}
+.mcRow:last-child{border-bottom:none}
+.mcRow small,.mcMut{color:#64748B}
+.mcWrap select,.mcWrap input,.mcWrap textarea{background:#FFFFFF;color:#172033;border:1px solid #DCE2EA;border-radius:10px;padding:9px;min-height:44px}
+.mcTable{width:100%;border-collapse:collapse}
+.mcTable th,.mcTable td{border:1px solid #DCE2EA;padding:8px;text-align:left;color:#172033;background:#FFFFFF;font-size:13.5px}
+.mcBtn{background:#C21875;color:#FFFFFF;border:1px solid #C21875;border-radius:10px;padding:9px 13px;cursor:pointer;min-height:44px}
+.mcBtnSec{background:#FFFFFF;color:#172033;border:1px solid #DCE2EA;border-radius:10px;padding:9px 13px;cursor:pointer;min-height:44px}
+@media (max-width:700px){.mcRow{flex-direction:column;gap:4px}.mcGrid{grid-template-columns:1fr 1fr}.mcWrap{padding:12px}.mcTable{font-size:12.5px}}
+@media (prefers-reduced-motion: reduce){.mcWrap *{transition:none!important;animation:none!important}}
+</style>
 <style id="v656style">
 /* ===== v65.6: pevná navigační lišta „← Zpět / ⌂ Rozcestník" =====
    Lišta je poslední řádek hlavičky aplikace: na mobilu je hlavička position:sticky
@@ -1359,7 +1384,7 @@ const WORKLOG_TYPES=['výroba','přestavba','sanitace','prostoj','školení','ma
 const DEVICE_TYPES={stroj:'Stroj',pristroj:'Přístroj',meridlo:'Měřidlo'}; /* v27: jeden registr zařízení (stroje + přístroje + měřidla z QMS) */
 const DEVICE_STATUSES=['Volný','Ve výrobě','Přestavba','Sanitace','Porucha','Servis','Odstávka','Mimo provoz']; /* v27: stavy zařízení */
 const MODULE_FLAGS_DEFAULT={sklad:true,kalkulant:false,vyroba:false,office:false,kalendar:false,testovani:true,skoleni:true,connect:true}; /* v62: + connect – CONNECT 360° je komunikační vrstva všech schválených uživatelů (jako testovani/skoleni se v Nastavení modulů nevypíná) */ /* v22: zapnutí modulů rozcestníku – rozhodnutím ředitele (15. 12. 2026) je prioritou dodělat SKLAD, ostatní moduly jsou zatím vypnuté a nepoužívají se. Data vypnutých modulů se NEMAZÍ. Znovu zapnout jde v Nastavení skladu (karta Moduly aplikace) nebo úpravou DB.settings.modules. v46: + testovani – TEST CENTER je evidence testování viditelná všem schváleným uživatelům (jen čtení bez práva „Testování"), proto je trvale zapnuté a v Nastavení modulů se nevypíná. v52: + skoleni – ŠKOLÍCÍ CENTRUM je osobní vrstva zaměstnanců (každý vidí jen svá školení), proto je trvale zapnuté stejně jako TEST CENTER a v Nastavení modulů se nevypíná. */
-const MODULE_KEY_BY_ID={sklad:'sklad',obchod:'kalkulant',vyroba:'vyroba',office:'office',kalendar:'kalendar',akvizice:'akvizice',testovani:'testovani',skoleni:'skoleni',connect:'connect',tower:'tower'}; /* id modulu v aplikaci → klíč v settings.modules; v37: + akvizice; v46: + testovani; v52: + skoleni; v62: + connect; v66: + tower */
+const MODULE_KEY_BY_ID={sklad:'sklad',obchod:'kalkulant',vyroba:'vyroba',office:'office',kalendar:'kalendar',akvizice:'akvizice',testovani:'testovani',skoleni:'skoleni',connect:'connect',tower:'tower',migrace:'migrace'}; /* id modulu v aplikaci → klíč v settings.modules; v37: + akvizice; v46: + testovani; v52: + skoleni; v62: + connect; v66: + tower */
 function moduleOn(id){const key=MODULE_KEY_BY_ID[id]||id;if(key==='sklad')return true; /* sklad je hlavní modul – vždy zapnutý */
   const m=(typeof DB!=='undefined'&&DB.settings&&DB.settings.modules);if(m&&typeof m[key]==='boolean')return m[key];return !!MODULE_FLAGS_DEFAULT[key];}
 function moduleAvailable(id){ /* dostupnost modulu pro render() – hlídá i hlubokou navigaci mimo rozcestník */
@@ -1373,6 +1398,7 @@ function moduleAvailable(id){ /* dostupnost modulu pro render() – hlídá i hl
   if(id==='mojeprace')return true; /* v48: MOJE PRÁCE – osobní centrum zaměstnance, dostupné každému schválenému uživateli (render() neschválené dovnitř nepustí); bez vazby na zaměstnance ukáže jen výzvu k propojení účtu */
   if(id==='akvizice')return moduleUserOn('akvizice'); /* v37: Akvizice – samostatný modul, zatím jen pro ředitele */
   if(id==='tower')return moduleUserOn('tower'); /* v66: AI Control Tower – jen pro ředitele */
+  if(id==='migrace')return moduleUserOn('migrace'); /* v67: Migration Control Center – jen pro ředitele */
   if(id==='terminal')return termCanUse(); /* v32: terminál má vlastní oprávnění, ne příznak modulu */
   if(id==='tv')return tvCanUse(); /* v36: živé nástěnky (TV režim) – vlastní oprávnění jako terminál */
   return false;}
@@ -1403,6 +1429,7 @@ function fixSettings(s){s=s||(typeof DB!=='undefined'&&DB.settings);if(!s)return
   if(typeof s.modules.akvizice!=='boolean')s.modules.akvizice=false; /* v37: modul Akvizice – samostatný adresář firem, pro všechny zatím vypnutý */
   if(typeof s.moduleDirectorOnly.akvizice!=='boolean')s.moduleDirectorOnly.akvizice=true; /* v37: Akvizice je od 25. 12. 2026 zapnutá jen pro ředitele (stejný model jako Výroba v27) */
   if(typeof s.modules.tower!=='boolean')s.modules.tower=false; if(typeof s.moduleDirectorOnly.tower!=='boolean')s.moduleDirectorOnly.tower=true; /* v66: AI Control Tower – modul jen pro ředitele (stejný model) */
+  if(typeof s.modules.migrace!=='boolean')s.modules.migrace=false; if(typeof s.moduleDirectorOnly.migrace!=='boolean')s.moduleDirectorOnly.migrace=true; /* v67: Migration Control Center (ONE SYSTEM) – modul jen pro ředitele (stejný model) */
   if(!s.officeOpenedV42){s.officeOpenedV42=true;s.modules.office=true;} /* v42: ředitel 25. 12. 2026 výslovně nařídil modul OFFICE otevřít – jednorázová migrace ho zapne i na stávajících uložených (cloudových) datech. Příznak officeOpenedV42 ve stavu zajistí, že pozdější rozhodnutí ředitele (vypnutí v Nastavení modulů) už migrace nikdy nepřepíše. */
   if(!Array.isArray(s.qcChecklist)||!s.qcChecklist.length)s.qcChecklist=QC_CHECKLIST_DEFAULT.slice();
   if(!Array.isArray(s.qcFinalChecklist)||!s.qcFinalChecklist.length)s.qcFinalChecklist=QC_FINAL_CHECKLIST_DEFAULT.slice(); /* v30: sada výstupní kontroly */ /* v27: předvýrobní checklist uvolnění linky (QMS) – upravitelný v Nastavení výroby */
@@ -1451,7 +1478,7 @@ function fixSettings(s){s=s||(typeof DB!=='undefined'&&DB.settings);if(!s)return
   if(!s.posCatalogV6521){s.posCatalogV6521=true; /* v65.21 (ETAPA A katalogu pozic): jednorázová DOPLŇUJÍCÍ migrace – posBuildCatalog postaví katalog z číselníku empPositions a 17 popisů pozic ze ZIPu ředitele (16 stávajících + 7 nových + 7 odlišných variant = 30; 3 shody sloučeny do existujících pozic vč. jejich popisů) a empPositions přepíše na názvy katalogu. Karty zaměstnanců ani jiná data se nemění – vazba zaměstnance na pozici (positionId) vzniká až při prvním uložení karty v empSave, do té doby se pozice čte z textového snímku přes posEmpPositionId. */ if(typeof posBuildCatalog==='function')posBuildCatalog(s);}
 }
 function emptyDB(){return {settings:Object.assign({},SUPPLIER_DEFAULTS,{tolerance:5,worker:'',modules:{sklad:true,kalkulant:false,vyroba:false,office:false,kalendar:false,testovani:true,skoleni:true,connect:true}}),
- materials:[],suppliers:[],positions:[],centers:[],products:[],boms:[],orders:[],jobs:[],lots:[],receipts:[],issues:[],consumptions:[],reservations:[],dispatches:[],customers:[],audit:[],auditArchive:[],documents:[],sales:null,connect:null,seedImport:null,seedWarehouses:null,warehouses:[],rackPositions:[],rackStock:[],rackMoves:[],seedPositions:null,transfers:[],workplaces:[],machines:[],prodRecords:[],prodOrders:[],nonconformities:[],sections:[],employees:[],empPositionHistory:[],workLogs:[],termCalls:[],attendance:[],shiftPatterns:[],shiftPlan:[],leaveRequests:[],attClosings:[],jobClosings:[],attFixRequests:[],rolloutIssues:[],inventories:[],qmsSamples:[],complaints:[],qmsAudits:[],qmsDocs:[],sanPlan:[],sanLogs:[],swabs:[],dddLog:[],chemicals:[],prospects:[],prospectBatches:[],competitors:[],fairs:[],hunterTrips:[],hunterCosts:[],hunterSourceChecks:[],ctActions:[],ctSessions:[],testScenarios:[],testRuns:[],testResults:[],testDefects:[],trainings:[],trainingRecords:[],seq:{order:0,job:0,receipt:0,issue:0,dispatch:0,transfer:0,inv:0,prodOrder:0,nc:0,sample:0,complaint:0,qmsAudit:0,prospectBatch:0,testRun:0,testDefect:0,hunterTrip:0,hunterCost:0,hunterSourceCheck:0,ctAction:0,ctSession:0}};}
+ materials:[],suppliers:[],positions:[],centers:[],products:[],boms:[],orders:[],jobs:[],lots:[],receipts:[],issues:[],consumptions:[],reservations:[],dispatches:[],customers:[],audit:[],auditArchive:[],documents:[],sales:null,connect:null,seedImport:null,seedWarehouses:null,warehouses:[],rackPositions:[],rackStock:[],rackMoves:[],seedPositions:null,transfers:[],workplaces:[],machines:[],prodRecords:[],prodOrders:[],nonconformities:[],sections:[],employees:[],empPositionHistory:[],workLogs:[],termCalls:[],attendance:[],shiftPatterns:[],shiftPlan:[],leaveRequests:[],attClosings:[],jobClosings:[],attFixRequests:[],rolloutIssues:[],inventories:[],qmsSamples:[],complaints:[],qmsAudits:[],qmsDocs:[],sanPlan:[],sanLogs:[],swabs:[],dddLog:[],chemicals:[],prospects:[],prospectBatches:[],competitors:[],fairs:[],hunterTrips:[],hunterCosts:[],hunterSourceChecks:[],ctActions:[],ctSessions:[],mcItems:[],mcDiffNotes:{},mcBackups:[],mcRollback:null,mcRollbackHistory:[],mcCheckState:{},testScenarios:[],testRuns:[],testResults:[],testDefects:[],trainings:[],trainingRecords:[],seq:{order:0,job:0,receipt:0,issue:0,dispatch:0,transfer:0,inv:0,prodOrder:0,nc:0,sample:0,complaint:0,qmsAudit:0,prospectBatch:0,testRun:0,testDefect:0,hunterTrip:0,hunterCost:0,hunterSourceCheck:0,ctAction:0,ctSession:0,mcItem:0,mcBackup:0}};}
 function loadCache(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.settings){const db=Object.assign(emptyDB(),d);fixSettings(db.settings);return db;}}catch(e){logErr('Načtení lokální cache',e);}return emptyDB();}
 /* v65.2 (etapa E1, můstek proti růstu stavu – riziko P0-3): lokální kopie stavu v zařízení.
    Stav aplikace je jeden JSON (produkce 28. 12. 2026 ≈ 3,4 mil. znaků a roste hlavně
@@ -9306,12 +9333,13 @@ const MODULES=[
   {id:'office',icon:'🗂️',name:'M-PACK OFFICE',desc:'Centrum dokumentů firmy: prezentace, firemní profil, certifikáty, smlouvy a ceníky na jednom místě, s verzemi a schvalováním ředitele. Dokumenty schválené a označené „pro Huntera" používá Sales Hunter jako přílohy nabídek – OFFICE je jejich jediný zdroj.',active:true},
   {id:'testovani',icon:'🧪',name:'TEST CENTER',desc:'Evidence testování a připravenosti na ostrý provoz: katalog 38 scénářů (sklad, výroba a tvrdá brána, nestandardní situace), běhy testů, evidence vad a přehled připravenosti modulů počítaný pravidlem. Jsou to jen metadata o testování – do zásob, bilancí ani firemních statistik nikdy nevstupují.',active:true},
   {id:'skoleni',icon:'🎓',name:'ŠKOLÍCÍ CENTRUM',desc:'Katalog školení a návodů firmy: školení přiřazená podle pozice nebo úseku, seznámení zaměstnance s obsahem, znalostní testy a přehled vedoucího, kdo má splněno a komu končí platnost. Katalog plní lidé (vedoucí kvality s vedoucími úseků) – aplikace žádný obsah nevymýšlí.',active:true},
+  {id:'migrace',icon:'🔀',name:'MIGRATION CONTROL CENTER',desc:'ONE SYSTEM / ERP nezávislost: řídicí a evidenční vrstva bezpečného přechodu na jednotný systém M-PACK 360° – audit systémů (Raynet, ALVA a další), paralelní provoz, porovnání rozdílů ze skutečných dat, evidence záloh, plán návratu a kontrolní seznamy. Jen příprava a evidence: nic nevypíná, nepřepíná, nemigruje ani nemaže; skutečný přechod vyžaduje samostatné schválení ředitele. Jen pro ředitele.',active:true},
   {id:'tower',icon:'🗼',name:'AI CONTROL TOWER 360°',desc:'Řídicí věž celé firmy: deterministická pravidla nad skutečnými daty aplikace – zdraví firmy, AI manažeři, rizika, rozhodnutí a opatření, digitální dvojče, simulace a nástěnka. Jen doporučuje; nic nemění a neodesílá. Jen pro ředitele.',active:true},
   {id:'connect',icon:'💬',name:'M-PACK CONNECT 360°',desc:'Firemní komunikace uvnitř aplikace: soukromé a skupinové zprávy, konverzace úseků a zakázek, adresář s dostupností, přivolání pomoci s reakcemi a eskalací, firemní nástěnka a Control Center požadavků. Upozornění fungují, jen když je aplikace otevřená – Connect nenahrazuje zákonné bezpečnostní ani nouzové systémy.',active:true}
 ];
 let currentModule='hub'; /* 'hub' = rozcestník modulů, 'sklad' = modul skladu */
 function showHub(){currentModule='hub';render();}
-function enterModule(id){const m=MODULES.find(x=>x.id===id);if(!m)return;if(!moduleUserOn(id)){moduleOffAlert();return;}if(!m.active){alert('Modul se zatím připravuje – nemá ještě vlastní obrazovky.');return;}if(id==='terminal'&&!termCanUse()){alert('Výrobní terminál smí používat jen schválený uživatel s právem „Výroba – zobrazit plán výroby“ nebo „Výdej“. Práva nastavuje ředitel v sekci Přístupy.');return;}if(id==='tower'&&!isDirectorUser()){alert('AI Control Tower je jen pro ředitele.');return;}if(id==='vyroba'&&!can('vyrobaZobrazit')){alert('Na modul Výroba nemáte oprávnění – chybí právo „Výroba – zobrazit plán výroby“. Práva nastavuje ředitel v sekci Přístupy.');return;}currentModule=id;render();}
+function enterModule(id){const m=MODULES.find(x=>x.id===id);if(!m)return;if(!moduleUserOn(id)){moduleOffAlert();return;}if(!m.active){alert('Modul se zatím připravuje – nemá ještě vlastní obrazovky.');return;}if(id==='terminal'&&!termCanUse()){alert('Výrobní terminál smí používat jen schválený uživatel s právem „Výroba – zobrazit plán výroby“ nebo „Výdej“. Práva nastavuje ředitel v sekci Přístupy.');return;}if(id==='tower'&&!isDirectorUser()){alert('AI Control Tower je jen pro ředitele.');return;}if(id==='migrace'&&!isDirectorUser()){alert('Migration Control Center je jen pro ředitele.');return;}if(id==='vyroba'&&!can('vyrobaZobrazit')){alert('Na modul Výroba nemáte oprávnění – chybí právo „Výroba – zobrazit plán výroby“. Práva nastavuje ředitel v sekci Přístupy.');return;}currentModule=id;render();}
 /* Hlavička v duchu Raynetu: název aktuální sekce/modulu v horní liště. */
 function updateChrome(){
   const t=document.getElementById('hdrTitle'),s=document.getElementById('hdrSub');if(!t)return;
@@ -9326,6 +9354,7 @@ function updateChrome(){
   else if(currentModule==='mojeprace'){t.innerHTML='MOJE <span>PRÁCE</span>';if(s)s.textContent='M-PACK 360° · PEOPLE 360° · osobní pracovní centrum zaměstnance';}
   else if(currentModule==='tv'){t.innerHTML='ŽIVÉ <span>NÁSTĚNKY</span>';if(s)s.textContent='M-PACK 360° · velké obrazovky';}
   else if(currentModule==='tower'){t.innerHTML='AI CONTROL <span>TOWER 360°</span>';if(s)s.textContent='M-PACK 360° · AI CONTROL TOWER · řídicí věž firmy';}
+  else if(currentModule==='migrace'){t.innerHTML='MIGRATION <span>CONTROL CENTER</span>';if(s)s.textContent='M-PACK 360° · ONE SYSTEM · řídicí centrum přechodu (jen evidence)';}
   else if(currentModule==='sklad'){t.innerHTML='M-PACK <span>SKLAD</span>';if(s)s.textContent='WMS AI PREMIUM · modul SKLAD · cloud';}
   else{t.innerHTML='M-PACK <span>360°</span>';if(s)s.textContent='Firemní intranet · rozcestník modulů';}
 }
@@ -9567,6 +9596,11 @@ function render(){
     if(scanB)scanB.style.display='none';if(aiB)aiB.style.display='none';
     document.getElementById('mainNav').innerHTML='';
     renderMyWork(document.getElementById('app'));
+    return;
+  }
+  if(currentModule==='migrace'){ /* v67: MIGRATION CONTROL CENTER – řídicí/evidenční vrstva přechodu, jen ředitel; nic nevypíná ani nepřepíná */
+    if(scanB)scanB.style.display='none';if(aiB)aiB.style.display='none';
+    renderMigrace(document.getElementById('app'));
     return;
   }
   if(currentModule==='obchod'){
@@ -29565,7 +29599,7 @@ connectPushTickStart();
    ani jejich renderery se nemění). Pohledy Connectu (CN_VIEWS) se vědomě
    NEPŘEPISUJÍ – jejich grafika je schválená samostatně (v62/v63, varianty A/B). */
 function ic(name){return '<svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-'+name+'"></use></svg>';}
-const MOD_ICONS={sklad:'box',obchod:'calculator',vyroba:'factory',terminal:'monitor',akvizice:'target',office:'folder',testovani:'flask',skoleni:'grad',connect:'chat',tower:'compass'};
+const MOD_ICONS={sklad:'box',obchod:'calculator',vyroba:'factory',terminal:'monitor',akvizice:'target',office:'folder',testovani:'flask',skoleni:'grad',connect:'chat',tower:'compass',migrace:'swap'};
 const NAV_ICONS={
  prehled:'chart',materialy:'layers',sklady:'building',dodavatele:'truck',zakaznici:'users',pozice:'pin',regaly:'grid',prevody:'swap',strediska:'building',zasoby:'box',inventura:'clipboard',objednavky:'file',raynet:'briefcase',kusovniky:'ruler',zakazky:'target',prijem:'inbox-down',vydej:'inbox-up',spotreba:'flame',expedice:'truck',hotove:'check-circle',potvrzeni:'shield',ukoly:'list-checks',ai:'bot',nastaveni:'sliders',
  pprehled:'chart',preditel:'compass',pexec:'crown',pzakazky:'factory',pplan:'kanban',pgantt:'gantt',ptyden:'calendar',pkoje:'flame',pmapa:'map',pstroje:'wrench',pvyrobky:'flask',pzamestnanci:'users',pdochazka:'clock',padopce:'rocket',pcinnosti:'timer',pkalkulacka:'calculator',pkvalita:'shield',pdohled:'search',pnastaveni:'sliders',
@@ -29983,6 +30017,364 @@ function vCtWallboard(el){
   h+='<div class="ctPanel"><h3>Běžící zakázky</h3>'+(t.running.length?t.running.map(r=>'<div class="ctRow"><span><b>'+esc(r.number)+'</b></span><span>'+(r.pct==null?'chybí data':fmt(r.pct)+' %')+'</span></div>').join(''):'<p class="ctMut">Žádná zakázka není ve výrobě.</p>')+'</div></div>';
   el.innerHTML=h;
 }
+
+/* ============================================================
+   MIGRATION CONTROL CENTER (v67) – ONE SYSTEM / ERP NEZÁVISLOST
+   Řídicí a evidenční vrstva bezpečného přechodu na jednotný
+   systém M-PACK 360° dle specifikace ředitele z 27. 12. 2026
+   (pořadí ve frontě 9) a Global standardu vývoje.
+   TVRDÉ HRANICE ETAPY (říká je i UI na rovinu):
+   - Etapa je JEN příprava, přehled a evidence. Nic se tu
+     NEVYPÍNÁ, NEPŘEPÍNÁ, NEMIGRUJE ani NEMAŽE. V této vrstvě
+     neexistuje žádná funkce, která by přechod, vypnutí
+     synchronizace nebo přepnutí zdroje dat provedla.
+   - Každý skutečný přechod (ukončení externí služby, vypnutí
+     synchronizace, přepnutí zdroje dat) vyžaduje SAMOSTATNÉ
+     výslovné schválení ředitele mimo tuto evidenci.
+   - Raynet zůstává JEN PRO ČTENÍ a jeho synchronizace běží
+     beze změny – tato vrstva ji jen pozoruje (stav načtení
+     v relaci), nikdy ji nevolá ani nemění.
+   - Žádná vymyšlená data: stavy, počty a rozdíly se počítají
+     deterministicky ze skutečných dat aplikace; kde údaj
+     chybí, stojí „chybí data".
+   - Evidence jen přibývá: položky se uzavírají jen stavem
+     s povinným důvodem, záznamy zůstávají a vše se zapisuje
+     do Historie změn (auditLog). Modul je jen pro ředitele.
+   ============================================================ */
+const MC_SYSTEMS=[
+ {key:'raynet',name:'Raynet CRM',area:'Obchod / CRM',functions:['Firmy','Kontaktní osoby','Obchodní případy','Produkty','Aktivity','Poznámky','Úkoly','Dokumenty','Historie komunikace','Obchodní statistiky','Vlastní pole','Oprávnění','Nabídky a kalkulace'],note:'Jednosměrná synchronizace JEN PRO ČTENÍ do aplikace; zachovává se do okamžiku samostatně schváleného přechodu. Data, která synchronizace záměrně nestahuje nebo nejsou dostupná přes používané API, aplikace neeviduje – jejich rozsah je „chybí data", dokud ho ředitel nezadá do položek přechodu.'},
+ {key:'alva',name:'ALVA',area:'Sklad / materiálové hospodářství',functions:['Materiálová evidence','Skladové zásoby','Skladové pohyby','Šarže','Expirace','Vlastnictví materiálu','Inventury','Zakázky','Dodací listy','Hotové výrobky','Podklady pro fakturaci','Účetní návaznosti','Povinné evidence'],note:'Do aplikace proběhl jednorázový počáteční import podkladů ALVA (materiály, číselník skladů); další běh ALVA se z aplikace neřídí. Před případným přechodem je nutné odsouhlasení skutečných zásob a hodnot mezi systémy (porovnání v této vrstvě).'},
+ {key:'excel',name:'Excelové evidence',area:'Napříč firmou',functions:['Přehledy a evidence mimo aplikaci'],note:'Aplikace eviduje jen soubory počátečních importů (podklady ALVA). Ostatní excelové evidence nejsou v aplikaci zmapované – „chybí data", dokud je ředitel nezadá jako položky přechodu.'},
+ {key:'dochazka',name:'Docházkové systémy',area:'Lidé',functions:['Docházka','Plán směn','Žádosti o volno'],note:'Docházka, směny a žádosti se evidují přímo v aplikaci (modul Výroba / PEOPLE 360°). Případný externí docházkový systém aplikace neeviduje – „chybí data".'},
+ {key:'ucetnictvi',name:'Účetní software',area:'Finance',functions:['Fakturace','Účetní doklady','Účetní výstupy'],note:'Aplikace účetní systém NENAHRAZUJE (specifikace bod 5). Existuje jen příprava integrace z etapy F7 (v61): auditované exportní podklady pro účetnictví, které se nikam automaticky neposílají. Náhrada účetního systému je samostatný projekt s odborným posouzením.'},
+ {key:'dokumenty',name:'Dokumentové úložiště',area:'Dokumenty',functions:['Dokumenty firmy (OFFICE)','Řízené dokumenty QMS','Soubory firem'],note:'Dokumenty firmy a řízené dokumenty se evidují v aplikaci (OFFICE, QMS). Externí dokumentové úložiště aplikace neeviduje – „chybí data".'},
+ {key:'vyroba-ev',name:'Výrobní evidence',area:'Výroba',functions:['Výrobní zakázky','Plán výroby','Záznamy výroby'],note:'Výrobní evidence běží v aplikaci (modul Výroba).'},
+ {key:'kvalita-ev',name:'Evidence kvality',area:'Kvalita',functions:['Kontroly kvality','Neshody','Reklamace','Kalibrace měřidel','Vzorky'],note:'Evidence kvality běží v aplikaci (QMS ve Výrobě).'},
+ {key:'dalsi',name:'Další interní aplikace',area:'Nezařazeno',functions:[],note:'Žádné další interní aplikace nejsou v aplikaci evidované – „chybí data". Případné další systémy ředitel doplní jako položky přechodu.'}];
+const MC_VIEWS=[['prehled','Přehled přechodu'],['systemy','Audit systémů'],['polozky','Položky přechodu'],['paralelni','Paralelní provoz a rozdíly'],['zalohy','Zálohy a návrat'],['checklist','Kontrolní seznam'],['prinosy','Vyhodnocení přínosů']];
+const MC_READINESS=['nehodnoceno','castecna','pripravena','overena-testy'];
+const MC_READINESS_LBL={nehodnoceno:'Nehodnoceno',castecna:'Částečná náhrada',pripravena:'Náhrada připravena',overena:'Ověřena testy'};
+const MC_MIGSTATES=['nezahajena','paralelni-provoz','data-porovnana','pripraveno-ke-schvaleni'];
+const MC_MIGSTATE_LBL={nezahajena:'Migrace nezahájena','paralelni-provoz':'Paralelní provoz','data-porovnana':'Data porovnána','pripraveno-ke-schvaleni':'Připraveno ke schválení ředitelem'};
+const MC_CHECKLIST=[
+ ['zaloha','Finální záloha původního systému je vytvořená a evidovaná v Zálohách'],
+ ['archivace','Archivace historických dat je zajištěná a evidovaná'],
+ ['odstavka','Plán odstávky je připravený (termín, rozsah, odpovědné osoby)'],
+ ['odpovednosti','Odpovědné osoby přechodu jsou jmenované'],
+ ['kontrolni-body','Kontrolní body přechodu jsou definované'],
+ ['rollback','Plán návratu k původnímu systému (rollback) je sepsaný a evidovaný'],
+ ['paralelni-beh','Paralelní provoz běží a jeho rozdíly se porovnávají'],
+ ['rozdily-schvaleny','Každý rozdíl paralelního provozu je vysvětlený a schválený'],
+ ['skoleni','Proškolení zaměstnanců je dokončené a evidované u položek'],
+ ['testovani','Testování náhrady je dokončené s evidovaným výsledkem'],
+ ['schvaleni-prechodu','Samostatné výslovné schválení skutečného přechodu ředitelem (rozhodnutí mimo tuto evidenci – tady se jen eviduje, že padlo)']];
+let mcview='prehled';
+function mcEnsure(){
+  if(!Array.isArray(DB.mcItems))DB.mcItems=[];
+  if(!DB.mcDiffNotes||typeof DB.mcDiffNotes!=='object'||Array.isArray(DB.mcDiffNotes))DB.mcDiffNotes={};
+  if(!Array.isArray(DB.mcBackups))DB.mcBackups=[];
+  if(!('mcRollback' in DB))DB.mcRollback=null;
+  if(!Array.isArray(DB.mcRollbackHistory))DB.mcRollbackHistory=[];
+  if(!DB.mcCheckState||typeof DB.mcCheckState!=='object'||Array.isArray(DB.mcCheckState))DB.mcCheckState={};
+  if(!DB.seq||typeof DB.seq!=='object')DB.seq={};
+  if(DB.seq.mcItem==null)DB.seq.mcItem=0;
+  if(DB.seq.mcBackup==null)DB.seq.mcBackup=0;
+  if(!DB.settings||typeof DB.settings!=='object')DB.settings={};
+  DB.settings.migrationCenterV67=true; /* aditivní migrace v67 */
+  return true;
+}
+function mcCanUse(){return isDirectorUser();}
+function mcSystemName(key){const s=MC_SYSTEMS.find(x=>x.key===key);return s?s.name:key;}
+function mcNum(prefix,seq){return prefix+'-'+new Date().getFullYear()+'-'+String(seq).padStart(4,'0');}
+/* ---------- zdroje a čerstvost (jen pozorování skutečných dat) ---------- */
+function mcSources(){
+  mcEnsure();const out=[];
+  const rnLoaded=(typeof raynetRows!=='undefined'&&raynetRows!==null);
+  const rnComp=(typeof raynetCompanies!=='undefined'&&raynetCompanies!==null)?raynetCompanies:null;
+  const rnProd=(typeof raynetProducts!=='undefined'&&raynetProducts!==null)?raynetProducts:null;
+  let rnSync=null;try{rnSync=(typeof lastRaynetSync==='function')?lastRaynetSync():null;}catch(e){}
+  const rnTaken=(DB.jobs||[]).filter(j=>j.raynetId!=null).length;
+  out.push({key:'raynet',name:'Raynet CRM',mode:'jen pro čtení (jednosměrná synchronizace beze změny)',
+    status:rnLoaded?('načteno v této relaci: '+raynetRows.length+' obchodních případů'):'nenačteno v této relaci – chybí data',
+    freshness:rnSync?('poslední synchronizace případů: '+fmtDateTime(rnSync)+(rnComp?(' · firmy: '+rnComp.length+' záznamů'):'')+(rnProd?(' · produkty: '+rnProd.length+' záznamů'):'')):'chybí data – synchronizace v této relaci neproběhla nebo nemá časové razítko',
+    parallelSince:rnSync?fmtDateTime(rnSync):'chybí data',
+    detail:'Převzatých případů do zakázek skladu: '+rnTaken+'. Synchronizaci tato vrstva nespouští, nemění ani nevypíná.'});
+  const si=DB.seedImport||null,swh=DB.seedWarehouses||null;
+  out.push({key:'alva',name:'ALVA (počáteční importy podkladů)',mode:'jednorázové importy souborů, žádná živá synchronizace',
+    status:(si||swh)?'importy evidovány':'žádný import ALVA v datech – chybí data',
+    freshness:(si?('materiály: '+esc(si.file||'')+' · '+fmtDateTime(si.at)+' · '+si.count+' skupin materiálů'):'materiály: chybí data')+' | '+(swh?('sklady: '+esc(swh.file||'')+' · '+fmtDateTime(swh.at)+' · '+swh.count+' skladů'):'sklady: chybí data'),
+    parallelSince:si?fmtDateTime(si.at):'chybí data',
+    detail:'Materiálů v aplikaci: '+(DB.materials||[]).length+', šarží: '+(DB.lots||[]).length+', skladů v číselníku: '+(DB.warehouses||[]).length+'.'});
+  out.push({key:'aplikace',name:'M-PACK 360° (tato aplikace)',mode:'cílový systém – vlastní data',
+    status:'běží – data aplikace jsou zdrojem všech porovnání v této vrstvě',
+    freshness:'dokladů skladu (příjemky + výdejky + expedice): '+(((DB.receipts||[]).length)+((DB.issues||[]).length)+((DB.dispatches||[]).length)),
+    parallelSince:'chybí data – počátek provozu aplikace se tu neeviduje',
+    detail:'Zakázek skladu: '+(DB.jobs||[]).length+', výrobních zakázek: '+(DB.prodOrders||[]).length+', zaměstnanců: '+(DB.employees||[]).length+', dokumentů: '+(DB.documents||[]).length+'.'});
+  const ae=(DB.sales&&Array.isArray(DB.sales.acctExports))?DB.sales.acctExports.length:null;
+  out.push({key:'ucetnictvi',name:'Účetní software',mode:'nenapojeno – jen příprava integrace (F7, v61)',
+    status:ae==null?'chybí data – evidence exportů pro účetnictví není v datech':'evidovaných exportních podkladů pro účetnictví: '+ae+' (nikam se automaticky neposílají)',
+    freshness:'chybí data – účetní systém není napojený',parallelSince:'chybí data',
+    detail:'Aplikace účetní systém nenahrazuje; náhrada je samostatný projekt s odborným posouzením (specifikace bod 5).'});
+  ['excel|Excelové evidence','dochazka|Docházkové systémy (externí)','dokumenty|Dokumentové úložiště (externí)','dalsi|Další interní aplikace'].forEach(pair=>{
+    const k=pair.split('|')[0],n=pair.split('|')[1];
+    out.push({key:k,name:n,mode:'nenapojeno',status:'nenapojeno – chybí data',freshness:'chybí data',parallelSince:'chybí data',detail:'V aplikaci není žádná integrace ani evidence tohoto zdroje; Migration Control Center si ji nevymýšlí. Rozsah doplní ředitel položkami přechodu.'});});
+  return out;
+}
+/* ---------- paralelní provoz: deterministické porovnání rozdílů ---------- */
+function mcCompare(){
+  mcEnsure();const rows=[];
+  const rnLoaded=(typeof raynetRows!=='undefined'&&raynetRows!==null);
+  const rnComp=(typeof raynetCompanies!=='undefined'&&raynetCompanies!==null)?raynetCompanies:null;
+  const rnProd=(typeof raynetProducts!=='undefined'&&raynetProducts!==null)?raynetProducts:null;
+  const row=(key,label,srcLabel,srcVal,appLabel,appVal)=>{rows.push({key:key,label:label,sourceLabel:srcLabel,sourceValue:srcVal,appLabel:appLabel,appValue:appVal,diff:(srcVal==null||appVal==null)?null:(appVal-srcVal)});};
+  row('pripady','Obchodní případy','Raynet – případy načtené v relaci',rnLoaded?raynetRows.length:null,'Aplikace – zakázky skladu převzaté z Raynetu',(DB.jobs||[]).filter(j=>j.raynetId!=null).length);
+  row('firmy','Firmy (odběratelé a partneři)','Raynet – firmy s rolí odběratel/partner',rnComp?rnComp.filter(c=>c.role==='A_SUBSCRIBER'||c.role==='B_PARTNER').length:null,'Aplikace – zákazníci navázaní na Raynet',(DB.customers||[]).filter(c=>c.raynetId!=null).length);
+  row('produkty','Produkty','Raynet – produkty načtené v relaci',rnProd?rnProd.length:null,'Aplikace – výrobky',(DB.products||[]).length);
+  row('materialy','Materiály (podklady ALVA)','ALVA import – skupiny materiálů',DB.seedImport?(+DB.seedImport.count||0):null,'Aplikace – materiály',(DB.materials||[]).length);
+  row('sklady','Sklady (podklady ALVA)','ALVA import – sklady v číselníku',DB.seedWarehouses?(+DB.seedWarehouses.count||0):null,'Aplikace – sklady',(DB.warehouses||[]).length);
+  let stockVal=null;try{stockVal=stockValueData(DB).total;}catch(e){}
+  row('zasoby-hodnota','Hodnota zásob','ALVA – hodnota zásob',null,'Aplikace – hodnota oceněných zásob (Kč)',stockVal);
+  row('doklady','Doklady skladu','Původní systém – počet dokladů',null,'Aplikace – příjemky + výdejky + expedice',((DB.receipts||[]).length)+((DB.issues||[]).length)+((DB.dispatches||[]).length));
+  row('zakazky','Zakázky','Původní systém – zakázky',null,'Aplikace – zakázky skladu + výrobní zakázky',((DB.jobs||[]).length)+((DB.prodOrders||[]).length));
+  row('castky','Finanční částky obchodních případů','Raynet – součet konečných cen případů',rnLoaded?Math.round(raynetRows.reduce((s,r)=>s+(+r.price||0),0)*100)/100:null,'Aplikace – částky případů se samostatně neevidují',null);
+  return rows;
+}
+function mcDiffSet(key,text,approved){
+  mcEnsure();
+  if(!mcCanUse())return {error:'Rozdíly smí vysvětlovat a schvalovat jen ředitel.'};
+  if(!mcCompare().some(r=>r.key===key))return {error:'Neznámý rozdíl.'};
+  const t=String(text||'').trim();
+  if(approved&&!t)return {error:'Schválení rozdílu vyžaduje jeho vysvětlení.'};
+  DB.mcDiffNotes[key]={text:t,approved:!!approved,by:(typeof currentUserEmail==='function'?currentUserEmail():''),at:new Date().toISOString()};
+  auditLog('Migration Control Center','upravil',key,'Vysvětlení rozdílu paralelního provozu „'+key+'": '+(t||'(bez textu)')+(approved?' · rozdíl SCHVÁLEN ředitelem.':''),null);
+  save();return {ok:true};
+}
+/* ---------- položky přechodu (evidence dle specifikace bod 2) ---------- */
+function mcItemCreate(data){
+  mcEnsure();
+  if(!mcCanUse())return {error:'Položky přechodu smí zakládat jen ředitel.'};
+  data=data||{};
+  if(!MC_SYSTEMS.some(s=>s.key===data.system))return {error:'Vyberte evidovaný systém ze seznamu auditu.'};
+  const fn=String(data.func||'').trim();
+  if(!fn)return {error:'Funkce původního systému je povinná.'};
+  DB.seq.mcItem++;
+  const it={id:uid(),number:mcNum('MIG',DB.seq.mcItem),system:data.system,func:fn,
+    replacement:String(data.replacement||'').trim(),readiness:'nehodnoceno',migState:'nezahajena',
+    testing:String(data.testing||'').trim(),owner:String(data.owner||'').trim(),training:String(data.training||'').trim(),
+    risk:String(data.risk||'').trim(),directorApproved:false,approvedBy:'',approvedAt:'',plannedDate:String(data.plannedDate||'').trim(),
+    status:'otevrena',closeReason:'',createdBy:(typeof currentUserEmail==='function'?currentUserEmail():''),createdAt:new Date().toISOString()};
+  DB.mcItems.push(it);
+  auditLog('Migration Control Center','vytvořil',it.number,'Položka přechodu: '+mcSystemName(it.system)+' – '+it.func+' (náhrada: '+(it.replacement||'chybí data')+'). Jen evidence přípravy – žádný přechod se tím neprovádí.',it.id);
+  save();return {ok:true,item:it};
+}
+function mcItemSet(id,patch){
+  mcEnsure();
+  if(!mcCanUse())return {error:'Položky přechodu smí měnit jen ředitel.'};
+  const it=(DB.mcItems||[]).find(x=>x.id===id);
+  if(!it)return {error:'Položka nenalezena.'};
+  if(it.status==='uzavrena')return {error:'Uzavřená položka se nemění; založte novou.'};
+  patch=patch||{};
+  if(patch.readiness!=null&&!MC_READINESS.includes(patch.readiness))return {error:'Neplatný stav připravenosti.'};
+  if(patch.migState!=null&&!MC_MIGSTATES.includes(patch.migState))return {error:'Neplatný stav migrace dat.'};
+  ['replacement','testing','owner','training','risk','plannedDate'].forEach(k=>{if(patch[k]!=null)it[k]=String(patch[k]).trim();});
+  if(patch.readiness!=null)it.readiness=patch.readiness;
+  if(patch.migState!=null)it.migState=patch.migState;
+  auditLog('Migration Control Center','upravil',it.number,'Úprava položky přechodu: připravenost = '+MC_READINESS_LBL[it.readiness]+', stav migrace dat = '+MC_MIGSTATE_LBL[it.migState]+', odpovědná osoba = '+(it.owner||'chybí data')+', plánovaný termín = '+(it.plannedDate||'chybí data')+'.',it.id);
+  save();return {ok:true,item:it};
+}
+function mcItemApprove(id){
+  mcEnsure();
+  if(!mcCanUse())return {error:'Připravenost smí schvalovat jen ředitel.'};
+  const it=(DB.mcItems||[]).find(x=>x.id===id);
+  if(!it)return {error:'Položka nenalezena.'};
+  if(it.status==='uzavrena')return {error:'Uzavřená položka se nemění.'};
+  it.directorApproved=true;it.approvedBy=(typeof currentUserEmail==='function'?currentUserEmail():'');it.approvedAt=new Date().toISOString();
+  auditLog('Migration Control Center','schválil',it.number,'Ředitel schválil PŘIPRAVENOST položky '+it.func+' ('+mcSystemName(it.system)+'). Toto schválení NENÍ schválením skutečného přechodu ani vypnutí původního systému.',it.id);
+  save();return {ok:true,item:it};
+}
+function mcItemClose(id,reason){
+  mcEnsure();
+  if(!mcCanUse())return {error:'Položky smí uzavírat jen ředitel.'};
+  const it=(DB.mcItems||[]).find(x=>x.id===id);
+  if(!it)return {error:'Položka nenalezena.'};
+  const r=String(reason||'').trim();
+  if(!r)return {error:'Uzavření položky vyžaduje důvod.'};
+  it.status='uzavrena';it.closeReason=r;it.closedBy=(typeof currentUserEmail==='function'?currentUserEmail():'');it.closedAt=new Date().toISOString();
+  auditLog('Migration Control Center','uzavřel',it.number,'Položka přechodu uzavřena stavem (záznam zůstává): '+r,it.id);
+  save();return {ok:true,item:it};
+}
+/* ---------- evidence záloh a plán návratu ---------- */
+function mcBackupCreate(data){
+  mcEnsure();
+  if(!mcCanUse())return {error:'Zálohy smí evidovat jen ředitel.'};
+  data=data||{};
+  const desc=String(data.desc||'').trim();
+  if(!desc)return {error:'Popis zálohy je povinný.'};
+  DB.seq.mcBackup++;
+  const b={id:uid(),number:mcNum('ZAL',DB.seq.mcBackup),desc:desc,system:String(data.system||'').trim(),location:String(data.location||'').trim(),
+    at:String(data.at||'').trim()||today(),verified:!!data.verified,verifyNote:String(data.verifyNote||'').trim(),
+    createdBy:(typeof currentUserEmail==='function'?currentUserEmail():''),createdAt:new Date().toISOString()};
+  DB.mcBackups.push(b);
+  auditLog('Migration Control Center','vytvořil',b.number,'Evidence zálohy: '+b.desc+' (systém: '+(b.system||'chybí data')+', umístění: '+(b.location||'chybí data')+', obnovení ověřeno: '+(b.verified?'ano':'ne')+'). Jde o evidenci zálohy, aplikace sama cizí systémy nezálohuje.',b.id);
+  save();return {ok:true,backup:b};
+}
+function mcRollbackSave(text){
+  mcEnsure();
+  if(!mcCanUse())return {error:'Plán návratu smí zapisovat jen ředitel.'};
+  const t=String(text||'').trim();
+  if(!t)return {error:'Text plánu návratu je povinný.'};
+  if(DB.mcRollback&&DB.mcRollback.text)DB.mcRollbackHistory.push(DB.mcRollback);
+  const version=(DB.mcRollbackHistory.length)+1;
+  DB.mcRollback={text:t,version:version,by:(typeof currentUserEmail==='function'?currentUserEmail():''),at:new Date().toISOString()};
+  auditLog('Migration Control Center','upravil','rollback','Plán návratu (rollback) verze '+version+' evidován. Plán je dokument/stav evidence – sám nic nevrací ani nepřepíná.',null);
+  save();return {ok:true,plan:DB.mcRollback};
+}
+/* ---------- kontrolní seznam přechodu ---------- */
+function mcCheckSet(key,done,note){
+  mcEnsure();
+  if(!mcCanUse())return {error:'Kontrolní seznam smí měnit jen ředitel.'};
+  if(!MC_CHECKLIST.some(c=>c[0]===key))return {error:'Neznámý bod kontrolního seznamu.'};
+  DB.mcCheckState[key]={done:!!done,note:String(note||'').trim(),by:(typeof currentUserEmail==='function'?currentUserEmail():''),at:new Date().toISOString()};
+  auditLog('Migration Control Center','upravil',key,'Kontrolní seznam přechodu: bod „'+key+'" označen jako '+(done?'splněný':'nesplněný')+'. Jde o evidenci stavu přípravy, ne o provedení přechodu.',null);
+  save();return {ok:true};
+}
+/* ---------- vyhodnocení přínosů (specifikace bod 8) ---------- */
+function mcBenefits(){
+  return ['Úspora softwarových nákladů','Úspora administrativního času','Snížení duplicitní práce','Snížení chybovosti','Rychlost zpracování zakázek','Přesnost skladové evidence','Výrobní efektivita','Spokojenost zaměstnanců','Dostupnost firemních dat'].map(name=>({name:name,value:null,note:'chybí data – přínosy se měří až po skutečném, samostatně schváleném přechodu, který dosud nenastal; aplikace si žádné úspory nevymýšlí'}));
+}
+/* ---------- HTML pomocné ---------- */
+function mcKpi(label,value,sub){return '<div class="mcKpi"><span>'+esc(label)+'</span><b>'+value+'</b><small>'+esc(sub||'')+'</small></div>';}
+function mcWarnHtml(){return '<div class="mcWarn"><b>Bezpečnostní hranice této etapy:</b> Migration Control Center je jen příprava, přehled a evidence. <b>Nic se tu nevypíná, nepřepíná, nemigruje ani nemaže</b> a v této vrstvě k tomu neexistuje žádné tlačítko ani funkce. Raynet zůstává jen pro čtení a jeho synchronizace běží beze změny. Každý skutečný přechod (ukončení externí služby, vypnutí synchronizace, přepnutí zdroje dat) vyžaduje <b>samostatné výslovné schválení ředitele</b> mimo tuto evidenci.</div>';}
+function mcHead(title,sub){return '<div class="mcWrap"><div class="mcHead"><div><h2>'+esc(title)+'</h2><p>'+esc(sub||'')+'</p></div></div>'+mcWarnHtml();}
+function mcGoView(v){mcview=v;render();}
+function mcItemCreateUI(){
+  const g=id=>{const e=document.getElementById(id);return e?e.value:'';};
+  const r=mcItemCreate({system:g('mc_f_system'),func:g('mc_f_func'),replacement:g('mc_f_replacement'),owner:g('mc_f_owner'),plannedDate:g('mc_f_date'),testing:g('mc_f_testing'),training:g('mc_f_training'),risk:g('mc_f_risk')});
+  if(r.error){alert(r.error);return;}render();
+}
+function mcItemSetUI(id,field,sel){const p={};p[field]=sel.value;const r=mcItemSet(id,p);if(r.error)alert(r.error);render();}
+function mcItemApproveUI(id){const r=mcItemApprove(id);if(r.error)alert(r.error);render();}
+function mcItemCloseUI(id){const reason=prompt('Důvod uzavření položky (povinný, záznam zůstává v evidenci):')||'';const r=mcItemClose(id,reason);if(r.error)alert(r.error);render();}
+function mcDiffUI(key){const cur=(DB.mcDiffNotes||{})[key]||{};const text=prompt('Vysvětlení rozdílu (text zůstává v evidenci):',cur.text||'');if(text===null)return;const appr=confirm('Označit rozdíl zároveň jako SCHVÁLENÝ ředitelem? (OK = schválit s tímto vysvětlením, Zrušit = jen uložit vysvětlení)');const r=mcDiffSet(key,text,appr);if(r.error)alert(r.error);render();}
+function mcBackupCreateUI(){
+  const g=id=>{const e=document.getElementById(id);return e?e.value:'';};
+  const v=document.getElementById('mc_b_verified');
+  const r=mcBackupCreate({desc:g('mc_b_desc'),system:g('mc_b_system'),location:g('mc_b_location'),at:g('mc_b_at'),verified:!!(v&&v.checked),verifyNote:g('mc_b_note')});
+  if(r.error){alert(r.error);return;}render();
+}
+function mcRollbackSaveUI(){const e=document.getElementById('mc_rb_text');const r=mcRollbackSave(e?e.value:'');if(r.error){alert(r.error);return;}alert('Plán návratu verze '+r.plan.version+' evidován.');render();}
+function mcCheckUI(key,box){const cur=(DB.mcCheckState||{})[key]||{};let note=cur.note||'';if(box.checked){const n=prompt('Poznámka k bodu (nepovinná):',note);if(n!==null)note=n;}const r=mcCheckSet(key,box.checked,note);if(r.error)alert(r.error);render();}
+/* ---------- pohledy ---------- */
+function renderMigrace(el){
+  if(!mcCanUse()){el.innerHTML='<div class="card" style="max-width:640px;margin:40px auto;text-align:center;padding:28px"><h2 style="margin:8px 0">Migration Control Center je jen pro ředitele</h2><p style="color:var(--mut)">Řídicí centrum přechodu na jeden systém (přehled zdrojů, paralelní provoz, rozdíly, zálohy a kontrolní seznamy) vidí jen ředitel. Vrstva nic nevypíná ani nepřepíná – jen eviduje přípravu.</p></div>';document.getElementById('mainNav').innerHTML='';return;}
+  mcEnsure();
+  document.getElementById('mainNav').innerHTML='<div class="navHead">Migration Control Center</div>'+MC_VIEWS.map(([k,l])=>'<button data-k="'+k+'" class="'+(mcview===k?'active':'')+'" onclick="mcGoView(\''+k+'\')"><span class="nvLbl">'+l+'</span></button>').join('')+'<button id="navMore" onclick="toggleNavMore()">☰ Více</button>';
+  const fn={prehled:vMcPrehled,systemy:vMcSystemy,polozky:vMcPolozky,paralelni:vMcParalelni,zalohy:vMcZalohy,checklist:vMcChecklist,prinosy:vMcPrinosy}[mcview]||vMcPrehled;
+  fn(el);
+}
+function vMcPrehled(el){
+  const src=mcSources();const cmp=mcCompare();
+  const open=(DB.mcItems||[]).filter(i=>i.status!=='uzavrena');
+  const unexplained=cmp.filter(r=>r.diff!==null&&r.diff!==0&&!((DB.mcDiffNotes||{})[r.key]||{}).text).length;
+  const unapproved=cmp.filter(r=>r.diff!==null&&r.diff!==0&&((DB.mcDiffNotes||{})[r.key]||{}).text&&!((DB.mcDiffNotes||{})[r.key]||{}).approved).length;
+  const checks=MC_CHECKLIST.filter(c=>((DB.mcCheckState||{})[c[0]]||{}).done).length;
+  let h=mcHead('Migration Control Center – ONE SYSTEM / ERP nezávislost','Přehled napojených zdrojů, paralelního provozu, rozdílů, záloh a přípravy přechodu · stav k '+fmtDate(today())+' · jen skutečná data aplikace, chybějící = „chybí data"');
+  h+='<div class="mcGrid">'
+    +mcKpi('Evidovaných systémů (audit)',fmt(MC_SYSTEMS.length),'dle specifikace bod 1 – funkce, data a závislosti u každého systému v pohledu Audit systémů')
+    +mcKpi('Položek přechodu otevřených',fmt(open.length),'z celkem '+(DB.mcItems||[]).length+' evidovaných (uzavřené zůstávají v evidenci)')
+    +mcKpi('Rozdílů k vysvětlení',fmt(unexplained),'rozdíly paralelního provozu bez evidovaného vysvětlení')
+    +mcKpi('Rozdílů vysvětlených, neschválených',fmt(unapproved),'každý rozdíl musí být vysvětlen a schválen (bod 6 specifikace)')
+    +mcKpi('Evidovaných záloh',fmt((DB.mcBackups||[]).length),'evidence záloh a archivace (pohled Zálohy a návrat)')
+    +mcKpi('Kontrolní seznam',checks+' / '+MC_CHECKLIST.length,'splněných bodů přípravy přechodu')
+    +mcKpi('Plán návratu (rollback)',DB.mcRollback?('verze '+DB.mcRollback.version):'chybí data',DB.mcRollback?('evidován '+fmtDateTime(DB.mcRollback.at)):'plán návratu zatím není evidován')
+    +'</div>';
+  h+='<div class="mcPanel"><h3>Zdroje a jejich stav</h3>'+src.map(s=>'<div class="mcRow"><span><b>'+esc(s.name)+'</b><br><small>'+esc(s.mode)+'</small></span><span>'+esc(s.status)+'<br><small>Čerstvost: '+s.freshness+'</small></span></div>').join('')+'</div>';
+  h+='<div class="mcPanel"><h3>Co tato etapa vědomě nedělá</h3><p class="mcMut">Neprovádí žádný skutečný přechod, nevypíná Raynet ani jeho synchronizaci, nepřepíná zdroje dat, nemigruje data mezi systémy a nic nemaže. Účetní systém nenahrazuje (bod 5 specifikace) – existuje jen příprava integrace z F7. Přínosy přechodu (bod 8) se zatím neměří, protože žádný schválený přechod nenastal.</p></div>';
+  el.innerHTML=h+'</div>';
+}
+function vMcSystemy(el){
+  let h=mcHead('Audit současného softwaru','Každý systém: funkce, náhrada v M-PACK 360°, data a závislosti · náklady a uživatelé se v aplikaci neevidují – „chybí data", dokud je ředitel nedoplní do položek přechodu');
+  const src={};mcSources().forEach(s=>{src[s.key]=s;});
+  MC_SYSTEMS.forEach(s=>{
+    const items=(DB.mcItems||[]).filter(i=>i.system===s.key);
+    const live=src[s.key];
+    h+='<div class="mcPanel"><h3>'+esc(s.name)+' <small class="mcMut">('+esc(s.area)+')</small></h3>'
+      +(live?'<div class="mcRow"><span>Stav napojení</span><span>'+esc(live.status)+'<br><small>'+esc(live.detail)+'</small></span></div>':'<div class="mcRow"><span>Stav napojení</span><span>chybí data</span></div>')
+      +'<div class="mcRow"><span>Funkce původního systému</span><span>'+(s.functions.length?s.functions.map(esc).join(', '):'chybí data')+'</span></div>'
+      +'<div class="mcRow"><span>Uživatelé / náklady / závislosti</span><span>chybí data – aplikace je neeviduje</span></div>'
+      +'<div class="mcRow"><span>Položky přechodu v evidenci</span><span>'+items.length+(items.length?(' ('+items.filter(i=>i.status!=='uzavrena').length+' otevřených)'):'')+'</span></div>'
+      +'<p class="mcMut">'+esc(s.note)+'</p></div>';
+  });
+  el.innerHTML=h+'</div>';
+}
+function vMcPolozky(el){
+  let h=mcHead('Položky přechodu','Pro každou funkci původního systému: náhrada v M-PACK 360°, připravenost, stav migrace dat, testování, odpovědná osoba, proškolení, rizika, schválení ředitele a plánovaný termín (bod 2 specifikace). Schválení tu znamená schválení PŘIPRAVENOSTI – ne schválení skutečného přechodu.');
+  h+='<div class="mcPanel"><h3>Nová položka přechodu</h3>'
+    +'<div class="row"><div><label>Systém *</label><select id="mc_f_system">'+MC_SYSTEMS.map(s=>'<option value="'+s.key+'">'+esc(s.name)+'</option>').join('')+'</select></div>'
+    +'<div><label>Funkce původního systému *</label><input id="mc_f_func" placeholder="např. Obchodní případy"></div>'
+    +'<div><label>Existující náhrada v M-PACK 360°</label><input id="mc_f_replacement" placeholder="modul / pohled aplikace"></div></div>'
+    +'<div class="row"><div><label>Odpovědná osoba</label><input id="mc_f_owner"></div>'
+    +'<div><label>Plánovaný termín přechodu</label><input id="mc_f_date" type="date"></div>'
+    +'<div><label>Výsledky testování</label><input id="mc_f_testing" placeholder="odkaz na testy / výsledek"></div></div>'
+    +'<div class="row"><div><label>Stav proškolení zaměstnanců</label><input id="mc_f_training"></div>'
+    +'<div><label>Rizika</label><input id="mc_f_risk"></div></div>'
+    +'<br><button class="mcBtn" onclick="mcItemCreateUI()">Založit položku (jen evidence)</button></div>';
+  const items=(DB.mcItems||[]).slice().reverse();
+  h+='<div class="mcPanel"><h3>Evidované položky ('+items.length+')</h3>';
+  if(!items.length)h+='<p class="mcMut">Zatím žádné položky – evidence je prázdná, aplikace si žádné položky nevymýšlí.</p>';
+  items.forEach(it=>{
+    h+='<div class="mcRow"><span><b>'+esc(it.number)+'</b> '+esc(mcSystemName(it.system))+' – '+esc(it.func)+'<br><small>Náhrada: '+(it.replacement?esc(it.replacement):'chybí data')+' · Testování: '+(it.testing?esc(it.testing):'chybí data')+' · Proškolení: '+(it.training?esc(it.training):'chybí data')+'<br>Rizika: '+(it.risk?esc(it.risk):'chybí data')+' · Odpovědná osoba: '+(it.owner?esc(it.owner):'chybí data')+' · Plánovaný termín: '+(it.plannedDate?esc(fmtDate(it.plannedDate)):'chybí data')+'<br>Schválení připravenosti ředitelem: '+(it.directorApproved?('ano · '+esc(fmtDateTime(it.approvedAt))):'ne')+(it.status==='uzavrena'?('<br>UZAVŘENA: '+esc(it.closeReason||'')):'')+'</small></span>'
+      +(it.status==='uzavrena'?'<span>uzavřena</span>':('<span><label style="font-size:12px">Připravenost</label><br><select onchange="mcItemSetUI(\''+it.id+'\',\'readiness\',this)">'+MC_READINESS.map(r=>'<option value="'+r+'"'+(it.readiness===r?' selected':'')+'>'+MC_READINESS_LBL[r]+'</option>').join('')+'</select><br><label style="font-size:12px">Stav migrace dat</label><br><select onchange="mcItemSetUI(\''+it.id+'\',\'migState\',this)">'+MC_MIGSTATES.map(r=>'<option value="'+r+'"'+(it.migState===r?' selected':'')+'>'+MC_MIGSTATE_LBL[r]+'</option>').join('')+'</select><br><button class="mcBtnSec" onclick="mcItemApproveUI(\''+it.id+'\')">Schválit připravenost</button> <button class="mcBtnSec" onclick="mcItemCloseUI(\''+it.id+'\')">Uzavřít s důvodem</button></span>'))
+      +'</div>';
+  });
+  h+='</div>';
+  el.innerHTML=h+'</div>';
+}
+function vMcParalelni(el){
+  const src=mcSources();const cmp=mcCompare();
+  let h=mcHead('Paralelní provoz a porovnání rozdílů','Co běží souběžně a od kdy + deterministické porovnání počtů, zásob, hodnot, případů, zakázek, částek a dokladů mezi zdroji a daty aplikace (bod 6 specifikace). Každý rozdíl musí být vysvětlen a schválen; nevysvětlený rozdíl blokuje jakýkoli budoucí přechod.');
+  h+='<div class="mcPanel"><h3>Paralelní běh zdrojů</h3>'+src.map(s=>'<div class="mcRow"><span><b>'+esc(s.name)+'</b></span><span>paralelní běh od: '+s.parallelSince+'<br><small>'+esc(s.status)+'</small></span></div>').join('')+'</div>';
+  h+='<div class="mcPanel"><h3>Porovnání rozdílů</h3><table class="mcTable"><tr><th>Oblast</th><th>Zdroj</th><th>Aplikace</th><th>Rozdíl (aplikace − zdroj)</th><th>Vysvětlení / schválení</th><th></th></tr>'
+    +cmp.map(r=>{
+      const note=(DB.mcDiffNotes||{})[r.key]||null;
+      return '<tr><td><b>'+esc(r.label)+'</b></td><td>'+esc(r.sourceLabel)+': '+(r.sourceValue==null?'chybí data':fmt(r.sourceValue))+'</td><td>'+esc(r.appLabel)+': '+(r.appValue==null?'chybí data':fmt(r.appValue))+'</td><td>'+(r.diff==null?'chybí data – nelze porovnat':(r.diff===0?'0 – shoda':fmt(r.diff)))+'</td><td>'+(note&&note.text?(esc(note.text)+'<br><small>'+(note.approved?'SCHVÁLENO ředitelem':'vysvětleno, neschváleno')+' · '+esc(fmtDateTime(note.at))+'</small>'):'<span class="mcMut">bez vysvětlení</span>')+'</td><td><button class="mcBtnSec" onclick="mcDiffUI(\''+r.key+'\')">Vysvětlit / schválit</button></td></tr>';
+    }).join('')+'</table><p class="mcMut">Rozdíl není chyba sám o sobě (např. ne všechny případy Raynetu se přebírají do zakázek) – musí ale být pojmenovaný, vysvětlený a schválený. Hodnota zásob a finanční částky původních systémů se v aplikaci neevidují, proto u nich porovnání poctivě říká „chybí data".</p></div>';
+  el.innerHTML=h+'</div>';
+}
+function vMcZalohy(el){
+  let h=mcHead('Evidence záloh a plán návratu (rollback)','Finální záloha, archivace historických dat a plán návratu k původnímu systému jako evidované dokumenty/stavy (bod 7 specifikace). Aplikace sama cizí systémy nezálohuje ani nic nevrací – tady se zálohy a plán jen evidují.');
+  h+='<div class="mcPanel"><h3>Nová evidovaná záloha</h3>'
+    +'<div class="row"><div><label>Popis zálohy *</label><input id="mc_b_desc" placeholder="např. Finální záloha Raynet exportu před přechodem"></div>'
+    +'<div><label>Systém</label><input id="mc_b_system"></div>'
+    +'<div><label>Umístění zálohy</label><input id="mc_b_location" placeholder="kde je záloha uložená"></div></div>'
+    +'<div class="row"><div><label>Datum zálohy</label><input id="mc_b_at" type="date"></div>'
+    +'<div><label>Poznámka k ověření obnovení</label><input id="mc_b_note"></div>'
+    +'<div><label style="font-weight:400"><input type="checkbox" id="mc_b_verified" style="width:auto;min-height:0"> Obnovení ze zálohy bylo ověřeno</label></div></div>'
+    +'<br><button class="mcBtn" onclick="mcBackupCreateUI()">Evidovat zálohu</button></div>';
+  const bs=(DB.mcBackups||[]).slice().reverse();
+  h+='<div class="mcPanel"><h3>Evidované zálohy ('+bs.length+')</h3>'+(bs.length?bs.map(b=>'<div class="mcRow"><span><b>'+esc(b.number)+'</b> '+esc(b.desc)+'</span><span>'+esc(fmtDate(b.at))+' · systém: '+(b.system?esc(b.system):'chybí data')+' · umístění: '+(b.location?esc(b.location):'chybí data')+'<br><small>obnovení ověřeno: '+(b.verified?'ano':'ne')+(b.verifyNote?(' · '+esc(b.verifyNote)):'')+' · evidoval '+esc(b.createdBy||'')+'</small></span></div>').join(''):'<p class="mcMut">Zatím žádná evidovaná záloha – chybí data.</p>')+'</div>';
+  const rb=DB.mcRollback;
+  h+='<div class="mcPanel"><h3>Plán návratu k původnímu systému (rollback)</h3>'
+    +(rb?('<p><b>Verze '+rb.version+'</b> · evidoval '+esc(rb.by||'')+' · '+esc(fmtDateTime(rb.at))+'</p><p style="white-space:pre-wrap">'+esc(rb.text)+'</p>'):'<p class="mcMut">Plán návratu zatím není evidován – chybí data.</p>')
+    +'<label>Text plánu návratu (podmínky návratu, kroky, odpovědné osoby, kontrolní body)</label><textarea id="mc_rb_text" rows="6" style="width:100%">'+(rb?esc(rb.text):'')+'</textarea><br><button class="mcBtn" onclick="mcRollbackSaveUI()">Evidovat novou verzi plánu</button>'
+    +((DB.mcRollbackHistory||[]).length?('<h4>Předchozí verze ('+(DB.mcRollbackHistory||[]).length+')</h4>'+(DB.mcRollbackHistory||[]).slice().reverse().map(p=>'<div class="mcRow"><span>Verze '+p.version+'</span><span>'+esc(fmtDateTime(p.at))+' · '+esc(p.by||'')+'</span></div>').join('')):'')
+    +'</div>';
+  el.innerHTML=h+'</div>';
+}
+function vMcChecklist(el){
+  let h=mcHead('Kontrolní seznam bezpečného přechodu','Podmínky před jakýmkoli budoucím přechodem (body 6 a 7 specifikace). Zaškrtnutí je jen evidence stavu přípravy – samo nic neprovádí, nevypíná ani nepřepíná.');
+  h+='<div class="mcPanel">'+MC_CHECKLIST.map(c=>{
+    const st=(DB.mcCheckState||{})[c[0]]||{};
+    return '<div class="mcRow"><span><label style="font-weight:400"><input type="checkbox" '+(st.done?'checked':'')+' onchange="mcCheckUI(\''+c[0]+'\',this)" style="width:auto;min-height:0"> '+esc(c[1])+'</label>'+(st.note?('<br><small>'+esc(st.note)+'</small>'):'')+'</span><span>'+(st.at?('<small>'+esc(fmtDateTime(st.at))+' · '+esc(st.by||'')+'</small>'):'<small class="mcMut">chybí data</small>')+'</span></div>';
+  }).join('')+'</div>';
+  el.innerHTML=h+'</div>';
+}
+function vMcPrinosy(el){
+  let h=mcHead('Vyhodnocení přínosů přechodu','Měřitelné ukazatele dle bodu 8 specifikace. Hodnoty vzniknou jen z měřitelných skutečných údajů po skutečném schváleném přechodu.');
+  h+='<div class="mcPanel">'+mcBenefits().map(b=>'<div class="mcRow"><span>'+esc(b.name)+'</span><span>chybí data<br><small>'+esc(b.note)+'</small></span></div>').join('')+'</div>';
+  el.innerHTML=h+'</div>';
+}
+
 
 /* ================= START ================= */
 if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
