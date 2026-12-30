@@ -1600,6 +1600,32 @@ function empPickChecksHtml(checkedIds){ /* zaškrtávací seznam osob (více oso
 }
 function empPickChecksRead(){return empPickList().filter(e=>{const el=document.getElementById('pr_emp_'+e.id);return el&&el.checked;}).map(e=>e.id);}
 
+/* v65.43 (ETAPA B – zbývající dávky provázání pozic a zaměstnanců):
+   pozice zaměstnance k danému datu se čte z historie obsazení pozic
+   (DB.empPositionHistory z etapy A) – záznam platný k datu (from <= datum
+   a (to prázdné, nebo to >= datum)); jméno se bere ze snímku uloženého
+   v historii, takže výstupy zůstanou správné i po pozdější změně pozice,
+   přejmenování pozice v katalogu nebo ukončení zaměstnance. Bez
+   použitelného záznamu historie se vezme aktuální pozice z katalogu. */
+function posHistAt(empId,dateStr){
+  const e=empId?empById(empId):null;if(!e)return '';
+  const d=String(dateStr||'');
+  if(d){
+    const hs=(DB.empPositionHistory||[]).filter(h=>h.empId===empId&&(!h.from||h.from<=d)&&(!h.to||h.to>=d)).sort((a,b)=>String(a.from||'').localeCompare(String(b.from||'')));
+    if(hs.length)return hs[hs.length-1].positionName||'';
+  }
+  return posEmpPositionName(e);
+}
+function posEmpPeopleKey(e){ /* klíč pozice People 360° odvozený z katalogové pozice zaměstnance (přes její název) – pro místa, která dál pracují s 13 klíči People (předvolby práv, vlny zavádění) */
+  const n=posEmpPositionName(e);return n?peoplePositionKey(n):'';
+}
+function spEmpOptionsHtml(selId){ /* <option> pro výběr obchodníka ze zaměstnanců v kalkulaci (dávka B–kalkulace): zaměstnanci s pozicí Obchodník z katalogu první, ostatní za nimi; u každého je v popisku jeho pozice z katalogu. Právě vybraný, který se už nenabízí (ukončený/deaktivovaný), zůstane jako označená volba, aby starší kalkulace šla otevřít a uložit beze ztráty vazby (vzor dávky B1). */
+  const list=empPickList().slice().sort((a,b)=>{const ka=posEmpPeopleKey(a)==='obchodnik'?0:1,kb=posEmpPeopleKey(b)==='obchodnik'?0:1;if(ka!==kb)return ka-kb;return String(a.name||'').localeCompare(String(b.name||''),'cs');});
+  const cur=selId?empById(selId):null;let h='<option value="">— nevybráno —</option>';
+  if(cur&&!empSelectable(cur))h+='<option value="'+cur.id+'" selected>'+esc(cur.name)+' ('+(empTerminated(cur)?'ukončený PP':'deaktivovaný')+' – už se nenabízí)</option>';
+  return h+list.map(e=>'<option value="'+e.id+'"'+(e.id===selId?' selected':'')+'>'+esc(e.name)+(posEmpPositionName(e)?' – '+esc(posEmpPositionName(e)):'')+'</option>').join('');
+}
+
 /* v54 (PEOPLE 360° – etapa P8): řízené zavádění – výchozí vlny dle rozhodnutí D4
    (pořadí: sklad → výroba → kvalita a údržba → obchod, administrativa, expedice)
    a výchozí mapování pozic na vlny. Obojí žije jako DATA v settings (rolloutWaves /
@@ -1678,7 +1704,7 @@ function fixSettings(s){s=s||(typeof DB!=='undefined'&&DB.settings);if(!s)return
   if(typeof s.receiptRequirePhoto!=='boolean')s.receiptRequirePhoto=true; /* v23 (bod 30): povinnost kroku Fotodokumentace v průvodci příjmu – nastavuje administrátor */
   if(typeof s.receiptRequireLabels!=='boolean')s.receiptRequireLabels=true; /* v23 (bod 30): povinnost kroku QR etikety v průvodci příjmu */
   if(typeof s.testCenterV46!=='boolean')s.testCenterV46=true; /* v46: TEST CENTER – příznak verze migrace. Migrace jen DOPLŇUJE: prázdné kolekce testování (testScenarios/testRuns/testResults/testDefects – přijdou z emptyDB při načtení stavu) a příznak modulu testovani (výchozí true výše). Žádná existující data, doklady ani nastavení se nemění. */
-  if(typeof s.tcSeedV46!=='boolean')s.tcSeedV46=false; /* v46: katalog 38 scénářů se naseeduje až při prvním otevření TEST CENTER (tcSeedCatalog, idempotentně) */
+  if(typeof s.tcSeedV46!=='boolean')s.tcSeedV46=false; /* v46: katalog scénářů se naseeduje až při prvním otevření TEST CENTER (tcSeedCatalog, idempotentně); v65.41: katalog má 63 scénářů (rozšířen v Test Center infrastruktuře) */
   if(!s.tcReadyDeclared||typeof s.tcReadyDeclared!=='object'||Array.isArray(s.tcReadyDeclared))s.tcReadyDeclared={}; /* v46: prohlášení připravenosti modulů ředitelem {klicModulu:{kdo,kdy}} – samotný verdikt se vždy počítá pravidlem v tcModuleReadiness */
   if(!s.rolePresets||typeof s.rolePresets!=='object'||Array.isArray(s.rolePresets))s.rolePresets={}; /* v47 (PEOPLE 360° P1): předvolby práv podle pozic – jen pojistka tvaru, hodnoty se nepřepisují */
   if(!s.peopleP1V47){s.peopleP1V47=true; /* v47 (PEOPLE 360° P1): jednorázová DOPLŇUJÍCÍ migrace – existující data se nemažou ani nepřepisují:
@@ -2191,6 +2217,36 @@ function dwUuid(legacy){
   return dwMd5('mpack-e3:'+legacy).slice(0,8)+'-'+dwMd5('a'+legacy).slice(0,4)+'-4'+
          dwMd5('b'+legacy).slice(0,3)+'-a'+dwMd5('c'+legacy).slice(0,3)+'-'+dwMd5('d'+legacy).slice(0,12);
 }
+/* --- v65.42: idempotence zápisů (audit N1, doporučení P1-4) ---
+   client_op_id je UUID, které KLIENT generuje před odesláním operace a které
+   se s operací nese napříč pokusy: opakované odeslání téže operace (retry,
+   dvojklik, obnova po výpadku, souběžné zrcadlení z více relací) nesmí
+   vytvořit druhý záznam. Dokladové záznamy (příjemky, výdejky, spotřeby,
+   převody, pohyby regálů) dostávají razítko clientOpId už při svém vzniku
+   v JSON – razítko přežije restart aplikace i opakované uložení, protože
+   žije přímo v záznamu. Do stock_movements ho zapisuje dw2MirrorMove;
+   sloupec je UNIQUE, takže poslední pojistkou je samotná databáze.
+   Záznamy vzniklé před v65.42 razítko nemají – pro ně se client_op_id
+   odvozuje deterministicky z identity záznamu (dwUuid), takže hodnota je
+   stabilní napříč pokusy a nikdy se nemění dodatečně. Registrační tabulka
+   client_operations zůstává pro klientský REST zápis uzavřená (RLS
+   deny-all) – její otevření je samostatná DB brána ředitele; do té doby
+   nese důkaz o operaci přímo řádek pohybu. */
+function opUuid(){
+  try{if(typeof crypto!=='undefined'&&crypto.randomUUID)return crypto.randomUUID();}catch(e){}
+  const b=new Uint8Array(16);
+  try{if(typeof crypto!=='undefined'&&crypto.getRandomValues)crypto.getRandomValues(b);else throw 0;}
+  catch(e){for(let i=0;i<16;i++)b[i]=Math.floor(Math.random()*256);}
+  b[6]=(b[6]&0x0f)|0x40;b[8]=(b[8]&0x3f)|0x80;
+  let s='';for(let i=0;i<16;i++){s+=b[i].toString(16).padStart(2,'0');if(i===3||i===5||i===7||i===9)s+='-';}
+  return s;
+}
+function stampClientOp(rec){if(rec&&!rec.clientOpId)rec.clientOpId=opUuid();return rec?rec.clientOpId:null;}
+function clientOpIdForMove(rec){
+  if(rec&&rec.clientOpId)return String(rec.clientOpId);
+  return dwUuid('op:mv:'+String(rec&&rec.id)); /* deterministická záloha pro záznamy bez razítka */
+}
+
 function dwNum(v){if(v===null||v===undefined||v==='')return null;const n=Number(v);return isNaN(n)?null:n;}
 function dwNormName(s){
   return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
@@ -2258,6 +2314,11 @@ async function dwFetchAll(table,select){
 async function dwGetByLegacy(table,legacyId){
   const r=await sb('/rest/v1/'+table+'?legacy_id=eq.'+encodeURIComponent(legacyId)+'&select=*');
   if(!r.ok)throw new Error('DW dotaz '+table+' HTTP '+r.status);
+  const rows=await r.json();return rows.length?rows[0]:null;
+}
+async function dwGetByClientOp(table,opId){
+  const r=await sb('/rest/v1/'+table+'?client_op_id=eq.'+encodeURIComponent(opId)+'&select=*');
+  if(!r.ok)throw new Error('DW dotaz '+table+' (client_op_id) HTTP '+r.status);
   const rows=await r.json();return rows.length?rows[0]:null;
 }
 async function dwInsertRow(table,row){
@@ -3276,6 +3337,7 @@ async function dw2ReleaseReservationRow(row,source){
 }
 async function dw2MirrorMove(rec,ctx){
   const legacy=String(rec.id);
+  const opId=clientOpIdForMove(rec); /* v65.42: idempotence – klíč operace, stabilní napříč pokusy */
   const existing=await dwGetByLegacy('stock_movements',legacy);
   if(existing){
     const wasStorno=String(existing.note||'').indexOf('storno')>=0;
@@ -3284,12 +3346,36 @@ async function dw2MirrorMove(rec,ctx){
   }
   const qty=dwNum(rec.qty);
   if(qty===null)return{action:'serverop',detail:{op:'rackmove-bez-ciselneho-mnozstvi',legacy_id:legacy,qtyText:rec.qtyText||'',reason:'pohyb má jen slovní množství – do účetní knihy pohybů ho nelze zapsat (mezera zdroje z E3)'}};
-  const row={id:dwUuid('mv:'+legacy),legacy_id:legacy,
+  /* v65.42: druhá pojistka před insertem – stejná operace už v knize je pod
+     jiným záznamem (opakované odeslání téže operace, např. dvojklik, který
+     založil druhý JSON záznam se stejným clientOpId): druhý pohyb se
+     NEzapisuje, jen se eviduje k posouzení. */
+  const byOp=await dwGetByClientOp('stock_movements',opId);
+  if(byOp){
+    if(String(byOp.legacy_id)===legacy)return{action:'noop'};
+    return{action:'serverop',detail:{op:'duplicitni-client-op-id',legacy_id:legacy,client_op_id:opId,existujici_legacy_id:String(byOp.legacy_id),reason:'stejné client_op_id už ve stock_movements je pod jiným záznamem – opakované odeslání téže operace; druhý pohyb se nezapsal, posoudí serverový průchod'}};
+  }
+  const row={id:dwUuid('mv:'+legacy),legacy_id:legacy,client_op_id:opId,
     material_id:(rec.material&&ctx&&ctx.matIdByName)?(ctx.matIdByName[dwNormName(rec.material)]||null):null,
     qty_delta:qty,type:'regal-'+(rec.type||''),doc_type:'rackMove',
     legacy_material_name:rec.material||null,legacy_position:rec.position||null,
     created_at:dw2Ts(rec.date),created_by:rec.zadal||null,note:rec.storno?'storno':null};
-  await dwInsertRow('stock_movements',row);
+  try{
+    await dwInsertRow('stock_movements',row);
+  }catch(e){
+    /* v65.42: souběžný insert téže operace z jiné relace mezitím vyhrál
+       (UNIQUE na legacy_id nebo client_op_id) – nejde o chybu, jen o závod
+       o první zápis: vítězný řádek se ověří a výsledek je noop, případně
+       serverop, patří-li vítězný řádek jiné operaci se stejným klíčem.
+       Chyba se dál hlásí, jen když po závodu žádný řádek neexistuje. */
+    const msg=String((e&&e.message)||e);
+    if(!/23505|duplicate key|HTTP 409/.test(msg))throw e;
+    const wonLegacy=await dwGetByLegacy('stock_movements',legacy);
+    if(wonLegacy)return{action:'noop'};
+    const wonOp=await dwGetByClientOp('stock_movements',opId);
+    if(wonOp)return{action:'serverop',detail:{op:'duplicitni-client-op-id',legacy_id:legacy,client_op_id:opId,existujici_legacy_id:String(wonOp.legacy_id),reason:'při souběžném zápisu vyhrál řádek se stejným client_op_id pod jiným záznamem – druhý pohyb se nezapsal, posoudí serverový průchod'}};
+    throw e;
+  }
   await dwAudit('rackMoves','insert',legacy,'Dvojí zápis: pohyb založen ve stock_movements');
   return{action:'insert'};
 }
@@ -10118,7 +10204,7 @@ const MODULES=[
   {id:'terminal',icon:'🖥️',name:'VÝROBNÍ TERMINÁL',desc:'Jednoduchá dotyková obrazovka pro obsluhu u stroje: zahájení a ukončení výroby, vyrobené kusy, zmetky, poruchy a přivolání pomoci. Běží nad stejnými daty výroby – žádná zvláštní evidence.',active:true},
   {id:'akvizice',icon:'🎯',name:'M-PACK AI SALES HUNTER 360°',desc:'Virtuální akviziční obchodník: denní dávky ověřených firem z celé Evropy, skóre potenciálu, signály příležitostí, pipeline, vícejazyčné nabídky a schvalování ředitelem. Samostatný modul, zatím jen pro ředitele.',active:true},
   {id:'office',icon:'🗂️',name:'M-PACK OFFICE',desc:'Centrum dokumentů firmy: prezentace, firemní profil, certifikáty, smlouvy a ceníky na jednom místě, s verzemi a schvalováním ředitele. Dokumenty schválené a označené „pro Huntera" používá Sales Hunter jako přílohy nabídek – OFFICE je jejich jediný zdroj.',active:true},
-  {id:'testovani',icon:'🧪',name:'TEST CENTER',desc:'Evidence testování a připravenosti na ostrý provoz: katalog 38 scénářů (sklad, výroba a tvrdá brána, nestandardní situace), běhy testů, evidence vad a přehled připravenosti modulů počítaný pravidlem. Jsou to jen metadata o testování – do zásob, bilancí ani firemních statistik nikdy nevstupují.',active:true},
+  {id:'testovani',icon:'🧪',name:'TEST CENTER',desc:'Evidence testování a připravenosti na ostrý provoz: katalog 63 scénářů (sklad, výroba a tvrdá brána, nestandardní situace), běhy testů, evidence vad a přehled připravenosti modulů počítaný pravidlem. Jsou to jen metadata o testování – do zásob, bilancí ani firemních statistik nikdy nevstupují.',active:true},
   {id:'skoleni',icon:'🎓',name:'ŠKOLÍCÍ CENTRUM',desc:'Katalog školení a návodů firmy: školení přiřazená podle pozice nebo úseku, seznámení zaměstnance s obsahem, znalostní testy a přehled vedoucího, kdo má splněno a komu končí platnost. Katalog plní lidé (vedoucí kvality s vedoucími úseků) – aplikace žádný obsah nevymýšlí.',active:true},
   {id:'migrace',icon:'🔀',name:'MIGRATION CONTROL CENTER',desc:'ONE SYSTEM / ERP nezávislost: řídicí a evidenční vrstva bezpečného přechodu na jednotný systém M-PACK 360° – audit systémů (Raynet, ALVA a další), paralelní provoz, porovnání rozdílů ze skutečných dat, evidence záloh, plán návratu a kontrolní seznamy. Jen příprava a evidence: nic nevypíná, nepřepíná, nemigruje ani nemaže; skutečný přechod vyžaduje samostatné schválení ředitele. Jen pro ředitele.',active:true},
   {id:'tower',icon:'🗼',name:'AI CONTROL TOWER 360°',desc:'Řídicí věž celé firmy: deterministická pravidla nad skutečnými daty aplikace – zdraví firmy, AI manažeři, rizika, rozhodnutí a opatření, digitální dvojče, simulace a nástěnka. Jen doporučuje; nic nemění a neodesílá. Jen pro ředitele.',active:true},
@@ -10949,7 +11035,7 @@ async function seedPositionsImport(){ /* jednorázový import pozic regálů po 
   data.stock.forEach(s=>{const base=rackImportKey('s',s);const occ=(sOcc.get(base)||0)+1;sOcc.set(base,occ);const k=occ>1?base+'#'+occ:base;if(sKeys.has(k))return;sKeys.add(k);const cv=rackSeedQtyConv(s);DB.rackStock.push({id:uid(),area:s.area,date:s.date||'',customer:s.customer||'',material:s.material||'',qty:cv.qty,qtyText:cv.qtyText,unit:cv.unit,pallets:null,batch:s.batch||'',mhd:s.mhd||'',vypsal:s.vypsal||'',zadal:s.zadal||'',position:s.position||'',source:'import',importKey:k,storno:false,createdBy:SEED_AUTHOR,createdAt:new Date().toISOString()});stockAdded++;});
   const mKeys=new Set(DB.rackMoves.map(r=>r.importKey).filter(Boolean));
   const mOcc=new Map();
-  (data.moves||[]).forEach(s=>{const base=rackImportKey('m',s);const occ=(mOcc.get(base)||0)+1;mOcc.set(base,occ);const k=occ>1?base+'#'+occ:base;if(mKeys.has(k))return;mKeys.add(k);const cv=rackSeedQtyConv(s);DB.rackMoves.push({id:uid(),area:s.area,date:s.date||'',type:s.type||'',customer:s.customer||'',material:s.material||'',qty:cv.qty,qtyText:cv.qtyText,unit:cv.unit,pallets:null,batch:s.batch||'',mhd:s.mhd||'',vypsal:s.vypsal||'',zadal:s.zadal||'',position:s.position||'',source:'import-historie',importKey:k,storno:false});movesAdded++;});
+  (data.moves||[]).forEach(s=>{const base=rackImportKey('m',s);const occ=(mOcc.get(base)||0)+1;mOcc.set(base,occ);const k=occ>1?base+'#'+occ:base;if(mKeys.has(k))return;mKeys.add(k);const cv=rackSeedQtyConv(s);DB.rackMoves.push({id:uid(),clientOpId:opUuid(),area:s.area,date:s.date||'',type:s.type||'',customer:s.customer||'',material:s.material||'',qty:cv.qty,qtyText:cv.qtyText,unit:cv.unit,pallets:null,batch:s.batch||'',mhd:s.mhd||'',vypsal:s.vypsal||'',zadal:s.zadal||'',position:s.position||'',source:'import-historie',importKey:k,storno:false});movesAdded++;});
   DB.seedPositions={file:data.file||'Stav_meziskladu_a_skladu.xlsx',at:new Date().toISOString(),positions:posAdded,stock:stockAdded,moves:movesAdded};
   auditActorOverride=SEED_AUTHOR;
   try{auditLog('Pozice regálů','importoval',DB.seedPositions.file,'Počáteční import pozic regálů: '+posAdded+' pozic, '+stockAdded+' záznamů stavu, '+movesAdded+' historických pohybů.','');}finally{auditActorOverride=null;}
@@ -11427,7 +11513,7 @@ function rackMoveDocStornoSave(id){
 function nextTransferNumber(){if(!DB.seq)DB.seq={};DB.seq.transfer=(DB.seq.transfer||0)+1;return 'PRV-'+new Date().getFullYear()+'-'+String(DB.seq.transfer).padStart(5,'0');}
 function transferDocCreate(type,head,lines){
   if(!Array.isArray(DB.transfers))DB.transfers=[];
-  const doc=Object.assign({id:uid(),number:nextTransferNumber(),date:today(),type:type,createdBy:currentUserEmail(),createdAt:new Date().toISOString()},head||{},{lines:lines||[]});
+  const doc=Object.assign({id:uid(),clientOpId:opUuid(),number:nextTransferNumber(),date:today(),type:type,createdBy:currentUserEmail(),createdAt:new Date().toISOString()},head||{},{lines:lines||[]});
   DB.transfers.push(doc);return doc;
 }
 const TRANSFER_TYPES={pozice:'Mezi pozicemi / regály',misto:'Mezi fyzickými místy',vlastnik:'Změna vlastníka (logický sklad)'};
@@ -11465,7 +11551,7 @@ function transferRackApply(recId,o){ /* o={toPosition,qty,pallets,reason}; vrac�
   const pal=(o.pallets==null||o.pallets==='')?null:+o.pallets;
   if(pal!=null&&r.pallets!=null&&pal>r.pallets)return 'Nelze převést '+fmt(pal)+' palet – záznam má jen '+fmt(r.pallets)+'.';
   const fromPos=r.position||'',unit=rackUnitOf(r),full=qty>=r.qty-1e-9;
-  const mkMove=(type,pos,q)=>DB.rackMoves.push({id:uid(),area:r.area,date:today(),type:type,customer:r.customer||'',material:r.material||'',whCode:r.whCode||'',qty:q,qtyText:'',unit:unit,pallets:type==='prevod-prijem'?pal:null,batch:r.batch||'',mhd:r.mhd||'',vypsal:'',zadal:'',position:pos,source:'prevod',importKey:'',storno:false});
+  const mkMove=(type,pos,q)=>DB.rackMoves.push({id:uid(),clientOpId:opUuid(),area:r.area,date:today(),type:type,customer:r.customer||'',material:r.material||'',whCode:r.whCode||'',qty:q,qtyText:'',unit:unit,pallets:type==='prevod-prijem'?pal:null,batch:r.batch||'',mhd:r.mhd||'',vypsal:'',zadal:'',position:pos,source:'prevod',importKey:'',storno:false});
   let targetDesc='';
   if(full){
     r.position=o.toPosition;
@@ -12977,11 +13063,11 @@ let curReceipt=null;
 function startReceipt(orderId){
   if(!guard('prijem'))return;
   const o=DB.orders.find(x=>x.id===orderId);
-  DB.seq.receipt++;const r={id:uid(),number:`PRI-${new Date().getFullYear()}-${String(DB.seq.receipt).padStart(5,'0')}`,status:'rozpracovana',step:0,dlNumber:'',supplierId:o?o.supplierId:'',orderId:orderId||'',photo:false,labels:false,
+  DB.seq.receipt++;const r={id:uid(),clientOpId:opUuid(),number:`PRI-${new Date().getFullYear()}-${String(DB.seq.receipt).padStart(5,'0')}`,status:'rozpracovana',step:0,dlNumber:'',supplierId:o?o.supplierId:'',orderId:orderId||'',photo:false,labels:false,
     items:o?o.items.map(it=>({materialId:it.materialId,qty:Math.max(0,it.qty-(it.delivered||0)),batch:'',expiry:'',positionId:'',diffReason:'',price:it.price||(mat(it.materialId)||{}).price||0})):[],created:today(),dlFileName:'',dlFilePath:'',dlFileType:'',dlFilePending:false,dlMissing:false,dlMissingReason:''};
   DB.receipts.push(r);curReceipt=r.id;save();go('prijem');
 }
-function newReceipt(){if(!guard('prijem'))return;DB.seq.receipt++;const r={id:uid(),number:`PRI-${new Date().getFullYear()}-${String(DB.seq.receipt).padStart(5,'0')}`,status:'rozpracovana',step:0,dlNumber:'',supplierId:'',orderId:'',photo:false,labels:false,items:[],created:today(),dlFileName:'',dlFilePath:'',dlFileType:'',dlFilePending:false,dlMissing:false,dlMissingReason:''};
+function newReceipt(){if(!guard('prijem'))return;DB.seq.receipt++;const r={id:uid(),clientOpId:opUuid(),number:`PRI-${new Date().getFullYear()}-${String(DB.seq.receipt).padStart(5,'0')}`,status:'rozpracovana',step:0,dlNumber:'',supplierId:'',orderId:'',photo:false,labels:false,items:[],created:today(),dlFileName:'',dlFilePath:'',dlFileType:'',dlFilePending:false,dlMissing:false,dlMissingReason:''};
   DB.receipts.push(r);curReceipt=r.id;save();render();}
 function receipt(){return DB.receipts.find(r=>r.id===curReceipt);}
 function vPrijem(el){
@@ -13597,7 +13683,7 @@ function issueCreateRow(ctx,lotId,qty,by,to,note){ /* v24: zápis JEDNOHO řádk
     if(m&&m.ownerType==='zakaznik'&&m.ownerName&&j&&j.customer&&foldStr(m.ownerName)!==foldStr(j.customer)) /* v23: porovnání bez diakritiky a velikosti písmen – dřív se jména musela shodovat na znak přesně */
       return{err:'Materiál patří jinému zákazníkovi ('+m.ownerName+'). Výdej na tuto zakázku nelze dokončit.'};}
   lot.qty=Math.round((lot.qty-qty)*1000)/1000;
-  DB.seq.issue++;const irec=Object.assign({id:uid(),number:`VYD-${new Date().getFullYear()}-${String(DB.seq.issue).padStart(5,'0')}`,purpose:ctx.type,jobId:ctx.jobId,centerId:ctx.centerId,materialId:lot.materialId,lotId:lot.id,batch:lot.batch,positionId:lot.positionId,place:lot.place||'',qty,by,to,note:note,date:today()},ctx.saleData||{});
+  DB.seq.issue++;const irec=Object.assign({id:uid(),clientOpId:opUuid(),number:`VYD-${new Date().getFullYear()}-${String(DB.seq.issue).padStart(5,'0')}`,purpose:ctx.type,jobId:ctx.jobId,centerId:ctx.centerId,materialId:lot.materialId,lotId:lot.id,batch:lot.batch,positionId:lot.positionId,place:lot.place||'',qty,by,to,note:note,date:today()},ctx.saleData||{});
   DB.issues.push(irec);
   auditLog('Výdejky','vytvořil',irec.number,'Výdej: '+recordSummary('issues',irec)+(ctx.type==='sale'?(' – PRODEJ kupujícímu '+irec.saleBuyer+', '+fmt(qty)+' × '+fmt(irec.salePrice)+' '+irec.saleCurrency+' = '+fmt(saleIssueTotal(irec))+' '+irec.saleCurrency+' (podklad pro fakturaci)'):ctx.jobId?' na zakázku '+(jobById(ctx.jobId)||{}).number:(ctx.centerId?' na středisko '+((DB.centers.find(c=>c.id===ctx.centerId)||{}).name||''):' – VOLNÝ výdej (bez zakázky a střediska)'))+(note?' Poznámka: '+note:''),irec.id);
   if(ctx.jobId)DB.reservations.forEach(r=>{if(r.jobId===ctx.jobId&&r.materialId===lot.materialId)r.qty=Math.max(0,r.qty-qty);});
@@ -13732,7 +13818,7 @@ function consSettleJob(){ /* v23 (audit bod 29): hromadný návrh odpisu/spotře
     const line=soupiska(j).lines.find(l=>l.materialId===mid);
     const skut=DB.consumptions.filter(c=>c.jobId===jobId&&c.materialId===mid&&c.type!=='vratka').reduce((s,c)=>s+c.qty,0)+z;
     const over=line&&line.need>0&&(skut-line.need)/line.need*100>DB.settings.tolerance;
-    const crec={id:uid(),jobId,materialId:mid,type:'spotreba',qty:z,reason:'Hromadné vyúčtování zůstatku ve výrobě (zakázka '+(j.number)+')',by:currentWorkerName(),expl:over?'Zůstatek z hromadného vyúčtování přesahuje plán nad toleranci.':'',date:today()};
+    const crec={id:uid(),clientOpId:opUuid(),jobId,materialId:mid,type:'spotreba',qty:z,reason:'Hromadné vyúčtování zůstatku ve výrobě (zakázka '+(j.number)+')',by:currentWorkerName(),expl:over?'Zůstatek z hromadného vyúčtování přesahuje plán nad toleranci.':'',date:today()};
     if(over)crec.approvalStatus=can('schvalovaniSkladu')?'schvaleno':'ceka';
     if(crec.approvalStatus==='schvaleno'){crec.approvedBy=currentUserEmail();crec.approvedAt=new Date().toISOString();}
     DB.consumptions.push(crec);made.push(crec);
@@ -13770,7 +13856,7 @@ function consSave(){
       else DB.lots.push({id:uid(),materialId:mid,batch:iss.batch||'',expiry:'',positionId:iss.positionId,qty,created:new Date().toISOString()});}}
   /* v23 (audit A3/bod 29): nadspotřeba nad toleranci se neuzavře sama – záznam čeká na schválení
      uživatelem s právem „Schvalování ve skladu". Kdo právo má, schválí záznam rovnou při založení. */
-  const crec={id:uid(),jobId,materialId:mid,type,qty,reason,by:document.getElementById('k_by').value.trim(),expl:document.getElementById('k_expl').value.trim(),date:today()};
+  const crec={id:uid(),clientOpId:opUuid(),jobId,materialId:mid,type,qty,reason,by:document.getElementById('k_by').value.trim(),expl:document.getElementById('k_expl').value.trim(),date:today()};
   if(overTol){
     if(can('schvalovaniSkladu')){crec.approvalStatus='schvaleno';crec.approvedBy=currentUserEmail();crec.approvedAt=new Date().toISOString();}
     else crec.approvalStatus='ceka';
@@ -17915,7 +18001,8 @@ function renderMyWork(el){
   el.innerHTML=`<div style="max-width:980px;margin:0 auto">
   <h2>🧑‍🏭 Moje práce</h2>
   <div class="card"><h3 style="margin-top:0">${esc(emp.name)}</h3>
-  <p style="color:var(--mut);margin:2px 0">Pozice: <b>${esc(emp.position||'neurčeno')}</b> · Úsek: <b>${esc(sectionName(emp.sectionId))}</b> · Nadřízený: <b>${esc(emp.supervisorId?empName(emp.supervisorId):'—')}</b>${emp.personalNo?` · Osobní číslo: ${esc(emp.personalNo)}`:''}</p>
+  <p style="color:var(--mut);margin:2px 0">Pozice: <b>${esc(posEmpPositionName(emp)||'neurčeno')}</b> · Úsek: <b>${esc(sectionName(emp.sectionId))}</b> · Nadřízený: <b>${esc(emp.supervisorId?empName(emp.supervisorId):'—')}</b>${emp.personalNo?` · Osobní číslo: ${esc(emp.personalNo)}`:''}</p>
+  ${(()=>{const mp=posById(posEmpPositionId(emp));if(!mp)return '';const bits=[];if(mp.activities)bits.push('Činnosti: '+String(mp.activities).split('\n')[0]);if(mp.reqSkills)bits.push('Požadavky: '+String(mp.reqSkills).split('\n')[0]);return bits.length?'<p style="color:var(--mut);margin:2px 0">Z katalogu pozic: '+esc(bits.join(' · '))+'</p>':'';})()}
   <p style="color:var(--mut);margin:2px 0">Osobní centrum ukazuje jen vaše údaje. Oznámení a potvrzení přečtení přijdou až s modulem CONNECT.</p>
   <div class="row" style="align-items:center;margin-top:8px"><div>${empQrHtml(emp,92)}</div><div style="flex:2"><b>Můj osobní QR kód pro výrobní terminál</b><br><span style="color:var(--mut)">Na terminálu klepněte na „Naskenovat můj osobní QR kód" a kód namiřte na kameru – terminál vás podle něj pozná a dál zadáte svůj PIN jako dosud. Kód obsahuje jen identifikátor vaší karty zaměstnance, žádný tajný údaj.</span></div></div>
   <div class="row" style="margin-top:8px"><button class="btn sec" onclick="showHub()">Zpět na rozcestník</button></div></div>
@@ -18559,7 +18646,7 @@ function vProdCinnosti(el){
   <div class="card"><h3>Záznamy za den</h3>
   <div class="row"><div><label>Den</label><input type="date" value="${esc(wlDate)}" onchange="wlDate=this.value;render()"></div>
   <div><label>Souhrn dne</label><br>uzavřeno ${fmt(st.closed.length)} záznamů · produktivní výroba ${fmt(Math.round(st.prodMin))} min · prostoje a poruchy ${fmt(Math.round(st.downMin))} min · podíl produktivní výroby <b>${st.prodShare==null?'chybí data':fmt(st.prodShare)+' %'}</b></div></div>
-  ${st.logs.length?table(['Zaměstnanec','Činnost','Od–do','Minut','Koje','Stroj','Zakázka','Důvod / typ prostoje',''],st.logs.map(w=>`<tr><td>${esc(empName(w.employeeId))}</td><td>${esc(w.type)}</td><td>${esc(w.from||'')}–${esc(w.to||'běží')}</td><td class="num">${w.to?fmt(workLogMinutes(w)):'—'}</td><td>${esc(w.koje||'—')}</td><td>${esc(machineById(w.deviceId)?machineById(w.deviceId).name:'—')}</td><td>${esc(w.prodOrderId?(prodOrderById(w.prodOrderId)||{}).number||'—':'—')}</td><td>${esc(w.downtimeReason||'')}${w.type==='prostoj'?(w.planned?' (plánovaný)':' (neplánovaný)'):''}${w.note?' · '+esc(w.note):''}</td><td>${canEdit?`<button class="btn small danger" onclick="workLogDelete('${w.id}')">✕</button>`:''}</td></tr>`).join('')):'<p style="color:var(--mut)">Pro tento den žádné záznamy.</p>'}</div>`;
+  ${st.logs.length?table(['Zaměstnanec','Pozice','Činnost','Od–do','Minut','Koje','Stroj','Zakázka','Důvod / typ prostoje',''],st.logs.map(w=>`<tr><td>${esc(empName(w.employeeId))}</td><td>${esc(posHistAt(w.employeeId,w.date)||'—')}</td><td>${esc(w.type)}</td><td>${esc(w.from||'')}–${esc(w.to||'běží')}</td><td class="num">${w.to?fmt(workLogMinutes(w)):'—'}</td><td>${esc(w.koje||'—')}</td><td>${esc(machineById(w.deviceId)?machineById(w.deviceId).name:'—')}</td><td>${esc(w.prodOrderId?(prodOrderById(w.prodOrderId)||{}).number||'—':'—')}</td><td>${esc(w.downtimeReason||'')}${w.type==='prostoj'?(w.planned?' (plánovaný)':' (neplánovaný)'):''}${w.note?' · '+esc(w.note):''}</td><td>${canEdit?`<button class="btn small danger" onclick="workLogDelete('${w.id}')">✕</button>`:''}</td></tr>`).join('')):'<p style="color:var(--mut)">Pro tento den žádné záznamy.</p>'}</div>`;
 }
 function workLogSave(){
   if(!guard('vyrobaPlan'))return;
@@ -19925,7 +20012,7 @@ function calcBlank(prefill){
   const c={id:'',number:'',quoteNumber:'',offerNumber:'',version:1,status:'rozpracovana',createdAt:today(),createdBy:currentUserEmail(),
     customerRef:'',customerName:'',customer:{name:'',ico:'',dic:'',street:'',zip:'',city:'',country:'',contactName:'',contactEmail:'',contactPhone:''},
     raynetCaseId:null,ownCaseId:'',opCode:'',zakCode:'',inquiryId:'',caseProducts:[],
-    salesperson:currentUserEmail(),salespersonEmail:currentUserEmail(),salespersonPhone:'',
+    salesperson:currentUserEmail(),salespersonEmail:currentUserEmail(),salespersonPhone:'',salespersonEmpId:(function(){const ce=(typeof currentEmployee==='function')?currentEmployee():null;return (ce&&empSelectable(ce)&&(posEmpPeopleKey(ce)==='obchodnik'||empPositionKey(ce)==='obchodnik'))?ce.id:'';})(), /* v65.43: nová kalkulace přihlášeného obchodníka (pozice Obchodník z katalogu) se předvyplní vazbou na jeho kartu zaměstnance; jméno se z karty převezme při prvním sběru formuláře */
     jobName:'',productName:'',productSku:'',internalMark:'',variantsCount:1,qty:0,unit:'ks',termDate:'',description:'',techSpec:'',attachments:'',
     currency:'CZK',language:'CZ',customerNote:'',internalNote:'',preliminary:false,
     type:'standard',doypack:{bagType:'Doypack – stojací sáček se skládaným dnem',widthMm:0,heightMm:0,bottomFoldMm:0,filmThicknessUm:0,laminate:'',basisWeight:0,rollWidthMm:0,zipper:false,valve:false,printColors:0,techWastePct:5,startupLossPcs:0,machineSpeedPcsMin:0,filmPricePerKg:0,buyPricePerPc:0,minFixedSharePct:10,minBatchUser:0},
@@ -20034,6 +20121,7 @@ function calcCollect(){
     c.description=g('ce_desc');c.techSpec=g('ce_spec');c.attachments=g('ce_att');c.customerNote=g('ce_cnote');c.internalNote=g('ce_inote');
     c.preliminary=document.getElementById('ce_prelim').value==='1';
     c.salesperson=g('ce_sp');c.salespersonEmail=g('ce_spEmail');c.salespersonPhone=g('ce_spPhone');
+    {const spe=document.getElementById('ce_spEmp');if(spe){if(spe.value){const se=empById(spe.value);c.salespersonEmpId=spe.value;if(se)c.salesperson=se.name;}else c.salespersonEmpId='';}} /* v65.43: vazba obchodníka na kartu zaměstnance (salespersonEmpId) + snímek jména vždy z karty – jméno obchodníka v kalkulaci je tentýž zaměstnanec, ne volný text */
     if(document.getElementById('ce_ohProd')){ /* v56 (F2): dělená režie – součet se drží v overheadPct pro kompatibilitu */
       c.overheadProdPct=n('ce_ohProd');c.overheadAdminPct=n('ce_ohAdmin');c.overheadPct=c.overheadProdPct+c.overheadAdminPct;
     }else{
@@ -20108,6 +20196,11 @@ function calcSpPick(){
   const sel=document.getElementById('ce_spSel');if(!sel)return;
   const o=salespersonOptions()[+sel.value];if(!o)return;
   document.getElementById('ce_sp').value=o.name;document.getElementById('ce_spEmail').value=o.email||'';document.getElementById('ce_spPhone').value=o.phone||'';
+}
+function calcSpEmpPick(){ /* v65.43 (ETAPA B – kalkulace): výběr obchodníka ze zaměstnanců – jméno se převezme z karty zaměstnance (tentýž záznam, žádný volný text navíc) a vazba se uloží v calcCollect do salespersonEmpId. E-mail a telefon se nedotýkají – na kartě zaměstnance se neevidují, dál se vyplňují ručně nebo z adresáře. */
+  const sel=document.getElementById('ce_spEmp');if(!sel)return;
+  const e=sel.value?empById(sel.value):null;if(!e)return;
+  const nm=document.getElementById('ce_sp');if(nm)nm.value=e.name;
 }
 function calcResultsHtml(c,res){
   const showMargin=can('marzeZobrazit');
@@ -20257,6 +20350,7 @@ function vSKalkEdit(el){
   <div class="row"><div><label>Ulice</label><input id="ce_cu_street" value="${esc(c.customer.street||'')}"></div><div><label>PSČ</label><input id="ce_cu_zip" value="${esc(c.customer.zip||'')}"></div><div><label>Město</label><input id="ce_cu_city" value="${esc(c.customer.city||'')}"></div><div><label>Země</label><input id="ce_cu_country" value="${esc(c.customer.country||'')}"></div></div>
   <div class="row"><div><label>Kontaktní osoba</label><input id="ce_cu_contact" value="${esc(c.customer.contactName||'')}"></div><div><label>E-mail kontaktu</label><input id="ce_cu_cemail" type="email" value="${esc(c.customer.contactEmail||'')}"></div><div><label>Telefon kontaktu</label><input id="ce_cu_cphone" value="${esc(c.customer.contactPhone||'')}"></div></div>
   <div class="row"><div style="flex:2"><label>Obchodník M-Pack (z adresáře)</label><select id="ce_spSel" onchange="calcSpPick()"><option value="">— vyberte —</option>${spOpts.map((o,i)=>`<option value="${i}">${esc(o.name)}${o.email&&o.email!==o.name?' · '+esc(o.email):''}</option>`).join('')}</select></div>
+  <div style="flex:2"><label>Obchodník ze zaměstnanců (katalog pozic)</label><select id="ce_spEmp" onchange="calcSpEmpPick()">${spEmpOptionsHtml(c.salespersonEmpId||'')}</select></div>
   <div><label>Jméno obchodníka * (do nabídky a podpisu)</label><input id="ce_sp" value="${esc(c.salesperson||'')}"></div>
   <div><label>E-mail obchodníka</label><input id="ce_spEmail" type="email" value="${esc(c.salespersonEmail||'')}"></div>
   <div><label>Telefon obchodníka</label><input id="ce_spPhone" value="${esc(c.salespersonPhone||'')}"></div></div>
@@ -25029,7 +25123,7 @@ function termPadHtml(title){
 function renderTerminal(el){
   prodEnsure();
   if(!termCanUse()){el.innerHTML=`<div style="max-width:640px;margin:40px auto"><div class="card" style="text-align:center;padding:28px"><div style="font-size:34px">🔒</div><h2>Výrobní terminál</h2><p style="color:var(--mut)">Terminál smí používat jen schválený uživatel s právem „Výroba – zobrazit plán výroby“ nebo „Výdej“. Práva nastavuje ředitel v sekci Přístupy.</p><button class="btn" onclick="showHub()">Zpět na rozcestník</button></div></div>`;return;}
-  const head=`<div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="font-size:26px">🖥️</div><div style="flex:1;min-width:200px"><b style="font-size:20px">Výrobní terminál</b><br><span style="color:var(--mut)">${termMachineId?esc((machineById(termMachineId)||{}).name||''):''}${termEmpId?' · obsluha: <b>'+esc(empName(termEmpId))+'</b>':''}</span></div>
+  const head=`<div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="font-size:26px">🖥️</div><div style="flex:1;min-width:200px"><b style="font-size:20px">Výrobní terminál</b><br><span style="color:var(--mut)">${termMachineId?esc((machineById(termMachineId)||{}).name||''):''}${termEmpId?' · obsluha: <b>'+esc(empName(termEmpId))+'</b>'+(posEmpPositionName(empById(termEmpId))?' ('+esc(posEmpPositionName(empById(termEmpId)))+')':''):''}</span></div>
   ${termMachineId?`<button class="btn sec" onclick="termGo('')">🔀 Jiný stroj</button>`:''}
   ${termEmpId?`<button class="btn sec" onclick="termEmpReset()">👤 Jiná obsluha</button>`:''}
   <button class="btn sec" onclick="showHub()">✕ Ukončit terminál</button></div>
@@ -25057,7 +25151,7 @@ function renderTerminal(el){
     const emps=termQualifiedEmps(termMachineId);
     el.innerHTML=head+`<div class="card"><h3>Kdo obsluhuje stroj ${esc(m.name)}? Klepněte na své jméno</h3>
     <div class="tGrid" style="margin-bottom:10px"><button class="tbtn tcall" onclick="termQrScanStart()">📷 Naskenovat můj osobní QR kód<small>QR kód je na vaší kartě zaměstnance a v Moje práce – po naskenování zadáte svůj PIN jako dosud</small></button></div>
-    ${emps.length?`<div class="tGrid">${emps.map(e=>`<button class="tbtn" onclick="termEmpPick('${e.id}')">👤 ${esc(e.name)}<small>${qualOf(e,termMachineId)==='proskolen'?'proškolen':'v zácviku'}${e.pinSet?' · 🔐 PIN':''}</small></button>`).join('')}</div>`:'<p style="color:var(--mut)">Pro tento stroj zatím nemá žádný zaměstnanec kvalifikaci. Kvalifikace nastavuje ředitel v modulu Výroba (Zaměstnanci a kvalifikace).</p>'}</div>`;
+    ${emps.length?`<div class="tGrid">${emps.map(e=>`<button class="tbtn" onclick="termEmpPick('${e.id}')">👤 ${esc(e.name)}<small>${esc(posEmpPositionName(e)||'pozice neuvedena')} · ${qualOf(e,termMachineId)==='proskolen'?'proškolen':'v zácviku'}${e.pinSet?' · 🔐 PIN':''}</small></button>`).join('')}</div>`:'<p style="color:var(--mut)">Pro tento stroj zatím nemá žádný zaměstnanec kvalifikaci. Kvalifikace nastavuje ředitel v modulu Výroba (Zaměstnanci a kvalifikace).</p>'}</div>`;
     return;
   }
   /* krok 4: obrazovka stroje */
@@ -25476,6 +25570,7 @@ function shiftPlanSet(empId,date,patternId,machineId){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date||''))return {err:'Neplatné datum.'};
   const ex=shiftPlanGet(empId,date);
   if(!patternId){if(ex)DB.shiftPlan=DB.shiftPlan.filter(x=>x.id!==ex.id);return {ok:true,removed:!!ex};}
+  {const empS=empById(empId);if(empS&&!empSelectable(empS))return {err:'Zaměstnanec „'+empS.name+'“ není aktivní (deaktivovaný, nebo ukončený pracovní poměr) – směnu mu naplánovat nelze.'};} /* v65.43: směna se neuloží ukončenému ani deaktivovanému zaměstnanci; zrušení směny (prázdný vzor) prochází výše vždy, historie se nemění */
   if(!shiftPatternById(patternId))return {err:'Směnový vzor nenalezen.'};
   if(machineId&&!machineById(machineId))return {err:'Plánovaný stroj nenalezen.'};
   if(ex){ex.patternId=patternId;ex.machineId=machineId||'';ex.updatedBy=currentUserEmail();ex.updatedAt=new Date().toISOString();}
@@ -25826,7 +25921,7 @@ function vProdDochazka(el){
   }).join('');
   /* --- týdenní mřížka plánu směn --- */
   const weekDates=[0,1,2,3,4,5,6].map(i=>gAddDaysStr(attWeek,i));
-  const gridRows=DB.employees.map(e=>`<tr><td><b>${esc(e.name)}</b></td>${weekDates.map(d=>{
+  const gridRows=DB.employees.map(e=>`<tr><td><b>${esc(e.name)}</b><br><span style="color:var(--mut);font-size:12px">${esc(posEmpPositionName(e)||'pozice neuvedena')}</span></td>${weekDates.map(d=>{
     const rec=attRecord(e.id,d);
     if(rec&&(rec.type||'práce')!=='práce')return `<td class="attCell"><span class="pill info">${esc(rec.type)}</span></td>`;
     const sp=shiftPlanGet(e.id,d);
@@ -25836,6 +25931,7 @@ function vProdDochazka(el){
       <option value="">stroj: —</option>${machines.map(m=>`<option value="${m.id}" ${sp&&sp.machineId===m.id?'selected':''}>${esc(m.name)}</option>`).join('')}</select></td>`;
   }).join('')}</tr>`).join('');
   const capRow=weekDates.map(d=>{const c=attCapacityForDate(d);return `<td class="num">lidí: <b>${c.plannedPeople}</b>${c.ops?' · potřeba: <b>'+c.needWorkers+'</b>'+(c.plannedPeople<c.needWorkers?' <span class="pill warn">málo lidí</span>':' <span class="pill ok">stačí</span>'):' · potřeba: —'}</td>`;}).join('');
+  const posRow=weekDates.map(d=>{const cnt={};(DB.shiftPlan||[]).filter(x=>x.date===d).forEach(x=>{const xe=empById(x.empId);const pn=xe?posEmpPositionName(xe):'';const k=pn||'bez pozice';cnt[k]=(cnt[k]||0)+1;});const ks=Object.keys(cnt).sort((a,b)=>a.localeCompare(b,'cs'));return '<td>'+(ks.length?ks.map(k=>esc(k)+': <b>'+cnt[k]+'</b>').join('<br>'):'—')+'</td>';}).join(''); /* v65.43 (ETAPA B – směny): obsazení směn dle pozic z katalogu – odvozeno z plánu směn a karet zaměstnanců, nic se neukládá */
   const qualWarns=shiftPlanQualWarnings(weekDates);
   /* --- žádosti a zůstatky --- */
   const reqRows=(DB.leaveRequests||[]).slice().reverse().map(r=>{
@@ -25882,7 +25978,7 @@ function vProdDochazka(el){
   <div class="row"><div><label>Týden od (pondělí)</label><input type="date" value="${esc(attWeek)}" onchange="attWeek=weekStartOf(this.value);render()"></div>
   <div><label>&nbsp;</label><br><button class="btn small sec" onclick="attWeek=weekStartOf(today());render()">Tento týden</button> <button class="btn small sec" onclick="attWeek=gAddDaysStr(attWeek,7);render()">Další týden →</button></div>
   ${canEdit?'<div><label>&nbsp;</label><br><button class="btn sec" onclick="attCopyWeekGo()">📋 Zkopírovat tento týden na další</button></div>':''}</div>
-  ${DB.employees.length&&pats.length?`<div style="overflow:auto"><table><tr><th>Zaměstnanec</th>${weekDates.map((d,i)=>`<th>${ATT_DAY_NAMES[i]} ${esc(fmtDate(d))}${d===today()?' (dnes)':''}</th>`).join('')}</tr>${gridRows}<tr><td><b>Kapacita vs. plán výroby</b></td>${capRow}</tr></table></div>`:'<p style="color:var(--mut)">Plán směn potřebuje zaměstnance a aspoň jeden směnový vzor.</p>'}
+  ${DB.employees.length&&pats.length?`<div style="overflow:auto"><table><tr><th>Zaměstnanec</th>${weekDates.map((d,i)=>`<th>${ATT_DAY_NAMES[i]} ${esc(fmtDate(d))}${d===today()?' (dnes)':''}</th>`).join('')}</tr>${gridRows}<tr><td><b>Kapacita vs. plán výroby</b></td>${capRow}</tr><tr><td><b>Obsazení dle pozic</b></td>${posRow}</tr></table></div>`:'<p style="color:var(--mut)">Plán směn potřebuje zaměstnance a aspoň jeden směnový vzor.</p>'}
   <p style="color:var(--mut)">Kapacita = počet lidí s naplánovanou směnou; potřeba = součet obsluhy operací naplánovaných na nástěnce výroby pro daný den (jen kde jsou operace naplánované). Druhý select v buňce je nepovinný plánovaný stroj – slouží jen ke kvalifikační kontrole.</p>
   ${qualWarns.length?`<div class="alert warn">⚠️ <b>Kvalifikační upozornění (neblokuje plán):</b><br>${qualWarns.map(w=>esc(empName(w.entry.empId))+' · '+esc(fmtDate(w.entry.date))+' · stroj '+esc(w.machine?w.machine.name:'')+' – kvalifikace: '+esc(QUAL_LEVELS[w.level]||w.level)).join('<br>')}</div>`:''}</div>
   <div class="card"><h3>🔁 Směnové vzory (číselník)</h3>
@@ -26548,7 +26644,8 @@ function akvComputeScore(p){
   else if(['DE','AT','SK','PL','HU','NĚMECKO','NEMECKO','RAKOUSKO','SLOVENSKO','POLSKO','MAĎARSKO'].includes(c)){geo=8;geoR.push('sousední země – dobrá logistika');}
   else if(AKV_EU5.includes(c)){geo=5;geoR.push('země EU');}
   else if(c){geo=2;geoR.push('vzdálenější trh');}
-  return {parts:{tech:tech,fit:fit,volume:vol,signal:sig,geo:geo},
+  return {score:tech+fit+vol+sig+geo, /* v65.41: číselný součet složek (táž hodnota, kterou akvRecalcScore ukládá do p.score); test HUN-02 i UI čtou skóre jako číslo 0–100 */
+    parts:{tech:tech,fit:fit,volume:vol,signal:sig,geo:geo},
     reasons:{tech:techHits.length?('obaly odpovídají technologiím: '+techHits.join(', '))+(has(p.products)?'; známé produkty':''):(has(p.products)?'známé produkty, obaly bez shody s technologiemi':'chybí údaje o obalech a produktech'),
       fit:fitR.length?fitR.join('; '):'obor není mezi cílovými, nebo chybí údaje',
       volume:volR.length?volR.join('; '):'velikost firmy neuvedena',
@@ -29055,7 +29152,7 @@ async function ofcEditSave(id){
    testDefects jsou výhradně metadata o testování: nikdy
    nevstupují do výpočtů zásob, bilancí, MRP ani firemních
    statistik a žádná funkce v tomto bloku nemění provozní data.
-   Katalog 38 scénářů se seeduje z návrhu při prvním otevření
+   Katalog scénářů (63) se seeduje z návrhu při prvním otevření
    modulu (idempotentně, příznak settings.tcSeedV46, autor
    „Systém – import dat") a začíná ve stavu „netestováno" –
    žádná předvyplněná „prošlá" data aplikace nevymýšlí.
@@ -30205,6 +30302,8 @@ function trAssignedTo(tr,emp){ /* přiřazení je odvozené z cílové skupiny: 
   if(tr.targetAll)return true;
   const pk=empPositionKey(emp);
   if(pk&&(tr.targetPositions||[]).includes(pk))return true;
+  const pid=posEmpPositionId(emp); /* v65.43 (ETAPA B – školení): cílová skupina i přes pozici z katalogu pozic (targetPositionIds) – tentýž zaměstnanec a tatáž pozice, žádný druhý seznam osob */
+  if(pid&&(tr.targetPositionIds||[]).includes(pid))return true;
   if(emp.sectionId&&(tr.targetSections||[]).includes(emp.sectionId))return true;
   return false;
 }
@@ -30235,6 +30334,7 @@ function trTargetLabel(tr){
   if(tr.targetAll)return 'Všichni zaměstnanci';
   const parts=[];
   (tr.targetPositions||[]).forEach(k=>{const l=peoplePositionLabel(k);if(l)parts.push(l);});
+  (tr.targetPositionIds||[]).forEach(id=>{const p=posById(id);if(p)parts.push(p.name);}); /* v65.43: v popisku cílové skupiny i pozice z katalogu */
   (tr.targetSections||[]).forEach(id=>{const s=sectionById(id);if(s)parts.push('úsek '+s.name);});
   return parts.length?parts.join(', '):'— nikdo (doplňte cílovou skupinu)';
 }
@@ -30278,10 +30378,11 @@ function trSave(data,id){ /* založení / úprava školení v katalogu – jen �
   if(!name)return {error:'Vyplňte název školení – bez názvu ho nelze uložit.'};
   const posKeys=PEOPLE_POSITIONS.map(p=>p[0]);
   const targetPositions=Array.isArray(data.targetPositions)?data.targetPositions.filter(k=>posKeys.includes(k)):[];
+  const targetPositionIds=Array.isArray(data.targetPositionIds)?data.targetPositionIds.filter(x=>posById(x)):[]; /* v65.43: pozice z katalogu – přijmou se jen záznamy, které v katalogu skutečně existují */
   const secIds=(DB.sections||[]).map(s=>s.id);
   const targetSections=Array.isArray(data.targetSections)?data.targetSections.filter(x=>secIds.includes(x)):[];
   const targetAll=!!data.targetAll;
-  if(!targetAll&&!targetPositions.length&&!targetSections.length)return {error:'Vyberte cílovou skupinu (všichni, aspoň jednu pozici nebo aspoň jeden úsek) – školení bez cílové skupiny by se nikomu nepřiřadilo.'};
+  if(!targetAll&&!targetPositions.length&&!targetPositionIds.length&&!targetSections.length)return {error:'Vyberte cílovou skupinu (všichni, aspoň jednu pozici nebo aspoň jeden úsek) – školení bez cílové skupiny by se nikomu nepřiřadilo.'};
   let validityMonths=null;
   if(data.validityMonths!=null&&data.validityMonths!==''){validityMonths=+data.validityMonths;if(!(validityMonths>=1&&validityMonths<=120)||Math.floor(validityMonths)!==validityMonths)return {error:'Platnost seznámení zadejte v celých měsících (1–120), nebo pole nechte prázdné pro platnost bez obnovy.'};}
   const docId=String(data.docId||'');
@@ -30294,13 +30395,13 @@ function trSave(data,id){ /* založení / úprava školení v katalogu – jen �
   if(id){
     const t=trById(id);if(!t)return {error:'Školení nebylo nalezeno.'};
     const contentChanged=t.name!==name||t.content!==String(data.content||'')||t.docId!==docId||JSON.stringify(t.test||null)!==JSON.stringify(test||null);
-    t.name=name;t.content=String(data.content||'');t.docId=docId;t.targetAll=targetAll;t.targetPositions=targetPositions;t.targetSections=targetSections;
+    t.name=name;t.content=String(data.content||'');t.docId=docId;t.targetAll=targetAll;t.targetPositions=targetPositions;t.targetPositionIds=targetPositionIds;t.targetSections=targetSections;
     t.validityMonths=validityMonths;t.mandatory=!!data.mandatory;t.deviceId=deviceId;t.test=test;t.updatedAt=now;
     if(contentChanged)t.version=(+t.version||1)+1; /* změna obsahu = nová verze; dřívější seznámení pozbývají platnosti (trStatus „zmena") */
     auditLog('Školení','upravil',t.name,'Upraveno školení v katalogu (verze obsahu '+t.version+', cílová skupina: '+trTargetLabel(t)+').',t.id);
     return {training:t};
   }
-  const t={id:uid(),name:name,content:String(data.content||''),docId:docId,targetAll:targetAll,targetPositions:targetPositions,targetSections:targetSections,validityMonths:validityMonths,mandatory:!!data.mandatory,active:true,version:1,author:currentUserEmail(),createdAt:now,updatedAt:now,deviceId:deviceId,test:test};
+  const t={id:uid(),name:name,content:String(data.content||''),docId:docId,targetAll:targetAll,targetPositions:targetPositions,targetPositionIds:targetPositionIds,targetSections:targetSections,validityMonths:validityMonths,mandatory:!!data.mandatory,active:true,version:1,author:currentUserEmail(),createdAt:now,updatedAt:now,deviceId:deviceId,test:test};
   DB.trainings.push(t);
   auditLog('Školení','vytvořil',t.name,'Založeno školení v katalogu školicího centra (cílová skupina: '+trTargetLabel(t)+(t.mandatory?', povinné':'')+(t.test?', se znalostním testem':'')+').',t.id);
   return {training:t};
@@ -30409,7 +30510,7 @@ function vTrMoje(el){
     return;
   }
   el.innerHTML='<div style="max-width:980px;margin:0 auto"><h2>🎓 Moje školení</h2>'+trHonestyHtml()
-  +'<div class="card"><h3 style="margin-top:0">'+esc(emp.name)+'</h3><p style="color:var(--mut);margin:2px 0">Školení přiřazená vaší pozici ('+esc(emp.position||'neurčeno')+') a úseku ('+esc(sectionName(emp.sectionId))+'). Seznámení potvrzujete vždy jen sami za sebe; výsledek zůstává v evidenci i pro vedoucího.</p>'
+  +'<div class="card"><h3 style="margin-top:0">'+esc(emp.name)+'</h3><p style="color:var(--mut);margin:2px 0">Školení přiřazená vaší pozici ('+esc(posEmpPositionName(emp)||'neurčeno')+') a úseku ('+esc(sectionName(emp.sectionId))+'). Seznámení potvrzujete vždy jen sami za sebe; výsledek zůstává v evidenci i pro vedoucího.</p>'
   +myCenterTrainingsHtml(emp)+'</div></div>';
 }
 function vTrKatalog(el){
@@ -30499,6 +30600,7 @@ function trEditDlg(id){
   const docs=docsReg().filter(d=>d.storagePath).slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'cs'));
   const posBoxes=PEOPLE_POSITIONS.map(([k,l])=>'<label style="display:inline-block;margin:2px 10px 2px 0;font-weight:400"><input type="checkbox" id="tr_pos_'+k+'" '+(t&&(t.targetPositions||[]).includes(k)?'checked':'')+' style="width:auto;min-height:0"> '+esc(l)+'</label>').join('');
   const secBoxes=(DB.sections||[]).map(s=>'<label style="display:inline-block;margin:2px 10px 2px 0;font-weight:400"><input type="checkbox" id="tr_sec_'+s.id+'" '+(t&&(t.targetSections||[]).includes(s.id)?'checked':'')+' style="width:auto;min-height:0"> '+esc(s.name)+'</label>').join('');
+  const catBoxes=posCatalog().filter(posActive).map(p=>'<label style="display:inline-block;margin:2px 10px 2px 0;font-weight:400"><input type="checkbox" id="tr_cpos_'+p.id+'" '+(t&&(t.targetPositionIds||[]).includes(p.id)?'checked':'')+' style="width:auto;min-height:0"> '+esc(p.name)+'</label>').join(''); /* v65.43: cílové pozice z katalogu pozic (tentýž katalog jako na kartě zaměstnance) */
   openDlg('<h3 style="margin-top:0">'+(t?'✏️ Upravit školení':'➕ Nové školení')+'</h3>'
   +'<label>Název školení *</label><input id="tr_name" value="'+esc(t?t.name:'')+'" placeholder="např. BOZP – základní školení">'
   +'<label>Obsah školení / návod (text přímo v aplikaci)</label><textarea id="tr_content" rows="7" placeholder="Sem patří vlastní text návodu nebo školení – píše ho autor (vedoucí kvality / vedoucí úseku), aplikace nic nevymýšlí.">'+esc(t?t.content:'')+'</textarea>'
@@ -30506,6 +30608,7 @@ function trEditDlg(id){
   +'<label style="margin-top:10px">Cílová skupina – komu se školení přiřadí *</label>'
   +'<label style="display:block;font-weight:400"><input type="checkbox" id="tr_tall" '+(t&&t.targetAll?'checked':'')+' style="width:auto;min-height:0"> Všichni zaměstnanci</label>'
   +'<div><span style="color:var(--mut)">Pozice:</span><br>'+posBoxes+'</div>'
+  +'<div><span style="color:var(--mut)">Pozice z katalogu pozic:</span><br>'+(catBoxes||'<span style="color:var(--mut)">katalog pozic je zatím prázdný</span>')+'</div>' /* v65.43 */
   +'<div><span style="color:var(--mut)">Úseky:</span><br>'+(secBoxes||'<span style="color:var(--mut)">žádné úseky nejsou založené</span>')+'</div>'
   +'<div class="row"><div><label>Platnost seznámení (měsíce)</label><input id="tr_valid" type="number" min="1" max="120" value="'+(t&&t.validityMonths?t.validityMonths:'')+'" placeholder="prázdné = bez obnovy"></div>'
   +'<div><label>Vazba na kvalifikaci (zařízení z matice, volitelné)</label><select id="tr_dev"><option value="">— bez vazby —</option>'+trDevices().map(d=>'<option value="'+d.id+'"'+(t&&t.deviceId===d.id?' selected':'')+'>'+esc(d.name)+'</option>').join('')+'</select></div>'
@@ -30530,6 +30633,7 @@ function trEditSave(id){
   }
   const data={name:g('tr_name'),content:g('tr_content'),docId:g('tr_doc'),targetAll:gc('tr_tall'),
     targetPositions:PEOPLE_POSITIONS.map(p=>p[0]).filter(k=>gc('tr_pos_'+k)),
+    targetPositionIds:posCatalog().filter(posActive).map(p=>p.id).filter(x=>gc('tr_cpos_'+x)), /* v65.43 */
     targetSections:(DB.sections||[]).map(s=>s.id).filter(x=>gc('tr_sec_'+x)),
     validityMonths:g('tr_valid')===''?null:+g('tr_valid'),mandatory:gc('tr_mand'),deviceId:g('tr_dev'),test:test};
   const r=trSave(data,id||undefined);
@@ -30661,8 +30765,8 @@ function empReadiness(emp){ /* kontrolní seznam připravenosti zaměstnance –
   const items=[];
   const acc=empAccountEmail(emp.id);
   items.push({key:'ucet',label:'Účet v aplikaci propojen s kartou',state:acc?'ok':'chybi',detail:acc?acc:'bez vazby – propojení účtu s kartou nastavuje ředitel v Přístupech'});
-  const pk=empPositionKey(emp);
-  items.push({key:'pozice',label:'Nastavená pozice (uzavřený seznam 13 pozic)',state:pk?'ok':'chybi',detail:pk?peoplePositionLabel(pk):'pozice je neurčená, nebo mimo seznam 13 pozic – nastavuje se na kartě zaměstnance'});
+  const pk=empPositionKey(emp);const catPosName=posEmpPositionName(emp); /* v65.43: připravenost uznává pozici z katalogu pozic (tentýž záznam zaměstnance), nejen 13 klíčů People 360° */
+  items.push({key:'pozice',label:'Nastavená pozice (katalog pozic)',state:(catPosName||pk)?'ok':'chybi',detail:catPosName?catPosName:(pk?peoplePositionLabel(pk):'pozice je neurčená – nastavuje se na kartě zaměstnance výběrem z katalogu pozic')});
   items.push({key:'pin',label:'PIN pro výrobní terminál nastaven',state:emp.pinSet?'ok':'chybi',detail:emp.pinSet?'PIN je nastaven (ověřuje server; hash v aplikaci není)':'PIN není nastaven – nastavuje ředitel na kartě zaměstnance'});
   const allMand=rollMandatoryTrainings();
   if(!allMand.length){
@@ -30918,7 +31022,9 @@ function connectDirectory(db,users){
     const e=connectUserEmp(db,u);
     const seen=c.presence[u.email]||'';
     const online=!!(seen&&(Date.now()-Date.parse(seen))<CONNECT_ONLINE_MS);
-    return {email:u.email,name:u.name||u.email,employeeId:u.employeeId||'',position:e?(e.position||''):'',sectionId:e?(e.sectionId||''):'',sectionName:e?connectSectionName(db,e.sectionId):'',online:online,lastSeen:seen};
+    const cat=(db.settings&&Array.isArray(db.settings.positionCatalog))?db.settings.positionCatalog:[]; /* v65.43 (ETAPA B – Connect): pozice v adresáři se bere z katalogu pozic přes kartu zaměstnance (tentýž záznam), ne z volného textu na kartě */
+    const posRec=e?(cat.find(p=>p.id&&e.positionId&&p.id===e.positionId)||cat.find(p=>p.name&&e.position&&p.name===e.position)||null):null;
+    return {email:u.email,name:u.name||u.email,employeeId:u.employeeId||'',position:posRec?posRec.name:(e?(e.position||'') :''),positionId:posRec?posRec.id:(e?(e.positionId||'') :''),sectionId:e?(e.sectionId||''):'',sectionName:e?connectSectionName(db,e.sectionId):'',online:online,lastSeen:seen};
   }).sort((a,b)=>String(a.name).localeCompare(String(b.name),'cs'));
 }
 function connectHeartbeat(){
