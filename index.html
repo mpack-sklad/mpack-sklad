@@ -1150,6 +1150,47 @@ main td[style*="min-width"]{min-width:0!important}
 @media (max-width:700px){.mcRow{flex-direction:column;gap:4px}.mcGrid{grid-template-columns:1fr 1fr}.mcWrap{padding:12px}.mcTable{font-size:12.5px}}
 @media (prefers-reduced-motion: reduce){.mcWrap *{transition:none!important;animation:none!important}}
 </style>
+<style id="v68style">
+/* v68 DIGITALIZACE VÝROBNÍCH DOKUMENTŮ (DOK-008 / QSK-041): jen pohled Výrobní dokumenty (.vdWrap) v modulu Výroba – zadání předpisu, výrobní záznam, QC úkoly a podpisy PINem. Světlý Premium Light vzhled, magenta akcent M-PACKu. Zbytek aplikace beze změny; tisk jde dál jen přes printArea (tiskové styly se tu nemění). */
+.vdWrap{background:#F4F6F9;color:#172033;border-radius:16px;padding:18px;font-variant-numeric:tabular-nums}
+.vdWrap h2{color:#172033;border-bottom:1px solid #DCE2EA}
+.vdWrap h3{color:#172033}
+.vdHead{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.vdHead p{color:#64748B;margin:4px 0}
+.vdInfo{background:#EEF4FF;border:1px solid #C7D8F5;border-radius:12px;padding:12px 14px;margin:12px 0;color:#274472}
+.vdWarn{background:#FFF4E5;border:1px solid #F0D9A8;border-radius:12px;padding:12px 14px;margin:12px 0;color:#7A4A00}
+.vdNav{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.vdGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin:12px 0}
+.vdKpi{background:#FFFFFF;border:1px solid #DCE2EA;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:4px}
+.vdKpi span{color:#64748B;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.vdKpi b{font-size:24px;font-weight:800;color:#172033}
+.vdKpi small{color:#64748B}
+.vdPanel{background:#FFFFFF;border:1px solid #DCE2EA;border-radius:12px;padding:16px;margin:12px 0}
+.vdRow{display:flex;justify-content:space-between;gap:14px;padding:8px 0;border-bottom:1px solid #DCE2EA;align-items:center;flex-wrap:wrap}
+.vdRow:last-child{border-bottom:none}
+.vdRow small,.vdMut{color:#64748B}
+.vdWrap select,.vdWrap input,.vdWrap textarea{background:#FFFFFF;color:#172033;border:1px solid #DCE2EA;border-radius:10px;padding:9px;min-height:44px}
+.vdTable{width:100%;border-collapse:collapse}
+.vdTable th,.vdTable td{border:1px solid #DCE2EA;padding:8px;text-align:left;color:#172033;background:#FFFFFF;font-size:13.5px;vertical-align:top}
+.vdBtn{background:#C21875;color:#FFFFFF;border:1px solid #C21875;border-radius:10px;padding:9px 13px;cursor:pointer;min-height:44px}
+.vdBtnSec{background:#FFFFFF;color:#172033;border:1px solid #DCE2EA;border-radius:10px;padding:9px 13px;cursor:pointer;min-height:44px}
+.vdBtnOn{background:#C21875;color:#FFFFFF;border-color:#C21875}
+.vdPill{background:#E9EDF3;border:1px solid #DCE2EA;border-radius:999px;padding:4px 10px;font-size:12.5px;white-space:nowrap}
+.vdOk{background:#E5F6EC;border-color:#BEE3CB}
+.vdSt-zadani{background:#FFF4E5}
+.vdSt-vyroba{background:#EEF4FF}
+.vdSt-uzavreno{background:#E5F6EC}
+.vdSt-stornovano{background:#FBE3E3}
+.vdQc{background:#F8FAFC;border:1px solid #DCE2EA;border-radius:12px;padding:12px;margin:10px 0}
+.vdQcLate{border-color:#E0A800;background:#FFFBEB}
+.vdQcNok{border-color:#D64545;background:#FFF5F5}
+.vdQcGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin:10px 0}
+.vdQcGrid label{font-size:12.5px;color:#475569;display:flex;flex-direction:column;gap:4px}
+.vdDtGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:8px;margin:8px 0}
+.vdDtGrid label{font-size:12.5px;color:#475569;display:flex;flex-direction:column;gap:4px}
+@media (max-width:700px){.vdRow{flex-direction:column;gap:4px;align-items:stretch}.vdGrid{grid-template-columns:1fr 1fr}.vdWrap{padding:12px}.vdTable{font-size:12.5px}}
+@media (prefers-reduced-motion: reduce){.vdWrap *{transition:none!important;animation:none!important}}
+</style>
 <style id="v656style">
 /* ===== v65.6: pevná navigační lišta „← Zpět / ⌂ Rozcestník" =====
    Lišta je poslední řádek hlavičky aplikace: na mobilu je hlavička position:sticky
@@ -1478,7 +1519,7 @@ function fixSettings(s){s=s||(typeof DB!=='undefined'&&DB.settings);if(!s)return
   if(!s.posCatalogV6521){s.posCatalogV6521=true; /* v65.21 (ETAPA A katalogu pozic): jednorázová DOPLŇUJÍCÍ migrace – posBuildCatalog postaví katalog z číselníku empPositions a 17 popisů pozic ze ZIPu ředitele (16 stávajících + 7 nových + 7 odlišných variant = 30; 3 shody sloučeny do existujících pozic vč. jejich popisů) a empPositions přepíše na názvy katalogu. Karty zaměstnanců ani jiná data se nemění – vazba zaměstnance na pozici (positionId) vzniká až při prvním uložení karty v empSave, do té doby se pozice čte z textového snímku přes posEmpPositionId. */ if(typeof posBuildCatalog==='function')posBuildCatalog(s);}
 }
 function emptyDB(){return {settings:Object.assign({},SUPPLIER_DEFAULTS,{tolerance:5,worker:'',modules:{sklad:true,kalkulant:false,vyroba:false,office:false,kalendar:false,testovani:true,skoleni:true,connect:true}}),
- materials:[],suppliers:[],positions:[],centers:[],products:[],boms:[],orders:[],jobs:[],lots:[],receipts:[],issues:[],consumptions:[],reservations:[],dispatches:[],customers:[],audit:[],auditArchive:[],documents:[],sales:null,connect:null,seedImport:null,seedWarehouses:null,warehouses:[],rackPositions:[],rackStock:[],rackMoves:[],seedPositions:null,transfers:[],workplaces:[],machines:[],prodRecords:[],prodOrders:[],nonconformities:[],sections:[],employees:[],empPositionHistory:[],workLogs:[],termCalls:[],attendance:[],shiftPatterns:[],shiftPlan:[],leaveRequests:[],attClosings:[],jobClosings:[],attFixRequests:[],rolloutIssues:[],inventories:[],qmsSamples:[],complaints:[],qmsAudits:[],qmsDocs:[],sanPlan:[],sanLogs:[],swabs:[],dddLog:[],chemicals:[],prospects:[],prospectBatches:[],competitors:[],fairs:[],hunterTrips:[],hunterCosts:[],hunterSourceChecks:[],ctActions:[],ctSessions:[],mcItems:[],mcDiffNotes:{},mcBackups:[],mcRollback:null,mcRollbackHistory:[],mcCheckState:{},testScenarios:[],testRuns:[],testResults:[],testDefects:[],trainings:[],trainingRecords:[],seq:{order:0,job:0,receipt:0,issue:0,dispatch:0,transfer:0,inv:0,prodOrder:0,nc:0,sample:0,complaint:0,qmsAudit:0,prospectBatch:0,testRun:0,testDefect:0,hunterTrip:0,hunterCost:0,hunterSourceCheck:0,ctAction:0,ctSession:0,mcItem:0,mcBackup:0}};}
+ materials:[],suppliers:[],positions:[],centers:[],products:[],boms:[],orders:[],jobs:[],lots:[],receipts:[],issues:[],consumptions:[],reservations:[],dispatches:[],customers:[],audit:[],auditArchive:[],documents:[],sales:null,connect:null,seedImport:null,seedWarehouses:null,warehouses:[],rackPositions:[],rackStock:[],rackMoves:[],seedPositions:null,transfers:[],workplaces:[],machines:[],prodRecords:[],prodOrders:[],nonconformities:[],sections:[],employees:[],empPositionHistory:[],workLogs:[],termCalls:[],attendance:[],shiftPatterns:[],shiftPlan:[],leaveRequests:[],attClosings:[],jobClosings:[],attFixRequests:[],rolloutIssues:[],inventories:[],qmsSamples:[],complaints:[],qmsAudits:[],qmsDocs:[],sanPlan:[],sanLogs:[],swabs:[],dddLog:[],chemicals:[],prospects:[],prospectBatches:[],competitors:[],fairs:[],hunterTrips:[],hunterCosts:[],hunterSourceChecks:[],ctActions:[],ctSessions:[],mcItems:[],mcDiffNotes:{},mcBackups:[],mcRollback:null,mcRollbackHistory:[],mcCheckState:{},prodDocs:[],vdQcTasks:[],testScenarios:[],testRuns:[],testResults:[],testDefects:[],trainings:[],trainingRecords:[],seq:{order:0,job:0,receipt:0,issue:0,dispatch:0,transfer:0,inv:0,prodOrder:0,nc:0,sample:0,complaint:0,qmsAudit:0,prospectBatch:0,testRun:0,testDefect:0,hunterTrip:0,hunterCost:0,hunterSourceCheck:0,ctAction:0,ctSession:0,mcItem:0,mcBackup:0,prodDoc:0,vdQc:0}};}
 function loadCache(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.settings){const db=Object.assign(emptyDB(),d);fixSettings(db.settings);return db;}}catch(e){logErr('Načtení lokální cache',e);}return emptyDB();}
 /* v65.2 (etapa E1, můstek proti růstu stavu – riziko P0-3): lokální kopie stavu v zařízení.
    Stav aplikace je jeden JSON (produkce 28. 12. 2026 ≈ 3,4 mil. znaků a roste hlavně
@@ -14241,14 +14282,14 @@ function prodFlowHtml(j){
   return '<div class="tl">'+list.slice().reverse().map(a=>`<div class="tlItem"><span class="tlIco">🏭</span><div class="tlWhen">${esc(fmtDateTime(a.ts))} · ${esc(auditAuthorLabel(a))}</div><div class="tlDesc">${esc(a.summary)}</div></div>`).join('')+'</div>';
 }
 /* ================= NAVIGACE MODULU VÝROBA ================= */
-const P_VIEWS=[['pprehled','📊 Přehled výroby'],['preditel','🧭 Ředitel výroby'],['pexec','👑 Ředitelské centrum'],['pzakazky','🏭 Výrobní zakázky'],['pplan','🗂️ Fázová nástěnka'],['pgantt','🗓 Plánovací nástěnka'],['ptyden','🗓️ Časový přehled'],['pkoje','🔥 Koje a struktura závodu'],['pmapa','🗺️ Mapa závodu'],['pstroje','⚙️ Zařízení a technologie'],['pvyrobky','🧪 Výrobky a technologie'],['pzamestnanci','👥 Zaměstnanci a kvalifikace'],['pdochazka','🕐 Docházka a směny'],['padopce','🚀 Zavádění a adopce'],['pcinnosti','⏱️ Činnosti a prostoje'],['pkalkulacka','🧮 Kapacitní kalkulačka'],['pkvalita','✅ Kvalita (QMS)'],['pdohled','🧬 Dohledatelnost'],['pnastaveni','🧰 Nastavení výroby']]; /* v27: nové pohledy základu výroby + QMS + zaměstnanci/činnosti; v35: Ředitel výroby (etapa 07) a Mapa závodu; v36: Ředitelské centrum (etapa 08, jen ředitel) */
+const P_VIEWS=[['pprehled','📊 Přehled výroby'],['preditel','🧭 Ředitel výroby'],['pexec','👑 Ředitelské centrum'],['pzakazky','🏭 Výrobní zakázky'],['pplan','🗂️ Fázová nástěnka'],['pgantt','🗓 Plánovací nástěnka'],['ptyden','🗓️ Časový přehled'],['pkoje','🔥 Koje a struktura závodu'],['pmapa','🗺️ Mapa závodu'],['pstroje','⚙️ Zařízení a technologie'],['pvyrobky','🧪 Výrobky a technologie'],['pzamestnanci','👥 Zaměstnanci a kvalifikace'],['pdochazka','🕐 Docházka a směny'],['padopce','🚀 Zavádění a adopce'],['pcinnosti','⏱️ Činnosti a prostoje'],['pkalkulacka','🧮 Kapacitní kalkulačka'],['pkvalita','✅ Kvalita (QMS)'],['pdohled','🧬 Dohledatelnost'],['pnastaveni','🧰 Nastavení výroby'],['pdokumenty','📄 Výrobní dokumenty']]; /* v27: nové pohledy základu výroby + QMS + zaměstnanci/činnosti; v35: Ředitel výroby (etapa 07) a Mapa závodu; v36: Ředitelské centrum (etapa 08, jen ředitel) */
 let pview='pprehled';
 let prodFKoje='',prodFMachine='',prodFResp='',prodFCust='',prodFLate=false,prodFUnplanned=false;
 function pgo(v){pview=v;const nv=document.getElementById('mainNav');if(nv)nv.classList.remove('open');render();}
 function renderVyroba(appEl){
   prodEnsure();prodUsersLoad();
   document.getElementById('mainNav').innerHTML='<div class="navHead">Modul Výroba</div>'+P_VIEWS.filter(([k])=>(k!=='pexec'||isDirectorUser())&&(k!=='padopce'||rollCanSee())).map(([k,l])=>`<button data-k="${k}" class="${pview===k?'active':''}" onclick="pgo('${k}')">${l}</button>`).join('')+'<button id="navMore" onclick="toggleNavMore()">☰ Více</button>';
-  const fn={pprehled:vProdPrehled,preditel:vProdReditel,pexec:vExecCenter,pzakazky:vProdZakazky,pplan:vProdPlan,pgantt:vProdGantt,ptyden:vProdTyden,pkoje:vProdKoje,pmapa:vProdMapa,pstroje:vProdStroje,pvyrobky:vProdVyrobky,pzamestnanci:vProdZamestnanci,pdochazka:vProdDochazka,padopce:vProdZavedeni,pcinnosti:vProdCinnosti,pkalkulacka:vProdKalkulacka,pkvalita:vProdKvalita,pdohled:vProdTrace,pnastaveni:vProdNastaveni}[pview]||vProdPrehled;
+  const fn={pprehled:vProdPrehled,preditel:vProdReditel,pexec:vExecCenter,pzakazky:vProdZakazky,pplan:vProdPlan,pgantt:vProdGantt,ptyden:vProdTyden,pkoje:vProdKoje,pmapa:vProdMapa,pstroje:vProdStroje,pvyrobky:vProdVyrobky,pzamestnanci:vProdZamestnanci,pdochazka:vProdDochazka,padopce:vProdZavedeni,pcinnosti:vProdCinnosti,pkalkulacka:vProdKalkulacka,pkvalita:vProdKvalita,pdohled:vProdTrace,pnastaveni:vProdNastaveni,pdokumenty:renderVdok}[pview]||vProdPrehled;
   appEl.innerHTML='';fn(appEl);
 }
 function prodFilteredJobs(){
@@ -14306,7 +14347,7 @@ function vProdPlan(el){
     return `<div class="prodCol" ondragover="event.preventDefault();this.classList.add('dragOver')" ondragleave="this.classList.remove('dragOver')" ondrop="prodDrop(event,${idx})">
     <h4>${esc(ph)}</h4><div class="pcCnt">${col.length} zakázek</div>
     ${col.map(j=>prodCardHtml(j)).join('')||'<p style="color:var(--mut);font-size:13px">Žádné zakázky.</p>'}</div>`;}).join('')}</div>`}
-  <div class="card"><h3>Výrobní dokumenty – další krok</h3><p style="color:var(--mut)">Digitální <b>Výrobní předpis</b> (DOK-008), <b>Výrobní záznam</b> a <b>Kontrola při výrobě</b> (QSK-041) se k zakázkám doplní v dalším kroku modulu Výroba – zatím se vyplňují mimo systém. Plán výroby, fáze, odpovědné osoby a výrobní data už fungují naplno a výrobní data se propisují do plánu vs. skutečnosti v modulu Kalkulant.</p></div>`;
+  <div class="card"><h3>Výrobní dokumenty (v68)</h3><p style="color:var(--mut)">Digitální <b>Výrobní předpis</b> (DOK-008), <b>Výrobní záznam</b> a <b>Kontrola při výrobě</b> (QSK-041) se vyplňují v pohledu <b>📄 Výrobní dokumenty</b> tohoto modulu: zadání vyplňuje obchod, záznam a průběžné kontroly výroba, podpisy a uvolnění jdou přes role + PIN a tisk odpovídá dnešním formulářům. Plán výroby, fáze, odpovědné osoby a výrobní data fungují naplno a výrobní data se propisují do plánu vs. skutečnosti v modulu Kalkulant.</p></div>`;
 }
 /* ================= ČASOVÝ POHLED (týdny) ================= */
 function weekStartOf(dstr){if(!dstr)return '';const d=new Date(String(dstr).slice(0,10)+'T00:00:00');if(isNaN(d))return '';const day=(d.getDay()+6)%7;d.setDate(d.getDate()-day);return d.toISOString().slice(0,10);}
@@ -30374,6 +30415,869 @@ function vMcPrinosy(el){
   h+='<div class="mcPanel">'+mcBenefits().map(b=>'<div class="mcRow"><span>'+esc(b.name)+'</span><span>chybí data<br><small>'+esc(b.note)+'</small></span></div>').join('')+'</div>';
   el.innerHTML=h+'</div>';
 }
+
+
+/* ============================================================
+   v68 – DIGITALIZACE VÝROBNÍCH DOKUMENTŮ (DOK-008 / QSK-041)
+   Digitální výrobní předpis, výrobní záznam a průběžné kontroly
+   kvality při výrobě nad základem v67, dle zadání ředitele
+   z 27. 12. 2026 (fronta bod 10) a Global standardu vývoje.
+   PORT v65.30 (30. 12. 2026) na linii v65.29: vrstva přenesena
+   deltou z balíčku deploy-v68 (vč. oprav po simulaci); jediná
+   věcná adaptace = ověření PINu podpisů a QC serverovým RPC
+   linie (empPinVerifyRpc, v65.17) místo původního lokálního
+   empPinVerify/pinHash, které v linii už neexistují (hash PINu
+   žije jen na serveru, ve stavu je jen příznak pinSet).
+   Struktura a pole přesně dle originálů v
+   vyrobni-dokumenty-zaklad/ (předpis VP jako VZOR STRUKTURY
+   – žádná data příkladu se do aplikace neukládají):
+   - Přední strana VP (DOK-008 Příloha 4, verze 3 ze 4. 2. 2025):
+     zadání vyplňuje OBCHOD; hlavička se předvyplní ze zakázky
+     skladu / výrobní zakázky a obchodního případu, nepíše se
+     dvakrát. Sekce 1. Strojní výroba, 2. Kontrola kvality,
+     3. Logistika; podpisy a uvolnění dole.
+   - Zadní strana VP: výrobní záznam po dnech/směnách vyplňuje
+     VÝROBA; prostoje v minutách podle číselníku kódů
+     1,2,3,4,5,7,8,60,77,80,86,99. VÝZNAMY KÓDŮ PODKLADY
+     NEUVÁDĚJÍ – aplikace je NEDOPLŇUJE a kódy vede jen jako
+     čísla (význam doplní praxe později). Doba chodu stroje
+     (hodiny − prostoje), kumulované množství, hod./průměr a
+     souhrny (chod stroje bez poruch, hodiny pracovníků celkem,
+     stroj celkem) se POČÍTAJÍ automaticky – žádné ruční
+     přepisování vzorců z Excelu.
+   - Průběžné kontroly kvality (QSK-041 příloha 8, verze 3
+     ze 4. 2. 2025; list „Čárkový Kontr při výr" z „VYROBENO"):
+     kontrola každých 60 minut, min. 1 sáček, 13 kontrolních
+     bodů a značky X / + / − / NS přesně dle legendy originálu.
+     Digitalizováno jako časované QC úkoly v QMS vrstvě této
+     etapy s eskalací (propadlý úkol → vedoucí výroby → ředitel).
+   - Soupiska materiálu se ODVODÍ ze skladových výdejů na
+     zakázku (DB.issues, účel „job") – vlastní materiál M-Pack
+     vs. materiál zákazníka dle vlastníka materiálu v aplikaci
+     (v originálu značeno křížkem u pořadového čísla).
+   - Podpisy a uvolnění (seřízení stroje – technik, uvolnění
+     stroje – KK, proškolení, uvolnění zboží, uvedení VP
+     v platnost – KK popř. VV) přes ROLE + PIN zaměstnance
+     (terminálový vzor linie: PIN ověřuje serverové RPC
+     empPinVerifyRpc z v65.17; lokální ověření se neprovádí).
+     Podpis je NEMĚNNÝ záznam – znovu podepsat nejde.
+   - Nic se nemaže: dokument i záznam směny se jen STORNUJÍ
+     s povinným důvodem; úprava zadání po prvním podpisu
+     zakládá NOVOU VERZI dokumentu a předchozí verze zůstává
+     v historii dokumentu. Vše se zapisuje do Historie změn.
+   - Tisk v dnešní podobě: tištěný výstup odpovídá rozložením
+     originálu (přední strana zadání + zadní strana záznam,
+     čárkový list kontroly) přes #printArea jako dosud.
+   - Verzování řízeného dokumentu: formulář DOK-008 Příloha 4
+     verze 3 je evidován u každého dokumentu; verze dokumentu
+     a historie jejích změn jsou dohledatelné v detailu.
+   ============================================================ */
+const VD_DOC_META={code:'DOK-008 Příloha 4',version:'3',validFrom:'2025-02-04'}; /* řízený formulář výrobního předpisu dle originálu */
+const VD_QC_META={code:'QSK-041 příloha 8',version:'3',validFrom:'2025-02-04'}; /* řízený formulář kontroly při výrobě dle originálu */
+/* Číselník kódů prostojů ze zadní strany VP – JEN čísla kódů.
+   Významy kódů podklady NEUVÁDĚJÍ a aplikace je vědomě NEDOPLŇUJE;
+   popisek se u kódu nezobrazuje, dokud ho praxe nedodá. */
+const VD_DOWNTIME_CODES=['1','2','3','4','5','7','8','60','77','80','86','99'];
+/* Kontrolní body čárkového listu „Kontrola při výrobě" (QSK-041) – doslovně z originálu. */
+const VD_QC_ITEMS=['Správný výrobek','Správná šarže','Správný obalový materiál','Karton, eti, šarže správně','Náplň, hmota odkryta','Výměna šarží provedena','Sáček opticky v pořádku','Množství hmoty v pořádku','Sváry v pořádku','Datum spotřeby správně','Těsnost v pořádku','Trhací zářez v pořádku','Paleta označena'];
+/* Značky kontroly a jejich legenda – doslovně z originálu. */
+const VD_QC_MARKS={'X':'přezkoušeno v pořádku','+':'přezkoušeno není v pořádku','-':'pokračování v předchozí šarži','NS':'nečinnost stroje'};
+const VD_QC_INTERVAL_MIN=60; /* kontrola každých 60 minut dle originálu */
+const VD_QC_MIN_SAMPLES=1; /* min. 1 sáček dle originálu */
+const VD_SHIFTS=['Ranní','Odpolední','Noční'];
+const VD_SHIFT_LETTER={'Ranní':'R','Odpolední':'O','Noční':'N'}; /* zadní strana originálu značí směny R / O / N */
+const VD_SPEC_FIELDS=['vpCislo','customer','customerAddress','orderRef','orderDate','productName','qtyText','specDate','productionLead','goodsType','sector','orderedQty','completion','sku','materialIdNote','printerArchiveNo','packaging','batchTT','minTacts','actualTacts','pressure','cartons','sachetsPerCarton','tape','label','machine','room','europallets','materialDelivery','packagingDelivery','dueDate','qcNote','logistics','labelsDelivery','foilDelivery'];
+const VD_SIGN_DEFS=[
+ ['serizeni','Stroj seřízený','technik','technik'],
+ ['uvolneniStroje','Stroj uvolněný','kk','kontrolor kvality (KK)'],
+ ['platnost','VP uveden v platnost','kkvv','KK, popř. vedoucí výroby (VV)'],
+ ['zbozi','Status vyrobeného zboží','kk','kontrolor kvality (KK)']];
+let vdview='seznam';
+let vdDocId='';
+let vdQcFilter='otevrene';
+function vdEnsure(){
+  if(!Array.isArray(DB.prodDocs))DB.prodDocs=[];
+  if(!Array.isArray(DB.vdQcTasks))DB.vdQcTasks=[];
+  /* Oprava řízeného formuláře QSK-041: kontrolní bod č. 9 se dle originálu jmenuje
+     „Sváry v pořádku" (dříve chybně „KRABIČKA v pořádku") – přejmenovat i v už založených úkolech. */
+  (DB.vdQcTasks||[]).forEach(t=>(t.items||[]).forEach(it=>{if(it.label==='KRABIČKA v pořádku')it.label='Sváry v pořádku';}));
+  if(!DB.seq||typeof DB.seq!=='object')DB.seq={};
+  if(DB.seq.prodDoc==null)DB.seq.prodDoc=0;
+  if(DB.seq.vdQc==null)DB.seq.vdQc=0;
+  if(!DB.settings||typeof DB.settings!=='object')DB.settings={};
+  DB.settings.prodDocsV68=true; /* aditivní migrace v68 */
+  return true;
+}
+function vdNum(prefix,seq){return prefix+'-'+new Date().getFullYear()+'-'+String(seq).padStart(4,'0');}
+function vdDocById(id){return (DB.prodDocs||[]).find(d=>d.id===id)||null;}
+function vdCanSee(){return isDirectorUser()||can('vyrobaZobrazit')||can('vyrobaPlan')||can('zakazky');}
+function vdCanSpec(){return isDirectorUser()||can('zakazky')||can('vyrobaPlan');} /* zadání vyplňuje obchod (právo Zakázky) / vedení výroby / ředitel */
+function vdCanRecord(){return isDirectorUser()||can('vyrobaPlan')||can('vyrobaZobrazit');} /* výrobní záznam vyplňuje výroba */
+function vdEmpRole(emp){
+  if(!emp)return '';
+  const p=String(emp.position||'');
+  if(p==='Kontrolor kvality')return 'kk';
+  if(p==='Vedoucí výroby')return 'vv';
+  if(p==='Technolog'||p==='Údržbář')return 'technik';
+  return '';
+}
+function vdRoleOk(emp,role){
+  if(isDirectorUser())return true; /* ředitel smí podepsat za každou roli – podpis nese jeho kartu zaměstnance a PIN */
+  const r=vdEmpRole(emp);
+  if(role==='kkvv')return r==='kk'||r==='vv';
+  return r===role;
+}
+async function vdPinCheck(empId,pin){
+  const emp=empById(empId);
+  if(!emp)return {error:'Vyberte zaměstnance ze seznamu.'};
+  if(!emp.pinSet)return {error:'Zaměstnanec '+emp.name+' nemá nastavený PIN pro terminál – PIN nastavuje ředitel na kartě zaměstnance.'};
+  const v=await empPinVerifyRpc(emp,String(pin||''));
+  if(!v.ok)return {error:v.msg};
+  return {ok:true,emp:emp};
+}
+function vdSignSnapshot(emp){
+  return {empId:emp.id,name:emp.name,personalNo:emp.personalNo||'',at:new Date().toISOString(),date:today(),by:currentUserEmail()};
+}
+/* ---------- založení dokumentu: hlavička ze zakázky / případu ---------- */
+function vdPrefill(jobId){
+  const j=jobById(jobId);
+  const out={customer:'',customerAddress:'',orderRef:'',orderDate:'',productName:'',qtyText:'',productionLead:'',machine:'',room:''};
+  if(!j)return out;
+  out.customer=j.customer||'';
+  const cust=(DB.customers||[]).find(c=>foldStr(c.name||c.company||'')===foldStr(j.customer||''));
+  if(cust)out.customerAddress=[cust.street||'',((cust.zip||'')+' '+(cust.city||'')).trim()].filter(Boolean).join(', ');
+  out.orderRef=j.opCode||j.zakCode||'';
+  out.productName=prodName(j.productId);
+  if(out.productName==='—')out.productName='';
+  out.qtyText=(+j.qty>0)?(fmt(j.qty)+' ks'):'';
+  const po=prodOrderForJob(j.id);
+  if(j.respProduction)out.productionLead=prodUserName(j.respProduction);
+  const m=machineById(j.machineId);
+  if(m)out.machine=m.name;
+  out.room=j.koje||'';
+  return out;
+}
+function vdDocCreate(jobId,vpCislo){
+  vdEnsure();
+  if(!vdCanSpec())return {error:'Zadání výrobního předpisu smí zakládat jen obchod (právo „Zakázky"), vedení výroby nebo ředitel.'};
+  const j=jobById(jobId);
+  if(!j)return {error:'Vyberte skutečnou zakázku skladu – dokument se zakládá jen nad zakázkou aplikace.'};
+  const existing=(DB.prodDocs||[]).find(d=>d.jobId===jobId&&d.status!=='stornovano');
+  if(existing)return {error:'Zakázka '+j.number+' už má aktivní výrobní dokument '+existing.number+' – druhý dokument k téže zakázce se nezakládá (původní případně stornujte s důvodem).',doc:existing};
+  const po=prodOrderForJob(jobId);
+  const pre=vdPrefill(jobId);
+  DB.seq.prodDoc++;
+  const doc={id:uid(),number:vdNum('VDOK',DB.seq.prodDoc),jobId:jobId,jobNumber:j.number,prodOrderId:po?po.id:'',prodOrderNumber:po?po.number:'',
+    formCode:VD_DOC_META.code,formVersion:VD_DOC_META.version,formValidFrom:VD_DOC_META.validFrom,docVersion:1,history:[],
+    status:'zadani',stornoReason:'',createdBy:currentUserEmail(),createdAt:new Date().toISOString(),
+    spec:Object.assign({vpCislo:String(vpCislo||'').trim(),specDate:today(),qcNote:'',logistics:''},pre),
+    signs:{},training:[],records:[],setupHours:'',cleaningHours:''};
+  DB.prodDocs.push(doc);
+  auditLog('Výrobní dokumenty','vytvořil',doc.number,'Výrobní předpis ('+VD_DOC_META.code+', verze formuláře '+VD_DOC_META.version+') založen k zakázce '+j.number+(po?(', výrobní zakázka '+po.number):'')+' – hlavička předvyplněna ze zakázky/obchodního případu, zadání doplní obchod.',doc.id);
+  save();return {ok:true,doc:doc};
+}
+/* ---------- úprava zadání (obchod) + verzování po podpisu ---------- */
+function vdSpecSave(id,patch){
+  vdEnsure();
+  if(!vdCanSpec())return {error:'Zadání smí upravovat jen obchod (právo „Zakázky"), vedení výroby nebo ředitel.'};
+  const doc=vdDocById(id);
+  if(!doc)return {error:'Dokument nenalezen.'};
+  if(doc.status==='stornovano')return {error:'Stornovaný dokument se nemění; založte nový.'};
+  if(doc.status==='uzavreno')return {error:'Uzavřený dokument se nemění; změna je možná jen novým dokumentem.'};
+  patch=patch||{};
+  const signed=Object.keys(doc.signs||{}).length>0;
+  if(signed){
+    doc.history.push({version:doc.docVersion,at:new Date().toISOString(),by:currentUserEmail(),reason:'Úprava zadání po podpisu – předchozí verze zadání zachována v historii dokumentu.',spec:JSON.parse(JSON.stringify(doc.spec))});
+    doc.docVersion++;
+  }
+  VD_SPEC_FIELDS.forEach(k=>{if(patch[k]!=null)doc.spec[k]=String(patch[k]).trim();});
+  auditLog('Výrobní dokumenty','upravil',doc.number,'Zadání výrobního předpisu upraveno obchodem (verze dokumentu '+doc.docVersion+(signed?', změna po podpisu – předchozí verze je v historii dokumentu':'')+').',doc.id);
+  save();return {ok:true,doc:doc};
+}
+/* ---------- podpisy a uvolnění (role + PIN) ---------- */
+async function vdSign(id,kind,empId,pin,extra){
+  vdEnsure();
+  const doc=vdDocById(id);
+  if(!doc)return {error:'Dokument nenalezen.'};
+  if(doc.status==='stornovano')return {error:'Stornovaný dokument se nepodepisuje.'};
+  const def=VD_SIGN_DEFS.find(d=>d[0]===kind);
+  if(!def)return {error:'Neznámý druh podpisu.'};
+  if(doc.signs&&doc.signs[kind])return {error:'Podpis „'+def[1]+'" už je evidován ('+doc.signs[kind].name+', '+fmtDateTime(doc.signs[kind].at)+') – podpisy a uvolnění jsou neměnné záznamy.'};
+  const chk=await vdPinCheck(empId,pin);
+  if(chk.error)return {error:chk.error};
+  if(!vdRoleOk(chk.emp,def[2]))return {error:'Podpis „'+def[1]+'" smí provést jen '+def[3]+'. Zaměstnanec '+chk.emp.name+' má pozici „'+(chk.emp.position||'neurčeno')+'".'};
+  const snap=vdSignSnapshot(chk.emp);
+  if(kind==='zbozi'){
+    const st=extra&&extra.status;
+    if(st!=='Uvolněné'&&st!=='Uzavřené')return {error:'Status vyrobeného zboží musí být „Uvolněné" nebo „Uzavřené" (dle originálu).'};
+    snap.goodsStatus=st;
+  }
+  doc.signs[kind]=snap;
+  if(kind==='zbozi'&&snap.goodsStatus==='Uzavřené')doc.status='uzavreno';
+  else if(doc.status==='zadani')doc.status='vyroba';
+  auditLog('Výrobní dokumenty','podepsal',doc.number,'Podpis/uvolnění: '+def[1]+' – '+snap.name+(snap.personalNo?' (os. č. '+snap.personalNo+')':'')+', '+fmtDateTime(snap.at)+(kind==='zbozi'?(', status zboží: '+snap.goodsStatus):'')+'. Ověřeno PINem zaměstnance (role '+def[3]+'); záznam je neměnný.',doc.id);
+  save();return {ok:true,doc:doc,sign:snap};
+}
+/* ---------- dokumentace o zaškolení (proškolený + školitel, oba PIN) ---------- */
+async function vdTrainingAdd(id,trainedEmpId,trainerEmpId,trainedPin,trainerPin){
+  vdEnsure();
+  const doc=vdDocById(id);
+  if(!doc)return {error:'Dokument nenalezen.'};
+  if(doc.status==='stornovano')return {error:'Stornovaný dokument se nemění.'};
+  if(!trainedEmpId||!trainerEmpId)return {error:'Vyberte proškoleného zaměstnance i školitele.'};
+  if(trainedEmpId===trainerEmpId)return {error:'Proškolený a školitel musí být dvě různé osoby.'};
+  const a=await vdPinCheck(trainedEmpId,trainedPin);
+  if(a.error)return {error:'Proškolený: '+a.error};
+  const b=await vdPinCheck(trainerEmpId,trainerPin);
+  if(b.error)return {error:'Školitel: '+b.error};
+  if((doc.training||[]).some(t=>t.trainedEmpId===trainedEmpId))return {error:'Zaměstnanec '+a.emp.name+' už je v dokumentaci o zaškolení tohoto předpisu evidován.'};
+  const rec={id:uid(),trainedEmpId:a.emp.id,trainedName:a.emp.name,trainedPersonalNo:a.emp.personalNo||'',trainerEmpId:b.emp.id,trainerName:b.emp.name,trainerPersonalNo:b.emp.personalNo||'',at:new Date().toISOString(),date:today()};
+  doc.training.push(rec);
+  auditLog('Výrobní dokumenty','podepsal',doc.number,'Dokumentace o zaškolení: proškolen(a) '+a.emp.name+(a.emp.personalNo?' (os. č. '+a.emp.personalNo+')':'')+', školil(a) '+b.emp.name+'. Oba podpisy ověřeny PINem.',doc.id);
+  save();return {ok:true,doc:doc,rec:rec};
+}
+
+/* ---------- výrobní záznam: řádek směny (zadní strana VP) ---------- */
+function vdDowntimeTotal(downtime){
+  let s=0;VD_DOWNTIME_CODES.forEach(c=>{s+=(+(downtime||{})[c]||0);});
+  return s;
+}
+function vdRecordDerived(rec){
+  const dt=vdDowntimeTotal(rec.downtime);
+  const hours=+rec.hoursTotal||0;
+  const runMin=Math.max(0,Math.round((hours*60-dt)*100)/100);
+  return {downtimeMin:dt,runMin:runMin,runHours:cr2(runMin/60),avgPerHour:hours>0?cr2((+rec.qty||0)/hours):0};
+}
+function vdRecordAdd(id,data){
+  vdEnsure();
+  if(!vdCanRecord())return {error:'Výrobní záznam smí vyplňovat jen výroba (právo „Výroba – zobrazit plán výroby" / „upravovat plán") nebo ředitel.'};
+  const doc=vdDocById(id);
+  if(!doc)return {error:'Dokument nenalezen.'};
+  if(doc.status==='stornovano')return {error:'Stornovaný dokument se nemění.'};
+  if(doc.status==='uzavreno')return {error:'Uzavřený dokument se nemění.'};
+  data=data||{};
+  const downtime={};
+  let badCode='';
+  Object.keys(data.downtime||{}).forEach(c=>{if(!VD_DOWNTIME_CODES.includes(String(c))){badCode=String(c);return;}const v=+data.downtime[c]||0;if(v>0)downtime[String(c)]=v;});
+  if(badCode)return {error:'Kód prostoje „'+badCode+'" není v číselníku zadní strany VP (povolené kódy: '+VD_DOWNTIME_CODES.join(', ')+'). Významy kódů aplikace nedoplňuje.'};
+  const qty=+data.qty||0,hours=+data.hoursTotal||0,workers=+data.workers||0;
+  if(!(qty>=0)||!(hours>=0)||!(workers>=0))return {error:'Množství, hodiny a počet pracovníků nesmí být záporné.'};
+  if(qty===0&&hours===0)return {error:'Prázdný záznam směny nemá smysl – vyplňte množství nebo celkové hodiny.'};
+  if(vdDowntimeTotal(downtime)>hours*60)return {error:'Prostoje ('+fmt(vdDowntimeTotal(downtime))+' min) přesahují celkové hodiny směny ('+fmt(hours*60)+' min) – doba chodu stroje by vyšla záporná.'};
+  if(!VD_SHIFTS.includes(data.shift))return {error:'Vyberte směnu (Ranní / Odpolední / Noční).'};
+  const rec={id:uid(),date:String(data.date||today()).slice(0,10),shift:data.shift,osCisla:String(data.osCisla||'').trim(),
+    qty:qty,hoursTotal:hours,workers:workers,downtime:downtime,
+    takts:+data.takts||0,batch:String(data.batch||'').trim(),exp:String(data.exp||'').trim(),materialBatch:String(data.materialBatch||'').trim(),
+    samplesCust:+data.samplesCust||0,samplesHold:+data.samplesHold||0,note:String(data.note||'').trim(),
+    signKk:null,signTech:null,status:'aktivni',stornoReason:'',createdBy:currentUserEmail(),createdAt:new Date().toISOString(),prodRecordId:''};
+  /* Návaznost bez duplikace: tentýž záznam se jedním zápisem promítne do
+     DB.prodRecords zakázky (výrobní data pro plán vs. skutečnost kalkulací) –
+     doba chodu stroje jako čas stroje, prostoje souhrnně s výpisem kódů. */
+  const j=jobById(doc.jobId);
+  if(j){
+    const der=vdRecordDerived(rec);
+    const codes=Object.keys(downtime).map(c=>'kód '+c+': '+fmt(downtime[c])+' min').join(', ');
+    const pr={id:uid(),jobId:j.id,date:rec.date,shift:rec.shift,machineHours:der.runHours,workers:rec.workers,qtyMade:rec.qty,downtimeMin:der.downtimeMin,downtimeReason:codes?('Prostoje dle číselníku VP ('+codes+')'):'' ,note:'Výrobní záznam VP '+doc.number+(rec.note?' – '+rec.note:''),createdBy:currentUserEmail(),createdAt:new Date().toISOString(),vpDocId:doc.id,vpRecId:rec.id};
+    DB.prodRecords.push(pr);
+    rec.prodRecordId=pr.id;
+    if(rec.qty>0)j.produced=(+j.produced||0)+rec.qty;
+  }
+  doc.records.push(rec);
+  if(doc.status==='zadani')doc.status='vyroba';
+  auditLog('Výrobní dokumenty','vytvořil',doc.number,'Výrobní záznam '+fmtDate(rec.date)+' ('+rec.shift+'): vyrobeno '+fmt(rec.qty)+' ks, celkem hodiny '+fmt(rec.hoursTotal)+', pracovníků '+fmt(rec.workers)+', prostoje '+fmt(vdDowntimeTotal(rec.downtime))+' min dle číselníku kódů, doba chodu stroje '+fmt(vdRecordDerived(rec).runHours)+' h. Záznam se promítl i do výrobních dat zakázky (plán vs. skutečnost).',doc.id);
+  save();return {ok:true,doc:doc,rec:rec};
+}
+async function vdRecordSign(id,recId,kind,empId,pin){
+  vdEnsure();
+  const doc=vdDocById(id);
+  if(!doc)return {error:'Dokument nenalezen.'};
+  const rec=(doc.records||[]).find(r=>r.id===recId);
+  if(!rec)return {error:'Záznam směny nenalezen.'};
+  if(rec.status==='stornovano')return {error:'Stornovaný záznam se nepodepisuje.'};
+  const field=kind==='kk'?'signKk':(kind==='tech'?'signTech':null);
+  if(!field)return {error:'Neznámý druh podpisu záznamu (KK / technik).'};
+  if(rec[field])return {error:'Tento podpis záznamu už je evidován – podpisy jsou neměnné záznamy.'};
+  const role=kind==='kk'?'kk':'technik';
+  const chk=await vdPinCheck(empId,pin);
+  if(chk.error)return {error:chk.error};
+  if(!vdRoleOk(chk.emp,role))return {error:'Podpis záznamu ('+(kind==='kk'?'KK':'technik')+') smí provést jen '+(kind==='kk'?'kontrolor kvality (KK)':'technik')+'.'};
+  rec[field]=vdSignSnapshot(chk.emp);
+  auditLog('Výrobní dokumenty','podepsal',doc.number,'Podpis u výrobního záznamu '+fmtDate(rec.date)+' ('+rec.shift+'): '+(kind==='kk'?'KK':'technik')+' – '+rec[field].name+'. Ověřeno PINem zaměstnance.',doc.id);
+  save();return {ok:true,doc:doc,rec:rec};
+}
+function vdRecordStorno(id,recId,reason){
+  vdEnsure();
+  if(!vdCanRecord())return {error:'Záznam smí stornovat jen výroba nebo ředitel.'};
+  const doc=vdDocById(id);
+  if(!doc)return {error:'Dokument nenalezen.'};
+  const rec=(doc.records||[]).find(r=>r.id===recId);
+  if(!rec)return {error:'Záznam směny nenalezen.'};
+  if(rec.status==='stornovano')return {error:'Záznam už je stornovaný.'};
+  const r=String(reason||'').trim();
+  if(!r)return {error:'Storno záznamu vyžaduje důvod – původní záznam zůstává v dokumentu.'};
+  rec.status='stornovano';rec.stornoReason=r;rec.stornoBy=currentUserEmail();rec.stornoAt=new Date().toISOString();
+  /* Promítnutý záznam v DB.prodRecords se odebere stejným vzorem jako
+     prodRecordDel (auditováno) a vyrobené množství se zakázce odečte;
+     záznam VP samotný se NEMAŽE – zůstává jako stornovaný. */
+  if(rec.prodRecordId){
+    DB.prodRecords=(DB.prodRecords||[]).filter(x=>x.id!==rec.prodRecordId);
+    const j=jobById(doc.jobId);
+    if(j&&rec.qty>0)j.produced=Math.max(0,(+j.produced||0)-rec.qty);
+  }
+  auditLog('Výrobní dokumenty','stornoval',doc.number,'STORNO výrobního záznamu '+fmtDate(rec.date)+' ('+rec.shift+', vyrobeno '+fmt(rec.qty)+' ks): '+r+' Původní záznam zůstává v dokumentu jako stornovaný; promítnutý záznam výrobních dat byl odebrán a množství zakázce odečteno.',doc.id);
+  save();return {ok:true,doc:doc,rec:rec};
+}
+function vdDocStorno(id,reason){
+  vdEnsure();
+  if(!vdCanSpec())return {error:'Dokument smí stornovat jen obchod, vedení výroby nebo ředitel.'};
+  const doc=vdDocById(id);
+  if(!doc)return {error:'Dokument nenalezen.'};
+  if(doc.status==='stornovano')return {error:'Dokument už je stornovaný.'};
+  const r=String(reason||'').trim();
+  if(!r)return {error:'Storno dokumentu vyžaduje důvod – dokument zůstává v evidenci.'};
+  doc.status='stornovano';doc.stornoReason=r;doc.stornoBy=currentUserEmail();doc.stornoAt=new Date().toISOString();
+  (DB.vdQcTasks||[]).filter(t=>t.docId===id&&t.status==='ceka').forEach(t=>{t.status='stornovano';t.stornoReason='Dokument '+doc.number+' byl stornován: '+r;});
+  auditLog('Výrobní dokumenty','stornoval',doc.number,'STORNO výrobního dokumentu: '+r+' Dokument i jeho záznamy zůstávají v evidenci; otevřené QC úkoly dokumentu byly stornovány.',doc.id);
+  save();return {ok:true,doc:doc};
+}
+/* ---------- souhrny ze záznamů (automaticky, bez ručních vzorců) ---------- */
+function vdSummary(doc){
+  const recs=(doc.records||[]).filter(r=>r.status!=='stornovano');
+  const byCode={};VD_DOWNTIME_CODES.forEach(c=>{byCode[c]=0;});
+  let qty=0,hours=0,runHours=0,workerHours=0,downtimeMin=0,takts=0,samplesCust=0,samplesHold=0;
+  recs.forEach(r=>{
+    const d=vdRecordDerived(r);
+    qty+=(+r.qty||0);hours+=(+r.hoursTotal||0);runHours+=d.runHours;workerHours+=(+r.hoursTotal||0)*(+r.workers||0);
+    downtimeMin+=d.downtimeMin;takts+=(+r.takts||0);samplesCust+=(+r.samplesCust||0);samplesHold+=(+r.samplesHold||0);
+    VD_DOWNTIME_CODES.forEach(c=>{byCode[c]+=+(r.downtime||{})[c]||0;});
+  });
+  return {records:recs.length,qty:qty,cumQty:qty,hoursTotal:cr2(hours),runHours:cr2(runHours),workerHours:cr2(workerHours),machineTotal:cr2(hours),downtimeMin:downtimeMin,downtimeByCode:byCode,takts:takts,samplesCust:samplesCust,samplesHold:samplesHold,
+    setupHours:doc.setupHours===''?null:+doc.setupHours||0,cleaningHours:doc.cleaningHours===''?null:+doc.cleaningHours||0};
+}
+function vdSummaryExtraSave(id,setupHours,cleaningHours){
+  vdEnsure();
+  if(!vdCanRecord())return {error:'Souhrnné údaje zadní strany smí vyplňovat jen výroba nebo ředitel.'};
+  const doc=vdDocById(id);
+  if(!doc)return {error:'Dokument nenalezen.'};
+  if(doc.status==='stornovano'||doc.status==='uzavreno')return {error:'Dokument se nemění.'};
+  doc.setupHours=setupHours===''?'' : String(Math.max(0,+setupHours||0));
+  doc.cleaningHours=cleaningHours===''?'' : String(Math.max(0,+cleaningHours||0));
+  auditLog('Výrobní dokumenty','upravil',doc.number,'Zadní strana VP – doba seřizování a přípravy stroje: '+(doc.setupHours===''?'chybí data':fmt(+doc.setupHours)+' h')+', doba úklidu: '+(doc.cleaningHours===''?'chybí data':fmt(+doc.cleaningHours)+' h')+'. Ostatní souhrny se počítají ze záznamů automaticky.',doc.id);
+  save();return {ok:true,doc:doc};
+}
+/* ---------- soupiska materiálu ze skladových výdejů ---------- */
+function vdSoupiska(doc){
+  const iss=(DB.issues||[]).filter(i=>i.jobId===doc.jobId&&i.purpose==='job');
+  const map={};
+  iss.forEach(i=>{
+    const k=i.materialId+'|'+(i.batch||'');
+    if(!map[k]){const m=mat(i.materialId);map[k]={materialId:i.materialId,name:m?m.name:'(materiál nenalezen)',sku:m?m.sku:'',unit:m?m.unit:'',batch:i.batch||'',qty:0,ownerType:m?(m.ownerType||'mpack'):'',ownerName:m?(m.ownerName||''):''};}
+    map[k].qty=Math.round((map[k].qty+(+i.qty||0))*1000)/1000;
+  });
+  const rows=Object.values(map).sort((a,b)=>a.name.localeCompare(b.name,'cs'));
+  rows.forEach(r=>{r.vlastnik=r.ownerType==='zakaznik'?('zákazník'+(r.ownerName?' ('+r.ownerName+')':'')):'M-Pack';});
+  let need=null;
+  const j=jobById(doc.jobId);
+  if(j){try{const s=soupiska(j);if(s&&s.bom)need=s.lines.map(l=>({materialId:l.materialId,need:l.need}));}catch(e){}}
+  return {rows:rows,issues:iss.length,need:need};
+}
+
+/* ---------- průběžné kontroly kvality (QSK-041): časované QC úkoly ---------- */
+function vdShiftWindow(shiftName,dateStr){
+  const pat=(DB.shiftPatterns||[]).find(p=>p.name===shiftName);
+  const from=pat?pat.from:({'Ranní':'06:00','Odpolední':'14:00','Noční':'22:00'}[shiftName]||'06:00');
+  const to=pat?pat.to:({'Ranní':'14:00','Odpolední':'22:00','Noční':'06:00'}[shiftName]||'14:00');
+  const start=new Date(dateStr+'T'+from+':00');
+  let end=new Date(dateStr+'T'+to+':00');
+  if(end<=start)end=new Date(end.getTime()+864e5);
+  return {from:from,to:to,start:start,end:end};
+}
+/* Časová mřížka kontrol dle originálu QSK-041 (listy R/O/N): hodinové intervaly,
+   po 4. hodině směny přestávka (délka dle směnového vzoru, výchozí 30 min) a po ní
+   půlhodinový interval – R: 06–07, 07–08, 08–09, 09–10, 10:30–11:00, 11–12, 12–13, 13–14. */
+function vdQcSlots(w,shiftName){
+  const H=3600000,endMs=w.end.getTime();
+  const pat=(DB.shiftPatterns||[]).find(p=>p.name===shiftName);
+  const breakMin=pat?(+pat.breakMin||0):30;
+  const breakStart=w.start.getTime()+4*H;
+  const useBreak=breakMin>0&&endMs>breakStart+breakMin*60000;
+  const slots=[];
+  let t=w.start.getTime();
+  const phase1End=useBreak?breakStart:endMs;
+  while(t+H<=phase1End){slots.push([t,t+H]);t+=H;}
+  if(useBreak){
+    const t2=breakStart+breakMin*60000;
+    slots.push([t2,t2+breakMin*60000]);
+    t=t2+breakMin*60000;
+    while(t+H<=endMs){slots.push([t,t+H]);t+=H;}
+  }
+  return slots;
+}
+function vdQcGenerate(id,dateStr,shiftName){
+  vdEnsure();
+  if(!vdCanRecord())return {error:'QC úkoly smí zakládat jen výroba nebo ředitel.'};
+  const doc=vdDocById(id);
+  if(!doc)return {error:'Dokument nenalezen.'};
+  if(doc.status==='stornovano'||doc.status==='uzavreno')return {error:'K tomuto dokumentu už QC úkoly nevznikají.'};
+  if(!VD_SHIFTS.includes(shiftName))return {error:'Vyberte směnu (Ranní / Odpolední / Noční).'};
+  const d=String(dateStr||today()).slice(0,10);
+  const dup=(DB.vdQcTasks||[]).some(t=>t.docId===id&&t.date===d&&t.shift===shiftName&&t.status!=='stornovano');
+  if(dup)return {error:'Pro '+fmtDate(d)+' ('+shiftName+' směna) už QC úkoly tohoto dokumentu existují – duplicitní sada se nezakládá.'};
+  const w=vdShiftWindow(shiftName,d);
+  const created=[];
+  for(const [t0,t1] of vdQcSlots(w,shiftName)){
+    const f=x=>String(x.getHours()).padStart(2,'0')+':'+String(x.getMinutes()).padStart(2,'0');
+    DB.seq.vdQc++;
+    const task={id:uid(),number:vdNum('QC',DB.seq.vdQc),docId:doc.id,jobId:doc.jobId,docNumber:doc.number,date:d,shift:shiftName,
+      slot:f(new Date(t0))+'–'+f(new Date(t1)),dueAt:new Date(t1).toISOString(),
+      items:VD_QC_ITEMS.map(label=>({label:label,mark:''})),samples:0,status:'ceka',late:false,nok:false,
+      filledBy:null,filledAt:'',kkBy:null,kkAt:'',note:'',escLevel:0,escAt:'',escHistory:[],createdBy:currentUserEmail(),createdAt:new Date().toISOString()};
+    DB.vdQcTasks.push(task);created.push(task);
+  }
+  if(!created.length)return {error:'Pro zvolenou směnu nevznikl žádný hodinový interval – zkontrolujte směnový vzor.'};
+  auditLog('Výrobní dokumenty','vytvořil',doc.number,'Průběžné kontroly kvality ('+VD_QC_META.code+', verze formuláře '+VD_QC_META.version+'): založeno '+created.length+' časovaných QC úkolů pro '+fmtDate(d)+' ('+shiftName+' směna) – kontrola každých '+VD_QC_INTERVAL_MIN+' minut, min. '+VD_QC_MIN_SAMPLES+' sáček, '+VD_QC_ITEMS.length+' kontrolních bodů.',doc.id);
+  save();return {ok:true,doc:doc,tasks:created};
+}
+function vdQcEscalationState(task,nowMs){
+  if(!task||task.status==='splneno'||task.status==='stornovano')return {status:task?task.status:'',escLevel:task?task.escLevel||0:0};
+  const due=Date.parse(task.dueAt||'');
+  if(isNaN(due)||nowMs<=due)return {status:'ceka',escLevel:0};
+  if(nowMs>due+VD_QC_INTERVAL_MIN*60000)return {status:'propadlo',escLevel:2}; /* po další hodině eskalace na ředitele */
+  return {status:'propadlo',escLevel:1}; /* po termínu eskalace na vedoucího výroby */
+}
+function vdQcTick(nowIso){
+  vdEnsure();
+  const nowMs=nowIso?Date.parse(nowIso):Date.now();
+  let changed=0;
+  (DB.vdQcTasks||[]).forEach(t=>{
+    if(t.status!=='ceka'&&t.status!=='propadlo')return;
+    const st=vdQcEscalationState(t,nowMs);
+    if(st.status==='propadlo'&&(t.status!=='propadlo'||(t.escLevel||0)!==st.escLevel)){
+      t.status='propadlo';
+      if((t.escLevel||0)!==st.escLevel){t.escLevel=st.escLevel;t.escAt=new Date(nowMs).toISOString();t.escHistory.push({level:st.escLevel,at:t.escAt,to:st.escLevel>=2?'ředitel':'vedoucí výroby'});}
+      changed++;
+      auditLog('Výrobní dokumenty','eskaloval',t.number,'QC úkol kontroly při výrobě PROPADL (dokument '+t.docNumber+', '+fmtDate(t.date)+', '+t.shift+', interval '+t.slot+') – eskalace úroveň '+st.escLevel+' na '+(st.escLevel>=2?'ředitele':'vedoucího výroby')+'. Kontrola každých '+VD_QC_INTERVAL_MIN+' minut nebyla v termínu vyplněna.',t.docId);
+    }
+  });
+  if(changed)save();
+  return changed;
+}
+async function vdQcFill(taskId,marks,samples,empId,pin,note){
+  vdEnsure();
+  const t=(DB.vdQcTasks||[]).find(x=>x.id===taskId);
+  if(!t)return {error:'QC úkol nenalezen.'};
+  if(t.status==='stornovano')return {error:'Stornovaný QC úkol se nevyplňuje.'};
+  if(t.status==='splneno')return {error:'QC úkol už je vyplněný ('+(t.filledBy?t.filledBy.name:'')+', '+fmtDateTime(t.filledAt)+') – vyplnění je neměnný záznam.'};
+  const chk=await vdPinCheck(empId,pin);
+  if(chk.error)return {error:chk.error};
+  const s=+samples||0;
+  if(s<VD_QC_MIN_SAMPLES)return {error:'Kontrola vyžaduje min. '+VD_QC_MIN_SAMPLES+' sáček (dle '+VD_QC_META.code+') – zadejte počet zkontrolovaných sáčků.'};
+  marks=marks||{};
+  const items=VD_QC_ITEMS.map(label=>{
+    const m=String(marks[label]||'').trim();
+    if(m&&!(m in VD_QC_MARKS))return null;
+    return {label:label,mark:m};
+  });
+  if(items.some(x=>!x))return {error:'Neznámá značka kontroly – povolené značky dle legendy originálu: '+Object.keys(VD_QC_MARKS).join(', ')+'.'};
+  if(items.every(x=>!x.mark))return {error:'Vyplňte aspoň jeden kontrolní bod – prázdná kontrola se neukládá.'};
+  const wasLate=t.status==='propadlo';
+  t.items=items;t.samples=s;t.note=String(note||'').trim();
+  t.nok=items.some(x=>x.mark==='+');
+  t.status='splneno';t.late=wasLate;
+  t.filledBy=vdSignSnapshot(chk.emp);t.filledAt=new Date().toISOString();
+  auditLog('Výrobní dokumenty',t.nok?'upozornil':'vyplnil',t.number,'Kontrola při výrobě vyplněna ('+t.docNumber+', '+fmtDate(t.date)+', '+t.shift+', interval '+t.slot+'): '+fmt(s)+' sáčků, vyplnil(a) '+chk.emp.name+(t.nok?' – VÝSLEDEK OBSAHUJE „+" (přezkoušeno NENÍ v pořádku), nutná reakce KK/vedení.':'')+(wasLate?' Vyplněno PO termínu (úkol byl propadlý, eskalace úroveň '+(t.escLevel||0)+').':''),t.docId);
+  save();return {ok:true,task:t};
+}
+async function vdQcKkCheck(taskId,empId,pin){
+  vdEnsure();
+  const t=(DB.vdQcTasks||[]).find(x=>x.id===taskId);
+  if(!t)return {error:'QC úkol nenalezen.'};
+  if(t.status!=='splneno')return {error:'Přezkoušení KK jde zapsat až po vyplnění kontroly obsluhou.'};
+  if(t.kkBy)return {error:'Přezkoušení KK už je evidováno – záznam je neměnný.'};
+  const chk=await vdPinCheck(empId,pin);
+  if(chk.error)return {error:chk.error};
+  if(!vdRoleOk(chk.emp,'kk'))return {error:'Přezkoušení smí podepsat jen kontrolor kvality (KK).'};
+  t.kkBy=vdSignSnapshot(chk.emp);t.kkAt=new Date().toISOString();
+  auditLog('Výrobní dokumenty','podepsal',t.number,'Přezkoušení KK u kontroly při výrobě ('+t.docNumber+', interval '+t.slot+'): '+chk.emp.name+'. Ověřeno PINem zaměstnance.',t.docId);
+  save();return {ok:true,task:t};
+}
+function vdQcForDoc(docId){return (DB.vdQcTasks||[]).filter(t=>t.docId===docId).slice().sort((a,b)=>String(a.dueAt).localeCompare(String(b.dueAt)));}
+
+/* ---------- tisk v dnešní podobě (rozložení dle originálu) ---------- */
+function vdPrintFrontHtml(doc){
+  const s=doc.spec||{};
+  const row=(k,v)=>'<tr><td style="width:230px"><b>'+esc(k)+'</b></td><td>'+esc(v||'')+'</td></tr>';
+  const signCell=(kind,label)=>{
+    const sg=(doc.signs||{})[kind];
+    return '<td><b>'+esc(label)+'</b><br>'+(sg?('Datum: '+esc(fmtDate(sg.date))+'<br>Podpis: '+esc(sg.name)+(sg.personalNo?' (os. č. '+esc(sg.personalNo)+')':'')):'Datum: __________<br>Podpis: __________')+'</td>';
+  };
+  const zbozi=(doc.signs||{}).zbozi;
+  let h='<div style="font-family:Arial,Helvetica,sans-serif;color:#000">';
+  h+='<div style="text-align:right;font-size:11px">'+esc(doc.formCode)+' verze '+esc(doc.formVersion)+' ze '+esc(fmtDate(doc.formValidFrom))+'</div>';
+  h+='<table style="width:100%;border-collapse:collapse"><tr><td style="width:50%;vertical-align:top"><b>Zákazník:</b><br><span style="font-size:15px">'+esc(s.customer||'')+'</span><br>'+esc(s.customerAddress||'')+'</td>'
+    +'<td style="vertical-align:top"><span style="font-size:17px;font-weight:800">VÝROBNÍ PŘEDPIS č. '+esc(s.vpCislo||'')+'</span><br>Objednávka číslo, e-mail ze dne: '+esc(s.orderRef||'')+(s.orderDate?' · '+esc(fmtDate(s.orderDate)):'')+'<br>Datum: '+(s.specDate?esc(fmtDate(s.specDate)):'')+' · Vedoucí výroby: '+esc(s.productionLead||'')+'</td></tr></table>';
+  h+='<p style="margin:8px 0"><b>Zakázka:</b> '+esc(s.productName||'')+'<br><b>'+esc(doc.jobNumber||'')+'</b><br><b>Množství:</b> '+esc(s.qtyText||'')+' · Datum: '+(s.specDate?esc(fmtDate(s.specDate)):'')+' · Jméno: '+esc(s.productionLead||'')+'</p>';
+  h+='<h3 style="margin:10px 0 4px">1. Strojní výroba</h3><table style="width:100%;border-collapse:collapse">'
+    +row('Druh zboží',s.goodsType)+row('Odvětví',s.sector)+row('Objednané množství',s.orderedQty)+row('Kompletace',s.completion)
+    +row('Kód zboží (SKU)',s.sku)+row('Identif. č. materiálu M-pack',s.materialIdNote)+row('Archivní číslo tiskárny',s.printerArchiveNo)
+    +row('Obal',s.packaging)+row('Šarže (thermotransfer)',s.batchTT)+row('Minimální počet taktů',s.minTacts)+row('Skutečný počet taktů',s.actualTacts)
+    +row('Požadovaný tlak',s.pressure)+row('Kartony',s.cartons)+row('Počet sáčků v kartonu',s.sachetsPerCarton)+row('Páska',s.tape)
+    +row('Etiketa (folding boxy)',s.label)+row('Stroj',s.machine)+row('Místnost č.',s.room)+row('Europalety',s.europallets)
+    +row('Datum dodání hmoty',s.materialDelivery)+row('Datum dodání obalů',s.packagingDelivery)+row('Termín ukončení zakázky',s.dueDate)
+    +'</table>';
+  h+='<h3 style="margin:10px 0 4px">2. Kontrola kvality</h3><p>'+esc(s.qcNote||'')+'</p>';
+  h+='<h3 style="margin:10px 0 4px">3. Logistika</h3><p>'+esc(s.logistics||'')+'</p>';
+  h+='<table style="width:100%;border-collapse:collapse;margin-top:14px"><tr>'+signCell('serizeni','Stroj seřízený')+signCell('uvolneniStroje','Stroj uvolněný')+'</tr>'
+    +'<tr><td>Podpis (technik)</td><td>Podpis KK</td></tr></table>';
+  h+='<h4 style="margin:12px 0 4px">Dokumentace o zaškolení</h4>';
+  if((doc.training||[]).length){
+    h+='<table style="width:100%;border-collapse:collapse"><tr><th>Kdo byl proškolen</th><th>Osobní číslo</th><th>Podpis</th><th>Kdo školil</th><th>Podpis</th></tr>'
+      +doc.training.map(t=>'<tr><td>'+esc(t.trainedName)+'</td><td>'+esc(t.trainedPersonalNo||'')+'</td><td>'+esc(t.trainedName)+'</td><td>'+esc(t.trainerName)+'</td><td>'+esc(t.trainerName)+'</td></tr>').join('')+'</table>';
+  } else h+='<p>Kdo byl proškolen: __________ · Osobní číslo: __________ · Podpis: __________ · Kdo školil: __________ · Podpis: __________</p>';
+  h+='<p style="margin-top:12px"><b>Status vyrobeného zboží:</b> '+(zbozi?('<b>'+esc(zbozi.goodsStatus)+'</b> · Datum: '+esc(fmtDate(zbozi.date))+' · Podpis: '+esc(zbozi.name)):'Uvolněné □ · Uzavřené □ · Datum: __________ · Podpis: __________')+'</p>';
+  const pl=(doc.signs||{}).platnost;
+  h+='<p><b>VP uveden v platnost:</b> '+(pl?('KK, popř. VV – '+esc(pl.name)+', '+esc(fmtDate(pl.date))):'KK · popř. VV __________')+'</p>';
+  h+='<p style="font-size:11px;color:#333">Digitální evidence M-PACK 360°: dokument '+esc(doc.number)+', verze dokumentu '+doc.docVersion+', řízený formulář '+esc(doc.formCode)+' verze '+esc(doc.formVersion)+'. Podpisy jsou evidovány elektronicky (role + PIN zaměstnance) se jménem, osobním číslem a časem.</p>';
+  return h+'</div>';
+}
+function vdPrintBackHtml(doc){
+  const sum=vdSummary(doc);
+  let cum=0;
+  const codeHeads=VD_DOWNTIME_CODES.map(c=>'<th>'+c+'</th>').join('');
+  const rows=(doc.records||[]).map(r=>{
+    const d=vdRecordDerived(r);
+    const storno=r.status==='stornovano';
+    if(!storno)cum+=(+r.qty||0);
+    const cells=VD_DOWNTIME_CODES.map(c=>'<td style="text-align:right">'+(((r.downtime||{})[c])?fmt(r.downtime[c]):'')+'</td>').join('');
+    return '<tr'+(storno?' style="text-decoration:line-through"':'')+'><td>'+esc(fmtDate(r.date))+'</td><td>'+esc(r.osCisla||'')+'</td><td style="text-align:right">'+fmt(r.qty)+'</td><td style="text-align:right">'+(storno?'—':fmt(cum))+'</td><td>'+esc(VD_SHIFT_LETTER[r.shift]||r.shift||'')+'</td><td style="text-align:right">'+fmt(r.hoursTotal)+'</td><td style="text-align:right">'+fmt(d.avgPerHour)+'</td><td style="text-align:right">'+fmt(r.workers)+'</td>'+cells+'<td style="text-align:right">'+fmt(d.runHours)+'</td><td style="text-align:right">'+(r.takts?fmt(r.takts):'')+'</td><td>'+esc(r.batch||'')+'</td><td>'+esc(r.exp||'')+'</td><td>'+esc(r.materialBatch||'')+'</td><td>'+((r.samplesCust||r.samplesHold)?(fmt(r.samplesCust||0)+'+'+fmt(r.samplesHold||0)):'')+'</td><td>'+esc(r.signKk?r.signKk.name:'')+'</td><td>'+esc(r.signTech?r.signTech.name:'')+'</td><td>'+esc(storno?('STORNO: '+r.stornoReason):(r.note||''))+'</td></tr>';
+  }).join('');
+  let h='<div style="font-family:Arial,Helvetica,sans-serif;color:#000;page-break-before:always">';
+  h+='<div style="text-align:right;font-size:11px">'+esc(doc.formCode)+', verze '+esc(doc.formVersion)+' ze '+esc(fmtDate(doc.formValidFrom))+'</div>';
+  h+='<p><b>Číslo zakázky:</b> '+esc(doc.jobNumber||'')+' · <b>Množství:</b> '+esc((doc.spec||{}).qtyText||'')+' · <b>Místnost č.</b> '+esc((doc.spec||{}).room||'')+' · <b>Stroj č.</b> '+esc((doc.spec||{}).machine||'')+' · <b>List č.:</b> 1</p>';
+  h+='<table style="width:100%;border-collapse:collapse;font-size:11px"><tr><th rowspan="2">Datum</th><th rowspan="2">Os. číslo</th><th rowspan="2">Množství</th><th rowspan="2">Kumul. množství</th><th rowspan="2">Směna</th><th rowspan="2">Celkem hodiny</th><th rowspan="2">Hod. průměr</th><th rowspan="2">Počet pracov.</th><th colspan="'+VD_DOWNTIME_CODES.length+'">Poruchy v minutách</th><th rowspan="2">Doba chodu stroje</th><th rowspan="2">Takty</th><th rowspan="2">Šarže</th><th rowspan="2">EXP</th><th rowspan="2">Šarže hmoty</th><th rowspan="2">Vzor.zák+odkl</th><th colspan="2">Podpis</th><th rowspan="2">Poznámka</th></tr>'
+    +'<tr>'+codeHeads+'<th>KK</th><th>tech</th></tr>'+rows+'</table>';
+  h+='<table style="width:100%;border-collapse:collapse;margin-top:10px">'
+    +'<tr><td><b>Doba seřizování a přípravy stroje:</b> '+(sum.setupHours==null?'':fmt(sum.setupHours))+' hodin</td><td><b>Chod stroje bez poruch a seřizování:</b> '+fmt(sum.runHours)+' hodin</td></tr>'
+    +'<tr><td><b>Doba úklidu:</b> '+(sum.cleaningHours==null?'':fmt(sum.cleaningHours))+' hodin</td><td><b>Hodiny prac. celkem:</b> '+fmt(sum.workerHours)+' · <b>Stroj celkem:</b> '+fmt(sum.machineTotal)+' hodin</td></tr>'
+    +'<tr><td><b>Datum dodání štítků:</b> '+esc((doc.spec||{}).labelsDelivery||'')+'</td><td><b>Datum dodání folie:</b> '+esc((doc.spec||{}).foilDelivery||'')+'</td></tr>'
+    +'</table>';
+  h+='<p style="font-size:11px">Kódy poruch se uvádějí jen číslem dle číselníku zadní strany předpisu; do volného okýnka v poruchách se dopíše jiná porucha dle klíče. Do celkového počtu hodin se nezapočítávají hodiny přeřazení na jinou zakázku.</p>';
+  h+='<p style="font-size:11px;color:#333">Souhrny jsou spočítány automaticky z vyplněných záznamů směn digitální evidence (dokument '+esc(doc.number)+'); stornované záznamy se do souhrnů nepočítají a v tabulce zůstávají přeškrtnuté s důvodem storna.</p>';
+  return h+'</div>';
+}
+function vdPrint(id){
+  const doc=vdDocById(id);if(!doc)return;
+  document.getElementById('printArea').innerHTML=vdPrintFrontHtml(doc)+vdPrintBackHtml(doc);
+  window.print();
+}
+function vdQcPrintHtml(doc,dateStr,shiftName){
+  const tasks=vdQcForDoc(doc.id).filter(t=>t.date===dateStr&&t.shift===shiftName);
+  const head='<div style="font-family:Arial,Helvetica,sans-serif;color:#000">'
+    +'<table style="width:100%;border-collapse:collapse"><tr><td><b>M-PACK</b></td><td style="text-align:center;font-size:16px"><b>Kontrola při výrobě</b></td><td style="text-align:right;font-size:11px">'+esc(VD_QC_META.code)+' verze '+esc(VD_QC_META.version)+' ze '+esc(fmtDate(VD_QC_META.validFrom))+'</td></tr></table>'
+    +'<p style="text-align:center;margin:4px 0"><b>'+esc(shiftName)+'</b> · Kontrola každých 60 minut min. 1 sáček</p>'
+    +'<p>Zákazník: '+esc((doc.spec||{}).customer||'')+' · Výrobek: '+esc((doc.spec||{}).productName||'')+'<br>Zakázka č.: '+esc(doc.jobNumber||'')+' · Šarže: '+esc((doc.spec||{}).batchTT||'')+'<br>Datum: '+esc(fmtDate(dateStr))+' · Místnost č.: '+esc((doc.spec||{}).room||'')+' · Stroj č.: '+esc((doc.spec||{}).machine||'')+'</p>';
+  if(!tasks.length)return head+'<p>Pro tento den a směnu nejsou založené žádné kontroly.</p></div>';
+  const rows=VD_QC_ITEMS.map(label=>'<tr><td>'+esc(label)+'</td>'+tasks.map(t=>{const it=(t.items||[]).find(x=>x.label===label);return '<td style="text-align:center">'+esc(it?it.mark:'')+'</td>';}).join('')+'</tr>').join('');
+  const first=tasks[0],last=tasks[tasks.length-1];
+  return head+'<table style="width:100%;border-collapse:collapse;font-size:11.5px"><tr><th>'+esc(shiftName)+' SMĚNA</th>'+tasks.map(t=>'<th>'+esc(t.slot)+'</th>').join('')+'</tr>'+rows+'</table>'
+    +'<p style="font-size:11.5px">Vysvětlivky: X = přezkoušeno v pořádku · + = přezkoušeno není v pořádku · − = pokračování v předchozí šarži · NS = nečinnost stroje</p>'
+    +'<p>Poznámky: '+tasks.map(t=>t.note?esc(t.slot+': '+t.note):'').filter(Boolean).join(' · ')+'</p>'
+    +'<p>Datum: '+esc(fmtDate(dateStr))+' · Přezkoušek KK: '+(last.kkBy?esc(last.kkBy.name):(first.kkBy?esc(first.kkBy.name):'__________'))+' · Obsluha stroje přezkoušela a zapsala: '+(last.filledBy?esc(last.filledBy.name):'__________')+'</p></div>';
+}
+function vdPrintQc(id){
+  const doc=vdDocById(id);if(!doc)return;
+  const tasks=vdQcForDoc(id);
+  if(!tasks.length){alert('Nejdřív založte QC úkoly kontroly při výrobě pro některou směnu.');return;}
+  const groups={};
+  tasks.forEach(t=>{const k=t.date+'|'+t.shift;groups[k]=groups[k]||[];groups[k].push(t);});
+  document.getElementById('printArea').innerHTML=Object.keys(groups).sort().map((k,i)=>{const p=k.split('|');return '<div'+(i>0?' style="page-break-before:always"':'')+'>'+vdQcPrintHtml(doc,p[0],p[1])+'</div>';}).join('');
+  window.print();
+}
+
+/* ---------- UI: pohled Výrobní dokumenty (modul Výroba) ---------- */
+const VD_VIEWS=[['seznam','Výrobní předpisy'],['detail','Detail dokumentu'],['kontroly','Kontroly při výrobě (QMS)']];
+function vdGoView(v){vdview=v;render();}
+function vdOpenDoc(id){vdDocId=id;vdview='detail';render();}
+function vdEmpOptions(sel,role){
+  const list=(DB.employees||[]).filter(e=>!role||vdEmpRole(e)===role||isDirectorUser());
+  return '<option value="">— vyberte zaměstnance —</option>'+(DB.employees||[]).map(e=>'<option value="'+e.id+'"'+(sel===e.id?' selected':'')+'>'+esc(e.name)+(e.position?' ('+esc(e.position)+')':'')+(e.personalNo?' · os. č. '+esc(e.personalNo):'')+'</option>').join('');
+}
+function vdHead(title,sub){
+  return '<div class="vdWrap"><div class="vdHead"><div><h2>'+esc(title)+'</h2><p>'+esc(sub||'')+'</p></div></div>'
+  +'<div class="vdInfo"><b>Digitalizace výrobních dokumentů (v68):</b> zadání výrobního předpisu vyplňuje <b>obchod</b>, výrobní záznam a průběžné kontroly kvality vyplňuje <b>výroba</b> na terminálu/tabletu, podpisy a uvolnění se provádějí <b>rolí + PINem zaměstnance</b>. Kódy prostojů se uvádějí <b>jen číslem</b> dle číselníku zadní strany předpisu – jejich významy podklady neuvádějí a aplikace je nedoplňuje. Nic se nemaže: opravy jen stornem nebo novou verzí dokumentu, vše je v Historii změn.</div>';
+}
+function renderVdok(el){
+  vdEnsure();vdQcTick();
+  if(!vdCanSee()){el.innerHTML='<div class="card" style="max-width:640px;margin:40px auto;text-align:center;padding:28px"><h2 style="margin:8px 0">Výrobní dokumenty – chybí oprávnění</h2><p style="color:var(--mut)">Výrobní předpisy, záznamy a kontroly při výrobě vidí uživatelé s právem „Výroba – zobrazit plán výroby", vedením výroby nebo ředitel.</p></div>';return;}
+  const fn={seznam:vVdSeznam,detail:vVdDetail,kontroly:vVdKontroly}[vdview]||vVdSeznam;
+  fn(el);
+}
+function vdNavHtml(){
+  return '<div class="vdNav">'+VD_VIEWS.map(([k,l])=>'<button class="vdBtnSec'+(vdview===k?' vdBtnOn':'')+'" onclick="vdGoView(\''+k+'\')">'+l+'</button>').join('')+'</div>';
+}
+function vVdSeznam(el){
+  let h=vdHead('Výrobní dokumenty – výrobní předpisy (DOK-008)','Digitální výrobní předpis ke každé skutečné zakázce: zadání od obchodu, výrobní záznam od výroby, průběžné kontroly kvality a tisk v dnešní podobě · řízený formulář '+VD_DOC_META.code+' verze '+VD_DOC_META.version+' ze '+fmtDate(VD_DOC_META.validFrom));
+  h+=vdNavHtml();
+  const openJobs=(DB.jobs||[]).filter(j=>j.status!=='Uzavřená'&&!(DB.prodDocs||[]).some(d=>d.jobId===j.id&&d.status!=='stornovano'));
+  h+='<div class="vdPanel"><h3>Nový výrobní dokument (zadání zakládá obchod)</h3>'
+    +(openJobs.length?('<div class="row"><div style="flex:2"><label>Zakázka skladu *</label><select id="vd_n_job">'+openJobs.map(j=>'<option value="'+j.id+'">'+esc(j.number)+' · '+esc(j.customer||'')+' · '+esc(prodName(j.productId))+'</option>').join('')+'</select></div>'
+      +'<div><label>Číslo výrobního předpisu (VP)</label><input id="vd_n_vp" placeholder="např. 841/26 – dle evidence VP"></div></div>'
+      +'<p class="vdMut">Hlavička dokumentu se předvyplní ze zakázky a obchodního případu (zákazník, výrobek, množství, objednávka) – nepíše se dvakrát. Zbytek zadání (strojní výroba, kontrola kvality, logistika) doplní obchod v detailu dokumentu.</p>'
+      +'<button class="vdBtn" onclick="vdNewDocUI()">Založit výrobní dokument</button>')
+      :'<p class="vdMut">Žádná volná zakázka bez aktivního výrobního dokumentu. Dokument se zakládá jen nad skutečnými zakázkami aplikace – aplikace si žádné zakázky ani dokumenty nevymýšlí.</p>')
+    +'</div>';
+  const docs=(DB.prodDocs||[]).slice().reverse();
+  h+='<div class="vdPanel"><h3>Výrobní dokumenty ('+docs.length+')</h3>';
+  if(!docs.length)h+='<p class="vdMut">Zatím žádný výrobní dokument – evidence je prázdná.</p>';
+  docs.forEach(d=>{
+    const sum=vdSummary(d);const tasks=vdQcForDoc(d.id);const late=tasks.filter(t=>t.status==='propadlo').length;
+    h+='<div class="vdRow"><span><b>'+esc(d.number)+'</b>'+(d.spec&&d.spec.vpCislo?' · VP č. '+esc(d.spec.vpCislo):'')+' · '+esc(d.jobNumber)+' · '+esc((d.spec||{}).customer||'')+'<br><small>verze dokumentu '+d.docVersion+' · formulář '+esc(d.formCode)+' v'+esc(d.formVersion)+' · záznamů směn '+sum.records+' · vyrobeno '+fmt(sum.qty)+' ks · QC úkolů '+tasks.length+(late?' · <b>PROPADLÝCH '+late+'</b>':'')+(d.status==='stornovano'?('<br>STORNOVÁNO: '+esc(d.stornoReason||'')):'')+'</small></span>'
+      +'<span class="vdPill vdSt-'+esc(d.status)+'">'+esc({zadani:'zadání (obchod)',vyroba:'ve výrobě',uzavreno:'uzavřeno',stornovano:'stornováno'}[d.status]||d.status)+'</span>'
+      +'<span><button class="vdBtnSec" onclick="vdOpenDoc(\''+d.id+'\')">Detail</button> <button class="vdBtnSec" onclick="vdPrintGo(\''+d.id+'\')">Tisk (přední + zadní strana)</button></span></div>';
+  });
+  h+='</div>';
+  el.innerHTML=h+'</div>';
+}
+function vdNewDocUI(){
+  const g=id=>{const e=document.getElementById(id);return e?e.value:'';};
+  const r=vdDocCreate(g('vd_n_job'),g('vd_n_vp'));
+  if(r.error){alert(r.error);if(r.doc){vdOpenDoc(r.doc.id);}return;}
+  vdOpenDoc(r.doc.id);
+}
+function vdPrintGo(id){vdPrint(id);}
+function vdPrintQcGo(id){vdPrintQc(id);}
+function vVdKontroly(el){
+  vdQcTick();
+  let h=vdHead('Průběžné kontroly kvality při výrobě (QSK-041)','Časované QC úkoly z čárkových listů kontroly při výrobě: kontrola každých '+VD_QC_INTERVAL_MIN+' minut, min. '+VD_QC_MIN_SAMPLES+' sáček, '+VD_QC_ITEMS.length+' kontrolních bodů, značky X / + / − / NS dle legendy originálu · formulář '+VD_QC_META.code+' verze '+VD_QC_META.version);
+  h+=vdNavHtml();
+  const all=(DB.vdQcTasks||[]).slice().sort((a,b)=>String(a.dueAt).localeCompare(String(b.dueAt)));
+  const propadle=all.filter(t=>t.status==='propadlo');
+  h+='<div class="vdGrid">'
+    +'<div class="vdKpi"><span>QC úkolů celkem</span><b>'+all.length+'</b><small>založených u výrobních dokumentů</small></div>'
+    +'<div class="vdKpi"><span>Čeká na vyplnění</span><b>'+all.filter(t=>t.status==='ceka').length+'</b><small>kontrola probíhá každých '+VD_QC_INTERVAL_MIN+' minut</small></div>'
+    +'<div class="vdKpi"><span>Propadlé (eskalace)</span><b>'+propadle.length+'</b><small>úroveň 1 → vedoucí výroby · úroveň 2 → ředitel</small></div>'
+    +'<div class="vdKpi"><span>Splněné</span><b>'+all.filter(t=>t.status==='splneno').length+'</b><small>z toho s výsledkem „+" (není v pořádku): '+all.filter(t=>t.status==='splneno'&&t.nok).length+'</small></div>'
+    +'</div>';
+  if(propadle.length)h+='<div class="vdWarn"><b>Eskalace:</b> '+propadle.map(t=>esc(t.number)+' ('+esc(t.docNumber)+', '+esc(t.slot)+', úroveň '+(t.escLevel||1)+' → '+((t.escLevel||1)>=2?'ředitel':'vedoucí výroby')+')').join(' · ')+'. Propadlý úkol jde vyplnit i dodatečně – vyplnění se označí jako pozdní a eskalace zůstane v historii úkolu i v Historii změn.</div>';
+  const list=all.filter(t=>vdQcFilter==='vse'?true:(vdQcFilter==='propadle'?t.status==='propadlo':(t.status==='ceka'||t.status==='propadlo')));
+  h+='<div class="vdPanel"><h3>Úkoly ('+list.length+')</h3><div class="row"><div><label>Filtr</label><select onchange="vdQcFilter=this.value;render()"><option value="otevrene"'+(vdQcFilter==='otevrene'?' selected':'')+'>otevřené (čeká + propadlé)</option><option value="propadle"'+(vdQcFilter==='propadle'?' selected':'')+'>jen propadlé</option><option value="vse"'+(vdQcFilter==='vse'?' selected':'')+'>vše</option></select></div></div>'
+    +(list.length?list.map(t=>vdQcTaskHtml(t)).join(''):'<p class="vdMut">Žádné úkoly v tomto filtru. QC úkoly se zakládají v detailu výrobního dokumentu pro konkrétní den a směnu.</p>')+'</div>';
+  el.innerHTML=h+'</div>';
+}
+function vdQcTaskHtml(t){
+  const doc=vdDocById(t.docId);
+  let h='<div class="vdQc'+(t.status==='propadlo'?' vdQcLate':'')+(t.nok?' vdQcNok':'')+'"><div class="vdRow"><span><b>'+esc(t.number)+'</b> · '+esc(t.docNumber)+' · '+esc(fmtDate(t.date))+' · '+esc(t.shift)+' směna · interval <b>'+esc(t.slot)+'</b> (termín '+esc(fmtDateTime(t.dueAt))+')<br><small>'
+    +(t.status==='splneno'?('Vyplnil(a) '+esc(t.filledBy?t.filledBy.name:'')+' · '+esc(fmtDateTime(t.filledAt))+' · sáčků: '+fmt(t.samples)+(t.late?' · VYPLNĚNO PO TERMÍNU':'')+(t.nok?' · <b>výsledek obsahuje „+" – není v pořádku</b>':'')+(t.kkBy?('<br>Přezkoušel KK: '+esc(t.kkBy.name)+' · '+esc(fmtDateTime(t.kkAt))):''))
+      :t.status==='propadlo'?('<b>PROPADLÝ – eskalace úroveň '+(t.escLevel||1)+' → '+((t.escLevel||1)>=2?'ředitel':'vedoucí výroby')+'</b>')
+      :t.status==='stornovano'?('STORNOVÁNO: '+esc(t.stornoReason||''))
+      :'čeká na vyplnění')+'</small></span>'
+    +'<span class="vdPill">'+esc({ceka:'čeká',propadlo:'propadlý',splneno:'splněno',stornovano:'stornováno'}[t.status]||t.status)+'</span></div>';
+  if(t.status==='ceka'||t.status==='propadlo'){
+    h+='<div class="vdQcGrid">'+VD_QC_ITEMS.map((label,i)=>'<label>'+esc(label)+'<select id="qcf_'+t.id+'_'+i+'"><option value="">—</option>'+Object.keys(VD_QC_MARKS).map(m=>'<option value="'+m+'">'+m+' – '+esc(VD_QC_MARKS[m])+'</option>').join('')+'</select></label>').join('')+'</div>'
+      +'<div class="row"><div><label>Počet zkontrolovaných sáčků * (min. '+VD_QC_MIN_SAMPLES+')</label><input id="qcf_'+t.id+'_samples" type="number" min="1" step="1" value="1"></div>'
+      +'<div><label>Vyplnil – zaměstnanec *</label><select id="qcf_'+t.id+'_emp">'+vdEmpOptions('')+'</select></div>'
+      +'<div><label>PIN zaměstnance *</label><input id="qcf_'+t.id+'_pin" type="password" inputmode="numeric" autocomplete="off"></div>'
+      +'<div style="flex:2"><label>Poznámka</label><input id="qcf_'+t.id+'_note"></div></div>'
+      +'<button class="vdBtn" onclick="vdQcFillUI(\''+t.id+'\')">Uložit kontrolu (podpis PINem)</button>';
+  }
+  if(t.status==='splneno'&&!t.kkBy){
+    h+='<div class="row"><div><label>Přezkoušení KK – zaměstnanec *</label><select id="qck_'+t.id+'_emp">'+vdEmpOptions('')+'</select></div>'
+      +'<div><label>PIN (KK) *</label><input id="qck_'+t.id+'_pin" type="password" inputmode="numeric" autocomplete="off"></div>'
+      +'<div><label>&nbsp;</label><button class="vdBtnSec" onclick="vdQcKkUI(\''+t.id+'\')">Podepsat přezkoušení KK</button></div></div>';
+  }
+  if(doc)h+='<div style="margin-top:6px"><button class="vdBtnSec" onclick="vdOpenDoc(\''+doc.id+'\')">Otevřít dokument '+esc(doc.number)+'</button></div>';
+  return h+'</div>';
+}
+async function vdQcFillUI(taskId){
+  const g=id=>{const e=document.getElementById(id);return e?e.value:'';};
+  const marks={};
+  VD_QC_ITEMS.forEach((label,i)=>{marks[label]=g('qcf_'+taskId+'_'+i);});
+  const r=await vdQcFill(taskId,marks,g('qcf_'+taskId+'_samples'),g('qcf_'+taskId+'_emp'),g('qcf_'+taskId+'_pin'),g('qcf_'+taskId+'_note'));
+  if(r.error){alert(r.error);return;}
+  render();
+}
+async function vdQcKkUI(taskId){
+  const g=id=>{const e=document.getElementById(id);return e?e.value:'';};
+  const r=await vdQcKkCheck(taskId,g('qck_'+taskId+'_emp'),g('qck_'+taskId+'_pin'));
+  if(r.error){alert(r.error);return;}
+  render();
+}
+
+/* ---------- detail dokumentu ---------- */
+const VD_FIELD_DEFS=[
+ ['Hlavička (ze zakázky / obchodního případu)',[['vpCislo','Číslo výrobního předpisu (VP)'],['customer','Zákazník'],['customerAddress','Adresa zákazníka'],['orderRef','Objednávka číslo / e-mail'],['orderDate','Objednávka ze dne','date'],['productName','Zakázka – výrobek'],['qtyText','Množství'],['specDate','Datum zadání','date'],['productionLead','Vedoucí výroby']]],
+ ['1. Strojní výroba',[['goodsType','Druh zboží'],['sector','Odvětví'],['orderedQty','Objednané množství'],['completion','Kompletace'],['sku','Kód zboží (SKU)'],['materialIdNote','Identif. č. materiálu M-pack'],['printerArchiveNo','Archivní číslo tiskárny'],['packaging','Obal'],['batchTT','Šarže (thermotransfer)'],['minTacts','Minimální počet taktů'],['actualTacts','Skutečný počet taktů'],['pressure','Požadovaný tlak'],['cartons','Kartony'],['sachetsPerCarton','Počet sáčků v kartonu'],['tape','Páska'],['label','Etiketa (folding boxy)'],['machine','Stroj'],['room','Místnost č.'],['europallets','Europalety'],['materialDelivery','Datum dodání hmoty'],['packagingDelivery','Datum dodání obalů'],['dueDate','Termín ukončení zakázky']]],
+ ['2. Kontrola kvality',[['qcNote','Kontrola kvality (poznámka / rozsah)']]],
+ ['3. Logistika',[['logistics','Logistika (zajištění, kontakt)']]],
+ ['Zadní strana – podklady souhrnů',[['labelsDelivery','Datum dodání štítků'],['foilDelivery','Datum dodání folie']]]];
+function vVdDetail(el){
+  const doc=vdDocById(vdDocId);
+  if(!doc){el.innerHTML=vdHead('Výrobní dokumenty','')+vdNavHtml()+'<div class="vdPanel"><p class="vdMut">Nejdřív vyberte dokument v seznamu výrobních předpisů.</p></div></div>';return;}
+  const s=doc.spec||{};
+  const sum=vdSummary(doc);
+  const soup=vdSoupiska(doc);
+  const canSpec=vdCanSpec()&&doc.status!=='stornovano'&&doc.status!=='uzavreno';
+  let h=vdHead('Výrobní předpis '+doc.number+(s.vpCislo?' · VP č. '+s.vpCislo:''),'Zakázka '+doc.jobNumber+(doc.prodOrderNumber?' · výrobní zakázka '+doc.prodOrderNumber:'')+' · řízený formulář '+doc.formCode+' verze '+doc.formVersion+' ze '+fmtDate(doc.formValidFrom)+' · verze dokumentu '+doc.docVersion+' · stav: '+({zadani:'zadání (vyplňuje obchod)',vyroba:'ve výrobě (vyplňuje výroba)',uzavreno:'uzavřeno',stornovano:'STORNOVÁNO'}[doc.status]||doc.status));
+  h+=vdNavHtml();
+  if(doc.status==='stornovano')h+='<div class="vdWarn"><b>Dokument je stornovaný:</b> '+esc(doc.stornoReason||'')+' ('+esc(fmtDateTime(doc.stornoAt||''))+'). Záznam zůstává v evidenci; založte případně nový dokument.</div>';
+  /* --- zadání (obchod) --- */
+  h+='<div class="vdPanel"><h3>Přední strana – zadání výrobního předpisu (vyplňuje obchod)</h3>';
+  VD_FIELD_DEFS.forEach(([sec,fields])=>{
+    h+='<h4>'+esc(sec)+'</h4><div class="row">'+fields.map(([k,lbl,typ])=>'<div><label>'+esc(lbl)+'</label><input id="vd_s_'+k+'" type="'+(typ||'text')+'" value="'+esc(s[k]||'')+'" '+(canSpec?'':'disabled')+'></div>').join('')+'</div>';
+  });
+  h+=(canSpec?'<br><button class="vdBtn" onclick="vdSpecSaveUI(\''+doc.id+'\')">Uložit zadání</button> <span class="vdMut">Po prvním podpisu/uvolnění založí úprava zadání novou verzi dokumentu – předchozí verze zůstane v historii dokumentu níže.</span>':'<p class="vdMut">Zadání upravuje jen obchod (právo „Zakázky"), vedení výroby nebo ředitel'+(doc.status==='uzavreno'||doc.status==='stornovano'?' – a u uzavřeného/stornovaného dokumentu už vůbec':'')+'.</p>')+'</div>';
+  /* --- soupiska --- */
+  h+='<div class="vdPanel"><h3>Soupiska materiálu (odvozená ze skladových výdejů na zakázku)</h3>';
+  if(soup.rows.length){
+    h+='<table class="vdTable"><tr><th>Poř. číslo</th><th>Materiál</th><th>Č. materiálu (SKU)</th><th>Číslo šarže</th><th>Množství (vydáno)</th><th>Vlastník materiálu</th></tr>'
+      +soup.rows.map((r,i)=>{
+        const needRow=(soup.need||[]).find(n=>n.materialId===r.materialId);
+        return '<tr><td>'+(i+1)+'</td><td>'+esc(r.name)+'</td><td>'+esc(r.sku||'')+'</td><td>'+esc(r.batch||'—')+'</td><td>'+fmt(r.qty)+' '+esc(r.unit||'')+(needRow?('<br><small>potřeba dle soupisky (kusovník): '+fmt(needRow.need)+' '+esc(r.unit||'')+'</small>'):'')+'</td><td>'+(r.vlastnik==='M-Pack'?'<b>M-Pack</b> (vlastní materiál)':'zákazník'+(r.ownerName?' – '+esc(r.ownerName):''))+'</td></tr>';
+      }).join('')+'</table><p class="vdMut">Soupiska vzniká ze skutečných výdejů na zakázku '+esc(doc.jobNumber)+' ('+soup.issues+' výdejních řádků) – nic se nepřepisuje ručně. Vlastník se bere z karty materiálu (v papírové soupisce se materiál M-Pack značí křížkem u pořadového čísla).</p>';
+  } else h+='<p class="vdMut">Na zakázku '+esc(doc.jobNumber)+' zatím nebyl vydán žádný materiál – soupiska je prázdná (poctivý prázdný stav, aplikace si výdeje nevymýšlí).</p>';
+  h+='</div>';
+  /* --- podpisy a uvolnění --- */
+  h+='<div class="vdPanel"><h3>Podpisy a uvolnění (role + PIN zaměstnance)</h3>';
+  VD_SIGN_DEFS.forEach(([kind,label,role,roleLbl])=>{
+    const sg=(doc.signs||{})[kind];
+    h+='<div class="vdRow"><span><b>'+esc(label)+'</b><br><small>smí podepsat: '+esc(roleLbl)+'</small></span>'
+      +(sg?'<span class="vdPill vdOk">'+esc(sg.name)+(sg.personalNo?' · os. č. '+esc(sg.personalNo):'')+' · '+esc(fmtDateTime(sg.at))+(kind==='zbozi'?' · status: '+esc(sg.goodsStatus||''):'')+'</span>'
+        :'<span><select id="vd_g_'+kind+'_emp">'+vdEmpOptions('')+'</select> <input id="vd_g_'+kind+'_pin" type="password" inputmode="numeric" placeholder="PIN" style="width:110px"> '+(kind==='zbozi'?'<select id="vd_g_zbozi_status"><option>Uvolněné</option><option>Uzavřené</option></select> ':'')+'<button class="vdBtnSec" onclick="vdSignUI(\''+doc.id+'\',\''+kind+'\')">Podepsat PINem</button></span>')
+      +'</div>';
+  });
+  h+='<h4>Dokumentace o zaškolení</h4>'
+    +((doc.training||[]).length?'<table class="vdTable"><tr><th>Kdo byl proškolen</th><th>Osobní číslo</th><th>Kdo školil</th><th>Datum</th></tr>'+doc.training.map(t=>'<tr><td>'+esc(t.trainedName)+'</td><td>'+esc(t.trainedPersonalNo||'—')+'</td><td>'+esc(t.trainerName)+'</td><td>'+esc(fmtDate(t.date))+'</td></tr>').join('')+'</table>':'<p class="vdMut">Zatím žádné proškolení není evidováno.</p>')
+    +'<div class="row"><div><label>Proškolený zaměstnanec *</label><select id="vd_t_trained">'+vdEmpOptions('')+'</select></div><div><label>PIN proškoleného *</label><input id="vd_t_trained_pin" type="password" inputmode="numeric"></div>'
+    +'<div><label>Školitel *</label><select id="vd_t_trainer">'+vdEmpOptions('')+'</select></div><div><label>PIN školitele *</label><input id="vd_t_trainer_pin" type="password" inputmode="numeric"></div></div>'
+    +'<button class="vdBtnSec" onclick="vdTrainingAddUI(\''+doc.id+'\')">Zapsat proškolení (oba podpisy PINem)</button></div>';
+  /* --- výrobní záznam --- */
+  h+='<div class="vdPanel"><h3>Zadní strana – výrobní záznam po dnech / směnách (vyplňuje výroba)</h3>';
+  const recs=doc.records||[];
+  if(recs.length){
+    let cum=0;
+    h+='<div style="overflow-x:auto"><table class="vdTable"><tr><th>Datum</th><th>Směna</th><th>Os. čísla</th><th>Množství</th><th>Kumul.</th><th>Celkem hodiny</th><th>Hod. průměr</th><th>Pracov.</th><th>Prostoje (min, dle kódů)</th><th>Doba chodu stroje</th><th>Takty</th><th>Šarže / EXP / šarže hmoty</th><th>Vzorky zák.+odkl.</th><th>Podpisy KK / tech</th><th>Poznámka</th></tr>'
+      +recs.map(r=>{
+        const d=vdRecordDerived(r);const storno=r.status==='stornovano';if(!storno)cum+=(+r.qty||0);
+        const dt=Object.keys(r.downtime||{}).map(c=>'kód '+c+': '+fmt(r.downtime[c])).join(', ');
+        return '<tr'+(storno?' style="opacity:.55"':'')+'><td>'+esc(fmtDate(r.date))+'</td><td>'+esc(VD_SHIFT_LETTER[r.shift]||r.shift||'')+'</td><td>'+esc(r.osCisla||'')+'</td><td>'+fmt(r.qty)+'</td><td>'+(storno?'—':fmt(cum))+'</td><td>'+fmt(r.hoursTotal)+'</td><td>'+fmt(d.avgPerHour)+'</td><td>'+fmt(r.workers)+'</td><td>'+(dt||'—')+'</td><td>'+fmt(d.runHours)+' h</td><td>'+(r.takts?fmt(r.takts):'—')+'</td><td>'+esc(r.batch||'')+(r.exp?' / EXP '+esc(r.exp):'')+(r.materialBatch?' / '+esc(r.materialBatch):'')+'</td><td>'+((r.samplesCust||r.samplesHold)?(fmt(r.samplesCust||0)+'+'+fmt(r.samplesHold||0)):'—')+'</td><td>'+(r.signKk?('KK: '+esc(r.signKk.name)):'KK: —')+'<br>'+(r.signTech?('tech: '+esc(r.signTech.name)):'tech: —')+'</td><td>'+(storno?('<b>STORNO:</b> '+esc(r.stornoReason||'')):esc(r.note||''))+'</td></tr>';
+      }).join('')+'</table></div>';
+  } else h+='<p class="vdMut">Zatím žádné záznamy směn – výrobní záznam je prázdný.</p>';
+  if(doc.status!=='stornovano'&&doc.status!=='uzavreno'){
+    h+='<h4>Nový záznam směny</h4><div class="row">'
+      +'<div><label>Datum *</label><input id="vd_r_date" type="date" value="'+today()+'"></div>'
+      +'<div><label>Směna *</label><select id="vd_r_shift">'+VD_SHIFTS.map(x=>'<option>'+x+'</option>').join('')+'</select></div>'
+      +'<div><label>Os. čísla pracovníků</label><input id="vd_r_os" placeholder="např. 18, 29, 66"></div>'
+      +'<div><label>Množství (ks)</label><input id="vd_r_qty" type="number" step="any" min="0"></div>'
+      +'<div><label>Celkem hodiny</label><input id="vd_r_hours" type="number" step="any" min="0"></div>'
+      +'<div><label>Počet pracovníků</label><input id="vd_r_workers" type="number" step="1" min="0"></div>'
+      +'<div><label>Takty</label><input id="vd_r_takts" type="number" step="any" min="0"></div></div>'
+      +'<label>Prostoje v minutách podle číselníku kódů (významy kódů podklady neuvádějí – uvádí se jen číslo kódu)</label><div class="vdDtGrid">'
+      +VD_DOWNTIME_CODES.map(c=>'<label>Kód '+c+'<input id="vd_r_dt_'+c+'" type="number" step="1" min="0" placeholder="min"></label>').join('')+'</div>'
+      +'<div class="row"><div><label>Šarže</label><input id="vd_r_batch"></div><div><label>EXP</label><input id="vd_r_exp"></div><div><label>Šarže hmoty</label><input id="vd_r_mbatch"></div>'
+      +'<div><label>Vzorek zákazník (ks)</label><input id="vd_r_scust" type="number" step="1" min="0"></div><div><label>Vzorek odklad (ks)</label><input id="vd_r_shold" type="number" step="1" min="0"></div>'
+      +'<div style="flex:2"><label>Poznámka</label><input id="vd_r_note"></div></div>'
+      +'<button class="vdBtn" onclick="vdRecordAddUI(\''+doc.id+'\')">Zapsat záznam směny</button>'
+      +'<h4>Podpis záznamu / storno záznamu</h4><div class="row">'
+      +'<div><label>Záznam směny</label><select id="vd_rs_rec">'+recs.filter(r=>r.status!=='stornovano').map(r=>'<option value="'+r.id+'">'+esc(fmtDate(r.date))+' · '+esc(r.shift)+' · '+fmt(r.qty)+' ks</option>').join('')+'</select></div>'
+      +'<div><label>Druh podpisu</label><select id="vd_rs_kind"><option value="kk">KK</option><option value="tech">technik</option></select></div>'
+      +'<div><label>Zaměstnanec</label><select id="vd_rs_emp">'+vdEmpOptions('')+'</select></div>'
+      +'<div><label>PIN</label><input id="vd_rs_pin" type="password" inputmode="numeric"></div>'
+      +'<div><label>&nbsp;</label><button class="vdBtnSec" onclick="vdRecordSignUI(\''+doc.id+'\')">Podepsat záznam PINem</button></div></div>'
+      +'<div class="row"><div style="flex:2"><label>Důvod storna záznamu (povinný)</label><input id="vd_rs_reason" placeholder="původní záznam zůstane v dokumentu jako stornovaný"></div>'
+      +'<div><label>&nbsp;</label><button class="vdBtnSec" onclick="vdRecordStornoUI(\''+doc.id+'\')">Stornovat vybraný záznam</button></div></div>';
+  }
+  h+='</div>';
+  /* --- souhrny --- */
+  h+='<div class="vdPanel"><h3>Souhrny (počítají se automaticky ze záznamů)</h3><div class="vdGrid">'
+    +'<div class="vdKpi"><span>Vyrobeno celkem (kumul.)</span><b>'+fmt(sum.qty)+' ks</b><small>ze '+sum.records+' aktivních záznamů směn</small></div>'
+    +'<div class="vdKpi"><span>Chod stroje bez poruch</span><b>'+fmt(sum.runHours)+' h</b><small>celkem hodiny − prostoje</small></div>'
+    +'<div class="vdKpi"><span>Stroj celkem</span><b>'+fmt(sum.machineTotal)+' h</b><small>součet celkových hodin směn</small></div>'
+    +'<div class="vdKpi"><span>Hodiny pracovníků celkem</span><b>'+fmt(sum.workerHours)+' h</b><small>hodiny × počet pracovníků</small></div>'
+    +'<div class="vdKpi"><span>Prostoje celkem</span><b>'+fmt(sum.downtimeMin)+' min</b><small>'+VD_DOWNTIME_CODES.filter(c=>sum.downtimeByCode[c]>0).map(c=>'kód '+c+': '+fmt(sum.downtimeByCode[c])).join(' · ')+'</small></div>'
+    +'<div class="vdKpi"><span>Takty celkem / vzorky</span><b>'+fmt(sum.takts)+'</b><small>vzorky zákazník '+fmt(sum.samplesCust)+' · odklad '+fmt(sum.samplesHold)+'</small></div>'
+    +'</div>'
+    +'<div class="row"><div><label>Doba seřizování a přípravy stroje (h)</label><input id="vd_x_setup" type="number" step="any" min="0" value="'+(sum.setupHours==null?'':sum.setupHours)+'"></div>'
+    +'<div><label>Doba úklidu (h)</label><input id="vd_x_clean" type="number" step="any" min="0" value="'+(sum.cleaningHours==null?'':sum.cleaningHours)+'"></div>'
+    +'<div><label>&nbsp;</label><button class="vdBtnSec" onclick="vdSummaryExtraUI(\''+doc.id+'\')">Uložit doby seřizování / úklidu</button></div></div>'
+    +'<p class="vdMut">Doby seřizování a úklidu se v originálu zapisují ručně do patičky zadní strany – proto se tu vyplňují jako samostatné údaje; vše ostatní se počítá ze záznamů a ručně se nepřepisuje.</p></div>';
+  /* --- QC úkoly dokumentu --- */
+  const tasks=vdQcForDoc(doc.id);
+  h+='<div class="vdPanel"><h3>Průběžné kontroly kvality při výrobě (QSK-041) – tento dokument</h3>'
+    +'<div class="row"><div><label>Datum směny</label><input id="vd_q_date" type="date" value="'+today()+'"></div>'
+    +'<div><label>Směna</label><select id="vd_q_shift">'+VD_SHIFTS.map(x=>'<option>'+x+'</option>').join('')+'</select></div>'
+    +'<div><label>&nbsp;</label><button class="vdBtn" onclick="vdQcGenUI(\''+doc.id+'\')">Založit QC úkoly (každých '+VD_QC_INTERVAL_MIN+' minut)</button></div>'
+    +'<div><label>&nbsp;</label><button class="vdBtnSec" onclick="vdPrintQcGo(\''+doc.id+'\')">Tisk čárkového listu kontroly</button></div></div>'
+    +(tasks.length?tasks.map(t=>vdQcTaskHtml(t)).join(''):'<p class="vdMut">Pro tento dokument zatím nejsou založené žádné QC úkoly.</p>')+'</div>';
+  /* --- tisk, storno, historie --- */
+  h+='<div class="vdPanel"><h3>Tisk a správa dokumentu</h3>'
+    +'<button class="vdBtn" onclick="vdPrintGo(\''+doc.id+'\')">Tisk výrobního předpisu (přední + zadní strana)</button> '
+    +'<button class="vdBtnSec" onclick="vdPrintQcGo(\''+doc.id+'\')">Tisk čárkového listu kontroly při výrobě</button>'
+    +'<p class="vdMut">Tištěný výstup odpovídá rozložením originálu '+esc(doc.formCode)+' (přední strana zadání + zadní strana záznam směn) a listu '+esc(VD_QC_META.code)+' – před ostrým použitím ho porovnejte s papírovým originálem dle kontrolního seznamu v NASAZENI.md balíčku tohoto portu (deploy-v6530-v68-port).</p>'
+    +(doc.status!=='stornovano'?'<div class="row"><div style="flex:2"><label>Důvod storna dokumentu (povinný)</label><input id="vd_d_reason" placeholder="dokument zůstává v evidenci jako stornovaný"></div><div><label>&nbsp;</label><button class="vdBtnSec" onclick="vdDocStornoUI(\''+doc.id+'\')">Stornovat dokument</button></div></div>':'')
+    +'<h4>Historie verzí zadání ('+(doc.history||[]).length+')</h4>'
+    +((doc.history||[]).length?(doc.history||[]).slice().reverse().map(vh=>'<div class="vdRow"><span>Verze dokumentu '+vh.version+'</span><span>'+esc(fmtDateTime(vh.at))+' · '+esc(vh.by||'')+'<br><small>'+esc(vh.reason||'')+'</small></span></div>').join(''):'<p class="vdMut">Zadání zatím nebylo po podpisu měněno – historie verzí je prázdná. Každá verze řízeného dokumentu zůstává dohledatelná.</p>')
+    +'</div>';
+  el.innerHTML=h+'</div>';
+}
+function vdSpecSaveUI(id){
+  const patch={};
+  VD_SPEC_FIELDS.forEach(k=>{const e=document.getElementById('vd_s_'+k);if(e)patch[k]=e.value;});
+  const r=vdSpecSave(id,patch);
+  if(r.error){alert(r.error);return;}
+  render();
+}
+async function vdSignUI(id,kind){
+  const g=x=>{const e=document.getElementById(x);return e?e.value:'';};
+  const extra=kind==='zbozi'?{status:g('vd_g_zbozi_status')}:{};
+  const r=await vdSign(id,kind,g('vd_g_'+kind+'_emp'),g('vd_g_'+kind+'_pin'),extra);
+  if(r.error){alert(r.error);return;}
+  render();
+}
+async function vdTrainingAddUI(id){
+  const g=x=>{const e=document.getElementById(x);return e?e.value:'';};
+  const r=await vdTrainingAdd(id,g('vd_t_trained'),g('vd_t_trainer'),g('vd_t_trained_pin'),g('vd_t_trainer_pin'));
+  if(r.error){alert(r.error);return;}
+  render();
+}
+function vdRecordAddUI(id){
+  const g=x=>{const e=document.getElementById(x);return e?e.value:'';};
+  const downtime={};
+  VD_DOWNTIME_CODES.forEach(c=>{const v=g('vd_r_dt_'+c);if(v!=='')downtime[c]=+v||0;});
+  const r=vdRecordAdd(id,{date:g('vd_r_date'),shift:g('vd_r_shift'),osCisla:g('vd_r_os'),qty:g('vd_r_qty'),hoursTotal:g('vd_r_hours'),workers:g('vd_r_workers'),takts:g('vd_r_takts'),downtime:downtime,batch:g('vd_r_batch'),exp:g('vd_r_exp'),materialBatch:g('vd_r_mbatch'),samplesCust:g('vd_r_scust'),samplesHold:g('vd_r_shold'),note:g('vd_r_note')});
+  if(r.error){alert(r.error);return;}
+  render();
+}
+async function vdRecordSignUI(id){
+  const g=x=>{const e=document.getElementById(x);return e?e.value:'';};
+  const r=await vdRecordSign(id,g('vd_rs_rec'),g('vd_rs_kind'),g('vd_rs_emp'),g('vd_rs_pin'));
+  if(r.error){alert(r.error);return;}
+  render();
+}
+function vdRecordStornoUI(id){
+  const g=x=>{const e=document.getElementById(x);return e?e.value:'';};
+  const r=vdRecordStorno(id,g('vd_rs_rec'),g('vd_rs_reason'));
+  if(r.error){alert(r.error);return;}
+  render();
+}
+function vdSummaryExtraUI(id){
+  const g=x=>{const e=document.getElementById(x);return e?e.value:'';};
+  const r=vdSummaryExtraSave(id,g('vd_x_setup'),g('vd_x_clean'));
+  if(r.error){alert(r.error);return;}
+  render();
+}
+function vdDocStornoUI(id){
+  const e=document.getElementById('vd_d_reason');
+  const r=vdDocStorno(id,e?e.value:'');
+  if(r.error){alert(r.error);return;}
+  render();
+}
+function vdQcGenUI(id){
+  const g=x=>{const e=document.getElementById(x);return e?e.value:'';};
+  const r=vdQcGenerate(id,g('vd_q_date'),g('vd_q_shift'));
+  if(r.error){alert(r.error);return;}
+  render();
+}
+
 
 
 /* ================= START ================= */
