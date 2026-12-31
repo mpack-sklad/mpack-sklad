@@ -3900,7 +3900,7 @@ function dw2IssueItems(rec){
 function dw2ConsumptionItems(rec){
   return [{
     id:dwUuid('ci:'+rec.id), legacy_id:String(rec.id), consumption_id:dwUuid('con:'+rec.id),
-    lot_id:null, /* spotřeba je materiálová, ne šaržová; vratka cílí šarži posledního výdeje – JSON ji neukládá */
+    lot_id:rec.lotId?dwUuid('lot:'+rec.lotId):null, /* v65.56 (OF-8): spotřeba z terminálu nese konkrétní šarži (sloupec consumption_items.lot_id existuje); starší záznamy bez lotId zůstávají null jako dosud */
     material_id:rec.materialId?dwUuid('mat:'+rec.materialId):null,
     qty:dwNum(rec.qty)
   }];
@@ -6229,7 +6229,7 @@ const GWH3_ROUTE={
   qcRecordTask:{c:['prodOrders']},
   prodRecordAdd:{c:['prodRecords']},prodRecordDel:{c:['prodRecords']},
   planProposalCreate:{c:['planProposal']},planProposalAccept:{c:['planProposal','prodOrders']},planProposalDiscard:{c:['planProposal']},
-  vdDocCreate:{c:['prodDocs']},vdQcGenerate:{c:['vdQcTasks']},vdQcFill:{c:['vdQcTasks','prodDocs']},
+  vdDocCreate:{c:['prodDocs']},vdApprove:{c:['prodDocs']},vdHandover:{c:['prodDocs']},vdQcGenerate:{c:['vdQcTasks']},vdQcFill:{c:['vdQcTasks','prodDocs']},
   sampleCreate:{c:['qmsSamples']},sampleDelete:{c:['qmsSamples']},
   ncCreate:{c:['nonconformities']},ncSave:{c:['nonconformities']},ncDelete:{c:['nonconformities']},
   complaintCreate:{c:['complaints']},complaintUpdate:{c:['complaints']},complaintDelete:{c:['complaints']},
@@ -25004,6 +25004,7 @@ function ofBlockers(o,ev){
   ofCaseRefs(o).forEach(ref=>{const f=(typeof feasGet==='function')?feasGet(ref):null;if(f&&f.status==='ceka')out.push({level:'warn',text:'Technická proveditelnost čeká na posouzení technologa.'});});
   if(calc&&calc.status==='zamítnuta')out.push({level:'warn',text:'Kalkulace byla zamítnuta – tok zakázky je zastavený.'});
   o.closings.filter(c=>!c.cancelled).forEach(c=>{if(c.result&&c.result.complete===false)out.push({level:'warn',text:'Výsledná kalkulace je neúplná (předběžná) – chybí: '+((c.result.missing||[]).join(', ')||'část podkladů')+'.'});});
+  o.prodDocs.filter(d=>d.status!=='stornovano').forEach(d=>{if(typeof vdHandoverState==='function'){const hs=vdHandoverState(d);if(hs.stale)out.push({level:'bad',text:'Výrobní předpis '+(d.number||'')+': po řízeném předání se změnil (předána verze '+hs.handover.docVersion+', dokument je ve verzi '+d.docVersion+') – je nutné opětovné předání výrobě (OF-7).'});else if(!hs.handover)out.push({level:'warn',text:'Výrobní předpis '+(d.number||'')+' zatím není řízeně předán výrobě – chybí schválení obchodu/technologa/kvality nebo samotné předání (OF-7).'});}});
   return out;
 }
 function ofOrderDue(o){const job=o.jobs[0];if(job)return (typeof jobTerm==='function'?jobTerm(job):'')||job.planDate||'';const po=o.prodOrders[0];if(po&&po.dueDate)return po.dueDate;const calc=ofMainCalc(o);if(calc&&calc.termDate)return calc.termDate;const q=o.inquiries[0];if(q&&q.termDate)return q.termDate;const oc=o.ownCases[0];if(oc&&oc.expectedClose)return oc.expectedClose;return '';}
@@ -25157,7 +25158,7 @@ function ofCardTabHtml(d,tab){
   }
   if(tab==='predpis'){
     if(!o.prodDocs.length)return '<div class="empty">Zatím žádný výrobní předpis (DOK-008) – zakládá se ve Výrobě u zakázky.</div>';
-    return '<h3>Výrobní předpisy</h3>'+table(['Číslo','Formulář','Verze dokumentu','Stav',''],o.prodDocs.map(x=>'<tr><td><b>'+esc(x.number||'')+'</b></td><td>'+esc(x.formCode||'')+'</td><td>'+esc(x.docVersion||'')+'</td><td>'+esc(x.status||'')+'</td><td><button class="btn small sec" onclick="enterModule(\'vyroba\')">Otevřít ve Výrobě</button></td></tr>').join(''));
+    return '<h3>Výrobní předpisy</h3>'+table(['Číslo','Formulář','Verze dokumentu','Stav','Schválení a předání (OF-7)',''],o.prodDocs.map(x=>'<tr><td><b>'+esc(x.number||'')+'</b></td><td>'+esc(x.formCode||'')+'</td><td>'+esc(x.docVersion||'')+'</td><td>'+esc(x.status||'')+'</td><td>'+ofVdFlowCell(x)+'</td><td><button class="btn small sec" onclick="enterModule(\'vyroba\')">Otevřít ve Výrobě</button></td></tr>').join(''));
   }
   if(tab==='sklad'){
     if(!o.prodOrders.length)return '<div class="empty">Zatím žádný výrobní příkaz – potvrzení skladu se váže na něj.</div>';
@@ -30824,6 +30825,156 @@ function termAddScrap(poId,qty,reason,empId){
   auditLog('Výroba','vytvořil',po.number,'Terminál: zapsáno '+fmt(q)+' zmetků, důvod: '+reason+(empId?' (obsluha '+empName(empId)+')':'')+'.',po.id);
   gwh3Commit(__gwh3);save();return {ok:true,rec:rec};
 }
+/* ===== v65.56 (OF-8): spotřeba materiálu z terminálu se šarží (FEFO) =====
+   Terminál dosud nezakládal skladové pohyby spotřeby – spotřeba se evidovala
+   samostatným skladovým krokem bez šarže. Nově obsluha na terminálu zapíše
+   spotřebu / odpad / vratku materiálu vydaného na zakázku vždy s konkrétní
+   šarží: návrh šarží běží ve FEFO pořadí (fefoLots – nejdřív nejbližší
+   expirace, jen použitelné šarže) podle pravidel OF-11 a hlídá se, aby
+   spotřeba nepřekročila množství dané šarže vydané na tuto zakázku ani
+   celkový zůstatek materiálu ve výrobě (inProduction – stejná pojistka
+   jako skladová spotřeba). Žádný tichý automatický odpis: záznam vzniká
+   jen potvrzením obsluhy na terminálu. Záznam míří do DB.consumptions
+   stejnou cestou jako skladové spotřeby (clientOpId, nadspotřeba nad
+   toleranci čeká na schválení vedoucím, relační zrcadlení oblasti 2 vč.
+   consumption_items.lot_id), takže se beze změny propíše do zakázky,
+   výsledné kalkulace (jobActualCompute) i karty zakázky. Serverová
+   pojistka rezervací OF-11 (trg_reservations_lot_guard) platí dál –
+   terminálová spotřeba rezervace nemění, čerpá jen z vydaného materiálu. */
+let termConsMat='',termConsLot='',termConsType='spotreba';
+/* Návrh pro terminál: materiály vydané na zakázku příkazu + jejich šarže
+   ve FEFO pořadí s množstvím, které ze šarže pro tuto zakázku ještě zbývá
+   (vydáno ze šarže − spotřebováno ze šarže; vratky bez šarže se účtují
+   na šarži posledního výdeje – stejná sémantika jako skladová vratka). */
+function termConsProposal(po){
+  const j=jobById(po.jobId);if(!j)return [];
+  const byMat={};
+  (DB.issues||[]).filter(i=>i.jobId===j.id).forEach(i=>{
+    if(!byMat[i.materialId])byMat[i.materialId]={materialId:i.materialId,lotQty:{},lotBatch:{}};
+    if(i.lotId){const b=byMat[i.materialId];b.lotQty[i.lotId]=Math.round(((b.lotQty[i.lotId]||0)+(+i.qty||0))*1000)/1000;if(!b.lotBatch[i.lotId])b.lotBatch[i.lotId]=i.batch||'';}
+  });
+  const out=[];
+  Object.keys(byMat).forEach(mid=>{
+    const inProd=inProduction(j.id,mid);
+    if(inProd<=0.0001)return;
+    const lotQty=Object.assign({},byMat[mid].lotQty);
+    (DB.consumptions||[]).filter(c=>c.jobId===j.id&&c.materialId===mid).forEach(c=>{
+      let lid=c.lotId||'';
+      if(!lid&&c.type==='vratka'){const iss=[...(DB.issues||[])].reverse().find(i=>i.jobId===j.id&&i.materialId===mid&&i.lotId);lid=iss?iss.lotId:'';}
+      if(lid&&lotQty[lid]!=null)lotQty[lid]=Math.round((lotQty[lid]-(+c.qty||0))*1000)/1000;
+    });
+    const fefoOrder=fefoLots(mid).map(l=>l.id);
+    const lots=Object.keys(lotQty).filter(id=>lotQty[id]>0.0001).map(id=>{
+      const l=(DB.lots||[]).find(x=>x.id===id);
+      return {lotId:id,batch:(l&&l.batch)||byMat[mid].lotBatch[id]||'',expiry:l?(l.expiry||''):'',avail:lotQty[id]};
+    }).sort((a,b)=>{const ia=fefoOrder.indexOf(a.lotId),ib=fefoOrder.indexOf(b.lotId);return (ia<0?999:ia)-(ib<0?999:ib);});
+    const m=mat(mid);
+    out.push({materialId:mid,name:m?m.name:mid,unit:m?(m.unit||''):'',inProd:inProd,lots:lots});
+  });
+  return out.sort((a,b)=>a.name.localeCompare(b.name,'cs'));
+}
+function termAddConsumption(poId,data,empId){
+  const po=prodOrderById(poId);if(!po)return {err:'Výrobní zakázka nenalezena – obnovte obrazovku terminálu a vyberte zakázku znovu.'};
+  const j=jobById(po.jobId);if(!j)return {err:'Chybí navázaná zakázka skladu.'};
+  data=data||{};
+  const type=String(data.type||'spotreba');
+  if(!CONS_TYPES.some(t=>t[0]===type))return {err:'Neznámý typ záznamu spotřeby.'};
+  const mid=data.materialId||'';const m=mat(mid);if(!m)return {err:'Vyberte materiál.'};
+  const qty=Math.round((+data.qty||0)*1000)/1000;
+  if(!(qty>0))return {err:'Zadejte množství větší než 0.'};
+  const inProd=inProduction(j.id,mid);
+  if(inProd<=0.0001)return {err:'Materiál '+(m.name||'')+' není na tuto zakázku vydaný – spotřeba z terminálu se zapisuje jen z materiálu vydaného na zakázku (nejdřív ho vydejte ve skladu).'};
+  if(qty>inProd+1e-9)return {err:'Ve výrobě je pro zakázku jen '+fmt(inProd)+' '+(m.unit||'')+' materiálu '+(m.name||'')+' – víc zapsat nelze.'};
+  let lotId=String(data.lotId||''),batch='';
+  if(type!=='vratka'){
+    if(!lotId)return {err:'Vyberte šarži – spotřeba z terminálu se zapisuje vždy s konkrétní šarží (návrh běží ve FEFO pořadí).'};
+    const prop=termConsProposal(po).find(x=>x.materialId===mid);
+    const lp=prop?prop.lots.find(l=>l.lotId===lotId):null;
+    if(!lp)return {err:'Vybraná šarže už pro tuto zakázku není k dispozici – obnovte obrazovku terminálu.'};
+    if(qty>lp.avail+1e-9)return {err:'Ze šarže '+(lp.batch||'—')+' zbývá pro tuto zakázku jen '+fmt(lp.avail)+' '+(m.unit||'')+' – spotřeba nesmí dostupné množství šarže překročit.'};
+    batch=lp.batch||'';
+  }
+  /* nadspotřeba nad toleranci plánu: stejné pravidlo jako skladová spotřeba –
+     bez práva schvalování záznam čeká na vedoucího, s právem je schválený rovnou */
+  let approvalStatus='',expl=String(data.expl||'').trim();
+  if(type==='spotreba'){
+    let line=null;try{line=soupiska(j).lines.find(l=>l.materialId===mid)||null;}catch(_){}
+    if(line&&line.need>0){
+      const skut=(DB.consumptions||[]).filter(c=>c.jobId===j.id&&c.materialId===mid&&c.type!=='vratka').reduce((s,c)=>s+(+c.qty||0),0)+qty;
+      if((skut-line.need)/line.need*100>DB.settings.tolerance){
+        approvalStatus=can('schvalovaniSkladu')?'schvaleno':'ceka';
+        if(!expl)expl='Nadspotřeba zapsaná z terminálu – překročení plánu nad toleranci '+DB.settings.tolerance+' %.';
+      }
+    }
+  }
+  const crec={id:uid(),clientOpId:opUuid(),jobId:j.id,materialId:mid,lotId:lotId,batch:batch,type:type,qty:qty,
+    reason:String(data.reason||'').trim()||(type==='vratka'?'Vratka materiálu z terminálu':'Spotřeba materiálu z terminálu – '+po.number),
+    by:empId?empName(empId):currentWorkerName(),expl:expl,date:today(),source:'terminal',prodOrderId:po.id,termEmpId:empId||''};
+  if(approvalStatus){crec.approvalStatus=approvalStatus;if(approvalStatus==='schvaleno'){crec.approvedBy=currentUserEmail();crec.approvedAt=new Date().toISOString();}}
+  if(type==='vratka'){
+    /* vratka vrací množství na šarži: výslovně zvolenou, jinak na šarži
+       posledního výdeje (stejně jako skladová vratka v consSave) */
+    let target=lotId;
+    if(!target){const iss=[...(DB.issues||[])].reverse().find(i=>i.jobId===j.id&&i.materialId===mid);if(iss)target=iss.lotId||'';}
+    if(target){
+      const lot=(DB.lots||[]).find(l=>l.id===target);
+      if(lot){lot.qty=Math.round(((+lot.qty||0)+qty)*1000)/1000;crec.lotId=target;crec.batch=lot.batch||'';}
+      else{
+        const iss2=[...(DB.issues||[])].reverse().find(i=>i.jobId===j.id&&i.materialId===mid&&i.lotId===target);
+        if(iss2){DB.lots.push({id:uid(),materialId:mid,batch:iss2.batch||'',expiry:'',positionId:iss2.positionId,qty:qty,created:new Date().toISOString()});crec.batch=iss2.batch||'';}
+      }
+    }
+  }
+  DB.consumptions.push(crec);
+  if(typeof gwh2On==='function'&&gwh2On()){gwh2Track('consumptions',[crec.id]);if(type==='vratka'&&crec.lotId)gwh2Track('lots',[crec.lotId]);} /* krok G oblast 2: terminálová spotřeba/vratka relačně, stejně jako skladová */
+  auditLog('Spotřeba a odpisy','vytvořil',j.number+' – '+(m.name||''),'Terminál ('+po.number+'): '+(((CONS_TYPES.find(t=>t[0]===type)||[])[1])||type)+' '+fmt(qty)+' '+(m.unit||'')+(crec.lotId?', šarže '+(crec.batch||'—'):'')+(empId?', obsluha '+empName(empId):'')+'. Záznam se propisuje do zakázky, výsledné kalkulace i karty zakázky.'+(approvalStatus==='ceka'?' Nadspotřeba nad toleranci – ČEKÁ NA SCHVÁLENÍ vedoucím.':''),crec.id);
+  save();return {ok:true,rec:crec};
+}
+function termConsOpen(){
+  termOverlay='cons';termPadVal='';
+  const pr=termConsProposal(prodOrderById(termPoId)||{jobId:''});
+  termConsMat=pr.length?pr[0].materialId:'';termConsLot=(pr.length&&pr[0].lots.length)?pr[0].lots[0].lotId:'';termConsType='spotreba';
+  render();
+}
+function termConsPickMat(mid){
+  termConsMat=mid;
+  const po=prodOrderById(termPoId);const p=po?termConsProposal(po).find(x=>x.materialId===mid):null;
+  termConsLot=(p&&p.lots.length)?p.lots[0].lotId:'';
+  render();
+}
+function termConsPickLot(lid){termConsLot=lid;render();}
+function termConsPickType(t){termConsType=t;render();}
+function termConsConfirm(){
+  const v=parseFloat(String(termPadVal).replace(',','.'));
+  const r=termAddConsumption(termPoId,{materialId:termConsMat,lotId:termConsLot,type:termConsType,qty:v},termEmpId);
+  if(r.err){termMsg=r.err;render();return;}
+  const m=mat(r.rec.materialId);
+  termMsg='Zapsáno: '+(((CONS_TYPES.find(t=>t[0]===r.rec.type)||[])[1])||r.rec.type)+' '+fmt(r.rec.qty)+' '+(m?(m.unit||''):'')+(r.rec.lotId?', šarže '+(r.rec.batch||'—'):'')+(r.rec.approvalStatus==='ceka'?' Záznam čeká na schválení vedoucím (nadspotřeba nad toleranci).':'.');
+  termOverlay='';termPadVal='';render();
+}
+function termConsHtml(po){
+  const pr=termConsProposal(po);
+  let h='<div class="card"><h3>📦 Spotřeba materiálu – zakázka '+esc(po.number)+'</h3>';
+  if(!pr.length){
+    return h+'<p style="color:var(--mut)">Na tuto zakázku zatím není vydaný žádný materiál, ze kterého by šla spotřeba zapsat. Materiál nejdřív vydejte na zakázku ve skladu – pak se tu nabídne i se šaržemi ve FEFO pořadí.</p><div class="row" style="margin-top:10px"><button class="btn sec" onclick="termOverlay=\'\';render()">Zpět</button></div></div>';
+  }
+  const cur=pr.find(x=>x.materialId===termConsMat)||pr[0];
+  h+='<p style="color:var(--mut)">1) Materiál – nabízí se jen materiál vydaný na tuto zakázku:</p><div class="tGrid">'
+    +pr.map(x=>'<button class="tbtn '+(x.materialId===cur.materialId?'tgo':'')+'" onclick="termConsPickMat(\''+x.materialId+'\')">'+esc(x.name)+'<small>ve výrobě '+fmt(x.inProd)+' '+esc(x.unit)+'</small></button>').join('')+'</div>';
+  h+='<p style="color:var(--mut)">2) Šarže – návrh FEFO (nejdřív nejbližší expirace); spotřeba nesmí překročit dostupné množství šarže:</p>';
+  if(cur.lots.length){
+    h+='<div class="tGrid">'+cur.lots.map(l=>{const lo=(DB.lots||[]).find(x=>x.id===l.lotId);return '<button class="tbtn '+(l.lotId===termConsLot?'tgo':'')+'" onclick="termConsPickLot(\''+l.lotId+'\')">šarže '+esc(l.batch||'—')+'<small>exp. '+esc(expLabel(lo||{expiry:l.expiry}))+' · pro zakázku zbývá '+fmt(l.avail)+' '+esc(cur.unit)+'</small></button>';}).join('')+'</div>';
+  }else{
+    h+='<p class="alert warn">Ke zvolenému materiálu už nezbývá množství s přiřazenou šarží (část byla vyúčtována staršími skladovými záznamy bez šarže). Spotřebu prosím dokončete ve skladu v modulu Spotřeba a odpisy.</p>';
+  }
+  h+='<p style="color:var(--mut)">3) Druh záznamu:</p><div class="tGrid">'
+    +[['spotreba','✔ Spotřeba'],['odpad','🗑 Technologický odpad'],['vratka','↩ Vratka do skladu']].map(([t,l])=>'<button class="tbtn '+(termConsType===t?'tgo':'')+'" onclick="termConsPickType(\''+t+'\')">'+l+'</button>').join('')+'</div>';
+  const recs=(DB.consumptions||[]).filter(c=>c.prodOrderId===po.id&&c.source==='terminal').slice(-5).reverse();
+  if(recs.length)h+='<p style="color:var(--mut)">Poslední záznamy z terminálu u této zakázky: '+recs.map(c=>{const m=mat(c.materialId);return esc((m?m.name:'')+' '+fmt(c.qty)+' '+(m?(m.unit||''):'')+(c.lotId?' (šarže '+esc(c.batch||'—')+')':''));}).join(' · ')+'</p>';
+  h+='</div>';
+  h+=termPadHtml('📦 Kolik '+(termConsType==='vratka'?'vrátit do skladu':termConsType==='odpad'?'odepsat jako odpad':'spotřebovat')+'? ('+esc(cur.unit)+')');
+  return h;
+}
 function termReportFault(machineId,empId,note){
   const m=machineById(machineId);if(!m)return {err:'Stroj nenalezen – vyberte stroj znovu ze seznamu na terminálu.'};
   const __gwh3=gwh3Begin(['machines'],true);
@@ -31066,6 +31217,7 @@ function termPadKey(k){
 }
 function termPadConfirm(){
   const v=parseFloat(String(termPadVal).replace(',','.'));
+  if(termOverlay==='cons'){termConsConfirm();return;} /* v65.56 (OF-8) */
   if(termOverlay==='pieces'){const r=termAddPieces(termPoId,v,termEmpId);termMsg=r.err||('Zapsáno '+fmt(v)+' vyrobených ks.');}
   else if(termOverlay==='grams'){const r=poWeightAdd(termPoId,v);termMsg=r.err||('Zapsána gramáž '+fmt(v)+' g.');}
   else if(termOverlay==='scrap'){const r=termAddScrap(termPoId,v,termScrapReason,termEmpId);if(r.err){termMsg=r.err;render();return;}termMsg='Zapsáno '+fmt(v)+' zmetků.';}
@@ -31159,6 +31311,7 @@ function renderTerminal(el){
       <button class="tbtn" onclick="termPadOpen('pieces')">🔢 Zapsat vyrobené kusy</button>
       <button class="tbtn" onclick="termPadOpen('scrap')">🗑 Zapsat zmetky</button>
       <button class="tbtn" onclick="termPadOpen('grams')">⚖️ Zapsat gramáž</button>
+      <button class="tbtn" onclick="termConsOpen()">📦 Zapsat spotřebu materiálu</button>
       <button class="tbtn" onclick="termOverlay='procedure';render()">📋 Zobrazit pracovní postup</button>
       <button class="tbtn tcall" onclick="termOverlay='qc';termQcTaskId='';render()">✅ Kontrola kvality${openTasks.length?' ('+openTasks.length+' otevřených)':''}</button>
     </div></div>`;
@@ -31169,6 +31322,7 @@ function renderTerminal(el){
     if(termOverlay==='pieces')body+=termPadHtml('🔢 Kolik kusů jste vyrobili?');
     if(termOverlay==='grams')body+=termPadHtml('⚖️ Naměřená gramáž (gramy)');
     if(termOverlay==='scrap')body+=termPadHtml('🗑 Kolik zmetků?');
+    if(termOverlay==='cons')body+=termConsHtml(po); /* v65.56 (OF-8) */
     if(termOverlay==='qc'){
       const gauges=(DB.machines||[]).filter(x=>(x.type||'stroj')==='meridlo');
       const t=qcTasksOf(po).find(x=>x.id===termQcTaskId);
@@ -39512,6 +39666,162 @@ function vdRecordStorno(id,recId,reason){
   auditLog('Výrobní dokumenty','stornoval',doc.number,'STORNO výrobního záznamu '+fmtDate(rec.date)+' ('+rec.shift+', vyrobeno '+fmt(rec.qty)+' ks): '+r+' Původní záznam zůstává v dokumentu jako stornovaný; promítnutý záznam výrobních dat byl odebrán a množství zakázce odečteno.',doc.id);
   save();return {ok:true,doc:doc,rec:rec};
 }
+/* ===== v65.56 (OF-7): řízené schvalování a předání výrobního předpisu DOK-008 výrobě =====
+   Řízený dokument DOK-008 se NEMĚNÍ – šablona, pole zadání (VD_SPEC_FIELDS),
+   podpisy formuláře (VD_SIGN_DEFS) i tisk zůstávají beze změny. Nová je jen
+   vrstva kolem dokumentu:
+   (1) schvalovací tok obchod (požadavky zákazníka) → technolog (postup) →
+       kvalita (kontrolní parametry) – řízené kroky s podpisy PINem podle
+       existujících rolí; schválení se váže na verzi dokumentu, po změně
+       zadání (nová verze) se musí schválit znovu, původní záznam zůstává;
+   (2) řízené předání výrobě: až po všech schváleních a podpisu „VP uveden
+       v platnost" se u zakázky zafixuje verze předpisu (doc.handover)
+       a přiloží se technologický balíček z karty výrobku (gramáž/tolerance,
+       alergeny, technologický postup, kontrolní plán) a soupisky zakázky.
+       Změna předpisu po předání předání zneplatní (stale) – výroba nikdy
+       tiše nepracuje podle nahrazené verze; opětovné předání je auditované
+       a historie předání zůstává v dokumentu. Vše je vidět v detailu
+       dokumentu i na kartě zakázky (OF-3). */
+const VD_APPROVAL_DEFS=[
+ ['obchod','Obchod – požadavky zákazníka','obchod','obchodník'],
+ ['technolog','Technolog – výrobní postup','technik','technolog'],
+ ['kvalita','Kvalita – kontrolní parametry','kk','kontrolor kvality']];
+function vdApprovals(doc){if(!doc.approvals||typeof doc.approvals!=='object')doc.approvals={};return doc.approvals;}
+function vdApprovalValid(doc,kind){const a=vdApprovals(doc)[kind];return !!(a&&(+a.docVersion||0)===(+doc.docVersion||1));}
+function vdApprovalState(doc){
+  const out={items:{},missing:[],allValid:true};
+  VD_APPROVAL_DEFS.forEach(([kind,label])=>{
+    const a=vdApprovals(doc)[kind]||null;const valid=vdApprovalValid(doc,kind);
+    out.items[kind]={approval:a,valid:valid,stale:!!(a&&!valid)};
+    if(!valid){out.allValid=false;out.missing.push(label+(a?' (schváleno pro starší verzi dokumentu – po změně zadání je nutné schválit znovu)':''));}
+  });
+  return out;
+}
+function vdApproveRoleOk(emp,roleKey){
+  if(isDirectorUser())return true; /* ředitel smí schválit za každou roli – schválení nese jeho kartu zaměstnance a PIN (stejné pravidlo jako vdRoleOk) */
+  if(!emp)return false;
+  if(roleKey==='obchod')return String(emp.position||'')==='Obchodník';
+  return vdRoleOk(emp,roleKey);
+}
+async function vdApprove(id,kind,empId,pin){
+  vdEnsure();
+  const doc=vdDocById(id);
+  if(!doc)return {error:'Dokument nenalezen.'};
+  if(doc.status==='stornovano')return {error:'Stornovaný dokument se neschvaluje.'};
+  if(doc.status==='uzavreno')return {error:'Uzavřený dokument se neschvaluje.'};
+  const def=VD_APPROVAL_DEFS.find(d=>d[0]===kind);
+  if(!def)return {error:'Neznámý krok schvalování.'};
+  const cur=vdApprovals(doc)[kind];
+  if(cur&&(+cur.docVersion||0)===(+doc.docVersion||1))return {error:'Krok „'+def[1]+'“ už je pro aktuální verzi dokumentu '+doc.docVersion+' schválený ('+cur.name+', '+fmtDateTime(cur.at)+') – schválení je neměnný záznam.'};
+  const chk=await vdPinCheck(empId,pin);
+  if(chk.error)return {error:chk.error};
+  if(!vdApproveRoleOk(chk.emp,def[2]))return {error:'Krok „'+def[1]+'“ smí schválit jen '+def[3]+'. Zaměstnanec '+chk.emp.name+' má pozici „'+(chk.emp.position||'neurčeno')+'“.'};
+  const __gwh3=gwh3Begin(['prodDocs'],false);
+  const snap=vdSignSnapshot(chk.emp);snap.docVersion=doc.docVersion;
+  vdApprovals(doc)[kind]=snap;
+  auditLog('Výrobní dokumenty','schválil',doc.number,'Schvalovací tok DOK-008 (OF-7): krok „'+def[1]+'“ schválil '+snap.name+(snap.personalNo?' (os. č. '+snap.personalNo+')':'')+' pro verzi dokumentu '+doc.docVersion+'. Ověřeno PINem zaměstnance (role '+def[3]+'); záznam je neměnný, po změně zadání se schvaluje znovu.',doc.id);
+  gwh3Commit(__gwh3);save();return {ok:true,doc:doc,approval:snap};
+}
+/* Technologický balíček: snímek technologie výrobku a soupisky zakázky
+   v okamžiku předání – výroba pracuje s tím, co bylo předáno, ne s tím,
+   co se později na kartě výrobku změnilo. */
+function vdTechPack(doc){
+  const pack={at:new Date().toISOString(),productId:'',productName:'',sku:'',variant:'',weightG:0,weightTolG:0,allergens:'',shelfLifeDays:0,techOps:[],qcPlan:[],bomLines:[],photos:''};
+  const j=jobById(doc.jobId);
+  if(!j)return pack;
+  const p=(DB.products||[]).find(x=>x.id===j.productId);
+  if(p){
+    pack.productId=p.id;pack.productName=p.name||'';pack.sku=p.sku||'';pack.variant=p.variant||'';
+    pack.weightG=+p.weight||0;pack.weightTolG=+p.weightTolG||0;pack.allergens=p.allergens||'';pack.shelfLifeDays=+p.shelfLifeDays||0;
+    pack.techOps=(p.techOps||[]).map(o=>({name:o.name||'',machine:(machineById(o.machineId)||{}).name||'',workers:+o.workers||0,normPerf:+o.normPerf||0,checkpoints:o.checkpoints||''}));
+    pack.qcPlan=(p.qcPlan||[]).map(t=>(typeof t==='string')?t:((t&&(t.name||t.label))||'')).filter(Boolean);
+    pack.photos=p.photos||p.photo||'';
+  }
+  try{
+    const sp=soupiska(j);
+    pack.bomLines=(sp.lines||[]).map(l=>{const m=mat(l.materialId);return {material:m?m.name:l.materialId,sku:m?(m.sku||''):'',need:+l.need||0,unit:m?(m.unit||''):'',owner:m?(m.ownerType==='zakaznik'?('zákazník'+(m.ownerName?' – '+m.ownerName:'')):'M-Pack'):''};});
+  }catch(_){}
+  return pack;
+}
+function vdHandoverMissing(doc){
+  if(doc.status==='stornovano')return ['dokument je stornovaný'];
+  if(doc.status==='uzavreno')return ['dokument je uzavřený'];
+  const miss=vdApprovalState(doc).missing.map(m=>'schválení: '+m);
+  if(!(doc.signs&&doc.signs.platnost))miss.push('podpis „VP uveden v platnost“');
+  return miss;
+}
+function vdHandoverState(doc){
+  const hv=doc.handover||null;
+  if(!hv)return {handed:false,stale:false,handover:null};
+  const stale=(+hv.docVersion||0)!==(+doc.docVersion||1);
+  return {handed:!stale,stale:stale,handover:hv};
+}
+function vdHandover(id){
+  vdEnsure();
+  if(!vdCanSpec())return {error:'Předat předpis výrobě smí jen obchod (právo „Zakázky“), vedení výroby nebo ředitel.'};
+  const doc=vdDocById(id);
+  if(!doc)return {error:'Dokument nenalezen.'};
+  const miss=vdHandoverMissing(doc);
+  if(miss.length)return {error:'Předpis zatím nelze řízeně předat výrobě – chybí: '+miss.join('; ')+'.'};
+  const __gwh3=gwh3Begin(['prodDocs'],false);
+  if(!Array.isArray(doc.handoverHistory))doc.handoverHistory=[];
+  if(doc.handover)doc.handoverHistory.push(doc.handover);
+  doc.handover={docVersion:doc.docVersion,formCode:doc.formCode,formVersion:doc.formVersion,at:new Date().toISOString(),by:currentUserEmail(),techPack:vdTechPack(doc)};
+  auditLog('Výrobní dokumenty','předal',doc.number,'Řízené předání výrobního předpisu výrobě (OF-7): u zakázky '+(doc.jobNumber||'')+' zafixována verze dokumentu '+doc.docVersion+' (formulář '+doc.formCode+' verze '+doc.formVersion+'). Technologický balíček: výrobek '+(doc.handover.techPack.productName||'—')+', operací '+(doc.handover.techPack.techOps.length)+', kontrolní plán '+(doc.handover.techPack.qcPlan.length)+' bodů, soupiska '+(doc.handover.techPack.bomLines.length)+' materiálů. Předal '+currentUserEmail()+'.',doc.id);
+  gwh3Commit(__gwh3);save();return {ok:true,doc:doc,handover:doc.handover};
+}
+/* Panel schvalovacího toku a předání v detailu dokumentu (jen aplikace –
+   tištěná podoba řízeného formuláře se nemění). */
+function vdFlowHtml(doc){
+  const st=vdApprovalState(doc);
+  const hs=vdHandoverState(doc);
+  const canAct=doc.status!=='stornovano'&&doc.status!=='uzavreno';
+  let h='<div class="vdPanel"><h3>Schvalovací tok a řízené předání výrobě (OF-7)</h3>'
+    +'<p class="vdMut">Předpis se výrobě předává řízeně: nejdřív schválí obchod (požadavky zákazníka), technolog (výrobní postup) a kvalita (kontrolní parametry) – každý svým PINem pro aktuální verzi dokumentu – a dokument musí být uveden v platnost. Předání pak u zakázky zafixuje verzi předpisu a přiloží technologický balíček z karty výrobku a soupisky zakázky. Změní-li se zadání po schválení (nová verze dokumentu), schválení i předání se musí zopakovat – původní záznamy zůstávají dohledatelné.</p>';
+  VD_APPROVAL_DEFS.forEach(([kind,label,role,roleLbl])=>{
+    const it=st.items[kind];const a=it.approval;
+    h+='<div class="vdRow"><span><b>'+esc(label)+'</b><br><small>schvaluje: '+esc(roleLbl)+' (PIN zaměstnance)</small></span>'
+      +(it.valid?'<span class="vdPill vdOk">'+esc(a.name)+(a.personalNo?' · os. č. '+esc(a.personalNo):'')+' · '+esc(fmtDateTime(a.at))+' · verze dok. '+a.docVersion+'</span>'
+        :(a?'<span class="vdPill">schváleno pro starší verzi dokumentu ('+esc(a.name)+', verze '+(a.docVersion||'?')+') – nutné schválit znovu</span>':'<span class="vdPill">neschváleno</span>')
+        +(canAct?'<span><select id="vd_a_'+kind+'_emp">'+vdEmpOptions('')+'</select> <input id="vd_a_'+kind+'_pin" type="password" inputmode="numeric" placeholder="PIN" style="width:110px"> <button class="vdBtnSec" onclick="vdApproveUI(\''+doc.id+'\',\''+kind+'\')">Schválit PINem</button></span>':''))
+      +'</div>';
+  });
+  const miss=vdHandoverMissing(doc);
+  h+='<div class="vdRow"><span><b>Předání výrobě (zafixování verze u zakázky)</b><br><small>předává obchod / vedení výroby / ředitel po splnění všech kroků výše</small></span>'
+    +(hs.handover
+      ?'<span class="vdPill '+(hs.stale?'':'vdOk')+'">'+(hs.stale?('⚠ předáno pro verzi '+hs.handover.docVersion+', dokument je mezitím ve verzi '+doc.docVersion+' – je nutné předat znovu'):('✔ předáno: verze dokumentu '+hs.handover.docVersion+' · '+esc(fmtDateTime(hs.handover.at))+' · '+esc(hs.handover.by||'')))+'</span>'
+      :'<span class="vdPill">nepředáno</span>')
+    +(canAct?'<span>'+(miss.length?'<span class="vdMut">chybí: '+esc(miss.join('; '))+'</span> ':'')+'<button class="vdBtn" onclick="vdHandoverUI(\''+doc.id+'\')"'+(miss.length?' disabled':'')+'>Předat výrobě</button></span>':'')
+    +'</div>';
+  if(hs.handover&&hs.handover.techPack){
+    const tp=hs.handover.techPack;
+    h+='<p class="vdMut">Technologický balíček předaný s verzí '+hs.handover.docVersion+': výrobek <b>'+esc(tp.productName||'—')+'</b>'+(tp.variant?' ('+esc(tp.variant)+')':'')+', gramáž '+(tp.weightG?fmt(tp.weightG)+' g':'—')+(tp.weightTolG?' ± '+fmt(tp.weightTolG)+' g':'')+', alergeny: '+esc(tp.allergens||'—')+', technologický postup: '+esc((tp.techOps||[]).map(o=>o.name).join(' → ')||'—')+', kontrolní plán: '+esc((tp.qcPlan||[]).join('; ')||'—')+', soupiska: '+esc((tp.bomLines||[]).map(l=>l.material+' '+fmt(l.need)+' '+l.unit).join('; ')||'—')+'.</p>';
+  }
+  if((doc.handoverHistory||[]).length)h+='<p class="vdMut">Historie předání: '+doc.handoverHistory.map(x=>'verze '+x.docVersion+' · '+esc(fmtDateTime(x.at))+' · '+esc(x.by||'')).join(' | ')+'</p>';
+  h+='</div>';
+  return h;
+}
+async function vdApproveUI(id,kind){
+  const g=x=>{const e=document.getElementById(x);return e?e.value:'';};
+  const r=await vdApprove(id,kind,g('vd_a_'+kind+'_emp'),g('vd_a_'+kind+'_pin'));
+  if(r.error){alert(r.error);return;}
+  render();
+}
+function vdHandoverUI(id){
+  const doc=vdDocById(id);if(!doc)return;
+  if(!confirm('Předat výrobní předpis '+doc.number+' výrobě? U zakázky se zafixuje aktuální verze dokumentu '+doc.docVersion+' a technologický balíček.'))return;
+  const r=vdHandover(id);
+  if(r.error){alert(r.error);return;}
+  render();
+}
+/* Buňka karty zakázky (OF-3): stav schválení a předání předpisu na jeden pohled. */
+function ofVdFlowCell(x){
+  if(typeof vdApprovalState!=='function')return '—';
+  const st=vdApprovalState(x);const hs=vdHandoverState(x);
+  const a=VD_APPROVAL_DEFS.map(([k,l])=>{const it=st.items[k];return (it.valid?'✔':(it.approval?'↻':'✖'))+' '+l.split(' – ')[0];}).join(' · ');
+  const h=hs.handover?(hs.stale?'<span class="pill bad">předáno v'+hs.handover.docVersion+' – zastaralé</span>':'<span class="pill ok">předáno v'+hs.handover.docVersion+' · '+esc(fmtDateTime(hs.handover.at))+'</span>'):'<span class="pill warn">nepředáno</span>';
+  return a+'<br>'+h;
+}
 function vdDocStorno(id,reason){
   vdEnsure();
   if(!vdCanSpec())return {error:'Dokument smí stornovat jen obchod, vedení výroby nebo ředitel.'};
@@ -39939,6 +40249,7 @@ function vVdDetail(el){
     +'<div class="row"><div><label>Proškolený zaměstnanec *</label><select id="vd_t_trained">'+vdEmpOptions('')+'</select></div><div><label>PIN proškoleného *</label><input id="vd_t_trained_pin" type="password" inputmode="numeric"></div>'
     +'<div><label>Školitel *</label><select id="vd_t_trainer">'+vdEmpOptions('')+'</select></div><div><label>PIN školitele *</label><input id="vd_t_trainer_pin" type="password" inputmode="numeric"></div></div>'
     +'<button class="vdBtnSec" onclick="vdTrainingAddUI(\''+doc.id+'\')">Zapsat proškolení (oba podpisy PINem)</button></div>';
+  h+=vdFlowHtml(doc); /* v65.56 (OF-7): schvalovací tok + řízené předání výrobě */
   /* --- výrobní záznam --- */
   h+='<div class="vdPanel"><h3>Zadní strana – výrobní záznam po dnech / směnách (vyplňuje výroba)</h3>';
   const recs=doc.records||[];
