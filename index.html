@@ -15549,7 +15549,7 @@ function vMaterialy(el){
   <div style="flex:2"><label>Hledat (název, skladové číslo, EAN – i bez diakritiky)</label><input id="mat_q" value="${esc(matQ)}" oninput="liveQ(this,v=>{matQ=v})" placeholder="např. folie, 69900066…"></div>
   <div><label>Fyzické místo zásob</label><select onchange="matPlaceFilter=this.value;render()"><option value="">Všechna místa</option><option value="__none" ${matPlaceFilter==='__none'?'selected':''}>Bez určeného místa</option>${placesList().map(p=>`<option value="${esc(p)}" ${matPlaceFilter===p?'selected':''}>${esc(p)}</option>`).join('')}</select></div>
   <div><label>&nbsp;</label><span style="white-space:nowrap"><button class="btn sec" onclick="exportMatDlg('excel')">⬇️ Export do Excelu</button> <button class="btn sec" onclick="exportMatDlg('pdf')">🖨 Export do PDF / tisk</button></span></div></div>
-  ${DB.materials.length?table(['Název','Skl. číslo','Sklad / Obor','EAN','Jedn.','Vlastník','Fyzicky','Skladem','Min.','Cena',''],matViewList().slice(0,listLimit('materialy')).map(m=>`<tr><td>${esc(m.name)}</td><td>${esc(m.sku)}</td><td>${m.sklad||m.obor?esc(whLabel(m.sklad)+(m.obor?' / '+m.obor:'')):'—'}</td><td>${esc(m.ean||'')}</td><td>${esc(m.unit)}</td><td>${m.ownerType==='zakaznik'?'Zákazník: '+esc(m.ownerName||''):esc('M-Pack')}</td><td>${esc(matPlacesLabel(m))}</td><td>${fmt(stockRaw(m.id))}</td><td>${fmt(m.minStock)}</td><td>${fmt(m.price)} Kč${m.salePrice>0?'<br><span style="color:var(--mut)">prod. '+fmt(m.salePrice)+' Kč</span>':''}</td><td class="acts" style="white-space:nowrap">${actsBtnHtml()}<button class="btn small sec" onclick="matLocationsOpen('${m.id}')">📍 Kde leží</button> <button class="btn small sec" onclick="printMaterialLabel('${m.id}')">🏷 Štítek</button> <button class="btn small sec" onclick="editMaterial('${m.id}')">Upravit</button> <button class="btn small sec" onclick="transferOwnerOpen('material','${m.id}')">🔀 Vlastník</button> <button class="btn small danger" onclick="delItem('materials','${m.id}','materiál')">Smazat</button></td></tr>`).join('')):''}
+  ${DB.materials.length?table(['Název','Skl. číslo','Sklad / Obor','EAN','Jedn.','Vlastník','Fyzicky','Skladem','Min.','Cena',''],matViewList().slice(0,listLimit('materialy')).map(m=>`<tr><td>${esc(m.name)}</td><td>${esc(m.sku)}</td><td>${m.sklad||m.obor?esc(whLabel(m.sklad)+(m.obor?' / '+m.obor:'')):'—'}</td><td>${esc(m.ean||'')}</td><td>${esc(m.unit)}</td><td>${m.ownerType==='zakaznik'?'Zákazník: '+esc(m.ownerName||''):esc('M-Pack')}</td><td>${esc(matPlacesLabel(m))}</td><td>${fmt(stockRaw(m.id))}</td><td>${fmt(m.minStock)}</td><td>${fmt(m.price)} Kč${m.salePrice>0?'<br><span style="color:var(--mut)">prod. '+fmt(m.salePrice)+' Kč</span>':''}</td><td class="acts" style="white-space:nowrap">${actsBtnHtml()}<button class="btn small sec" onclick="matLocationsOpen('${m.id}')">📍 Kde leží</button> <button class="btn small sec" onclick="printMaterialLabel('${m.id}')">🏷 Štítek</button> <button class="btn small sec" onclick="printStockCard('${m.id}')">🗂 Skladová karta</button> <button class="btn small sec" onclick="editMaterial('${m.id}')">Upravit</button> <button class="btn small sec" onclick="transferOwnerOpen('material','${m.id}')">🔀 Vlastník</button> <button class="btn small danger" onclick="delItem('materials','${m.id}','materiál')">Smazat</button></td></tr>`).join('')):''}
   ${pageMoreHtml('materialy',matViewList().length)}
   ${DB.materials.length===0?'<div class="empty">Zatím žádný materiál. Založte první materiál formulářem výše, nebo nahrajte seznam materiálů z Excelu.</div>':''}</div>`;
 }
@@ -16400,7 +16400,8 @@ function nextTransferNumber(){if(!DB.seq)DB.seq={};DB.seq.transfer=(DB.seq.trans
 function transferDocCreate(type,head,lines){
   if(!Array.isArray(DB.transfers))DB.transfers=[];
   const doc=Object.assign({id:uid(),clientOpId:opUuid(),number:nextTransferNumber(),date:today(),type:type,createdBy:currentUserEmail(),createdAt:new Date().toISOString()},head||{},{lines:lines||[]});
-  DB.transfers.push(doc);if(typeof gwh2On==='function'&&gwh2On())gwh2Track('transfers',[doc.id]);return doc; /* krok G: převodní doklad se zapíše i relačně (hlavička + řádky) */
+  DB.transfers.push(doc);
+  try{docRegWhTransfer(doc);}catch(e){} /* v65.60 (DC-4): vystavení převodního dokladu do evidence vydaných dokladů (DC-1) */if(typeof gwh2On==='function'&&gwh2On())gwh2Track('transfers',[doc.id]);return doc; /* krok G: převodní doklad se zapíše i relačně (hlavička + řádky) */
 }
 const TRANSFER_TYPES={pozice:'Mezi pozicemi / regály',misto:'Mezi fyzickými místy',vlastnik:'Změna vlastníka (logický sklad)'};
 function transferLotApply(lotId,o){ /* o={mode:'pozice'|'misto',toPositionId,toPlace,qty,reason,sentBy,receivedBy}; vrací '' nebo chybu */
@@ -16500,6 +16501,7 @@ function transferOpen(id){
 }
 function printTransfer(id){
   const d=(DB.transfers||[]).find(x=>x.id===id);if(!d)return;
+  try{docRegWhTransfer(d);}catch(e){} /* v65.60 (DC-4): dotisk převodky eviduje vystavenou verzi (u starších dokladů doplní chybějící záznam) */
   const rows=(d.lines||[]).map(l=>`<tr><td>${esc(l.name||'')}${l.sku?' ('+esc(l.sku)+')':''}</td><td>${esc(l.batch||'—')}</td><td style="text-align:right">${l.qty!=null?fmt(l.qty)+' '+esc(l.unit||''):''}</td><td style="text-align:right">${l.pallets!=null?fmt(l.pallets):''}</td><td>${esc(l.fromPos||'—')}</td><td>${esc(l.toPos||'—')}</td></tr>`).join('');
   printReportHtml('Převodní doklad '+d.number,
     `<p style="font-size:12.5px">Typ: <b>${esc(TRANSFER_TYPES[d.type]||d.type)}</b> · datum: ${esc(d.date||'')}<br>${d.type==='vlastnik'?('Logický sklad: <b>'+esc(d.fromWh||'')+'</b> → <b>'+esc(d.toWh||'')+'</b>'):('Z místa: <b>'+esc(d.fromPlace||'neurčeno')+'</b> · Do místa: <b>'+esc(d.toPlace||'neurčeno')+'</b>')}<br>Důvod: ${esc(d.reason||'')}</p>`,
@@ -17693,6 +17695,7 @@ function invRunAoa(run){
 async function invRunExcel(id){const run=invRunById(id);if(!run)return;const aoa=invRunAoa(run);const f=await exportAoaToExcel('inventura-'+run.code+'-'+run.date+'.xlsx','Inventura',aoa);auditLog('Inventura','exportoval',run.code,'Export inventury '+run.code+' do '+(f==='xlsx'?'Excelu (.xlsx)':'CSV')+': '+run.rows.length+' řádků vč. napočítaných množství, rozdílů a příznaků.','');save();return f;}
 function invRunPrint(id){
   const run=invRunById(id);if(!run)return;
+  try{docRegWhInvRun(run);}catch(e){} /* v65.60 (DC-4): snímek inventurní soupisky do evidence vydaných dokladů */
   let prevGroup=null,rowsHtml='';
   run.rows.forEach(r=>{const gk=invRowGroupKey(r);
     if(gk!==prevGroup){prevGroup=gk;rowsHtml+=`<tr><td colspan="13" style="background:#e8e8e8;font-weight:700">${esc(invRowGroupLabel(r))}</td></tr>`;}
@@ -17712,6 +17715,7 @@ function invDisposalAoa(run){
 async function invDisposalExcel(id){const run=invRunById(id);if(!run)return;const n=run.rows.filter(r=>r.disposal).length;const aoa=invDisposalAoa(run);const f=await exportAoaToExcel('k-likvidaci-'+run.code+'-'+run.date+'.xlsx','K likvidaci',aoa);auditLog('Inventura','exportoval',run.code,'Export seznamu k likvidaci z inventury '+run.code+' do '+(f==='xlsx'?'Excelu (.xlsx)':'CSV')+': '+n+' řádků (podklad pro předání do ALVY).','');save();return f;}
 function invDisposalPrint(id){
   const run=invRunById(id);if(!run)return;const rows=run.rows.filter(r=>r.disposal);
+  try{docRegWhInvDisposal(run);}catch(e){} /* v65.60 (DC-4): seznam materiálu k likvidaci do evidence jako protokol o odpisu */
   const rowsHtml=rows.map(r=>`<tr><td>${esc(r.sku)}</td><td>${esc(r.name)}</td><td>${esc(whLabel(r.sklad))}</td><td>${esc(r.place||'')}</td><td>${esc(r.position||'bez pozice')}</td><td>${esc(r.batch||'')}</td><td style="text-align:right">${fmt(r.qty)} ${esc(r.unit)}</td><td>${esc(r.disposalNote||'')}</td><td>${esc(r.note||'')}</td></tr>`).join('');
   printReportHtml('Materiál k likvidaci – inventura '+run.code,
     `<p style="font-size:12.5px">Datum inventury: ${esc(run.date)} · počítá: <b>${esc(run.counter)}</b> · řádků k likvidaci: ${rows.length} · podklad pro předání do ALVY podle postupu inventury (u materiálu k likvidaci stačí počet palet/kartonů v poznámce).</p>`,
@@ -17973,6 +17977,7 @@ function vZakazky(el){
       <button class="btn sec" onclick="orderCardOpen('${j.orderId||j.id}')">🗂️ Karta zakázky</button><button class="btn sec" onclick="reserveJob('${j.id}')">Rezervovat dostupný materiál</button>
       <button class="btn sec" onclick="finishProductionOpen('${j.id}')">🏁 Naskladnit hotové výrobky</button>
       <button class="btn sec" onclick="printSoupiska('${j.id}')">Tisk soupisky</button>
+      <button class="btn sec" onclick="printBomDoc('${j.id}')">Tisk kusovníku</button> <button class="btn sec" onclick="printReservationDoc('${j.id}')">Rezervační list</button>
       ${can('marzeZobrazit')?`<button class="btn sec" onclick="jobActualDlg('${j.id}')">💰 Skutečné náklady a uzávěrka</button>`:''}
       <button class="btn sec" onclick="editJob('${j.id}')">Upravit zakázku</button>
       <button class="btn danger" onclick="deleteJob('${j.id}')">Smazat zakázku</button>
@@ -18075,6 +18080,7 @@ function closeJob(id){const j=jobById(id);const mats=new Set(DB.issues.filter(i=
   auditLog('Zakázky','upravil',j.number,'Zakázka uzavřena (bilance vyúčtována).',id);
   save();render();}
 function printSoupiska(id){const j=jobById(id);const s=soupiska(j);
+  try{docRegWhJobDoc('soupiska',j);}catch(e){} /* v65.60 (DC-4): snímek vystavené soupisky do evidence (verze kusovníku, kterou zakázka drží) */
   /* v65.59 (DC-2): jednotný tiskový rámec s logem a číslovanými stranami (printReportHtml) – data soupisky beze změny */
   printReportHtml('Soupiska materiálu – zakázka '+j.number,
   `<p style="font-size:12.5px">Zákazník: <b>${esc(j.customer)}</b> · Výrobek: ${esc(prodName(j.productId))} · Množství: ${fmt(j.qty)} ks</p>`,
@@ -18113,7 +18119,7 @@ function vPrijem(el){
     <p style="color:var(--mut)">Povinné kroky nelze přeskočit – tlačítko Další pustí jen po splnění kroku. Rozpracovaný příjem zůstává uložený v zařízení i offline.</p></div>`;
   }
   const done=DB.receipts.filter(r=>r.status==='dokoncena');
-  h+=`<div class="card"><h3>Dokončené příjemky (${done.length})</h3>${done.length?table(['Číslo','Dodavatel','Objednávka','Položek','Datum','Dodací list','Akce'],[...done].reverse().map(r=>`<tr><td>${esc(r.number)}${auditLineHtml(r.id)}</td><td>${esc(supName(r.supplierId))}</td><td>${esc((DB.orders.find(o=>o.id===r.orderId)||{}).number||'—')}</td><td>${r.items.length}</td><td>${esc(fmtDate(r.finished||''))}</td><td>${dlCellHtml(r)}</td><td class="acts" style="white-space:nowrap">${actsBtnHtml()}<button class="btn small sec" onclick="editReceiptDone('${r.id}')">Upravit</button> <button class="btn small sec" onclick="printLabelsForReceipt('${r.id}')">🏷 Dotisk etiket</button> <button class="btn small danger" onclick="deleteReceipt('${r.id}')">Stornovat</button></td></tr>`).join('')):'<p style="color:var(--mut)">Zatím žádná dokončená příjemka.</p>'}</div>`;
+  h+=`<div class="card"><h3>Dokončené příjemky (${done.length})</h3>${done.length?table(['Číslo','Dodavatel','Objednávka','Položek','Datum','Dodací list','Akce'],[...done].reverse().map(r=>`<tr><td>${esc(r.number)}${auditLineHtml(r.id)}</td><td>${esc(supName(r.supplierId))}</td><td>${esc((DB.orders.find(o=>o.id===r.orderId)||{}).number||'—')}</td><td>${r.items.length}</td><td>${esc(fmtDate(r.finished||''))}</td><td>${dlCellHtml(r)}</td><td class="acts" style="white-space:nowrap">${actsBtnHtml()}<button class="btn small sec" onclick="editReceiptDone('${r.id}')">Upravit</button> <button class="btn small sec" onclick="printReceiptDoc('${r.id}')">🖨 Doklad</button> <button class="btn small sec" onclick="printLabelsForReceipt('${r.id}')">🏷 Dotisk etiket</button> <button class="btn small danger" onclick="deleteReceipt('${r.id}')">Stornovat</button></td></tr>`).join('')):'<p style="color:var(--mut)">Zatím žádná dokončená příjemka.</p>'}</div>`;
   el.innerHTML=h;
 }
 function receiptStepHtml(r){
@@ -18240,6 +18246,7 @@ async function rFinish(){const r=receipt();if(!r)return;
   }
   if(r.dlMissing)auditLog('Příjemky','vytvořil',r.number,'Dodací list nebyl k dispozici. Důvod: '+(r.dlMissingReason||'—'),r.id);
   r.status='dokoncena';r.finished=today();curReceipt=null;
+  try{docRegWhReceipt(r);}catch(e){} /* v65.60 (DC-4): vystavení příjemky do evidence vydaných dokladů (DC-1) */
   auditLog('Příjemky','vytvořil',r.number,'Dokončena příjemka: '+recordSummary('receipts',r)+' Zaskladněno '+r.items.length+' položek.'+(r.dlFilePath?' Originál DL uložen do archivu.':''),r.id);
   if(typeof gwh2On==='function'&&gwh2On())await gwh2Flush(); /* krok G: relační zápis příjmu doběhne před uložením JSON stavu */
   save();go('zasoby');alert('Příjemka '+r.number+' byla potvrzena a materiál zaskladněn.'+archMsg);}
@@ -18418,6 +18425,7 @@ async function saveReceiptEdit(id){ /* krok G: async kvůli awaitovanému relač
   receiptEditApply(r,newItems);
   auditLog('Příjemky','upravil',r.number,'Úprava příjemky: '+(changes.length?changes.join('; '):'beze změny hodnot')+'. Šarže i objednávka byly přepočítány.',id);
   if(typeof gwh2On==='function'&&gwh2On())await gwh2Flush();
+  try{docRegWhReceipt(r);}catch(e){} /* v65.60 (DC-4): úprava dokončené příjemky zakládá novou verzi dokladu v evidenci */
   save();document.getElementById('dlg').close();render();
 }
 async function deleteReceipt(id){
@@ -18599,7 +18607,7 @@ function vVydej(el){
   <div class="err" id="i_err"></div><button class="btn" onclick="issueSaveAll()">Vydat materiál</button> <button class="btn sec" onclick="issueAddRow()">➕ Přidat další položku</button>
   <p style="color:var(--mut)">Další položky se vydají se stejným účelem, cílem i údaji Vydal/Převzal – stačí u každé vybrat materiál, šarži a množství. Uloží se všechny najednou tlačítkem „Vydat materiál".</p></div>
   <div class="card"><h3>Historie výdejů (${DB.issues.length})</h3>
-  ${DB.issues.length?table(['Doklad','Účel','Materiál','Šarže','Fyzicky (místo · regál · pozice)','Množství','Datum','Akce'],[...DB.issues].reverse().map(i=>`<tr><td>${esc(i.number)}${auditLineHtml(i.id)}</td><td>${i.purpose==='sale'?`<span class="pill ok">Prodej</span> ${esc(i.saleBuyer||'')}<br><span style="color:var(--mut)">${fmt(i.qty)} × ${fmt(i.salePrice)} ${esc(i.saleCurrency||'CZK')} = <b>${fmt(saleIssueTotal(i))} ${esc(i.saleCurrency||'CZK')}</b> (podklad pro fakturaci)</span>`:esc(issuePurposeLabel(i))}${i.note?`<br><span style="color:var(--mut)">${esc(i.note)}</span>`:''}</td><td>${esc((mat(i.materialId)||{}).name||'')}</td><td>${esc(i.batch||'—')}</td><td>${esc(lotPlaceLabel({place:i.place||'',positionId:i.positionId}))}</td><td>${fmt(i.qty)}</td><td>${esc(fmtDate(i.date))}</td><td class="acts" style="white-space:nowrap">${actsBtnHtml()}${i.purpose==='sale'?`<button class="btn small sec" onclick="printSaleIssue('${i.id}')">🖨 Prodejní doklad</button> `:''}<button class="btn small sec" onclick="editIssue('${i.id}')">Upravit</button> <button class="btn small danger" onclick="deleteIssue('${i.id}')">Stornovat</button></td></tr>`).join('')):'<div class="empty">Zatím žádné výdeje.</div>'}</div>`;
+  ${DB.issues.length?table(['Doklad','Účel','Materiál','Šarže','Fyzicky (místo · regál · pozice)','Množství','Datum','Akce'],[...DB.issues].reverse().map(i=>`<tr><td>${esc(i.number)}${auditLineHtml(i.id)}</td><td>${i.purpose==='sale'?`<span class="pill ok">Prodej</span> ${esc(i.saleBuyer||'')}<br><span style="color:var(--mut)">${fmt(i.qty)} × ${fmt(i.salePrice)} ${esc(i.saleCurrency||'CZK')} = <b>${fmt(saleIssueTotal(i))} ${esc(i.saleCurrency||'CZK')}</b> (podklad pro fakturaci)</span>`:esc(issuePurposeLabel(i))}${i.note?`<br><span style="color:var(--mut)">${esc(i.note)}</span>`:''}</td><td>${esc((mat(i.materialId)||{}).name||'')}</td><td>${esc(i.batch||'—')}</td><td>${esc(lotPlaceLabel({place:i.place||'',positionId:i.positionId}))}</td><td>${fmt(i.qty)}</td><td>${esc(fmtDate(i.date))}</td><td class="acts" style="white-space:nowrap">${actsBtnHtml()}${i.purpose==='sale'?`<button class="btn small sec" onclick="printSaleIssue('${i.id}')">🖨 Prodejní doklad</button> `:`<button class="btn small sec" onclick="printIssueDoc('${i.id}')">🖨 Doklad</button> `}<button class="btn small sec" onclick="editIssue('${i.id}')">Upravit</button> <button class="btn small danger" onclick="deleteIssue('${i.id}')">Stornovat</button></td></tr>`).join('')):'<div class="empty">Zatím žádné výdeje.</div>'}</div>`;
   issueSetMaterial(DB.materials.length?DB.materials[0].id:'');issueRowsRender();issueChecklistUpdate();
 }
 function issueChecklistUpdate(){ /* v23 (audit A12/bod 30): průvodce výdejem jako živý kontrolní seznam přímo ve formuláři – žádné kroky navíc, jen průběžná kontrola splnění */
@@ -18640,6 +18648,7 @@ function salesIssuesSummary(){ /* souhrny prodejních výdejů z reálných dat 
 }
 function printSaleIssue(id){
   const i=DB.issues.find(x=>x.id===id);if(!i||i.purpose!=='sale')return;
+  try{docRegWhIssue(i);}catch(e){} /* v65.60 (DC-4): prodejní doklad se zároveň eviduje jako vystavená výdejka */
   const m=mat(i.materialId);const cur=i.saleCurrency||'CZK';const tot=saleIssueTotal(i);
   printReportHtml('Výdej – prodej '+i.number,
     `<p style="font-size:12.5px"><b>Podklad pro fakturaci</b> – tento doklad není faktura ani daňový doklad; fakturu vystaví účetní na základě tohoto podkladu.<br>Kupující: <b>${esc(i.saleBuyer||'')}</b>${i.saleOrderNo?'<br>Objednávka kupujícího: '+esc(i.saleOrderNo):''}<br>Datum výdeje: ${esc(i.date||'')}</p>`,
@@ -18712,6 +18721,7 @@ function issueCreateRow(ctx,lotId,qty,by,to,note){ /* v24: zápis JEDNOHO řádk
   lot.qty=Math.round((lot.qty-qty)*1000)/1000;
   DB.seq.issue++;const irec=Object.assign({id:uid(),clientOpId:opUuid(),number:`VYD-${new Date().getFullYear()}-${String(DB.seq.issue).padStart(5,'0')}`,purpose:ctx.type,jobId:ctx.jobId,centerId:ctx.centerId,materialId:lot.materialId,lotId:lot.id,batch:lot.batch,positionId:lot.positionId,place:lot.place||'',qty,by,to,note:note,date:today()},ctx.saleData||{});
   DB.issues.push(irec);
+  try{docRegWhIssue(irec);}catch(e){} /* v65.60 (DC-4): vystavení výdejky do evidence vydaných dokladů (DC-1) */
   auditLog('Výdejky','vytvořil',irec.number,'Výdej: '+recordSummary('issues',irec)+(ctx.type==='sale'?(' – PRODEJ kupujícímu '+irec.saleBuyer+', '+fmt(qty)+' × '+fmt(irec.salePrice)+' '+irec.saleCurrency+' = '+fmt(saleIssueTotal(irec))+' '+irec.saleCurrency+' (podklad pro fakturaci)'):ctx.jobId?' na zakázku '+(jobById(ctx.jobId)||{}).number:(ctx.centerId?' na středisko '+((DB.centers.find(c=>c.id===ctx.centerId)||{}).name||''):' – VOLNÝ výdej (bez zakázky a střediska)'))+(note?' Poznámka: '+note:''),irec.id);
   if(ctx.jobId)resAdjust(ctx.jobId,lot.materialId,qty,lot.id); /* v65.51 (OF-11): výdej sníží rezervaci rozloženě po šaržích (přednostně šarže výdeje) – součet klesne přesně o vydané množství */
   if(typeof gwh2On==='function'&&gwh2On()){gwh2Track('issues',[irec.id]);gwh2Track('lots',[lot.id]);} /* krok G: vznik výdeje – výdejka i šarže relačně (rezervaci trackuje resAdjust výše) */
@@ -18822,7 +18832,7 @@ function vSpotreba(el){
   <div class="row"><div><label>Zakázka</label><select id="k_settle_job">${DB.jobs.filter(j=>j.status!=='Uzavřená').map(j=>`<option value="${j.id}">${esc(j.number)} – ${esc(j.customer)}</option>`).join('')||'<option value="">— žádná otevřená zakázka —</option>'}</select></div>
   <div><label>&nbsp;</label><button class="btn" onclick="consSettleJob()">Vyúčtovat zůstatky zakázky</button></div></div><div class="err" id="k_settle_err"></div></div>
   <div class="card"><h3>Historie (${DB.consumptions.length})</h3>
-  ${DB.consumptions.length?table(['Zakázka','Materiál','Typ','Množství','Důvod','Hodnota','Datum','Akce'],[...DB.consumptions].reverse().map(c=>{const m=mat(c.materialId);return `<tr><td>${esc((jobById(c.jobId)||{}).number||'')}</td><td>${esc(m?m.name:'')}</td><td>${esc((CONS_TYPES.find(t=>t[0]===c.type)||[])[1]||c.type)}</td><td>${fmt(c.qty)} ${esc(m?m.unit:'')}</td><td>${esc(c.reason)}${c.approvalStatus==='ceka'?' <span class="pill warn">⏳ čeká na schválení</span>':c.approvalStatus==='schvaleno'?' <span class="pill ok">✔ nadspotřeba schválena</span>':c.approvalStatus==='zamitnuto'?' <span class="pill bad">✖ nadspotřeba zamítnuta</span>':''}${auditLineHtml(c.id)}</td><td>${fmt(c.qty*(m?m.price||0:0))} Kč</td><td>${esc(fmtDate(c.date))}</td><td class="acts" style="white-space:nowrap">${actsBtnHtml()}<button class="btn small sec" onclick="editConsumption('${c.id}')">Upravit</button> <button class="btn small danger" onclick="deleteConsumption('${c.id}')">Stornovat</button></td></tr>`;}).join('')):'<div class="empty">Zatím žádné záznamy spotřeby ani odpisů.</div>'}</div>`;
+  ${DB.consumptions.length?table(['Zakázka','Materiál','Typ','Množství','Důvod','Hodnota','Datum','Akce'],[...DB.consumptions].reverse().map(c=>{const m=mat(c.materialId);return `<tr><td>${esc((jobById(c.jobId)||{}).number||'')}</td><td>${esc(m?m.name:'')}</td><td>${esc((CONS_TYPES.find(t=>t[0]===c.type)||[])[1]||c.type)}</td><td>${fmt(c.qty)} ${esc(m?m.unit:'')}</td><td>${esc(c.reason)}${c.approvalStatus==='ceka'?' <span class="pill warn">⏳ čeká na schválení</span>':c.approvalStatus==='schvaleno'?' <span class="pill ok">✔ nadspotřeba schválena</span>':c.approvalStatus==='zamitnuto'?' <span class="pill bad">✖ nadspotřeba zamítnuta</span>':''}${auditLineHtml(c.id)}</td><td>${fmt(c.qty*(m?m.price||0:0))} Kč</td><td>${esc(fmtDate(c.date))}</td><td class="acts" style="white-space:nowrap">${actsBtnHtml()}${c.type==='vratka'?`<button class="btn small sec" onclick="printConsDoc('${c.id}')">🧾 Doklad vratky</button> `:''} ${c.type==='odpis'||c.type==='likvidace'?`<button class="btn small sec" onclick="printConsDoc('${c.id}')">📋 Protokol o odpisu</button> `:''} <button class="btn small sec" onclick="editConsumption('${c.id}')">Upravit</button> <button class="btn small danger" onclick="deleteConsumption('${c.id}')">Stornovat</button></td></tr>`;}).join('')):'<div class="empty">Zatím žádné záznamy spotřeby ani odpisů.</div>'}</div>`;
   consMatFill();
 }
 function consMatFill(){const sel=document.getElementById('k_mat');if(!sel)return;const jid=document.getElementById('k_job').value;
@@ -25225,7 +25235,7 @@ function ofCardTabHtml(d,tab){
   if(tab==='dokumenty'){
     const ids=new Set();o.inquiries.forEach(x=>ids.add(x.id));o.ownCases.forEach(x=>ids.add(x.id));o.calcs.forEach(x=>ids.add(x.id));o.jobs.forEach(x=>ids.add(x.id));o.prodOrders.forEach(x=>ids.add(x.id));o.prodDocs.forEach(x=>ids.add(x.id));o.dispatches.forEach(x=>ids.add(x.id));o.closings.forEach(x=>ids.add(x.id));o.exports.forEach(x=>ids.add(x.id));
     const nums=new Set();o.jobs.forEach(x=>nums.add(x.number));o.prodOrders.forEach(x=>nums.add(x.number));o.dispatches.forEach(x=>nums.add(x.number));o.calcs.forEach(x=>nums.add(x.number));
-    const docs=(DB.issuedDocs||[]).filter(x=>x.src&&ids.has(x.src.refId)||nums.has(x.number));
+    const docs=(DB.issuedDocs||[]).filter(x=>x.src&&ids.has(x.src.refId)||nums.has(x.number)||(x.link&&x.link.jobId&&ids.has(x.link.jobId)&&x.src&&['receipt','issue','transfer','consumption','jobDoc','inventoryRun','inventoryDisposal'].includes(x.src.kind))); /* v65.60 (DC-4): skladové doklady zakázky z evidence */
     let s='<h3>Dokumenty zakázky (registr vydaných dokumentů)</h3>';
     s+=(docs.length?table(['Typ','Číslo','Verze','Vydáno','Stav'],docs.map(x=>'<tr><td>'+esc(x.type||'')+'</td><td><b>'+esc(x.number||'')+'</b></td><td>'+esc(x.version||'')+'</td><td>'+esc(fmtDateTime(x.issuedAt||''))+' '+esc(x.issuedBy||'')+'</td><td>'+esc(x.status||'')+'</td></tr>').join('')):'<p style="color:var(--mut)">V registru vydaných dokumentů (DC-1) zatím k zakázce nic není.</p>');
     if(o.prodDocs.length)s+='<h3>Výrobní předpisy</h3>'+table(['Číslo','Formulář','Stav'],o.prodDocs.map(x=>'<tr><td><b>'+esc(x.number||'')+'</b></td><td>'+esc(x.formCode||'')+'</td><td>'+esc(x.status||'')+'</td></tr>').join(''));
@@ -35848,7 +35858,7 @@ async function ofcViewPath(path){ /* otevření konkrétní (i starší) verze s
    uzavření zakázky (odkaz na archivní snímek). Žádná třetí cesta nevzniká
    a obsah ani struktura formuláře se v žádné z cest nemění. */
 function docRegEnsure(){if(!Array.isArray(DB.issuedDocs))DB.issuedDocs=[];return DB.issuedDocs;}
-const DOC_REG_TYPE_LABELS={nabidka:'Cenová nabídka',dl:'Dodací list',predpis:'Výrobní předpis DOK-008 (u zakázky)',vdok:'Výrobní předpis DOK-008',archivDoc:'Výrobní dokumentace zakázky (archiv)',office:'Dokument OFFICE',jiny:'Dokument'};
+const DOC_REG_TYPE_LABELS={nabidka:'Cenová nabídka',dl:'Dodací list',predpis:'Výrobní předpis DOK-008 (u zakázky)',vdok:'Výrobní předpis DOK-008',archivDoc:'Výrobní dokumentace zakázky (archiv)',office:'Dokument OFFICE',prijemka:'Příjemka',vydejka:'Výdejka',prevodka:'Převodní doklad',soupiska:'Materiálová soupiska',kusovnik:'Kusovník',skladovaKarta:'Skladová karta',rezervacniList:'Rezervační list',odpis:'Protokol o odpisu materiálu',vratka:'Doklad o vrácení materiálu',inventura:'Inventurní soupiska',jiny:'Dokument'};
 function docRegKey(rec){return rec.src.kind+'|'+rec.src.refId+'|'+(rec.src.sub==null?'':rec.src.sub)+'|v'+rec.version;}
 /* Zápis vystavení do evidence. Idempotentní: totéž vystavení (zdroj + verze)
    se nezapíše dvakrát – opakované volání vrátí existující záznam. */
@@ -35970,6 +35980,13 @@ function docRegOpenSource(rec){
   if(rec.src.kind==='vd'){vdOpenDoc(rec.src.refId);return;}
   if(rec.src.kind==='poDocPredpis'||rec.src.kind==='poDocArchiv'){const po=prodOrderById(rec.src.refId);if(po)prodOrderDlg(po.id);return;}
   if(rec.src.kind==='office'){ofcDetail(rec.src.refId);return;}
+  if(rec.src.kind==='receipt'){go('prijem');return;} /* v65.60 (DC-4) */
+  if(rec.src.kind==='issue'){go('vydej');return;} /* v65.60 (DC-4) */
+  if(rec.src.kind==='transfer'){go('prevody');return;} /* v65.60 (DC-4) */
+  if(rec.src.kind==='consumption'){go('spotreba');return;} /* v65.60 (DC-4) */
+  if(rec.src.kind==='jobDoc'){go('zakazky');return;} /* v65.60 (DC-4) */
+  if(rec.src.kind==='material'){go('materialy');return;} /* v65.60 (DC-4) */
+  if(rec.src.kind==='inventoryRun'||rec.src.kind==='inventoryDisposal'){go('inventura');return;} /* v65.60 (DC-4) */
 }
 function docRegHistoryDlg(id){
   const rec=docRegById(id);if(!rec)return;
@@ -36059,6 +36076,251 @@ function docRegOffice(d){
     note:'Nahraný soubor registru OFFICE – obsahem je soubor v zabezpečeném archivu (Storage); evidence drží metadata a odkaz na verzi souboru.'});
 }
 function docRegOfficeById(id){const d=officeById(id);if(d)docRegOffice(d);}
+/* ================= v65.60 (DC-4) – SKLADOVÉ DOKLADY =================
+   DOCUMENT & PRINT CENTER 360°, etapa DC-4: skladové doklady mají jednotnou
+   podobu a životní cyklus nad dokumentovým jádrem DC-1 – vystavení zapíše
+   neměnný obsahový snímek do centrální evidence (DB.issuedDocs), dotisk
+   i PDF jdou vždy ze snímku původně vystavené verze (docRegPrintRec /
+   DC-3), nikdy z přepočtu aktuálních dat. Žádný paralelní systém nevzniká:
+   generátory čtou tytéž záznamy skladu (příjemky, výdejky, převody,
+   rezervace, spotřeba) a tisk dál používá rámec DC-2 (printReportHtml /
+   .prnA4). Řízené šablony (DL, nabídka, DOK-008, QSK-041) se nemění ani
+   o bajt. Záznamy evidence se nikdy nemažou – storno řeší zdrojový modul
+   jako dosud (s důvodem do auditu) a vystavená verze v evidenci zůstává;
+   archivace záznamu evidence je jen příznak (DC-1).
+   Pokrytí dle auditu DC-0 (sklad, řádky 8–20):
+   - příjemka (#8, dosud jen etikety) – nový doklad + evidence při dokončení,
+   - výdejka do výroby (#9, dosud bez dokladu) – nový doklad + evidence při
+     vytvoření výdeje (issueCreateRow; prodejní výdej sdílí tentýž doklad),
+   - převodka (#10, existovala bez snímku) – evidence při založení dokladu
+     (transferDocCreate) + dotisk ze snímku,
+   - materiálová soupiska (#11) a kusovník (#12) – snímek verze při tisku,
+     kusovník nově i jako samostatný doklad zakázky (verze, kterou zakázka
+     drží od založení),
+   - skladová karta (#13, chyběla) – nový doklad: šarže + pohyby materiálu,
+   - rezervační list (#15, chyběl) – nový doklad zakázky z jejích rezervací,
+   - protokol o odpisu (#19) – ze záznamů spotřeby typu odpis/likvidace
+     (důvod + schválení) a seznam k likvidaci z inventury do evidence,
+   - doklad vratky (#20, chyběl) – ze záznamu spotřeby typu vratka,
+   - inventurní soupiska (#16) – evidence při tisku (záznam běhu dál drží
+     inventura sama; evidence drží snímek vystavené podoby). */
+
+/* Rámec skladového dokladu: totožná hlavička jako printReportHtml (logo,
+   název, firma, datum), ale vrací HTML řetězec = obsahový snímek pro
+   evidenci. Datum dokladu lze předat (datum vystavení zdrojového záznamu);
+   bez něj se použije dnešní datum jako u tisku. */
+function whDocShell(title,subHtml,tableHtml,signHtml,dateStr){
+  const s=DB.settings;
+  return `<div class="prnA4"><div style="font-family:Arial,Helvetica,sans-serif;color:#000">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #000;padding-bottom:8px;margin-bottom:12px"><img src="logo-mpack.png" alt="M-PACK" style="height:40px"><div style="text-align:right"><div style="font-size:19px;font-weight:800">${esc(title)}</div><div style="font-size:12px">${esc(s.company||'M-Pack s.r.o.')}${s.ico?' · IČO '+esc(s.ico):''}${s.dic?' · DIČ '+esc(s.dic):''}<br>Datum: ${esc(dateStr||today())}</div></div></div>
+  ${subHtml||''}${tableHtml||''}${signHtml||''}</div></div>`;
+}
+/* Zápis vystavení skladového dokladu do evidence DC-1. Když poslední verze
+   téhož dokladu (zdroj + podtyp) má bajtově totožný obsah, vrátí ji – tisk
+   beze změny dat nezakládá duplicitní verze; po úpravě zdrojového záznamu
+   vznikne další verze a předchozí zůstává v evidenci nedotčená. */
+function whDocCapture(o){
+  const list=docRegEnsure();
+  const sub=o.sub==null?'':o.sub;
+  const group=list.filter(r=>r.src&&r.src.kind===o.srcKind&&r.src.refId===o.refId&&(r.src.sub==null?'':r.src.sub)===sub);
+  const latest=group.slice().sort((a,b)=>a.version-b.version)[group.length-1];
+  if(latest&&latest.snapshotKind==='obsah'&&latest.snapshotHtml===o.html)return latest;
+  return docRegAdd({type:o.type,number:o.number,version:group.length+1,
+    issuedAt:o.issuedAt||new Date().toISOString(),issuedBy:o.issuedBy||currentUserEmail(),
+    link:o.link||{},src:{kind:o.srcKind,refId:o.refId,sub:o.sub==null?undefined:o.sub},
+    snapshotKind:o.html!=null?'obsah':'zadny',snapshotHtml:o.html,note:o.note||''});
+}
+function whSignPair(left,right){
+  return `<div style="display:flex;gap:50px;margin-top:36px"><div style="flex:1;border-top:1px solid #000;padding-top:5px;font-size:12px;max-width:240px">${left}</div><div style="flex:1;border-top:1px solid #000;padding-top:5px;font-size:12px;max-width:240px">${right}</div></div>`;
+}
+/* ---------- Příjemka (audit #8) ---------- */
+function whReceiptDocHtml(r){
+  const o=r.orderId?(DB.orders.find(x=>x.id===r.orderId)||{}):{};
+  const rows=(r.items||[]).map(it=>{const m=mat(it.materialId);return `<tr><td>${esc(m?m.name:'')}${m?' ('+esc(m.sku)+')':''}</td><td style="text-align:right">${fmt(it.qty)} ${esc(m?m.unit:'')}</td><td>${esc(it.batch||'—')}</td><td>${esc(it.expiry?expLabelVal(it.expiry,it.expiryMonthOnly):'—')}</td><td>${esc(posName(it.positionId))}</td><td>${esc(it.diffReason||'')}</td></tr>`;}).join('');
+  return whDocShell('Příjemka '+r.number,
+    `<p style="font-size:12.5px">Dodavatel: <b>${esc(supName(r.supplierId))}</b>${o.number?'<br>Objednávka: '+esc(o.number):''}<br>Číslo dodacího listu dodavatele: ${esc(r.dlNumber||'—')}<br>Datum dokončení příjmu: ${esc(fmtDate(r.finished||r.created||''))} · položek: ${(r.items||[]).length}</p>`,
+    printTableHtml(['Materiál','Množství','Šarže','Expirace','Pozice','Rozdíl / poznámka'],rows),
+    whSignPair('Přijal (jméno, podpis)','Kontroloval (jméno, podpis)'),r.finished||r.created||'');
+}
+function docRegWhReceipt(r){
+  if(!r||r.status!=='dokoncena')return null;
+  return whDocCapture({type:'prijemka',number:r.number,srcKind:'receipt',refId:r.id,
+    html:whReceiptDocHtml(r),
+    link:{receiptId:r.id,orderId:r.orderId||'',orderNumber:(DB.orders.find(o=>o.id===r.orderId)||{}).number||''},
+    note:'Příjemka vystavená dokončením řízeného příjmu; originál dodacího listu dodavatele je archivován u příjemky.'});
+}
+function printReceiptDoc(id){
+  const r=DB.receipts.find(x=>x.id===id);if(!r)return;
+  const rec=docRegWhReceipt(r);
+  if(!rec){alert('Doklad příjemky lze vystavit jen k dokončené příjemce.');return;}
+  docRegPrintRec(rec.id,false);
+}
+/* ---------- Výdejka (audit #9) – do výroby, na středisko, volná i prodejní ---------- */
+function whIssueDocHtml(i){
+  const m=mat(i.materialId);
+  if(i.purpose==='sale'){
+    const cur=i.saleCurrency||'CZK';const tot=saleIssueTotal(i);
+    return whDocShell('Výdej – prodej '+i.number,
+      `<p style="font-size:12.5px"><b>Podklad pro fakturaci</b> – tento doklad není faktura ani daňový doklad; fakturu vystaví účetní na základě tohoto podkladu.<br>Kupující: <b>${esc(i.saleBuyer||'')}</b>${i.saleOrderNo?'<br>Objednávka kupujícího: '+esc(i.saleOrderNo):''}<br>Datum výdeje: ${esc(i.date||'')}</p>`,
+      printTableHtml(['Materiál','Šarže','Množství','Cena za jednotku','Celkem'],`<tr><td>${esc(m?m.name:'')}${m?' ('+esc(m.sku)+')':''}</td><td>${esc(i.batch||'—')}</td><td style="text-align:right">${fmt(i.qty)} ${esc(m?m.unit:'')}</td><td style="text-align:right">${fmt(i.salePrice)} ${esc(cur)}</td><td style="text-align:right"><b>${fmt(tot)} ${esc(cur)}</b></td></tr>`),
+      `<p style="font-size:13px"><b>Celkem k fakturaci: ${fmt(tot)} ${esc(cur)}</b></p>`+whSignPair('Vydal'+(i.by?': '+esc(i.by):'')+' (podpis)','Převzal (podpis)'),i.date);
+  }
+  const j=i.jobId?jobById(i.jobId):null;const c=i.centerId?(DB.centers.find(x=>x.id===i.centerId)||{}):null;
+  return whDocShell('Výdejka '+i.number,
+    `<p style="font-size:12.5px">Účel: <b>${esc(issuePurposeLabel(i))}</b>${j?'<br>Zakázka: <b>'+esc(j.number)+'</b> · zákazník '+esc(j.customer||''):''}${c&&c.name?'<br>Středisko: <b>'+esc(c.name)+'</b>':''}<br>Datum výdeje: ${esc(fmtDate(i.date||''))}${i.note?'<br>Poznámka: '+esc(i.note):''}</p>`,
+    printTableHtml(['Materiál','Šarže','Umístění','Množství'],`<tr><td>${esc(m?m.name:'')}${m?' ('+esc(m.sku)+')':''}</td><td>${esc(i.batch||'—')}</td><td>${esc(lotPlaceLabel({place:i.place||'',positionId:i.positionId}))}</td><td style="text-align:right">${fmt(i.qty)} ${esc(m?m.unit:'')}</td></tr>`),
+    whSignPair('Vydal'+(i.by?': '+esc(i.by):'')+' (podpis)','Převzal'+(i.to?': '+esc(i.to):'')+' (podpis)'),i.date);
+}
+function docRegWhIssue(i){
+  if(!i)return null;
+  const j=i.jobId?jobById(i.jobId):null;
+  return whDocCapture({type:'vydejka',number:i.number,srcKind:'issue',refId:i.id,
+    html:whIssueDocHtml(i),
+    link:{issueId:i.id,jobId:i.jobId||'',jobNumber:j?j.number:''},
+    note:i.purpose==='sale'?'Prodejní výdej – podklad pro fakturaci (není faktura ani daňový doklad).':'Výdejka – '+issuePurposeLabel(i)+'.'});
+}
+function printIssueDoc(id){
+  const i=DB.issues.find(x=>x.id===id);if(!i)return;
+  const rec=docRegWhIssue(i);
+  if(rec)docRegPrintRec(rec.id,false);
+}
+/* ---------- Převodní doklad (audit #10) ---------- */
+function whTransferDocHtml(d){
+  const rows=(d.lines||[]).map(l=>`<tr><td>${esc(l.name||'')}${l.sku?' ('+esc(l.sku)+')':''}</td><td>${esc(l.batch||'—')}</td><td style="text-align:right">${l.qty!=null?fmt(l.qty)+' '+esc(l.unit||''):''}</td><td style="text-align:right">${l.pallets!=null?fmt(l.pallets):''}</td><td>${esc(l.fromPos||'—')}</td><td>${esc(l.toPos||'—')}</td></tr>`).join('');
+  return whDocShell('Převodní doklad '+d.number,
+    `<p style="font-size:12.5px">Typ: <b>${esc(TRANSFER_TYPES[d.type]||d.type)}</b> · datum: ${esc(d.date||'')}<br>${d.type==='vlastnik'?('Logický sklad: <b>'+esc(d.fromWh||'')+'</b> → <b>'+esc(d.toWh||'')+'</b>'):('Z místa: <b>'+esc(d.fromPlace||'neurčeno')+'</b> · Do místa: <b>'+esc(d.toPlace||'neurčeno')+'</b>')}<br>Důvod: ${esc(d.reason||'')}</p>`,
+    printTableHtml(['Materiál / záznam','Šarže','Množství','Palety','Z pozice','Na pozici'],rows),
+    whSignPair('Odeslal'+(d.sentBy?': '+esc(d.sentBy):'')+' (podpis)','Převzal'+(d.receivedBy?': '+esc(d.receivedBy):'')+' (podpis)'),d.date);
+}
+function docRegWhTransfer(d){
+  if(!d)return null;
+  return whDocCapture({type:'prevodka',number:d.number,srcKind:'transfer',refId:d.id,
+    html:whTransferDocHtml(d),link:{transferId:d.id},
+    note:'Převodní doklad – '+(TRANSFER_TYPES[d.type]||d.type)+'.'});
+}
+/* ---------- Doklady zakázky: soupiska (#11), kusovník (#12), rezervační list (#15) ---------- */
+function whSoupiskaDocHtml(j){
+  const s=soupiska(j);
+  return whDocShell('Soupiska materiálu – zakázka '+j.number,
+    `<p style="font-size:12.5px">Zákazník: <b>${esc(j.customer)}</b> · Výrobek: ${esc(prodName(j.productId))} · Množství: ${fmt(j.qty)} ks</p>`,
+    printTableHtml(['Materiál','Norma vč. ztrát','Dostupné','Stav'],s.lines.map(l=>{const m=mat(l.materialId);return `<tr><td>${esc(m?m.name:'')}</td><td>${fmt(l.need)} ${esc(m?m.unit:'')}</td><td>${fmt(l.avail)}</td><td>${l.ok?'OK':'CHYBÍ '+fmt(l.missing)}</td></tr>`;}).join('')),
+    `<p style="font-size:13px">Maximálně lze vyrobit: <b>${fmt(s.max)} ks</b>.</p>`);
+}
+function whBomDocHtml(j){
+  const s=soupiska(j);const bom=s.bom;
+  const rows=s.lines.map(l=>{const m=mat(l.materialId);return `<tr><td>${esc(m?m.name:'')}${m?' ('+esc(m.sku)+')':''}</td><td style="text-align:right">${fmt(l.norm)} / ${fmt(l.basis)} ks</td><td style="text-align:right">${fmt(l.loss||0)} %</td><td style="text-align:right">${fmt(l.per)} ${esc(m?m.unit:'')}</td><td style="text-align:right">${fmt(l.need)} ${esc(m?m.unit:'')}</td><td>${l.pack?fmt(l.pack):'—'}</td><td>${esc(l.alt||'')}</td></tr>`;}).join('');
+  return whDocShell('Kusovník – zakázka '+j.number,
+    `<p style="font-size:12.5px">Zákazník: <b>${esc(j.customer)}</b> · Výrobek: <b>${esc(prodName(j.productId))}</b> · Množství zakázky: ${fmt(j.qty)} ks<br>Verze kusovníku: <b>${esc(bom?(bom.version||'—'):'—')}</b>${bom&&bom.validFrom?' · platnost od '+esc(bom.validFrom):''} · zakázka drží verzi kusovníku z okamžiku svého založení – pozdější verze kusovníku ji nemění.</p>`,
+    printTableHtml(['Materiál','Norma (základ)','Ztráta','Na 1 ks vč. ztrát','Potřeba na zakázku','Balení','Alternativa'],rows),
+    `<p style="font-size:13px">Počet položek kusovníku: <b>${s.lines.length}</b>.</p>`);
+}
+function whReservationDocHtml(j){
+  const s=soupiska(j);
+  const res=(DB.reservations||[]).filter(r=>r.jobId===j.id);
+  const rows=res.map(r=>{const m=mat(r.materialId);const lot=r.lotId?(DB.lots.find(l=>l.id===r.lotId)||{}):{};return `<tr><td>${esc(m?m.name:'')}${m?' ('+esc(m.sku)+')':''}</td><td>${esc(r.batch||lot.batch||'—')}</td><td>${esc(posName(lot.positionId))}</td><td style="text-align:right">${fmt(r.qty)} ${esc(m?m.unit:'')}</td></tr>`;}).join('');
+  const sums=s.lines.map(l=>{const m=mat(l.materialId);const rq=res.filter(r=>r.materialId===l.materialId).reduce((a,r)=>a+(+r.qty||0),0);return `<tr><td>${esc(m?m.name:'')}</td><td style="text-align:right">${fmt(l.need)} ${esc(m?m.unit:'')}</td><td style="text-align:right">${fmt(rq)}</td><td>${rq>=l.need?'OK':'CHYBÍ '+fmt(Math.round((l.need-rq)*1000)/1000)}</td></tr>`;}).join('');
+  return whDocShell('Rezervační list – zakázka '+j.number,
+    `<p style="font-size:12.5px">Zákazník: <b>${esc(j.customer)}</b> · Výrobek: ${esc(prodName(j.productId))} · Množství: ${fmt(j.qty)} ks · rezervací na šarže: ${res.length}</p>`,
+    printTableHtml(['Materiál','Šarže','Pozice','Rezervováno'],rows)+'<p style="font-size:13px;margin-top:14px"><b>Souhrn podle materiálu</b></p>'+printTableHtml(['Materiál','Potřeba','Rezervováno','Stav'],sums),
+    whSignPair('Rezervoval (podpis)','Kontroloval (podpis)'));
+}
+function docRegWhJobDoc(kind,j){
+  if(!j)return null;
+  const builders={soupiska:whSoupiskaDocHtml,kusovnik:whBomDocHtml,rezervacniList:whReservationDocHtml};
+  const notes={soupiska:'Materiálová soupiska zakázky – snímek z verze kusovníku, kterou zakázka drží.',
+    kusovnik:'Kusovník zakázky – samostatný doklad z verze kusovníku držené zakázkou od založení.',
+    rezervacniList:'Rezervační list zakázky – rezervace rozložené na konkrétní šarže (OF-11).'};
+  return whDocCapture({type:kind,number:j.number,srcKind:'jobDoc',refId:j.id,sub:kind,
+    html:builders[kind](j),link:{jobId:j.id,jobNumber:j.number},note:notes[kind]||''});
+}
+function printBomDoc(id){const j=jobById(id);if(!j)return;const rec=docRegWhJobDoc('kusovnik',j);if(rec)docRegPrintRec(rec.id,false);}
+function printReservationDoc(id){const j=jobById(id);if(!j)return;const rec=docRegWhJobDoc('rezervacniList',j);if(rec)docRegPrintRec(rec.id,false);}
+/* ---------- Skladová karta materiálu (audit #13) ---------- */
+function whStockCardHtml(m){
+  const lots=DB.lots.filter(l=>l.materialId===m.id);
+  const lotRows=lots.map(l=>`<tr><td>${esc(l.batch||'—')}</td><td>${esc(l.expiry?expLabel(l):'—')}</td><td>${esc(lotPlaceLabel(l))}</td><td style="text-align:right">${fmt(l.qty)} ${esc(m.unit)}</td></tr>`).join('');
+  const mv=[];
+  DB.receipts.filter(r=>r.status==='dokoncena').forEach(r=>{(r.items||[]).filter(it=>it.materialId===m.id).forEach(it=>mv.push({date:r.finished||r.created||'',doc:'Příjemka '+r.number,kind:'Příjem',qty:+it.qty||0,note:supName(r.supplierId)}));});
+  DB.issues.filter(i=>i.materialId===m.id).forEach(i=>mv.push({date:i.date||'',doc:'Výdejka '+i.number,kind:i.purpose==='sale'?'Výdej – prodej':'Výdej',qty:-(+i.qty||0),note:issuePurposeLabel(i)}));
+  DB.consumptions.filter(c=>c.materialId===m.id).forEach(c=>{const lbl=(CONS_TYPES.find(t=>t[0]===c.type)||[])[1]||c.type;mv.push({date:c.date||'',doc:'Zakázka '+((jobById(c.jobId)||{}).number||''),kind:lbl,qty:c.type==='vratka'?(+c.qty||0):-(+c.qty||0),note:c.reason||''});});
+  DB.transfers.forEach(d=>{(d.lines||[]).forEach(l=>{if(l.materialId===m.id||(l.sku&&m.sku&&l.sku===m.sku))mv.push({date:d.date||'',doc:'Převod '+d.number,kind:'Převod – '+(TRANSFER_TYPES[d.type]||d.type),qty:0,note:((d.fromPlace||d.fromWh||'')+' → '+(d.toPlace||d.toWh||''))});});});
+  mv.sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+  const mvRows=mv.map(x=>`<tr><td>${esc(fmtDate(x.date))}</td><td>${esc(x.doc)}</td><td>${esc(x.kind)}</td><td style="text-align:right">${x.qty?((x.qty>0?'+':'')+fmt(x.qty)+' '+esc(m.unit)):'—'}</td><td>${esc(x.note||'')}</td></tr>`).join('');
+  const sumIn=mv.filter(x=>x.qty>0).reduce((a,x)=>a+x.qty,0),sumOut=mv.filter(x=>x.qty<0).reduce((a,x)=>a-x.qty,0);
+  return whDocShell('Skladová karta – '+m.name,
+    `<p style="font-size:12.5px">Skl. číslo: <b>${esc(m.sku)}</b>${m.ean?' · EAN '+esc(m.ean):''} · jednotka: ${esc(m.unit)} · sklad: ${esc(whLabel(m.sklad))} · vlastník: ${m.ownerType==='zakaznik'?('Zákazník: '+esc(m.ownerName||'')):'M-Pack'}<br>Aktuální stav: <b>${fmt(stockRaw(m.id))} ${esc(m.unit)}</b> · minimální zásoba: ${fmt(m.minStock||0)} ${esc(m.unit)} · nákupní cena: ${fmt(m.price||0)} Kč</p>`,
+    '<p style="font-size:13px"><b>Šarže skladem</b></p>'+printTableHtml(['Šarže','Expirace','Umístění','Množství'],lotRows)
+    +'<p style="font-size:13px;margin-top:14px"><b>Pohyby materiálu</b></p>'+printTableHtml(['Datum','Doklad','Typ pohybu','Množství','Poznámka'],mvRows),
+    `<p style="font-size:13px">Příjmy a vratky celkem: <b>${fmt(sumIn)} ${esc(m.unit)}</b> · výdeje, spotřeba a odpisy celkem: <b>${fmt(sumOut)} ${esc(m.unit)}</b> · stav k okamžiku vystavení karty: <b>${fmt(stockRaw(m.id))} ${esc(m.unit)}</b>.</p>`);
+}
+function printStockCard(id){
+  const m=mat(id);if(!m)return;
+  const rec=whDocCapture({type:'skladovaKarta',number:m.sku,srcKind:'material',refId:m.id,
+    html:whStockCardHtml(m),link:{materialId:m.id},
+    note:'Skladová karta materiálu – šarže, pohyby a stav k okamžiku vystavení.'});
+  if(rec)docRegPrintRec(rec.id,false);
+}
+/* ---------- Protokol o odpisu (audit #19) a doklad vratky (audit #20) ---------- */
+function whConsDocHtml(c){
+  const m=mat(c.materialId);const j=jobById(c.jobId);
+  const isRet=c.type==='vratka';
+  const lbl=(CONS_TYPES.find(t=>t[0]===c.type)||[])[1]||c.type;
+  let lotInfo='';
+  if(isRet){const iss=[...DB.issues].reverse().find(i=>i.jobId===c.jobId&&i.materialId===c.materialId);if(iss)lotInfo='<br>Vráceno na šarži: <b>'+esc(iss.batch||'—')+'</b> (z výdejky '+esc(iss.number||'')+')';}
+  const appr=c.approvalStatus==='schvaleno'?('<br>Schválení: <b>schváleno</b>'+(c.approvedBy?' – '+esc(authorLabel(c.approvedBy)):'')+(c.approvedAt?' '+esc(fmtDateTime(c.approvedAt)):'')):c.approvalStatus==='ceka'?'<br>Schválení: <b>čeká na schválení vedoucím</b>':c.approvalStatus==='zamitnuto'?('<br>Schválení: <b>zamítnuto</b>'+(c.approvedBy?' – '+esc(authorLabel(c.approvedBy)):'')):'';
+  return whDocShell(isRet?'Doklad o vrácení materiálu do skladu':'Protokol o odpisu materiálu',
+    `<p style="font-size:12.5px">Zakázka: <b>${esc(j?j.number:'')}</b>${j?' · zákazník '+esc(j.customer||''):''}<br>Typ záznamu: <b>${esc(lbl)}</b> · datum: ${esc(fmtDate(c.date||''))}<br>Důvod: <b>${esc(c.reason||'')}</b>${c.expl?'<br>Vysvětlení: '+esc(c.expl):''}${lotInfo}${appr}</p>`,
+    printTableHtml(['Materiál','Množství','Zapsal'],`<tr><td>${esc(m?m.name:'')}${m?' ('+esc(m.sku)+')':''}</td><td style="text-align:right">${fmt(c.qty)} ${esc(m?m.unit:'')}</td><td>${esc(c.by||'')}</td></tr>`),
+    whSignPair('Zapsal'+(c.by?': '+esc(c.by):'')+' (podpis)','Schválil / převzal sklad (podpis)'),c.date);
+}
+function docRegWhCons(c){
+  if(!c||!['vratka','odpis','likvidace'].includes(c.type))return null;
+  const j=jobById(c.jobId);
+  const type=c.type==='vratka'?'vratka':'odpis';
+  const group=docRegEnsure().filter(r=>r.src&&r.src.kind==='consumption'&&r.src.refId===c.id);
+  const prefix=c.type==='vratka'?'VRA-':'ODP-';
+  const number=group.length?group[0].number:(prefix+new Date().getFullYear()+'-'+String(docRegEnsure().filter(r=>String(r.number||'').startsWith(prefix)).length+1).padStart(5,'0'));
+  return whDocCapture({type:type,number:number,srcKind:'consumption',refId:c.id,
+    html:whConsDocHtml(c),link:{consumptionId:c.id,jobId:c.jobId||'',jobNumber:j?j.number:''},
+    note:c.type==='vratka'?'Doklad o vrácení materiálu do skladu ze zakázky.':'Protokol o odpisu materiálu – důvod a stav schválení dle záznamu spotřeby a odpisů.'});
+}
+function printConsDoc(id){
+  const c=DB.consumptions.find(x=>x.id===id);if(!c)return;
+  const rec=docRegWhCons(c);
+  if(!rec){alert('Doklad se vystavuje jen k vratce, odpisu nebo likvidaci.');return;}
+  docRegPrintRec(rec.id,false);
+}
+/* ---------- Inventurní soupiska (audit #16) a seznam k likvidaci (#19) do evidence ---------- */
+function whInvRunDocHtml(run){
+  let prevGroup=null,rowsHtml='';
+  run.rows.forEach(r=>{const gk=invRowGroupKey(r);
+    if(gk!==prevGroup){prevGroup=gk;rowsHtml+=`<tr><td colspan="13" style="background:#e8e8e8;font-weight:700">${esc(invRowGroupLabel(r))}</td></tr>`;}
+    rowsHtml+=`<tr><td>${esc(r.sku)}</td><td>${esc(r.name)}</td><td>${esc(r.position||'bez pozice')}</td><td>${esc(r.batch||'')}</td><td>${esc(r.expiry||'')}</td><td style="text-align:right">${fmt(r.qty)} ${esc(r.unit)}</td><td style="text-align:right">${r.countedQty==null?'':fmt(r.countedQty)}</td><td style="text-align:right">${r.countedQty==null?'':fmt(r.countedQty-r.qty)}</td><td style="text-align:center">${r.counted?'✓':'—'}</td><td style="text-align:center">${r.labeled?'✓':'—'}</td><td style="text-align:center">${r.disposal?'✓':''}</td><td>${esc(r.note||'')}</td><td>${esc(r.disposalNote||'')}</td></tr>`;});
+  return whDocShell('Inventurní soupiska '+run.code,
+    `<p style="font-size:12.5px">Datum: ${esc(run.date)} · počítá: <b>${esc(run.counter)}</b> · rozsah: ${esc(run.filterDesc)} · stav: ${esc(run.status)} · ${esc(invProgressText(run))} · soupiska je seřazená fyzicky podle umístění (místo → oblast → regál → pozice).</p>`,
+    printTableHtml(['Kód','Název','Pozice','Šarže','Expirace','Množství (systém)','Skutečně napočítáno','Rozdíl','Spočítáno','Olepeno','K likvidaci','Poznámka','Poznámka k likvidaci'],rowsHtml),
+    whSignPair('Inventuru provedl: '+esc(run.counter)+' (podpis)','Kontroloval (jméno, podpis)'),run.date);
+}
+function whInvDisposalDocHtml(run){
+  const rows=run.rows.filter(r=>r.disposal);
+  const rowsHtml=rows.map(r=>`<tr><td>${esc(r.sku)}</td><td>${esc(r.name)}</td><td>${esc(whLabel(r.sklad))}</td><td>${esc(r.place||'')}</td><td>${esc(r.position||'bez pozice')}</td><td>${esc(r.batch||'')}</td><td style="text-align:right">${fmt(r.qty)} ${esc(r.unit)}</td><td>${esc(r.disposalNote||'')}</td><td>${esc(r.note||'')}</td></tr>`).join('');
+  return whDocShell('Materiál k likvidaci – inventura '+run.code,
+    `<p style="font-size:12.5px">Datum inventury: ${esc(run.date)} · počítá: <b>${esc(run.counter)}</b> · řádků k likvidaci: ${rows.length} · podklad pro předání do ALVY podle postupu inventury (u materiálu k likvidaci stačí počet palet/kartonů v poznámce).</p>`,
+    printTableHtml(['Kód','Název','Sklad','Fyzické místo','Pozice','Šarže','Množství','Poznámka k likvidaci','Poznámka'],rowsHtml),
+    whSignPair('Inventuru provedl: '+esc(run.counter)+' (podpis)','Převzal (jméno, podpis)'),run.date);
+}
+function docRegWhInvRun(run){
+  if(!run)return null;
+  return whDocCapture({type:'inventura',number:run.code,srcKind:'inventoryRun',refId:run.id,
+    html:whInvRunDocHtml(run),link:{inventoryId:run.id},
+    note:'Inventurní soupiska – snímek podoby vystavené tiskem; záznam běhu dál drží modul Inventura.'});
+}
+function docRegWhInvDisposal(run){
+  if(!run)return null;
+  return whDocCapture({type:'odpis',number:run.code,srcKind:'inventoryDisposal',refId:run.id,
+    html:whInvDisposalDocHtml(run),link:{inventoryId:run.id},
+    note:'Seznam materiálu k likvidaci z inventury – podklad pro předání do ALVY; snímek podoby vystavené tiskem.'});
+}
 /* ---------- označení pracovní verze (zadání bod 6) ---------- */
 const DOC_DRAFT_TEXT='PRACOVNÍ VERZE – neschváleno';
 function docDraftWrap(html,forPrint){
