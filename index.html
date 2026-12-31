@@ -25661,17 +25661,18 @@ function vSPoptavky(el){
   <div class="row"><div><label>Zákazník *</label><input id="iq_customer" list="custList" required></div><div><label>Kontaktní osoba</label><input id="iq_contact"></div><div><label>E-mail</label><input id="iq_email" type="email"></div><div><label>Telefon</label><input id="iq_phone"></div></div>
   <div class="row"><div><label>Název výrobku</label><input id="iq_product"></div><div><label>Druh požadované služby</label><input id="iq_service" placeholder="balení, kompletace, plnění, etiketování…"></div><div><label>Počet variant</label><input id="iq_variants" type="number" step="1" value="1"></div><div><label>Požadované množství</label><input id="iq_qty" type="number" step="any" value="0"></div></div>
   <div class="row"><div><label>Hmotnost výrobku</label><input id="iq_weight" placeholder="např. 250 g"></div><div><label>Typ obalu</label><input id="iq_packtype"></div><div><label>Rozměry obalu</label><input id="iq_dims"></div><div><label>Materiál obalu</label><input id="iq_packmat"></div></div>
-  <div class="row"><div><label>Požadavky na etikety</label><input id="iq_labels"></div><div><label>Požadavky na balení</label><input id="iq_packing"></div><div><label>Alergeny</label><input id="iq_allergens"></div><div><label>Požadavky na kvalitu</label><input id="iq_quality"></div></div>
+  <div class="row"><div><label>Požadavky na etikety</label><input id="iq_labels"></div><div><label>Požadavky na balení</label><input id="iq_packing"></div><div><label>Alergeny</label><input id="iq_allergens"></div><div><label>Požadavky na kvalitu</label><input id="iq_quality"></div><div><label>Požadované certifikace</label><input id="iq_cert" placeholder="např. IFS Food, BIO, ISO 22716"></div></div>
   <div class="row"><div><label>Termín realizace</label><input id="iq_term" type="date"></div><div><label>Předpokládaná četnost objednávek</label><input id="iq_freq" placeholder="jednorázově / měsíčně / …"></div><div><label>Vlastnictví materiálu</label><select id="iq_matown"><option value="">— neuvedeno —</option><option value="mpack">M-Pack</option><option value="zakaznik">Zákazník</option><option value="kombinovane">Kombinované</option></select></div><div><label>Požadavky na dopravu</label><input id="iq_transport"></div></div>
   <div class="row"><div style="flex:3"><label>Specifické požadavky zákazníka</label><input id="iq_specific"></div></div>
-  <div class="err" id="iq_err"></div><button class="btn">Uložit poptávku</button> <button type="button" class="btn sec" onclick="sgo('poptavky')">Zrušit úpravu</button></form></div>
+  <div class="err" id="iq_err"></div><button class="btn">Uložit poptávku</button> <button type="button" class="btn sec" onclick="sgo('poptavky')">Zrušit úpravu</button></form>
+  <div style="margin-top:10px"><button type="button" class="btn sec" onclick="inqCopyDlg()">📋 Nová poptávka kopií z minulé zakázky</button> <span style="color:var(--mut)">Kopie převezme položky a parametry minulé zakázky téhož zákazníka – nikdy ceny, doklady, přílohy ani stavy.</span></div></div>
   <div class="card"><h3>📧 Návrh poptávky z textu e-mailu</h3>
   <p style="color:var(--mut)">Vložte text e-mailu od zákazníka. Aplikace z něj heuristicky vytáhne firmu, kontakt, množství a termín do návrhu výše – <b>nic se neodesílá ani neukládá bez vašeho zkontrolování a potvrzení</b>. Co v textu není, zůstane prázdné a vypíše se jako chybějící údaj (AI si údaje nevymýšlí).</p>
   <textarea id="iq_text" rows="6" style="width:100%" placeholder="Sem vložte text e-mailu…"></textarea>
   <div class="row" style="margin-top:8px"><button class="btn sec" onclick="inqFromText()">Vytáhnout údaje do formuláře</button><span id="iq_missing" style="color:var(--mut)"></span></div></div>
   <div class="card"><h3>Seznam poptávek (${s.inquiries.filter(inqInScope).length}${salesScopeActive()?' v aktuálním rozsahu obchodníka':''})</h3>
-  ${s.inquiries.filter(inqInScope).length?table(['Číslo','Datum','Zákazník','Výrobek','Množství','Termín','Stav',''],s.inquiries.filter(inqInScope).slice().reverse().map(i=>`<tr class="clickable" onclick="if(!event.target.closest('button'))inqEdit('${i.id}')"><td><b>${esc(i.number)}</b></td><td>${esc(fmtDate(i.createdAt))}</td><td>${esc(i.customerName)}</td><td>${esc(i.productName||'—')}</td><td class="num">${i.qty?fmt(i.qty):'—'}</td><td>${i.termDate?esc(fmtDate(i.termDate)):'—'}</td><td><span class="pill ${inqPillClass(i.status)}">${esc(inqStatusLabel(i.status))}</span>${i.missing&&i.missing.length?`<br><span class="pill warn">chybí: ${esc(i.missing.join(', '))}</span>`:''}<br>${feasPillHtml(i.feasibility)}</td>
-  <td style="white-space:nowrap">${i.status!=='kalkulace'?`<button class="btn small" onclick="inqToCalc('${i.id}')">Vytvořit kalkulaci</button>`:''} <button class="btn small sec" onclick="inqEdit('${i.id}')">Upravit</button> <button class="btn small danger" onclick="inqDel('${i.id}')">Smazat</button> <button class="btn small sec" onclick="feasDlg('inq:${i.id}')">🧪 Posudek</button></td></tr>`).join('')):'<div class="empty">Zatím žádná poptávka.</div>'}
+  ${s.inquiries.filter(inqInScope).length?table(['Číslo','Datum','Zákazník','Výrobek','Množství','Termín','Stav',''],s.inquiries.filter(inqInScope).slice().reverse().map(i=>`<tr class="clickable" onclick="if(!event.target.closest('button'))inqEdit('${i.id}')"><td><b>${esc(i.number)}</b></td><td>${esc(fmtDate(i.createdAt))}</td><td>${esc(i.customerName)}</td><td>${esc(i.productName||'—')}</td><td class="num">${i.qty?fmt(i.qty):'—'}</td><td>${i.termDate?esc(fmtDate(i.termDate)):'—'}</td><td><span class="pill ${inqPillClass(i.status)}">${esc(inqStatusLabel(i.status))}</span>${i.missing&&i.missing.length?`<br><span class="pill warn">chybí: ${esc(i.missing.join(', '))}</span>`:''}${i.certReq?`<br><span class="pill info">🏅 certifikace: ${esc(i.certReq)}</span>`:''}<br>${feasPillHtml(i.feasibility)}</td>
+  <td style="white-space:nowrap">${i.status!=='kalkulace'?`<button class="btn small" onclick="inqToCalc('${i.id}')">Vytvořit kalkulaci</button>`:''} <button class="btn small sec" onclick="inqAttachDlg('${i.id}')">📎 Přílohy (${inqDocs(i.id).length})</button> <button class="btn small sec" onclick="inqCopyCreate('${jsq(i.orderId||('inq:'+i.id))}')">Kopie</button> <button class="btn small sec" onclick="inqEdit('${i.id}')">Upravit</button> <button class="btn small danger" onclick="inqDel('${i.id}')">Smazat</button> <button class="btn small sec" onclick="feasDlg('inq:${i.id}')">🧪 Posudek</button></td></tr>`).join('')):'<div class="empty">Zatím žádná poptávka.</div>'}
   </div>`;
 }
 function inqNew(){sgo('poptavky');setTimeout(()=>{const f=document.getElementById('iq_customer');if(f)f.focus();},60);}
@@ -25692,7 +25693,7 @@ function inqSave(e){
   const id=document.getElementById('iq_id').value;
   const data={customerName:g('iq_customer'),contactName:g('iq_contact'),email:g('iq_email'),phone:g('iq_phone'),productName:g('iq_product'),serviceType:g('iq_service'),
     variantsCount:+document.getElementById('iq_variants').value||1,qty:+document.getElementById('iq_qty').value||0,weight:g('iq_weight'),packagingType:g('iq_packtype'),packagingDims:g('iq_dims'),packagingMaterial:g('iq_packmat'),
-    labelsReq:g('iq_labels'),packingReq:g('iq_packing'),allergens:g('iq_allergens'),qualityReq:g('iq_quality'),termDate:document.getElementById('iq_term').value,frequency:g('iq_freq'),materialOwnership:document.getElementById('iq_matown').value,transportReq:g('iq_transport'),specificReq:g('iq_specific')};
+    labelsReq:g('iq_labels'),packingReq:g('iq_packing'),allergens:g('iq_allergens'),qualityReq:g('iq_quality'),certReq:g('iq_cert'),termDate:document.getElementById('iq_term').value,frequency:g('iq_freq'),materialOwnership:document.getElementById('iq_matown').value,transportReq:g('iq_transport'),specificReq:g('iq_specific')};
   const missing=[];if(!data.productName)missing.push('název výrobku');if(!data.qty)missing.push('požadované množství');if(!data.termDate)missing.push('požadovaný termín');if(!data.email&&!data.phone)missing.push('kontakt');
   data.missing=missing;
   if(id){const rec=S().inquiries.find(x=>x.id===id);const old=Object.assign({},rec);Object.assign(rec,data);ensureOrder(rec);if(!rec.customerId)rec.customerId=resolveCustomerId(rec.customerName); /* v65.51 (OF-2): poptávka nese centrální zakázku a customerId */
@@ -25707,7 +25708,7 @@ function inqEdit(id){
   const i=S().inquiries.find(x=>x.id===id);if(!i)return;const f=(k,v)=>{const e=document.getElementById(k);if(e)e.value=v==null?'':v;};
   f('iq_id',i.id);f('iq_customer',i.customerName);f('iq_contact',i.contactName);f('iq_email',i.email);f('iq_phone',i.phone);f('iq_product',i.productName);f('iq_service',i.serviceType);
   f('iq_variants',i.variantsCount||1);f('iq_qty',i.qty||0);f('iq_weight',i.weight);f('iq_packtype',i.packagingType);f('iq_dims',i.packagingDims);f('iq_packmat',i.packagingMaterial);
-  f('iq_labels',i.labelsReq);f('iq_packing',i.packingReq);f('iq_allergens',i.allergens);f('iq_quality',i.qualityReq);f('iq_term',i.termDate);f('iq_freq',i.frequency);f('iq_matown',i.materialOwnership);f('iq_transport',i.transportReq);f('iq_specific',i.specificReq);
+  f('iq_labels',i.labelsReq);f('iq_packing',i.packingReq);f('iq_allergens',i.allergens);f('iq_quality',i.qualityReq);f('iq_cert',i.certReq);f('iq_term',i.termDate);f('iq_freq',i.frequency);f('iq_matown',i.materialOwnership);f('iq_transport',i.transportReq);f('iq_specific',i.specificReq);
   window.scrollTo(0,0);
 }
 function inqDel(id){
@@ -25721,7 +25722,7 @@ function inqDel(id){
 function inqToCalc(id){
   if(!guard('kalkulace'))return;
   const i=S().inquiries.find(x=>x.id===id);if(!i)return;
-  const desc=[i.serviceType?'Služba: '+i.serviceType:'',i.packagingType?'Obal: '+i.packagingType+(i.packagingDims?' ('+i.packagingDims+')':''):'',i.packagingMaterial?'Materiál obalu: '+i.packagingMaterial:'',i.labelsReq?'Etikety: '+i.labelsReq:'',i.packingReq?'Balení: '+i.packingReq:'',i.allergens?'Alergeny: '+i.allergens:'',i.qualityReq?'Kvalita: '+i.qualityReq:'',i.specificReq?'Specifické požadavky: '+i.specificReq:''].filter(Boolean).join('\n');
+  const desc=[i.serviceType?'Služba: '+i.serviceType:'',i.packagingType?'Obal: '+i.packagingType+(i.packagingDims?' ('+i.packagingDims+')':''):'',i.packagingMaterial?'Materiál obalu: '+i.packagingMaterial:'',i.labelsReq?'Etikety: '+i.labelsReq:'',i.packingReq?'Balení: '+i.packingReq:'',i.allergens?'Alergeny: '+i.allergens:'',i.qualityReq?'Kvalita: '+i.qualityReq:'',i.certReq?'Certifikace: '+i.certReq:'',i.specificReq?'Specifické požadavky: '+i.specificReq:''].filter(Boolean).join('\n');
   calcNew({inquiryId:i.id,customerName:i.customerName,contactName:i.contactName,contactEmail:i.email,contactPhone:i.phone,productName:i.productName,qty:i.qty,termDate:i.termDate,description:desc,variantsCount:i.variantsCount||1});
 }
 
@@ -27376,6 +27377,292 @@ function of10ExportOrderGo(key){
   save();
   alert('Vytvořeny fakturační podklady '+res.rec.number+' z expedic zakázky '+(o.orderNo||key)+': '+res.rec.count+' dodacích listů, součty '+acctExportTotalsText(res.rec)+'. Záznam je ve společné evidenci exportů (Podklady pro účetnictví) – soubor si tam stáhnete. Podklad není faktura.');
   render();
+}
+/* ================= v65.58 – ORDER FLOW 360° etapy OF-13 + OF-14 =================
+   Zadání: specifikace ORDER FLOW 360° body 18 (AI ekonomické vyhodnocení)
+   a 5 (příjem poptávky); plán OF-13/OF-14; audit body 18 a 5.
+
+   OF-13 – HODNOCENÍ ZAKÁZEK V CONTROL TOWER (jen propojení existujícího):
+   deterministické skóre každé zakázky se počítá při otevření pohledu
+   z reálných dat – marže a zisk výsledné kalkulace (uzávěrka F3 má přednost,
+   jinak živý výpočet jobActualCompute), příčiny z týchž dat (nadspotřeba
+   materiálu, prostoje, produktivita práce, zmetkovitost, složky nad tolerancí)
+   a z analýzy F6 (calcAiAnalysis: bezpečná cena, složky nad průměrem podobných
+   zakázek), blokace karty zakázky (OF-3/OF-9) a termíny vůči postupu toku
+   (OF-6). ŽÁDNÉ simulované AI, žádný nový zdroj pravdy – hodnocení se nikam
+   neukládá, jen se zobrazuje (přehled v Control Tower + zjištění + rychlý
+   dotaz) a z něj vedou prokliky na kartu zakázky. Doporučení pro další
+   objednávku zákazníka se odvozuje z historie jeho výsledků (průměrná
+   skutečná vs. plánovaná marže, podíl zakázek pod plánem, odvozené navýšení
+   ceny) – je to NÁVRH, cenu mění jen člověk.
+
+   OF-14 – PŘÍJEM POPTÁVKY: DOPLNĚNÍ (nový kód, bez DB změny):
+   (a) samostatné pole certifikace u poptávky (certReq) – formulář, uložení,
+       úprava, přenos do popisu kalkulace;
+   (b) přílohy poptávky – soubory se ukládají do EXISTUJÍCÍHO zabezpečeného
+       archivu (Supabase Storage, bucket dodaci-listy) a EXISTUJÍCÍ centrální
+       evidence dokumentů (DB.documents přes docsRegister, caseRef 'inq:<id>',
+       relační zápis přes gdocsInsertDoc stejně jako soubory případů).
+       Nahrát lze jen ověřené bezpečné typy (PDF, obrázky, dokumenty Office /
+       OpenDocument, TXT, CSV) do 15 MB; spustitelné soubory, skripty, webové
+       stránky (vč. SVG) a archivy se odmítnou – i skryté ve dvojité příponě.
+       Soubor se do archivu ukládá pod kanonickým typem obsahu podle přípony
+       (nikdy jako HTML/JS) a otevírá se podepsaným odkazem – obsah přílohy
+       se v aplikaci nikdy nespouští. Smazání = v relačním režimu jen
+       deaktivace (záznam i soubor zůstávají), jinak fyzické smazání se
+       zápisem do auditu, stejně jako u dokumentů případů;
+   (c) kopie poptávky z minulé zakázky téhož zákazníka – nová poptávka
+       převezme položky a parametry zdrojové poptávky (zákazník, kontakt,
+       výrobek, množství, obal, etikety, balení, alergeny, kvalitu,
+       certifikace, dopravu, četnost, vlastnictví materiálu, specifické
+       požadavky). NIKDY se nekopírují ceny ani kalkulace, doklady a přílohy,
+       termín ani žádné stavy. Kopie je nový záznam s novým číslem poptávky
+       a vlastním centrálním orderId přes ensureOrder (OF-2); zdroj kopie
+       (číslo zakázky, poptávky/kalkulace) je zapsán na záznamu i v auditu.
+   Živý e-mailový příjem poptávek součástí etapy není (brána MAIL 360° –
+   správce Workspace, viz N8). Žádná změna produkční DB. */
+
+/* ---------- OF-13: hodnocení jedné zakázky (čistý výpočet z dat) ---------- */
+function of13ActualsOf(o,calc,job){
+  const cls=(o.closings||[]).filter(c=>!c.cancelled);
+  if(cls.length&&cls[cls.length-1].result)return {res:cls[cls.length-1].result,closing:cls[cls.length-1],live:false};
+  if(!job)return {res:null,closing:null,live:false};
+  try{
+    const r=jobActualCompute(calc,job,DB,calc?null:jobActualCurrentRates(DB));
+    if(r&&(r.hoursTracked||(+r.actualMatCost||0)>0||(+r.actualQty||0)>0))return {res:r,closing:null,live:true};
+  }catch(_){}
+  return {res:null,closing:null,live:false};
+}
+function of13EvalOrder(o){
+  const out={key:o.orderId||o.key,orderId:o.orderId||'',orderNo:o.orderNo||'',customerName:'',customerId:'',productName:'',score:null,grade:'nehodnoceno',preliminary:false,closed:false,step:0,stepLabel:'',due:'',planMargin:null,actualMargin:null,actualProfit:null,planTotal:null,actualTotal:null,revenue:null,reasons:[],positives:[],note:''};
+  try{
+    const sm=ofSummary(o);const calc=sm.calc;const job=sm.job;
+    const inq=(o.inquiries||[])[0]||null;const oc=(o.ownCases||[])[0]||null;
+    out.customerName=(calc&&calc.customerName)||(job&&job.customer)||(inq&&inq.customerName)||(oc&&(oc.customerName||oc.name))||'';
+    out.customerId=(calc&&calc.customerId)||(job&&job.customerId)||(inq&&inq.customerId)||'';
+    out.productName=(calc&&calc.productName)||(inq&&inq.productName)||'';
+    out.closed=!!sm.closed;out.step=sm.F||0;out.stepLabel=(typeof ofStepLabel==='function'&&sm.F)?ofStepLabel(sm.F):'';
+    out.due=ofOrderDue(o)||'';
+    if(!calc&&!job){out.note='Zakázka zatím nemá kalkulaci ani zakázku skladu – hodnotit není z čeho.';return out;}
+    let score=100;
+    const R=(points,text)=>{out.reasons.push({points:points,text:text});score-=points;};
+    /* blokace z karty zakázky (OF-3 vč. brány OF-9) */
+    const bad=(sm.blockers||[]).filter(b=>b.level==='bad');
+    if(bad.length)R(Math.min(18,6*bad.length),'Aktivní blokace ('+bad.length+'): '+bad.slice(0,2).map(b=>b.text).join(' '));
+    /* termín vůči postupu toku (OF-6) */
+    if(out.due&&!out.closed&&out.due<today()){
+      const days=Math.max(1,Math.round((new Date(today())-new Date(out.due))/86400000));
+      R(Math.min(20,5+days),'Termín '+fmtDate(out.due)+' uplynul před '+days+' dny a zakázka není uzavřená (je ve kroku '+out.step+'/14'+(out.stepLabel?' – '+out.stepLabel:'')+').');
+    }
+    /* skutečnost: uzávěrka F3 má přednost, jinak živý výpočet */
+    const act=of13ActualsOf(o,calc,job);const res=act.res;
+    if(res){
+      out.planMargin=res.planMargin!=null?res.planMargin:null;
+      out.actualMargin=res.actualMargin!=null?res.actualMargin:null;
+      out.actualProfit=res.actualProfit!=null?res.actualProfit:null;
+      out.planTotal=res.planTotal!=null?res.planTotal:null;
+      out.actualTotal=res.actualTotal!=null?res.actualTotal:null;
+      out.revenue=res.actualPrice!=null?res.actualPrice:(res.actualRevenue!=null?res.actualRevenue:null);
+      if(res.actualProfit!=null&&res.actualProfit<0)R(45,'Skutečný zisk je záporný: '+fmt(res.actualProfit)+' Kč'+(out.revenue!=null?' (výnos '+fmt(out.revenue)+' Kč, skutečné náklady '+fmt(res.actualTotal)+' Kč)':'')+'.');
+      else if(res.planMargin!=null&&res.actualMargin!=null){
+        const diff=cr2(res.planMargin-res.actualMargin);
+        if(diff>=2)R(Math.min(35,Math.round(diff*1.5)),'Skutečná marže '+fmt(res.actualMargin)+' % je o '+fmt(diff)+' p. b. pod plánem '+fmt(res.planMargin)+' %.');
+        else if(diff<=-2)out.positives.push('Skutečná marže '+fmt(res.actualMargin)+' % je o '+fmt(-diff)+' p. b. nad plánem '+fmt(res.planMargin)+' %.');
+      }
+      /* příčiny ze skutečných dat výsledné kalkulace (bod 18 specifikace) */
+      (res.matRows||[]).filter(m=>m.owner!=='zakaznik'&&(+m.planned||0)>0&&(+m.devPct||0)>=10).sort((a,b)=>b.devPct-a.devPct).slice(0,1)
+        .forEach(m=>{R(Math.min(15,Math.max(3,Math.round(m.devPct/2))),'Nadspotřeba materiálu „'+(m.name||'')+'“: skutečně '+fmt(m.actual)+' '+(m.unit||'')+' proti plánu '+fmt(m.planned)+' '+(m.unit||'')+' (+'+fmt(m.devPct)+' %).');});
+      if((+res.downtimeHours||0)>0)R((res.downtimeCost>0&&res.actualTotal>0)?Math.min(10,Math.max(2,Math.round(res.downtimeCost/res.actualTotal*100))):4,'Prostoje ve výrobě: '+fmt(res.downtimeHours)+' h'+(res.downtimeCost>0?' (náklad '+fmt(res.downtimeCost)+' Kč)':'')+'.');
+      if(res.planManHours>0&&res.actualManHours>res.planManHours*1.1){const dev=cr2((res.actualManHours-res.planManHours)/res.planManHours*100);R(Math.min(12,Math.max(3,Math.round(dev/2))),'Nižší produktivita práce: skutečně '+fmt(res.actualManHours)+' h proti plánu '+fmt(res.planManHours)+' h (+'+fmt(dev)+' %).');}
+      if(res.planScrapQty!=null&&res.actualScrapQty!=null&&res.actualScrapQty>res.planScrapQty&&res.actualScrapQty>0)R(6,'Zmetkovitost nad plánem: skutečně '+fmt(res.actualScrapQty)+' ks zmetků proti plánu '+fmt(res.planScrapQty)+' ks.');
+      (res.components||[]).filter(c=>(res.overLimit||[]).indexOf(c.key)>=0).slice(0,2)
+        .forEach(c=>{out.reasons.push({points:0,text:'Složka „'+(c.label||c.key)+'“ překročila toleranci odchylky od plánu ('+fmt(c.devPct)+' %).'});});
+      if(res.complete===false){out.preliminary=true;R(5,'Výsledná kalkulace je neúplná (předběžná) – chybí: '+((res.missing||[]).slice(0,3).join('; ')||'část podkladů')+'.');}
+      if(act.closing&&out.due&&String(act.closing.closedAt||'').slice(0,10)>out.due)R(5,'Zakázka byla ekonomicky uzavřena až po termínu (termín '+fmtDate(out.due)+', uzávěrka '+fmtDate(act.closing.closedAt)+').');
+    }else{
+      out.preliminary=true;
+      out.note='Předběžné hodnocení – zakázka zatím nemá skutečné záznamy (spotřeby, výrobní záznamy ani vyrobené množství).';
+      if(calc){try{const pr=salesCalcResult(calc);if(pr&&pr.realMargin!=null&&pr.realMargin<0)R(25,'Už plánovaná marže kalkulace '+(calc.number||'')+' je záporná ('+fmt(pr.realMargin)+' %) – zakázka je ztrátová už v plánu.');}catch(_){}}
+    }
+    /* příčiny z analýzy F6 (bezpečná cena, složky nad průměrem podobných zakázek) */
+    if(calc){try{const pr=salesCalcResult(calc);if(pr){const an=calcAiAnalysis(calc,pr,DB);
+      if(an.safePrice&&an.safePrice.belowMin)R(10,'Cena kalkulace je pod minimální bezpečnou cenou (F6): doporučená cena '+fmt(an.safePrice.price)+' Kč < bezpečná '+fmt(an.safePrice.minPrice)+' Kč při minimální marži '+fmt(an.safePrice.minMarginPct)+' %.');
+      ((an.causes&&an.causes.flagged)||[]).slice(0,2).forEach(f=>{out.reasons.push({points:0,text:'Složka „'+f.label+'“ tvoří '+fmt(f.share)+' % plánovaných nákladů, průměr podobných zakázek je '+fmt(f.avg)+' % (+'+fmt(f.diff)+' p. b.) – nadprůměrná složka plánu.'});});
+    }}catch(_){}}
+    out.score=Math.max(0,Math.min(100,Math.round(score)));
+    out.grade=out.score>=85?'výborná':(out.score>=70?'dobrá':(out.score>=50?'pod plánem':'kritická'));
+    return out;
+  }catch(e){out.note='Hodnocení se nepodařilo spočítat ('+((e&&e.message)||e)+').';return out;}
+}
+function of13Evals(){
+  return ofOrderIndex().map(o=>of13EvalOrder(o)).sort((a,b)=>{
+    if(a.score==null&&b.score==null)return String(a.orderNo).localeCompare(String(b.orderNo));
+    if(a.score==null)return 1;if(b.score==null)return -1;
+    return (a.score-b.score)||String(a.orderNo).localeCompare(String(b.orderNo));
+  });
+}
+/* doporučení pro další objednávku zákazníka – jen z historie jeho výsledků */
+function of13CustomerAdvice(){
+  const groups={};
+  of13Evals().forEach(e=>{
+    if(e.actualMargin==null||!e.customerName)return;
+    const k=e.customerName.trim().toLowerCase();if(!k)return;
+    if(!groups[k])groups[k]={customer:e.customerName,orders:0,withPlan:0,under:0,sumPlan:0,sumActual:0,sumRev:0,sumCost:0};
+    const g=groups[k];g.orders++;g.sumActual+=e.actualMargin;
+    if(e.planMargin!=null){g.withPlan++;g.sumPlan+=e.planMargin;if(e.actualMargin<e.planMargin)g.under++;}
+    if(e.revenue>0&&e.actualTotal>0){g.sumRev+=e.revenue;g.sumCost+=e.actualTotal;}
+  });
+  const out=[];
+  Object.values(groups).forEach(g=>{
+    if(!g.withPlan||!g.under)return;
+    const avgPlan=cr2(g.sumPlan/g.withPlan),avgActual=cr2(g.sumActual/g.orders),diff=cr2(avgPlan-avgActual);
+    if(diff<=0)return;
+    let uplift=null;
+    if(g.sumRev>0&&g.sumCost>0&&avgPlan<100){const target=g.sumCost/(1-avgPlan/100);const u=cr2((target/g.sumRev-1)*100);if(u>0)uplift=u;}
+    const text='U zákazníka '+g.customer+' je skutečná marže v průměru o '+fmt(diff)+' p. b. pod plánem (skutečná '+fmt(avgActual)+' % proti plánované '+fmt(avgPlan)+' %; '+g.orders+' zakázek s výsledkem, z toho '+g.under+' pod plánem). Pro další objednávku navrhněte '+(uplift!=null?'navýšení ceny o cca '+fmt(uplift)+' % (odvozeno z dosavadních výsledků: při skutečných nákladech by plánované marže šlo dosáhnout právě o to vyšší cenou), případně ':'')+'přezkoumání norem spotřeby a časů. Jde o návrh podložený daty – cenu mění jen člověk.';
+    out.push({customer:g.customer,orders:g.orders,under:g.under,avgPlan:avgPlan,avgActual:avgActual,diff:diff,upliftPct:uplift,text:text});
+  });
+  return out.sort((a,b)=>b.diff-a.diff);
+}
+function of13PanelHtml(){
+  let evs=[];try{evs=of13Evals();}catch(_){}
+  const scored=evs.filter(e=>e.score!=null);
+  const worst=scored.slice(0,8);
+  let h='<div class="ctPanel"><h3>Hodnocení zakázek (OF-13) – deterministicky z dat aplikace</h3>';
+  h+='<p class="ctMut">Skóre 0–100 se počítá při otevření pohledu z marží a uzávěrek (F3), analýzy F6, blokací karty zakázky, termínů a skutečných spotřeb – nic se neukládá jako nový zdroj pravdy a žádná cena se sama nemění. Hodnocených zakázek: '+scored.length+(evs.length-scored.length?' · bez podkladů k hodnocení: '+(evs.length-scored.length):'')+'.</p>';
+  if(worst.length)h+=worst.map(e=>'<div class="ctRow"><span><b>'+esc(e.orderNo||e.key)+'</b> · '+esc(e.customerName||'—')+(e.productName?' · '+esc(e.productName):'')+'<br><small>'+esc(e.reasons.length?e.reasons[0].text:(e.note||'Bez zjištěných odchylek.'))+'</small></span><span><b>'+e.score+' / 100</b> · '+esc(e.grade)+(e.preliminary?'<br><small>předběžné</small>':'')+'<br><button class="btn small" onclick="ofCardPick(\''+jsq(e.key)+'\')">Karta zakázky</button></span></div>').join('');
+  else h+='<p class="ctMut">Zatím žádnou zakázku nelze ohodnotit – chybí kalkulace nebo zakázky skladu se záznamy.</p>';
+  let adv=[];try{adv=of13CustomerAdvice();}catch(_){}
+  if(adv.length)h+='<h4 style="margin:12px 0 6px">Doporučení pro další objednávky zákazníků (z historie jejich výsledků)</h4>'+adv.map(a=>'<div class="ctRow"><span><b>'+esc(a.customer)+'</b><br><small>'+esc(a.text)+'</small></span></div>').join('');
+  return h+'</div>';
+}
+
+/* ---------- OF-14: přílohy poptávky (bezpečné typy, existující archiv + evidence) ---------- */
+const OF14_FILE_TYPES={pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',odt:'application/vnd.oasis.opendocument.text',ods:'application/vnd.oasis.opendocument.spreadsheet',txt:'text/plain',csv:'text/csv'};
+const OF14_FILE_BLOCKED=['exe','bat','cmd','com','scr','ps1','vbs','js','mjs','cjs','html','htm','xhtml','svg','php','asp','aspx','jsp','jar','war','sh','bash','msi','dll','zip','rar','7z','tar','gz','iso','dmg'];
+const OF14_MAX_FILE_BYTES=15*1024*1024;
+function inqFileValidate(file){
+  if(!file)return {ok:false,err:'Nebyl vybrán žádný soubor.'};
+  const name=String(file.name||'');
+  if(!name)return {ok:false,err:'Soubor nemá název.'};
+  const parts=name.split('.');
+  if(parts.length<2)return {ok:false,err:'Soubor „'+name+'“ nemá příponu – typ nelze ověřit.'};
+  const ext=parts[parts.length-1].toLowerCase();
+  const inner=parts.slice(1,-1).map(x=>x.toLowerCase());
+  if(OF14_FILE_BLOCKED.indexOf(ext)>=0||inner.some(x=>OF14_FILE_BLOCKED.indexOf(x)>=0))
+    return {ok:false,err:'Typ souboru „'+name+'“ není povolený – spustitelné soubory, skripty, webové stránky a archivy se k poptávkám nepřikládají (ani skryté ve dvojité příponě).'};
+  const mime=OF14_FILE_TYPES[ext];
+  if(!mime)return {ok:false,err:'Typ souboru .'+ext+' není povolený. Povolené: PDF, obrázky (JPG/PNG/GIF/WebP), dokumenty Word/Excel/OpenDocument, TXT a CSV.'};
+  if(!(file.size>0))return {ok:false,err:'Soubor je prázdný.'};
+  if(file.size>OF14_MAX_FILE_BYTES)return {ok:false,err:'Soubor má '+fmt(Math.round(file.size/1024))+' kB – maximum pro přílohu poptávky je 15 MB. Přílohu zmenšete nebo rozdělte.'};
+  if(file.type&&Object.values(OF14_FILE_TYPES).indexOf(file.type)<0)
+    return {ok:false,err:'Prohlížeč u souboru hlásí nepovolený typ obsahu ('+file.type+') – soubor se nenahraje.'};
+  return {ok:true,ext:ext,mime:mime};
+}
+async function inqUploadToStorage(docId,inqId,file,mime){
+  const safe=String(file.name||'soubor').replace(/[^\w.\-]+/g,'_').slice(0,120)||'soubor';
+  const path='poptavky/'+String(inqId).replace(/[^\w\-]+/g,'_')+'/'+docId+'/'+safe;
+  const r=await fetch(SB_URL+'/storage/v1/object/dodaci-listy/'+path.split('/').map(encodeURIComponent).join('/'),{method:'POST',
+    headers:{'apikey':SB_KEY,'Authorization':'Bearer '+(session?session.access_token:''),'Content-Type':mime,'x-upsert':'true'},body:file});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  return path;
+}
+function inqDocs(inqId){return docsReg().filter(d=>d.caseRef==='inq:'+inqId&&d.active!==false);}
+async function inqFileUpload(input,inqId){
+  const f=input.files&&input.files[0];if(!f)return;
+  if(!guard('poptavky'))return;
+  const iq=S().inquiries.find(x=>x.id===inqId);if(!iq){alert('Poptávka se nenašla – obnovte obrazovku.');return;}
+  const v=inqFileValidate(f);
+  if(!v.ok){alert('Přílohu nelze nahrát: '+v.err);input.value='';return;}
+  const kindSel=document.getElementById('iqf_kind');
+  const docKind=kindSel?kindSel.value:'Ostatní';
+  const docId=uid();
+  try{
+    const path=await inqUploadToStorage(docId,inqId,f,v.mime);
+    const nd=docsRegister({id:docId,name:f.name,kind:'soubor',docKind:docKind,storagePath:path,caseRef:'inq:'+inqId,size:f.size,mime:v.mime});
+    if(gdocsOn()){try{await gdocsInsertDoc(nd);}catch(e2){DB.documents=docsReg().filter(x=>x.id!==nd.id);throw e2;}} /* krok G: relační zápis přílohy – při selhání se záznam zase odebere, aby se netvářil uložený */
+    auditLog('Obchod – Poptávky','vytvořil',f.name,'Příloha ('+docKind+') nahrána k poptávce '+iq.number+' ('+iq.customerName+'). Typ ověřen: .'+v.ext+' / '+v.mime+', velikost '+fmt(f.size)+' B.',docId);
+    save();inqAttachDlg(inqId);
+  }catch(e){alert('Přílohu se nepodařilo nahrát do archivu ('+e.message+'). Zkontrolujte připojení a zkuste to znovu – záznam o příloze nebyl vytvořen.');}
+}
+function inqAttachDlg(inqId){
+  const iq=S().inquiries.find(x=>x.id===inqId);if(!iq)return;
+  const rows=inqDocs(inqId);
+  openDlg(`<h3>📎 Přílohy poptávky ${esc(iq.number)}</h3>
+  <p style="color:var(--mut)">${esc(iq.customerName)}${iq.productName?' · '+esc(iq.productName):''} · přílohy se ukládají do zabezpečeného archivu aplikace a centrální evidence dokumentů (stejně jako soubory obchodních případů).</p>
+  ${rows.length?rows.map(d=>`<div style="border-bottom:1px solid var(--line);padding:6px 0"><b>${esc(d.name)}</b> <span class="pill wait">📎 ${esc(d.docKind||'Soubor')}</span><br><span style="color:var(--mut)">nahrál ${esc(authorLabel(d.uploadedBy))} · ${esc(fmtDateTime(d.uploadedAt))}${d.size?' · '+fmt(d.size)+' B':''}</span> ${d.storagePath?`<button class="btn small sec" onclick="docViewFile('${d.id}')">📄 Otevřít</button>`:''} <button class="btn small danger" onclick="inqDocDelete('${d.id}')">Smazat</button></div>`).join(''):'<p style="color:var(--mut)">Zatím žádné přílohy.</p>'}
+  <div class="row" style="margin-top:10px"><div><label>Druh přílohy</label><select id="iqf_kind">${DOC_KINDS.map(k=>`<option>${k}</option>`).join('')}</select></div>
+  <div><label>Nahrát přílohu</label><br><label class="btn sec">📎 Vybrat soubor<input type="file" style="display:none" onchange="inqFileUpload(this,'${jsq(inqId)}')"></label></div></div>
+  <p style="color:var(--mut)">Povolené typy: PDF, obrázky (JPG, PNG, GIF, WebP), dokumenty Word/Excel/OpenDocument, TXT, CSV – maximálně 15 MB. Spustitelné soubory, skripty, webové stránky a archivy se odmítnou. Obsah přílohy se nikdy nespouští: ukládá se pod ověřeným typem obsahu a otevírá se podepsaným odkazem archivu.</p>`);
+}
+async function inqDocDelete(id){
+  if(!guard('mazani'))return;
+  const d=docsReg().find(x=>x.id===id);if(!d)return;
+  const inqId=(d.caseRef&&d.caseRef.indexOf('inq:')===0)?d.caseRef.slice(4):'';
+  if(gdocsOn()){ /* krok G: v relačním režimu se příloha jen deaktivuje – záznam i soubor zůstávají */
+    if(!confirm('Deaktivovat přílohu „'+d.name+'“? Záznam i soubor v archivu zůstávají zachovány – nic se nemaže. Akce se zapíše do Historie změn.'))return;
+    try{await gdocsPatchDoc(d,{active:false,deactivated_at:new Date().toISOString(),deactivated_by:currentUserEmail()||null,deactivated_reason:'Deaktivováno uživatelem u přílohy poptávky (OF-14).'});}
+    catch(e){if(e&&e.gdocsConflict){gdocsShowConflict(e.serverRec);}else alert('Přílohu se nepodařilo deaktivovat ('+((e&&e.message)||e)+').');return;}
+    d.active=false;
+    auditLog('Obchod – Poptávky','upravil',d.name,'Příloha poptávky '+caseLabelForRef(d.caseRef)+' byla deaktivována – záznam i soubor v archivu zůstávají, nic se nesmazalo.',id);
+    save();if(inqId)inqAttachDlg(inqId);else render();return;
+  }
+  if(!confirm('Smazat přílohu „'+d.name+'“ včetně souboru v archivu? Akce se zapíše do Historie změn.'))return;
+  if(d.storagePath){sb('/storage/v1/object/dodaci-listy/'+d.storagePath.split('/').map(encodeURIComponent).join('/'),{method:'DELETE'}).catch(()=>{});}
+  DB.documents=docsReg().filter(x=>x.id!==id);
+  auditLog('Obchod – Poptávky','smazal',d.name,'Smazána příloha poptávky '+caseLabelForRef(d.caseRef)+' včetně souboru v archivu.',id);
+  save();if(inqId)inqAttachDlg(inqId);else render();
+}
+
+/* ---------- OF-14: kopie poptávky z minulé zakázky téhož zákazníka ---------- */
+function inqCopySources(){
+  const out=[];
+  ofOrderIndex().forEach(o=>{
+    const inq=(o.inquiries||[]).slice().sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')))[0]||null;
+    const calc=ofMainCalc(o);const job=o.jobs[0]||null;
+    const customerName=(inq&&inq.customerName)||(calc&&calc.customerName)||(job&&job.customer)||'';
+    if(!customerName)return;
+    out.push({key:o.orderId||o.key,orderNo:o.orderNo||(job&&job.number)||'',customerName:customerName,
+      customerId:(inq&&inq.customerId)||(job&&job.customerId)||(calc&&calc.customerId)||'',
+      productName:(inq&&inq.productName)||(calc&&calc.productName)||'',
+      srcInqId:inq?inq.id:'',srcInqNo:inq?inq.number:'',srcCalcNo:calc?calc.number:'',
+      when:(inq&&inq.createdAt)||(calc&&calc.createdAt)||(job&&job.created)||''});
+  });
+  return out.sort((a,b)=>a.customerName.localeCompare(b.customerName)||String(b.when).localeCompare(String(a.when)));
+}
+function inqCopyCreate(orderKey){
+  if(!guard('poptavky'))return;
+  const o=ofOrderIndex().find(x=>(x.orderId||x.key)===orderKey||x.key===orderKey);
+  if(!o){alert('Zdrojová zakázka se nenašla – obnovte obrazovku.');return;}
+  const inq=(o.inquiries||[]).slice().sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')))[0]||null;
+  const calc=ofMainCalc(o);
+  const FIELDS=['customerName','contactName','email','phone','productName','serviceType','weight','packagingType','packagingDims','packagingMaterial','labelsReq','packingReq','allergens','qualityReq','certReq','frequency','materialOwnership','transportReq','specificReq'];
+  const data={};
+  if(inq){FIELDS.forEach(k=>{data[k]=inq[k]!=null?inq[k]:'';});data.variantsCount=inq.variantsCount||1;data.qty=+inq.qty||0;}
+  else if(calc){FIELDS.forEach(k=>{data[k]='';});data.customerName=calc.customerName||'';data.productName=calc.productName||'';data.variantsCount=calc.variantsCount||1;data.qty=+calc.qty||0;}
+  else{alert('Ze zdrojové zakázky není co kopírovat – nemá poptávku ani kalkulaci.');return;}
+  data.termDate=''; /* termín se nekopíruje – u minulé zakázky už proběhl, nový se dohodne se zákazníkem */
+  const missing=[];if(!data.productName)missing.push('název výrobku');if(!data.qty)missing.push('požadované množství');if(!data.termDate)missing.push('požadovaný termín');if(!data.email&&!data.phone)missing.push('kontakt');
+  data.missing=missing;
+  const s=S();s.seq.inq++;
+  const rec=Object.assign({id:uid(),number:'POP-'+new Date().getFullYear()+'-'+String(s.seq.inq).padStart(5,'0'),status:'nova',createdAt:today(),createdBy:currentUserEmail(),calcId:'',
+    copiedFromOrderId:o.orderId||'',copiedFromOrderNo:o.orderNo||'',copiedFromInquiryId:inq?inq.id:'',copiedFromCalcId:calc?calc.id:''},data);
+  ensureOrder(rec); /* OF-2: kopie je nová zakázka s vlastním centrálním orderId – zdroj se nepřepisuje */
+  rec.customerId=(inq&&inq.customerId)||resolveCustomerId(rec.customerName);
+  s.inquiries.push(rec);
+  auditLog('Obchod – Poptávky','vytvořil',rec.number,'Nová poptávka vytvořena kopií z minulé zakázky '+(o.orderNo||orderKey)+(inq?' (zdrojová poptávka '+inq.number+')':(calc?' (zdrojová kalkulace '+calc.number+')':''))+': zkopírovány položky a parametry (zákazník, kontakt, výrobek, množství, obal, etikety, alergeny, kvalita, certifikace, doprava, specifické požadavky); ceny, kalkulace, doklady, přílohy, termín ani stavy se nekopírují. Kopie je nová zakázka '+(rec.orderNo||'')+' s vlastním průběhem.',rec.id);
+  feasAutoAssess('inq:'+rec.id); /* OF-5: stejně jako ručně založená poptávka se kopie sama posoudí */
+  save();
+  const dlg=document.getElementById('dlg');if(dlg&&dlg.open)dlg.close();
+  sgo('poptavky');setTimeout(()=>inqEdit(rec.id),80);
+}
+function inqCopyDlg(){
+  const srcs=inqCopySources();
+  if(!srcs.length){alert('Zatím není žádná minulá zakázka s poptávkou nebo kalkulací, ze které by šla poptávka zkopírovat.');return;}
+  const byCust={};srcs.forEach(s=>{(byCust[s.customerName]=byCust[s.customerName]||[]).push(s);});
+  openDlg(`<h3>📋 Nová poptávka kopií z minulé zakázky</h3>
+  <p style="color:var(--mut)">Vyberte minulou zakázku téhož zákazníka. Nová poptávka převezme <b>položky a parametry</b> (zákazník, kontakt, výrobek, množství, obal, etikety, balení, alergeny, kvalitu, certifikace, dopravu, četnost, vlastnictví materiálu a specifické požadavky). <b>Nekopírují se</b> ceny ani kalkulace, doklady a přílohy, termín ani žádné stavy – kopie dostane nové číslo poptávky i nové centrální číslo zakázky a po vytvoření se otevře k úpravě. Zdroj kopie zůstává zapsaný na záznamu i v Historii změn.</p>
+  ${Object.keys(byCust).sort((a,b)=>a.localeCompare(b)).map(c=>`<h4 style="margin:12px 0 4px">${esc(c)}</h4>`+byCust[c].map(s=>`<div style="border-bottom:1px solid var(--line);padding:6px 0"><b>${esc(s.orderNo||s.key)}</b>${s.productName?' · '+esc(s.productName):''}<br><span style="color:var(--mut)">${s.srcInqNo?'zdroj: poptávka '+esc(s.srcInqNo):''}${s.srcCalcNo?' · kalkulace '+esc(s.srcCalcNo):''}${s.when?' · '+esc(fmtDate(s.when)):''}</span> <button class="btn small" onclick="inqCopyCreate('${jsq(s.key)}')">Vytvořit kopii poptávky</button></div>`).join('')).join('')}`);
 }
 function acctExportRows(db,from,to){
   const f=String(from||'').slice(0,10),t=String(to||'').slice(0,10);
@@ -39001,6 +39288,7 @@ function ctFindings(){
   if(d.lide.plannedOnly>0)push('hr','nizka','Zaměstnanci v plánu směn zatím bez příchodu: '+d.lide.plannedOnly,d.lide.plannedOnly+' zaměstnanců má dnes směnu, ale zatím žádný zapsaný příchod.','Lidé – docházka a plán směn','Možná absence nebo jen nezapsaný příchod – ověřit člověkem.','Vedoucí směn',1);
   if(d.sklad.unpricedN>0)push('dataguardian','stredni','Materiály bez ceny: '+d.sklad.unpricedN,d.sklad.unpricedN+' materiálů nemá u žádné šarže cenu – hodnota zásob je proto neúplná.','Sklad – ocenění šarží','Neúplné finanční přehledy skladu.','Správce dat',30);
   try{const dup=(typeof hbiDuplicates==='function')?hbiDuplicates():[];if(dup.length)push('dataguardian','stredni','Možné duplicity v adresáři Huntera: '+dup.length,dup.length+' podezření na duplicitu (adresář / zákazníci / Raynet / případy) – rozhoduje člověk, nic se samo nemaže ani neslučuje.','Hunter BI – kontrola duplicit (v65)','Duplicitní oslovení nebo roztříštěná historie firmy.','Správce dat',30);}catch(e){}
+  try{const evs13=of13Evals();const under13=evs13.filter(e=>e.score!=null&&e.score<70);if(under13.length){const worst13=under13.slice(0,3).map(e=>(e.orderNo||e.key)+' ('+e.score+'/100'+(e.reasons.length?': '+e.reasons[0].text:'')+')').join(' ');push('cfo',under13.some(e=>e.score<50)?'vysoka':'stredni','Zakázky pod plánem: '+under13.length,'Deterministické hodnocení zakázek (OF-13) z marží, uzávěrek, blokací a termínů. Nejhorší: '+worst13,'ORDER FLOW – hodnocení zakázek (OF-13)','Opakování ztrátových vzorců i u dalších objednávek stejných zákazníků; doporučení pro ně jsou v přehledu Control Tower.','Obchodní ředitel',14);}}catch(e){} /* v65.58 (OF-13) */
   const sevRank={kriticka:0,vysoka:1,stredni:2,nizka:3};
   out.sort((a,b)=>sevRank[a.severity]-sevRank[b.severity]);
   return out;
@@ -39165,6 +39453,8 @@ function ctAsk(q){
   if(query.includes('rizik'))return ans('Rizika',ctRisks().map(r=>({label:r.title,detail:r.severity+' · horizont '+r.horizonDays+' dny · '+r.owner})),'Risk Register v66','Kritická rizika převeďte na opatření v Action Center.');
   if(query.includes('briefing')||query.includes('priority')||query.includes('dnes')){const b=ctBrainData();return ans('Denní briefing AI CEO',b.priorities.map(p=>({label:p.title,detail:p.reason})),'AI Brain v66',b.summary);}
   if(query.includes('lide')||query.includes('zamestnan')||query.includes('dochazk'))return ans('Lidé dnes',d?[{label:'V práci',detail:String(d.lide.present)},{label:'Otevřené činnosti',detail:String(d.lide.openLogs)}]:[],'Lidé – docházka','Absence a zastupitelnost rozhoduje vždy člověk.');
+  if(query.includes('pod planem')||query.includes('hodnoceni')){let rows=[];try{rows=of13Evals().filter(e=>e.score!=null).slice(0,8).map(e=>({label:(e.orderNo||e.key)+' – '+(e.customerName||''),detail:'skóre '+e.score+'/100 ('+e.grade+')'+(e.reasons.length?' · '+e.reasons[0].text:'')}));}catch(e){}
+    return ans('Hodnocení zakázek (OF-13)',rows,'ORDER FLOW – hodnocení zakázek (OF-13): marže a uzávěrky (F3/F6), blokace karty zakázky, termíny, skutečné spotřeby','Zakázky pod plánem řešte na kartě zakázky; doporučení pro další objednávky zákazníků jsou v přehledu Control Tower. Ceny mění jen člověk.');} /* v65.58 (OF-13) */
   if(query.includes('ztrat')||query.includes('marz')||query.includes('finance')){let rows=[];try{const s=(typeof S==='function'&&DB.sales)?S():null;(s?s.calculations||[]:[]).filter(c=>(+c.marginPct<0)||(+c.margin<0)).forEach(c=>rows.push({label:c.number||c.customerName||'kalkulace',detail:'marže '+(c.marginPct!=null?fmt(c.marginPct)+' %':(c.margin!=null?fmt(c.margin)+' Kč':'chybí data'))}));}catch(e){}
     return ans('Ztrátové kalkulace',rows,'Obchod – kalkulace',rows.length?'Prověřte ztrátové kalkulace v modulu Obchod; ceny mění jen člověk.':'Žádná ztrátová kalkulace se v datech nenašla (nebo modul Obchod nemá data – pak platí „chybí data").');}
   return ans('Nerozpoznaný dotaz',f.slice(0,5).map(x=>({label:x.title,detail:x.reason})),'AI Brain v66','Zkuste: ohrožené zakázky · chybí materiál · kvalita · stroje · hunter · rizika · briefing · lidé · ztrátové kalkulace.');
@@ -39239,6 +39529,7 @@ function vCtPrehled(el){
   h+='<div class="ctPanel"><h3>AI CEO – Executive briefing</h3><p>'+esc(b.summary)+'</p>'+(b.priorities.length?b.priorities.map(ctFindingHtml).join(''):'<p class="ctMut">Žádná aktuální zjištění.</p>')+'</div>';
   h+='<div class="ctPanel"><h3>Zdraví firmy podle oblastí</h3>'+b.health.domains.map(x=>'<div class="ctRow"><span>'+esc(x.label)+'</span><span>'+(x.score==null?'<span class="ctMut">chybí data</span>':'<b>'+fmt(x.score)+' / 100</b>')+(x.critical?' <span class="pill bad">KRITICKÁ</span>':'')+'<br><small>'+esc(x.formula)+' · zdroj: '+esc(x.source)+'</small></span></div>').join('')+'</div>';
   h+='<div class="ctPanel"><h3>Fronta rozhodnutí</h3>'+(b.decisionQueue.length?b.decisionQueue.map(a=>'<div class="ctRow"><span><b>'+esc(a.number)+'</b> '+esc(a.title)+'</span><button class="btn small" onclick="ctGoView(\'akce\')">Otevřít</button></div>').join(''):'<p class="ctMut">Žádné opatření nečeká na rozhodnutí.</p>')+'</div>';
+  h+=of13PanelHtml(); /* v65.58 (OF-13): hodnocení zakázek + doporučení pro další objednávky */
   h+='<div class="ctPanel"><h3>Aktivita AI manažerů (jen manažeři se zjištěními)</h3>'+(Object.keys(b.byManager).length?Object.keys(b.byManager).map(k=>'<div class="ctRow"><span>'+esc(ctManagerName(k))+'</span><b>'+b.byManager[k]+' zjištění</b></div>').join(''):'<p class="ctMut">Žádný manažer teď nemá zjištění.</p>')+'<p class="ctMut">Živá továrna, rizika, opatření, simulace a nástěnka jsou v navigaci Control Tower výše. Ředitelské centrum (v36) zůstává beze změny – Control Tower na něj navazuje a neduplikuje jeho karty.</p></div>';
   el.innerHTML=h+'</div>';
 }
