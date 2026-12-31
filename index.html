@@ -10785,7 +10785,7 @@ const GWH5_WRAPS={
   akvApproveMany:['prospects'],akvPrepareOffer:['prospects'],akvExclude:['prospects'],akvMarkSentMany:['prospects'],
   feasTaskSync:['caseTasks'],mailCreateTask:['caseTasks'],orderFlowSync:['caseTasks'],
   jobCostCloseCore:['jobClosings'],jobCostCloseCancelCore:['jobClosings'],
-  acctExportCreate:['acctExports'],acctExportCancelCore:['acctExports'],
+  acctExportCreate:['acctExports'],acctExportCreateDispatch:['acctExports'],acctExportCancelCore:['acctExports'],
   hbiTripCreate:['hunterTrips'],hbiTripSetStatus:['hunterTrips'],
   hbiCostAdd:['hunterCosts'],hbiCostCancelCore:['hunterCosts'],hbiSourceCheckAdd:['hunterSourceChecks'],
   akvCompAdd:['competitors'],akvFairAdd:['fairs'],
@@ -19093,6 +19093,8 @@ function hotDlItem(j,lot,qty){const p=DB.products.find(x=>x.id===j.productId);
 function hotDispatchCreate(jobId,selections,meta){ /* expedice z vybraných šarží HOT: ověří expedovatelnost, odečte přesně vybrané šarže, vystaví dodací list s čísly šarží a expiracemi */
   if(!guard('expedice'))return {err:'Expedici zakládá jen uživatel s právem „Expedice a dodací listy".'};
   const j=jobById(jobId);if(!j)return {err:'Zakázka nenalezena.'};ensureOrder(j); /* v65.51 (OF-2) */
+  const g9=of9Gate(jobId); /* v65.57 (OF-9): jednotná brána povinných kontrol před expedicí */
+  if(!g9.ok)return {err:'Expedice zakázky '+(j.number||'')+' je blokovaná – nejsou splněné povinné kontroly před expedicí (OF-9): '+g9.blockers.map(b=>b.text).join(' ')};
   meta=meta||{};
   const sel=[];
   for(const s of (selections||[])){
@@ -19119,6 +19121,8 @@ function hotDispatchCreate(jobId,selections,meta){ /* expedice z vybraných šar
   rec.finishedLots=hotConsumeLots(sel.map(x=>({lotId:x.lot.id,qty:x.qty})));
   DB.dispatches.push(rec);
   auditLog('Expedice','vytvořil',rec.number,'Expedice ze šarží hotových výrobků: zákazník '+rec.customer+', '+fmt(rec.qty)+' ks, zakázka '+j.number+', šarže: '+sel.map(x=>(x.lot.batch||'—')+' ('+fmt(x.qty)+' ks)').join(', ')+'.',rec.id);
+  docRegDl(rec,dlDocHTML(JSON.parse(JSON.stringify(dl)),rec.number,jobCaseNumber(j))); /* v65.57 (OF-10): i expedice ze šarží HOT zapíše dodací list do centrální evidence dokumentů (DC-1) s obsahovým snímkem – dosud to uměla jen cesta editoru DL (dlIssue) */
+  if(g9.overrideUsed)auditLog('Expedice','obejití kontrol',rec.number,'Expedice proběhla na základě obejití kontrol ředitelem (OF-9): '+g9.override.reason+' (povolil(a) '+(g9.override.by||'')+', '+fmtDateTime(g9.override.at)+'). Blokace: '+g9.blockers.map(b=>b.text).join(' '),rec.id);
   if(typeof gwh6On==='function'&&gwh6On())gwh6Track('dispatches',rec); /* v65.52 (krok G – oblast 6): expedice ze šarží HOT se v relačním režimu zapíše per záznam vč. položek (dw6DispatchItemsSync uvnitř gwh6Persist) */
   save();return {ok:true,rec:rec};}
 function poFulfillment(po){ /* plnění výrobní zakázky z dat skladu: vyrobené dobré kusy vs. expedice */
@@ -19184,6 +19188,7 @@ function hotDispatchOpen(jobId,presetLotId){
   openDlg(`<h3>🚛 Expedice ze šarží hotových výrobků</h3>
   <div class="row"><div style="flex:2"><label>Zakázka *</label><select id="hd_job" onchange="document.getElementById('dlg').close();hotDispatchOpen(this.value)">${jobIds.map(id=>{const jj=jobById(id);return jj?`<option value="${id}" ${id===jobId?'selected':''}>${esc(jj.number)} – ${esc(jj.customer||'')} – ${esc(prodName(jj.productId))}</option>`:'';}).join('')||'<option value="">— žádná zakázka s naskladněnými výrobky —</option>'}</select></div></div>
   ${j?`<p style="color:var(--mut)">${esc(j.customer||'')} · ${esc(prodName(j.productId))} · vyrobeno ${fmt(j.produced||0)} ks. Šarže jsou seřazené FEFO a expedovatelné jsou předvybrané – množství můžete u každé šarže snížit. Neschválené, blokované a prošlé šarže expedovat nejdou a je u nich uvedený důvod.</p>
+  ${of9GateHtml(j.id)}
   ${lots.length?table(['','Šarže','Expirace','Kvalita','Zbývá','Expedovat ks'],lots.map(l=>{const chk=hotDispatchCheck(l);const pre=presetLotId?(l.id===presetLotId&&chk.ok):chk.ok;
     return `<tr class="hotPickRow"><td><input type="checkbox" id="hd_c_${l.id}" ${pre?'checked':''} ${chk.ok?'':'disabled'} style="width:auto;min-height:0"></td><td><b>${esc(l.batch||'—')}</b><br><span style="color:var(--mut);font-size:12px">${esc(lotPlaceLabel(l))}</span></td><td>${l.expiry?esc(expLabel(l)):'—'}</td><td>${lotQcPillHtml(l)}</td><td class="num">${fmt(l.qty)} ks</td><td>${chk.ok?`<input id="hd_q_${l.id}" type="number" step="any" min="0" value="${l.qty}" style="max-width:110px">`:'<span class="hotReason">'+esc(chk.err)+'</span>'}</td></tr>`;}).join('')):'<p style="color:var(--mut)">Zakázka nemá žádné naskladněné šarže hotových výrobků.</p>'}
   <div class="row"><div><label>Počet kartonů</label><input id="hd_cart" type="number" step="1" value="0"></div>
@@ -19423,6 +19428,8 @@ function dlIssue(){
     const dispQ=hotDispatchableQty(j.id);
     if(mainQty>dispQ+1e-9)return err('Zakázka už má naskladněné šarže hotových výrobků – expedovat lze jen z nich a jen schválené, neexpirované a nezablokované. Právě teď je expedovatelných '+fmt(dispQ)+' ks. Použijte „Expedici ze šarží" v pohledu Hotové výrobky, nebo nejdřív dokončete výstupní kontrolu zakázky.');
   }
+  let of9g=null;
+  if(!dlEdit.dispatchId){of9g=of9Gate(j.id);if(!of9g.ok)return err('Expedice je blokovaná – nejsou splněné povinné kontroly před expedicí (OF-9): '+of9g.blockers.map(b=>b.text).join(' '));} /* v65.57 (OF-9) */
   const me=(session&&session.user&&session.user.email)||'';const now=new Date().toISOString();
   const cleanDl=JSON.parse(JSON.stringify(dl));
   let rec;
@@ -19437,6 +19444,7 @@ function dlIssue(){
     DB.dispatches.push(rec);
   }
   auditLog('Expedice',dlEdit.dispatchId?'upravil':'vytvořil',rec.number,'Dodací list '+(dlEdit.dispatchId?'upraven':'vystaven')+': zákazník '+rec.customer+', '+fmt(rec.qty)+' ks, zakázka '+(jobById(rec.jobId)||{}).number+'.',rec.id);
+  if(of9g&&of9g.overrideUsed)auditLog('Expedice','obejití kontrol',rec.number,'Expedice proběhla na základě obejití kontrol ředitelem (OF-9): '+of9g.override.reason+' (povolil(a) '+(of9g.override.by||'')+', '+fmtDateTime(of9g.override.at)+'). Blokace: '+of9g.blockers.map(b=>b.text).join(' '),rec.id);
   const number=rec.number;dlEdit=null;if(typeof gwh6On==='function'&&gwh6On())gwh6Track('dispatches',rec); /* v65.52 (krok G – oblast 6): vystavení i úprava dodacího listu (dlIssue) per záznam */
   save();go('expedice');
   const dlP=JSON.parse(JSON.stringify(cleanDl));dlP.carrier=rec.carrier;dlP.custOrder=rec.custOrder;
@@ -25005,6 +25013,7 @@ function ofBlockers(o,ev){
   if(calc&&calc.status==='zamítnuta')out.push({level:'warn',text:'Kalkulace byla zamítnuta – tok zakázky je zastavený.'});
   o.closings.filter(c=>!c.cancelled).forEach(c=>{if(c.result&&c.result.complete===false)out.push({level:'warn',text:'Výsledná kalkulace je neúplná (předběžná) – chybí: '+((c.result.missing||[]).join(', ')||'část podkladů')+'.'});});
   o.prodDocs.filter(d=>d.status!=='stornovano').forEach(d=>{if(typeof vdHandoverState==='function'){const hs=vdHandoverState(d);if(hs.stale)out.push({level:'bad',text:'Výrobní předpis '+(d.number||'')+': po řízeném předání se změnil (předána verze '+hs.handover.docVersion+', dokument je ve verzi '+d.docVersion+') – je nutné opětovné předání výrobě (OF-7).'});else if(!hs.handover)out.push({level:'warn',text:'Výrobní předpis '+(d.number||'')+' zatím není řízeně předán výrobě – chybí schválení obchodu/technologa/kvality nebo samotné předání (OF-7).'});}});
+  if(job&&typeof of9Gate==='function'){try{const g9=of9Gate(job.id);g9.blockers.filter(b=>['finalcheck','qctask-late','qctask-critical','qctask-nok','qsk-late','qsk-nok','dlreg','closing'].indexOf(b.code)>=0).forEach(b=>out.push({level:'bad',text:'Expedice (OF-9): '+b.text}));if(g9.overrideUsed)out.push({level:'warn',text:'Expedice (OF-9): povinné kontroly nejsou splněné, ale ředitel povolil obejití s důvodem: '+g9.override.reason});}catch(_){}}
   return out;
 }
 function ofOrderDue(o){const job=o.jobs[0];if(job)return (typeof jobTerm==='function'?jobTerm(job):'')||job.planDate||'';const po=o.prodOrders[0];if(po&&po.dueDate)return po.dueDate;const calc=ofMainCalc(o);if(calc&&calc.termDate)return calc.termDate;const q=o.inquiries[0];if(q&&q.termDate)return q.termDate;const oc=o.ownCases[0];if(oc&&oc.expectedClose)return oc.expectedClose;return '';}
@@ -25180,12 +25189,19 @@ function ofCardTabHtml(d,tab){
       +'<p><button class="btn sec" onclick="enterModule(\'vyroba\')">Otevřít kvalitu ve Výrobě</button></p>';
   }
   if(tab==='expedice'){
-    if(!o.dispatches.length)return '<div class="empty">Zatím žádná expedice.</div>';
-    return '<h3>Expedice / dodací listy</h3>'+table(['Číslo DL','Datum','Množství','Šarže','Dopravce',''],o.dispatches.map(x=>'<tr><td><b>'+esc(x.number||'')+'</b></td><td>'+esc(x.date||'—')+'</td><td class="num">'+fmt(x.qty||0)+'</td><td>'+esc(x.batch||'—')+'</td><td>'+esc(x.carrier||'—')+'</td><td><button class="btn small sec" onclick="enterModule(\'sklad\');view=\'expedice\';render()">Otevřít expedici</button></td></tr>').join(''));
+    let s='<h3>Expedice / dodací listy</h3>';
+    if(job)s+=of9GateHtml(job.id); /* v65.57 (OF-9): jednotné kontroly před expedicí s přesnými důvody blokací a ředitelským obejitím */
+    if(!o.dispatches.length)return s+'<div class="empty">Zatím žádná expedice.</div>';
+    return s+table(['Číslo DL','Datum','Množství','Šarže','Dopravce','Evidence dokumentů',''],o.dispatches.map(x=>{const reg=(DB.issuedDocs||[]).some(r=>r.src&&r.src.kind==='dispatch'&&r.src.refId===x.id);return '<tr><td><b>'+esc(x.number||'')+'</b></td><td>'+esc(x.date||'—')+'</td><td class="num">'+fmt(x.qty||0)+'</td><td>'+esc(x.batch||'—')+'</td><td>'+esc(x.carrier||'—')+'</td><td>'+(reg?'<span class="pill ok">✔ v evidenci DC-1</span>':'<span class="pill warn">chybí v evidenci</span>')+'</td><td><button class="btn small sec" onclick="enterModule(\'sklad\');view=\'expedice\';render()">Otevřít expedici</button></td></tr>';}).join(''));
   }
   if(tab==='podklady'){
-    if(!o.exports.length)return '<div class="empty">Zatím žádné fakturační podklady s touto zakázkou.</div>';
-    return '<h3>Fakturační podklady</h3>'+table(['Číslo','Období','Vydal','Stav',''],o.exports.map(x=>'<tr><td><b>'+esc(x.number||'')+'</b></td><td>'+esc((x.from||'')+' – '+(x.to||''))+'</td><td>'+esc(x.createdBy||'—')+'</td><td>'+(x.cancelled?'<span class="pill bad">STORNO</span>':'<span class="pill ok">vydáno</span>')+'</td><td><button class="btn small sec" onclick="sgo(\'sucto\')">Otevřít podklady</button></td></tr>').join(''));
+    let s='<h3>Fakturační podklady</h3>';
+    if(o.dispatches.length){
+      s+='<h3>Expedice zakázky a jejich podklady (OF-10)</h3>'+table(['Dodací list','Datum','Množství','Stav podkladů'],o.dispatches.map(x=>{const ex=(S().acctExports||[]).find(e=>!e.cancelled&&(e.rows||[]).some(r=>r.dispatchId===x.id));return '<tr><td><b>'+esc(x.number||'')+'</b></td><td>'+esc(x.date||'—')+'</td><td class="num">'+fmt(x.qty||0)+'</td><td>'+(ex?'<span class="pill ok">v podkladech '+esc(ex.number)+'</span>':'<span class="pill wait">zatím neexportováno</span>')+'</td></tr>';}).join(''))
+      +(can('marzeZobrazit')?'<p><button class="btn" onclick="of10ExportOrderGo(\''+(o.orderId||o.key)+'\')">🧾 Vytvořit fakturační podklady z expedic této zakázky</button></p><p style="color:var(--mut)">Podklady se složí z dodacích listů této zakázky za schválenou cenu přijaté kalkulace a zapíšou se do společné evidence exportů (OF-10). Podklad není faktura – fakturu vystaví účetnictví mimo aplikaci.</p>':'<p style="color:var(--mut)">Podklady z expedic vytváří uživatel s právem „Marže a ziskovost – zobrazit" v pohledu Podklady pro účetnictví.</p>');
+    }
+    if(!o.exports.length)return s+'<div class="empty">Zatím žádné fakturační podklady s touto zakázkou.</div>';
+    return s+'<h3>Exporty s touto zakázkou</h3>'+table(['Číslo','Období','Vydal','Stav',''],o.exports.map(x=>'<tr><td><b>'+esc(x.number||'')+'</b></td><td>'+esc((x.from||'')+' – '+(x.to||''))+'</td><td>'+esc(x.createdBy||'—')+'</td><td>'+(x.cancelled?'<span class="pill bad">STORNO</span>':'<span class="pill ok">vydáno</span>')+'</td><td><button class="btn small sec" onclick="sgo(\'sucto\')">Otevřít podklady</button></td></tr>').join(''));
   }
   if(tab==='vysledna'){
     if(!d.actuals)return '<div class="empty">Výslednou kalkulaci zatím nelze složit (chybí kalkulace i zakázka skladu).</div>';
@@ -27053,6 +27069,314 @@ const ACCT_EXPORT_FIELDS=[
    připravené k exportu, chyby (prodejní výdeje s chybějícími povinnými údaji
    – ty export blokují, nikdy se nedoplňují odhadem) a součty zvlášť po
    měnách. Nic nezapisuje. */
+/* ================= v65.57 – ORDER FLOW 360° etapy OF-9 + OF-10 =================
+   OF-9 – SJEDNOCENÍ KONTROL PŘED EXPEDICÍ (specifikace body 14 a 15, plán
+   OF-9): jedna brána of9Gate(jobId) nad zakázkou skladu sjednocuje všechny
+   povinné kontroly, které dosud hlídaly jen dílčí cesty (QC stav šarže
+   v hotDispatchCheck, výstupní kontrola jako brána stavu Hotová, blokace
+   qcBlock, potvrzení skladu jen pro uvolnění do výroby):
+   - výstupní kontrola kvality (QSK) každého výrobního příkazu zakázky musí
+     být uzavřená OK (NOK jen s ředitelským uvolněním a důvodem – existující
+     pravidlo poFinalSetResult);
+   - průběžné kontroly z kontrolního plánu výrobku (po.qcTasks): žádná
+     zmeškaná (po termínu nevyplněná), žádná nevyplněná kritická, žádná
+     s výsledkem NOK (neshoda bez vyřešení);
+   - časované kontroly QSK-041 (DB.vdQcTasks navázané na zakázku): žádná
+     propadlá/nevyplněná po termínu; vyplněná s nálezem NOK musí být
+     přezkoušená kontrolorem kvality (kkBy), jinak blokuje stejně jako QC
+     stav šarže;
+   - blokace kvality qcBlock (existující) a platné potvrzení skladu
+     (poWhLiveCheck – existující živé ověření; u příkazů ve stavech
+     Hotová/Expedice rozhoduje uložený stav potvrzení, protože poWhSync
+     potvrzení dokončené zakázky zpětně neruší);
+   - kompletnost uzávěrkových podkladů podle existujících pravidel:
+     aktivní ekonomická uzávěrka zakázky nesmí být neúplná (předběžná –
+     stejná úplnost, jakou od OF-1 vyžaduje jobCostCloseCore) a každá
+     dosavadní expedice zakázky musí být zapsaná v centrální evidenci
+     dokumentů DC-1 (jinak sada podkladů zakázky není kompletní).
+   Brána se vynucuje v OBOU expedičních jádrech (hotDispatchCreate
+   i dlIssue – jen u nové expedice, úprava existujícího DL není nová
+   expedice) a zobrazuje se s přesnými důvody na kartě zakázky (OF-3,
+   záložka Expedice + blokace) i v expedičním dialogu ze šarží.
+   Obejití: jen ředitel, jen s povinným důvodem, zapisuje se do auditu
+   a kryje jen ty kódy blokací, které existovaly v okamžiku povolení –
+   nová blokace expedici znovu zastaví. Nic se nemaže.
+   OF-10 – FAKTURAČNÍ PODKLADY ZE ZAKÁZEK (specifikace bod 16, plán OF-10):
+   druhý zdroj exportu F7 – expedice (DB.dispatches / dodací listy).
+   Řádek nese zákazníka, centrální zakázku (orderId + číslo zakázky),
+   objednávku zákazníka, dodací list, dodané množství, výrobek a schválenou
+   cenu z přijaté kalkulace zakázky (jednotková cena = schválená cena /
+   množství kalkulace; schválené příplatky a služby jsou součástí schválené
+   ceny kalkulace, samostatně se nevymýšlejí). Řádky používají STÁVAJÍCÍ
+   formát polí F7 (ACCT_EXPORT_FIELDS) – žádné nové exportní mapování;
+   první ostrý export dál váže existující brána F7 (schválení mapování
+   účetnictvím). Chybějící povinné údaje export zablokují stejně jako
+   u prodejních výdejů (nikdy se nedoplňují odhadem). Ochrana proti
+   duplicitě je společná napříč oběma zdroji (acctExportDuplicates nově
+   porovnává jednotné klíče dokladů: výdej i dodací list; tentýž DL nelze
+   vyexportovat dvakrát), storno a audit beze změny (acctExportCancelCore).
+   Dodací listy se z obou expedičních cest zapisují do registru DC-1
+   (hotDispatchCreate nově volá docRegDl stejně jako dlIssue) – vydaná
+   verze je v evidenci neměnná a z karty zakázky dohledatelná (záložky
+   Expedice a Dokumenty). Podklad dál výslovně NENÍ faktura.
+   Žádná změna produkční DB: brána čte existující záznamy, obejití se
+   ukládá jako pole na záznam zakázky skladu (JSON + existující zrcadlení
+   zakázek), exportní záznamy vznikají v existující evidenci
+   sales.acctExports (rozšíření o kind) – žádný nový sloupec ani tabulka. */
+
+/* ---------- OF-9: jednotná brána kontrol před expedicí ---------- */
+/* Čistá kontrola (nic nemění, jen čte – vzor poWhLiveCheck). Vrací
+   {ok, blockers:[{code,text}], overrideUsed, override}. Blokace se
+   počítají vždy čerstvě; obejití ředitele kryje jen kódy blokací
+   existující v okamžiku jeho povolení. */
+function of9Gate(jobId,nowMs){
+  const out={ok:false,blockers:[],overrideUsed:false,override:null,job:null};
+  const j=jobById(jobId);
+  if(!j){out.blockers.push({code:'nojob',text:'Zakázka skladu nebyla nalezena.'});return out;}
+  out.job=j;
+  const now=(nowMs==null?Date.now():nowMs);
+  const add=(code,text)=>{out.blockers.push({code:code,text:text});};
+  const pos=(DB.prodOrders||[]).filter(p=>p&&p.jobId===jobId&&!p.storno);
+  pos.forEach(p=>{
+    if(p.qcBlock)add('qcblock','Výrobní příkaz '+(p.number||'')+': blokace kvality – '+((typeof p.qcBlock==='string')?p.qcBlock:(p.qcBlock.reason||'bez uvedeného důvodu'))+'.');
+    const fc=p.finalCheck||null;
+    const fcOk=!!(fc&&((fc.result==='OK')||(fc.result==='NOK'&&!!String(fc.overrideReason||'').trim())));
+    if(!fcOk)add('finalcheck','Výrobní příkaz '+(p.number||'')+': výstupní kontrola kvality (QSK) není uzavřená s výsledkem OK'+(fc&&fc.result==='NOK'?' (výsledek NOK bez ředitelského uvolnění s důvodem)':'')+' – expedovat nelze.');
+    (p.qcTasks||[]).forEach(t=>{
+      if(!t)return;
+      const st=(typeof qcTaskState==='function')?qcTaskState(t,now):(t.result?'splneno':'ceka');
+      if(t.result==='NOK')add('qctask-nok','Výrobní příkaz '+(p.number||'')+': průběžná kontrola „'+(t.name||'')+'“ má výsledek NOK – neshoda není vyřešená.');
+      else if(!t.result&&st==='zmeskano')add('qctask-late','Výrobní příkaz '+(p.number||'')+': povinná průběžná kontrola „'+(t.name||'')+'“ je po termínu a není vyplněná.');
+      else if(!t.result&&t.critical)add('qctask-critical','Výrobní příkaz '+(p.number||'')+': kritická průběžná kontrola „'+(t.name||'')+'“ není vyplněná.');
+    });
+    if(p.status==='Hotová'||p.status==='Expedice'){
+      if(!p.whConfirm||p.whConfirm.status!=='platne')add('whconfirm','Výrobní příkaz '+(p.number||'')+': chybí platné potvrzení skladu.');
+    }else{
+      const chk=(typeof poWhLiveCheck==='function')?poWhLiveCheck(p):{state:'valid',reasons:[]};
+      if(chk.state!=='valid')add('whconfirm','Výrobní příkaz '+(p.number||'')+': potvrzení skladu není platné – '+(((chk.reasons||[]).join(' '))||'chybí potvrzení skladu.'));
+    }
+  });
+  (DB.vdQcTasks||[]).filter(t=>t&&t.jobId===jobId&&t.status!=='stornovano').forEach(t=>{
+    const due=t.dueAt?Date.parse(t.dueAt):NaN;
+    if(t.status==='propadlo'||(t.status==='ceka'&&!isNaN(due)&&due<now))add('qsk-late','Kontrola QSK-041 '+(t.number||'')+' ('+(t.docNumber||'')+', interval '+(t.slot||'')+') je po termínu a není vyplněná.');
+    else if(t.status==='splneno'&&t.nok&&!t.kkBy)add('qsk-nok','Kontrola QSK-041 '+(t.number||'')+' ('+(t.docNumber||'')+', interval '+(t.slot||'')+') má nález NOK a kontrolor kvality ji zatím nepřezkoušel.');
+  });
+  (DB.jobClosings||[]).filter(c=>c&&c.jobId===jobId&&!c.cancelled).forEach(c=>{
+    if(c.result&&c.result.complete===false)add('closing','Ekonomická uzávěrka zakázky je neúplná (předběžná) – chybí: '+(((c.result.missing||[]).join(', '))||'část podkladů')+'. Uzávěrkové podklady nejsou kompletní.');
+  });
+  (DB.dispatches||[]).filter(d=>d&&d.jobId===jobId).forEach(d=>{
+    const reg=(DB.issuedDocs||[]).some(r=>r&&r.src&&r.src.kind==='dispatch'&&r.src.refId===d.id);
+    if(!reg)add('dlreg','Dodací list '+(d.number||'')+' k této zakázce není zapsaný v centrální evidenci dokumentů (DC-1) – podklady zakázky nejsou kompletní. Otevřete ho v editoru dodacích listů a uložte, tím se do evidence zapíše.');
+  });
+  const ov=j.of9Override||null;
+  if(out.blockers.length&&ov&&Array.isArray(ov.codes)&&out.blockers.every(b=>ov.codes.indexOf(b.code)>=0)){out.override=ov;out.overrideUsed=true;}
+  out.ok=!out.blockers.length||out.overrideUsed;
+  return out;
+}
+/* Povolení obejití brány – jen ředitel, jen s povinným důvodem, záznam
+   zůstává na zakázce i v její historii obejití a v auditu. Uložení (save)
+   řeší volající. */
+function of9OverrideSet(jobId,reason){
+  if(!isDirectorUser()){secLog('guard_denied',{module:'Expedice',detail:{action:'of9Override',jobId:String(jobId||'')}});return {err:'Obejití kontrol před expedicí smí povolit jen ředitel. Požádejte ředitele o povolení.'};}
+  const j=jobById(jobId);if(!j)return {err:'Zakázka nebyla nalezena – obnovte obrazovku a zkuste to znovu.'};
+  if(!reason||!String(reason).trim())return {err:'Důvod obejití je povinný – bez důvodu nelze kontroly obejít (důvod se zapisuje do auditu).'};
+  const g=of9Gate(jobId);
+  if(!g.blockers.length)return {err:'Zakázka '+(j.number||'')+' nemá žádné aktivní blokace – obejití není potřeba.'};
+  if(g.overrideUsed)return {err:'Pro aktuální blokace zakázky '+(j.number||'')+' už obejití ředitele platí ('+(g.override.by||'')+', '+fmtDateTime(g.override.at)+').'};
+  const codes=[];g.blockers.forEach(b=>{if(codes.indexOf(b.code)<0)codes.push(b.code);});
+  const rec={by:currentUserEmail(),at:new Date().toISOString(),reason:String(reason).trim(),codes:codes,blockers:g.blockers.map(b=>b.text)};
+  j.of9Override=rec;
+  if(!Array.isArray(j.of9OverrideHistory))j.of9OverrideHistory=[];
+  j.of9OverrideHistory.push(rec);
+  auditLog('Expedice','povolil obejití kontrol','Zakázka '+(j.number||''),'Ředitel povolil expedici zakázky '+(j.number||'')+' i přes nesplněné povinné kontroly (OF-9). Blokace: '+rec.blockers.join(' ')+' Důvod obejití: '+rec.reason+'. Obejití kryje jen tyto blokace – nová blokace expedici znovu zastaví.',j.id);
+  return {ok:true,override:rec};
+}
+function of9OverrideGo(jobId){
+  if(!isDirectorUser()){alert('Obejití kontrol před expedicí smí povolit jen ředitel.');return;}
+  const g=of9Gate(jobId);
+  if(!g.blockers.length){alert('Zakázka nemá žádné aktivní blokace – obejití není potřeba.');return;}
+  if(g.overrideUsed){alert('Pro aktuální blokace už obejití ředitele platí.');return;}
+  const reason=prompt('Povolit expedici zakázky '+(g.job?g.job.number:'')+' i přes nesplněné kontroly (OF-9)?\n\nBlokace:\n'+g.blockers.map(b=>'• '+b.text).join('\n')+'\n\nObejití se zapíše do auditu. Důvod je povinný:');
+  if(reason==null)return;
+  const r=of9OverrideSet(jobId,reason);
+  if(r.err){alert(r.err);return;}
+  save();render();
+}
+/* Panel brány pro kartu zakázky a expediční dialog – vždy s přesným
+   důvodem každé blokace. */
+function of9GateHtml(jobId){
+  const g=of9Gate(jobId);
+  let h='<h3>Kontroly před expedicí (OF-9)</h3>';
+  if(!g.blockers.length)return h+'<p><span class="pill ok">✔ všechny povinné kontroly splněné – expedice je volná</span></p>';
+  if(g.overrideUsed){
+    return h+'<p><span class="pill warn">⚠ kontroly nejsou splněné – ředitel povolil obejití</span></p>'
+      +'<p style="color:var(--mut)">Obejití povolil(a) '+esc(authorLabel(g.override.by))+' · '+esc(fmtDateTime(g.override.at))+' · důvod: <b>'+esc(g.override.reason)+'</b></p>'
+      +g.blockers.map(b=>'<p class="alert warn">⚠️ '+esc(b.text)+'</p>').join('');
+  }
+  return h+g.blockers.map(b=>'<p class="alert bad">⛔ '+esc(b.text)+'</p>').join('')
+    +'<p style="color:var(--mut)">Expedice je blokovaná, dokud kontroly nesplníte. Obejít je smí jen ředitel s povinným důvodem, který se zapíše do auditu.</p>'
+    +(isDirectorUser()?'<p><button class="btn danger" onclick="of9OverrideGo(\''+jobId+'\')">Povolit obejití jako ředitel (s důvodem)</button></p>':'');
+}
+
+/* ---------- OF-10: fakturační podklady z expedic zakázek ---------- */
+/* Sestavení řádků z dodacích listů – čistá funkce nad předaným db (vzor
+   acctExportRows). Vrací řádky, chyby (expedice s chybějícími povinnými
+   údaji – ty export blokují, nikdy se nedoplňují odhadem) a součty zvlášť
+   po měnách. Nic nezapisuje. Cena řádku = schválená cena přijaté
+   kalkulace zakázky; jednotková cena se odvozuje z množství kalkulace. */
+function acctExportDispatchRows(db,from,to,onlyJobIds){
+  const f=String(from||'').slice(0,10),t=String(to||'').slice(0,10);
+  const jobs=(db&&db.jobs)||[];
+  const prods=(db&&db.products)||[];
+  const calcs=(((db&&db.sales)||{}).calculations)||[];
+  const only=(onlyJobIds&&onlyJobIds.length)?new Set(onlyJobIds):null;
+  const rows=[],errors=[];
+  ((db&&db.dispatches)||[]).forEach(d=>{
+    if(!d)return;
+    if(only&&!only.has(d.jobId))return;
+    const dt=String(d.date||'').slice(0,10);
+    if(dt&&((f&&dt<f)||(t&&dt>t)))return; /* doklad s datem mimo období se přeskočí; doklad BEZ data spadne do chyb jako chybějící povinný údaj */
+    const problems=[];
+    if(!dt)problems.push('chybí datum expedice');
+    if(!String(d.customer||'').trim())problems.push('chybí odběratel');
+    if(!(+d.qty>0))problems.push('chybí dodané množství (je 0 nebo nevyplněné)');
+    const job=jobs.find(x=>x.id===d.jobId)||null;
+    if(!job)problems.push('zakázka skladu k expedici v aplikaci neexistuje');
+    let calc=null,res=null,unitPrice=0;
+    if(job){
+      calc=(job.calcId?calcs.find(c=>c.id===job.calcId):null)||calcs.find(c=>c.jobId===job.id)||null;
+      if(!calc)problems.push('zakázka nemá navázanou kalkulaci – chybí schválená cena');
+      else{
+        const accepted=(['prijata','zakazka'].indexOf(calc.status)>=0)||calc.jobId===job.id;
+        if(!accepted)problems.push('kalkulace '+(calc.number||'')+' není přijatá zákazníkem (stav '+(calc.status||'')+') – cena není schválená');
+        if(!(+calc.qty>0))problems.push('kalkulace nemá vyplněné množství – jednotkovou cenu nelze odvodit');
+        if(accepted&&(+calc.qty>0)){
+          try{res=salesCalcResult(calc);}catch(e){res=null;}
+          if(!res||!(+res.price>0))problems.push('schválenou cenu kalkulace nelze určit (je 0 nebo kalkulaci nelze přepočítat)');
+          else unitPrice=cr4((+res.price)/(+calc.qty));
+        }
+      }
+    }
+    if(problems.length){errors.push({dispatchId:d.id,number:d.number||'',date:dt,problems:problems});return;}
+    const prod=prods.find(x=>x.id===d.productId)||null;
+    rows.push({dispatchId:d.id,issueId:'',number:d.number||'',date:dt,buyer:String(d.customer||''),orderNo:d.custOrder||'',
+      jobId:d.jobId||'',orderId:d.orderId||job.orderId||'',jobOrderNo:d.orderNo||job.number||'',
+      materialName:prod?(prod.name||''):'',sku:prod?(prod.sku||''):'',batch:d.batch||'',qty:+d.qty||0,unit:'ks',
+      unitPrice:unitPrice,currency:(calc&&calc.currency)||'CZK',total:cr2(unitPrice*(+d.qty||0))});
+  });
+  const byKey=(a,b)=>String(a.date).localeCompare(String(b.date))||String(a.number).localeCompare(String(b.number),'cs',{numeric:true})||String(a.dispatchId).localeCompare(String(b.dispatchId));
+  rows.sort(byKey);errors.sort(byKey);
+  const totalsByCur={};
+  rows.forEach(r=>{totalsByCur[r.currency]=cr2((totalsByCur[r.currency]||0)+r.total);});
+  return {from:f,to:t,rows:rows,errors:errors,totalsByCur:totalsByCur,count:rows.length};
+}
+/* Vytvoření exportu ze zakázek – jediné zápisové jádro zdroje expedice
+   (vzor acctExportCreate). Záznam vzniká ve stejné evidenci
+   sales.acctExports s kind 'podklady-fakturace-zakazky'; zdrojové
+   expedice se nemění a nic se nikam neodesílá. Duplicitní export jen
+   s výslovným potvrzením (opts.allowRepeat), idempotence přes
+   clientOpId jako u F7. Uložení (save) řeší volající. */
+function acctExportCreateDispatch(from,to,opts){
+  opts=opts||{};
+  const sales=S();
+  if(!can('marzeZobrazit')){secLog('guard_denied',{module:'Finance',detail:{action:'acctExportCreateDispatch'}});return {err:'Podklady pro účetnictví smí vytvářet jen uživatelé s právem „Marže a ziskovost – zobrazit". Práva nastavuje ředitel v Přístupech.'};}
+  const f=String(from||'').slice(0,10),t=String(to||'').slice(0,10);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(f)||!/^\d{4}-\d{2}-\d{2}$/.test(t))return {err:'Vyberte prosím období od–do.'};
+  if(f>t)return {err:'Období je obráceně – datum „od" musí být nejpozději v den data „do".'};
+  const b=acctExportDispatchRows(DB,f,t,opts.onlyJobIds||null);
+  if(b.errors.length)return {err:'Export nelze vytvořit – '+b.errors.length+' '+(b.errors.length===1?'expedice má':'expedic má')+' v období chybějící povinné údaje: '+b.errors.map(e=>(e.number||e.dispatchId)+' ('+e.problems.join(', ')+')').join('; ')+'. Opravte doklady v aplikaci a zkuste to znovu – chybné doklady se do podkladů nikdy nedoplňují odhadem.'};
+  if(!b.count)return {err:'Za zvolené období nejsou v aplikaci žádné expedice zakázek – export by byl prázdný (0 záznamů), proto se nevytváří.'};
+  const opKey=opts.clientOpId||opUuid(); /* OF-12: klíč idempotence jako u F7 */
+  if(opts.clientOpId){const dupE=(sales.acctExports||[]).find(x=>x.clientOpId===opts.clientOpId&&!x.cancelled);if(dupE)return {ok:true,rec:dupE,idempotent:true};}
+  const dup=acctExportDuplicates(DB,b.rows,f,t);
+  if(dup.has&&!opts.allowRepeat)return {err:'Export nebyl vytvořen – obsahuje už dříve exportované doklady'+(dup.repeatOf.length?' a jako celek opakuje export '+dup.repeatOf.join(', '):'')+'. Zkontrolujte upozornění na duplicity a vytvoření opakovaného exportu výslovně potvrďte; opakovaný export se do evidence zapíše jako opakovaný.',duplicates:dup};
+  if(!sales.seq||typeof sales.seq!=='object')sales.seq={calc:0,inq:0,own:0,quote:0,acctExport:0};
+  sales.seq.acctExport=(+sales.seq.acctExport||0)+1;
+  const dupNums=[];dup.docDups.forEach(d=>{(d.exports||[]).forEach(n=>{if(dupNums.indexOf(n)<0)dupNums.push(n);});});
+  const rec={id:uid(),number:'EXP-'+f.slice(0,4)+'-'+String(sales.seq.acctExport).padStart(5,'0'),
+    kind:'podklady-fakturace-zakazky',from:f,to:t,createdAt:new Date().toISOString(),
+    createdBy:currentUserEmail(),createdByName:userDisplayName(currentUserEmail()),
+    rows:b.rows,count:b.count,totalsByCur:b.totalsByCur,checksum:acctExportChecksum(b.rows,f,t),
+    repeated:!!dup.has,repeatOf:dup.repeatOf,duplicateExports:dupNums,cancelled:null,clientOpId:opKey};
+  if(!Array.isArray(sales.acctExports))sales.acctExports=[];
+  sales.acctExports.push(rec);
+  clientOpRegister(opKey,'ucetni-export-zakazky','acctExportDispatch',rec.id);
+  auditLog('Obchod – Účetnictví','vytvořil',rec.number,'Vytvořen export podkladů k fakturaci ze zakázek (expedice) '+rec.number+' za období '+fmtDate(f)+' – '+fmtDate(t)+': '+rec.count+' dodacích listů, součty '+Object.keys(rec.totalsByCur).map(c=>fmt(rec.totalsByCur[c])+' '+c).join(', ')+', kontrolní součet '+rec.checksum+(rec.repeated?'. OPAKOVANÝ export – duplicity výslovně potvrzené uživatelem (dříve exportováno v: '+dupNums.join(', ')+').':'.')+' Cena řádků je schválená cena přijatých kalkulací zakázek. Podklady nejsou faktury; nic nebylo nikam automaticky odesláno.',rec.id);
+  return {ok:true,rec:rec};
+}
+/* ---------- obsluha zdroje expedice v pohledu Podklady pro účetnictví ---------- */
+let acctExpD={from:'',to:''};
+function acctExpDPeriod(){const t=today();return {from:acctExpD.from||(t.slice(0,7)+'-01'),to:acctExpD.to||t};}
+function acctExpDSetPeriod(){const f=document.getElementById('axd_from'),u=document.getElementById('axd_to');if(f&&u&&(f.value||u.value)){acctExpD.from=f.value;acctExpD.to=u.value;}render();}
+function acctExpDispatchSectionHtml(){
+  const p=acctExpDPeriod();
+  const b=acctExportDispatchRows(DB,p.from,p.to,null);
+  const dup=b.count?acctExportDuplicates(DB,b.rows,p.from,p.to):{docDups:[],repeatOf:[],has:false};
+  let h='<div class="card"><h3>Podklady ze zakázek – expedice a dodací listy (OF-10)</h3>'
+  +'<p style="color:var(--mut)">Druhý zdroj podkladů vedle prodejních výdejů: dodací listy z expedic výrobních zakázek. Řádek nese zákazníka, zakázku (centrální číslo i orderId), číslo objednávky zákazníka, dodací list, dodané množství, výrobek a schválenou cenu z přijaté kalkulace zakázky; schválené příplatky a služby jsou součástí schválené ceny kalkulace. Platí stejná evidence exportů, stejná kontrola duplicit napříč oběma zdroji (tentýž dodací list nelze vyexportovat dvakrát) a stejné pravidlo: doklad s chybějícími povinnými údaji export zablokuje a nikdy se nedoplňuje odhadem. <b>Podklad není faktura</b> – fakturu vystaví účetnictví mimo aplikaci.</p>'
+  +'<div class="row" style="align-items:flex-end"><div><label>Období od</label><input type="date" id="axd_from" value="'+esc(p.from)+'"></div><div><label>Období do</label><input type="date" id="axd_to" value="'+esc(p.to)+'"></div><div><label>&nbsp;</label><button class="btn sec" onclick="acctExpDSetPeriod()">Použít období</button></div></div>';
+  if(b.errors.length){
+    h+='<div class="alert bad">⛔ Export nelze vytvořit – '+b.errors.length+' '+(b.errors.length===1?'expedice má':'expedic má')+' v období chybějící povinné údaje:<br>'+b.errors.map(e=>'• dodací list '+esc(e.number||e.dispatchId)+' ('+esc(fmtDate(e.date))+'): '+esc(e.problems.join(', '))).join('<br>')+'<br>Chybné doklady se do podkladů nikdy nedoplňují odhadem.</div>';
+  }
+  if(dup.has){
+    const nums=[];dup.docDups.forEach(d=>{(d.exports||[]).forEach(n=>{if(nums.indexOf(n)<0)nums.push(n);});});
+    h+='<div class="alert warn">⚠️ Kontrola duplicit: '+(dup.repeatOf.length?'celý tento export už existuje jako '+esc(dup.repeatOf.join(', '))+'. ':'')+(dup.docDups.length?dup.docDups.length+' z '+b.count+' dodacích listů už bylo exportováno dříve (exporty '+esc(nums.join(', '))+'). ':'')+'Vytvoření je možné jen po výslovném potvrzení a nový export se do evidence zapíše jako <b>opakovaný</b>.</div>';
+  }
+  if(!b.count&&!b.errors.length){
+    h+='<div class="empty">Za zvolené období nejsou v aplikaci žádné expedice zakázek – export by byl prázdný (0 záznamů), proto se nevytváří.</div>';
+  }else if(b.count){
+    h+='<div class="grid">'
+    +'<div class="stat"><b>'+b.count+'</b><span>dodacích listů z expedic v období</span></div>'
+    +'<div class="stat"><b>'+esc(Object.keys(b.totalsByCur).sort().map(c=>fmt(b.totalsByCur[c])+' '+c).join(' · '))+'</b><span>součet podkladů zvlášť po měnách (ne účetní obrat)</span></div>'
+    +'<div class="stat"><b>'+esc(acctExportChecksum(b.rows,p.from,p.to))+'</b><span>kontrolní součet náhledu – stejný se zapíše do evidence exportu</span></div>'
+    +'</div>';
+    h+=table(['Dodací list','Datum','Zákazník','Zakázka','Výrobek','Množství','Cena za jedn.','Měna','Celkem'],b.rows.slice(0,100).map(r=>'<tr><td>'+esc(r.number)+'</td><td>'+esc(fmtDate(r.date))+'</td><td>'+esc(r.buyer)+(r.orderNo?'<br><span style="color:var(--mut)">obj. '+esc(r.orderNo)+'</span>':'')+'</td><td>'+esc(r.jobOrderNo||'')+'</td><td>'+esc(r.materialName)+(r.sku?' ('+esc(r.sku)+')':'')+'</td><td class="num">'+fmt(r.qty)+' '+esc(r.unit)+'</td><td class="num">'+fmt(r.unitPrice)+'</td><td>'+esc(r.currency)+'</td><td class="num"><b>'+fmt(r.total)+'</b></td></tr>').join(''));
+    if(b.rows.length>100)h+='<p style="color:var(--mut)">Náhled ukazuje prvních 100 z '+b.count+' dokladů; export obsahuje všechny.</p>';
+    h+='<div class="row"><button class="btn" onclick="acctExportDispatchGo()" '+(b.errors.length?'disabled title="Nejdřív opravte doklady s chybějícími údaji"':'')+'>🧾 Vytvořit export podkladů ze zakázek'+(dup.has?' (opakovaný)':'')+'</button></div>'
+    +'<p style="color:var(--mut)">Vytvořením vznikne záznam ve společné evidenci exportů níže a stáhne se soubor (Excel, případně CSV) se všemi doklady období. Zdrojové expedice se exportem nemění.</p>';
+  }
+  return h+'</div>';
+}
+function acctExportDispatchGo(){
+  if(!guard('marzeZobrazit'))return;
+  const p=acctExpDPeriod();
+  const b=acctExportDispatchRows(DB,p.from,p.to,null);
+  if(b.errors.length){alert('Export nelze vytvořit – '+b.errors.length+' expedic v období má chybějící povinné údaje (viz červené upozornění v pohledu). Opravte doklady v aplikaci a zkuste to znovu.');return;}
+  if(!b.count){alert('Za zvolené období nejsou v aplikaci žádné expedice zakázek – export by byl prázdný (0 záznamů), proto se nevytváří.');return;}
+  const dup=acctExportDuplicates(DB,b.rows,p.from,p.to);
+  if(dup.has){
+    const parts=[];
+    if(dup.repeatOf.length)parts.push('Celý export opakuje dřívější export '+dup.repeatOf.join(', ')+'.');
+    if(dup.docDups.length)parts.push(dup.docDups.length+' dodacích listů už bylo exportováno dříve (v exportech '+[...new Set(dup.docDups.flatMap(d=>d.exports))].join(', ')+').');
+    if(!confirm('POZOR – duplicita exportu\n\n'+parts.join('\n')+'\n\nOpravdu vytvořit opakovaný export? Zapíše se do evidence exportů jako OPAKOVANÝ a zůstane dohledatelný v auditu.'))return;
+  }
+  const res=acctExportCreateDispatch(p.from,p.to,{allowRepeat:dup.has,clientOpId:opUuid()});
+  if(res.err){alert(res.err);return;}
+  save();
+  acctExportDownloadRec(res.rec);
+  render();
+}
+/* Vytvoření podkladů jen z expedic jedné centrální zakázky (karta zakázky
+   OF-3, záložka Fakturační podklady). Období se odvodí z dat expedic. */
+function of10ExportOrderGo(key){
+  if(!can('marzeZobrazit')){alert('Podklady pro účetnictví smí vytvářet jen uživatelé s právem „Marže a ziskovost – zobrazit".');return;}
+  const o=ofOrderIndex().find(x=>(x.orderId||x.key)===key||x.key===key);
+  if(!o){alert('Zakázka nebyla nalezena.');return;}
+  const jobIds=o.jobs.map(j=>j.id);
+  if(!jobIds.length){alert('Zakázka zatím nemá zakázku skladu – podklady se skládají z expedic zakázky skladu.');return;}
+  const b=acctExportDispatchRows(DB,'','',jobIds);
+  if(b.errors.length){alert('Podklady nelze vytvořit – '+b.errors.length+' expedic zakázky má chybějící povinné údaje: '+b.errors.map(e=>(e.number||e.dispatchId)+' ('+e.problems.join(', ')+')').join('; ')+'. Chybné doklady se do podkladů nikdy nedoplňují odhadem.');return;}
+  if(!b.count){alert('Zakázka zatím nemá žádnou expedici (dodací list) – podklady by byly prázdné, proto se nevytvářejí.');return;}
+  const dates=b.rows.map(r=>r.date).filter(Boolean).sort();
+  const from=dates[0],to=dates[dates.length-1];
+  const dup=acctExportDuplicates(DB,b.rows,from,to);
+  if(dup.has&&!confirm('POZOR – duplicita exportu\n\n'+(dup.repeatOf.length?'Celý export opakuje dřívější export '+dup.repeatOf.join(', ')+'.\n':'')+(dup.docDups.length?dup.docDups.length+' dodacích listů už bylo exportováno dříve.\n':'')+'\nOpravdu vytvořit opakovaný export? Zapíše se do evidence exportů jako OPAKOVANÝ.'))return;
+  const res=acctExportCreateDispatch(from,to,{allowRepeat:dup.has,clientOpId:opUuid(),onlyJobIds:jobIds});
+  if(res.err){alert(res.err);return;}
+  save();
+  alert('Vytvořeny fakturační podklady '+res.rec.number+' z expedic zakázky '+(o.orderNo||key)+': '+res.rec.count+' dodacích listů, součty '+acctExportTotalsText(res.rec)+'. Záznam je ve společné evidenci exportů (Podklady pro účetnictví) – soubor si tam stáhnete. Podklad není faktura.');
+  render();
+}
 function acctExportRows(db,from,to){
   const f=String(from||'').slice(0,10),t=String(to||'').slice(0,10);
   const mats=(db&&db.materials)||[];
@@ -27084,7 +27408,7 @@ function acctExportRows(db,from,to){
    Stejný vstup dá vždy stejný součet; jakákoli změna řádku, částky nebo
    období součet změní. Slouží k odsouhlasení částek s účetnictvím. */
 function acctExportChecksum(rows,from,to){
-  const canon=String(from||'')+'|'+String(to||'')+'|'+(rows||[]).map(r=>[r.issueId,r.number,r.date,r.buyer,r.orderNo,r.sku,r.batch,r.qty,r.unitPrice,r.currency,r.total].join('~')).join('|');
+  const canon=String(from||'')+'|'+String(to||'')+'|'+(rows||[]).map(r=>[(r.issueId||r.dispatchId||''),r.number,r.date,r.buyer,r.orderNo,r.sku,r.batch,r.qty,r.unitPrice,r.currency,r.total].join('~')).join('|');
   let h=0x811c9dc5;
   for(let k=0;k<canon.length;k++){h^=canon.charCodeAt(k);h=Math.imul(h,0x01000193)>>>0;}
   return ('0000000'+h.toString(16)).slice(-8);
@@ -27097,15 +27421,20 @@ function acctExportChecksum(rows,from,to){
    - repeatOf: čísla exportů, které mají stejné období a stejnou množinu
      dokladů (celý export by se opakoval). */
 function acctExportDuplicates(db,rows,from,to){
+  /* v65.57 (OF-10): jednotný klíč dokladu napříč oběma zdroji podkladů –
+     prodejní výdej (issueId) i dodací list z expedice (dispatchId).
+     Starší záznamy evidence nesou jen issueId a párují se dál stejně;
+     tentýž dodací list ani tentýž výdej nelze vyexportovat dvakrát. */
+  const keyOf=r=>r?(r.issueId?('i:'+r.issueId):(r.dispatchId?('d:'+r.dispatchId):'')):'';
   const exps=(((db&&db.sales)||{}).acctExports||[]).filter(e=>e&&!e.cancelled);
-  const myIds=new Set((rows||[]).map(r=>r.issueId));
-  const byIssue={};const repeatOf=[];
+  const myKeys=new Set((rows||[]).map(keyOf).filter(Boolean));
+  const byKey={};const repeatOf=[];
   exps.forEach(e=>{
-    const ids=new Set((e.rows||[]).map(r=>r.issueId));
-    (e.rows||[]).forEach(r=>{if(myIds.has(r.issueId)){(byIssue[r.issueId]=byIssue[r.issueId]||[]).push(e.number);}});
-    if(e.from===from&&e.to===to&&ids.size===myIds.size){let same=true;myIds.forEach(x=>{if(!ids.has(x))same=false;});if(same)repeatOf.push(e.number);}
+    const keys=new Set((e.rows||[]).map(keyOf).filter(Boolean));
+    (e.rows||[]).forEach(r=>{const k=keyOf(r);if(k&&myKeys.has(k)){const ent=(byKey[k]=byKey[k]||{issueId:r.issueId||'',dispatchId:r.dispatchId||'',exports:[]});ent.exports.push(e.number);}});
+    if(e.from===from&&e.to===to&&keys.size===myKeys.size&&myKeys.size>0){let same=true;myKeys.forEach(x=>{if(!keys.has(x))same=false;});if(same)repeatOf.push(e.number);}
   });
-  const docDups=Object.keys(byIssue).map(id=>({issueId:id,exports:byIssue[id]}));
+  const docDups=Object.keys(byKey).map(k=>byKey[k]);
   return {docDups:docDups,repeatOf:repeatOf,has:docDups.length>0||repeatOf.length>0};
 }
 
@@ -27165,7 +27494,7 @@ function acctExportCancelCore(id,reason){
    zvlášť po měnách. */
 function acctExportAoa(rec){
   const aoa=[ACCT_EXPORT_FIELDS.map(f=>f.label)];
-  (rec.rows||[]).forEach(r=>{aoa.push([r.number,r.date,r.buyer,r.orderNo,r.materialName,r.sku,r.batch,r.qty,r.unit,r.unitPrice,r.currency,r.total,r.issueId]);});
+  (rec.rows||[]).forEach(r=>{aoa.push([r.number,r.date,r.buyer,r.orderNo,r.materialName,r.sku,r.batch,r.qty,r.unit,r.unitPrice,r.currency,r.total,(r.issueId||r.dispatchId||'')]);});
   Object.keys(rec.totalsByCur||{}).sort().forEach(c=>{aoa.push(['CELKEM '+c,'','','','','','','','','',c,rec.totalsByCur[c],'']);});
   return aoa;
 }
@@ -27209,7 +27538,7 @@ function acctExportCancelGo(id){
 function acctExportPrint(id){
   const rec=(S().acctExports||[]).find(e=>e.id===id);if(!rec)return;
   printReportHtml('Podklady pro účetnictví '+rec.number,
-    `<p style="font-size:12.5px"><b>Podklady k fakturaci z prodejních výdejů</b> – tento dokument <b>není faktura ani daňový doklad</b>. Fakturu vystaví účetnictví mimo aplikaci; aplikace nic nikam automaticky neposílá.<br>Období: <b>${esc(fmtDate(rec.from))} – ${esc(fmtDate(rec.to))}</b> · Počet dokladů: <b>${rec.count}</b> · Vytvořil(a): ${esc(rec.createdByName||rec.createdBy||'')} · Kdy: ${esc(fmtDateTime(rec.createdAt))} · Kontrolní součet: <b>${esc(rec.checksum)}</b>${rec.repeated?'<br><b>OPAKOVANÝ export</b> – obsahuje doklady už dříve exportované ('+esc(rec.duplicateExports.join(', '))+').':''}${rec.cancelled?'<br><b>STORNOVÁNO</b> '+esc(fmtDateTime(rec.cancelled.at))+' – důvod: '+esc(rec.cancelled.reason):''}</p>`,
+    `<p style="font-size:12.5px"><b>${rec.kind==='podklady-fakturace-zakazky'?'Podklady k fakturaci z expedice zakázek (dodací listy)':'Podklady k fakturaci z prodejních výdejů'}</b> – tento dokument <b>není faktura ani daňový doklad</b>. Fakturu vystaví účetnictví mimo aplikaci; aplikace nic nikam automaticky neposílá.<br>Období: <b>${esc(fmtDate(rec.from))} – ${esc(fmtDate(rec.to))}</b> · Počet dokladů: <b>${rec.count}</b> · Vytvořil(a): ${esc(rec.createdByName||rec.createdBy||'')} · Kdy: ${esc(fmtDateTime(rec.createdAt))} · Kontrolní součet: <b>${esc(rec.checksum)}</b>${rec.repeated?'<br><b>OPAKOVANÝ export</b> – obsahuje doklady už dříve exportované ('+esc(rec.duplicateExports.join(', '))+').':''}${rec.cancelled?'<br><b>STORNOVÁNO</b> '+esc(fmtDateTime(rec.cancelled.at))+' – důvod: '+esc(rec.cancelled.reason):''}</p>`,
     printTableHtml(['Doklad','Datum','Kupující','Materiál','Množství','Cena za jedn.','Měna','Celkem'],(rec.rows||[]).map(r=>`<tr><td>${esc(r.number)}</td><td>${esc(fmtDate(r.date))}</td><td>${esc(r.buyer)}</td><td>${esc(r.materialName)}${r.sku?' ('+esc(r.sku)+')':''}</td><td style="text-align:right">${fmt(r.qty)} ${esc(r.unit)}</td><td style="text-align:right">${fmt(r.unitPrice)}</td><td>${esc(r.currency)}</td><td style="text-align:right"><b>${fmt(r.total)}</b></td></tr>`).join('')),
     `<p style="font-size:13px"><b>Celkem k fakturaci (součty zvlášť po měnách): ${esc(acctExportTotalsText(rec))}</b></p><p style="font-size:12px">Odsouhlasení s účetnictvím: porovnejte počet dokladů (${rec.count}), součty po měnách a kontrolní součet ${esc(rec.checksum)} s předaným souborem. Při nesrovnalosti soubor do účetnictví neimportujte a řešte s ředitelem. Sazbu DPH aplikace u prodejních výdejů neeviduje – doplní ji účetnictví.</p>`);
 }
@@ -27245,10 +27574,11 @@ function vSUcto(el){
     <p style="color:var(--mut)">Vytvořením vznikne záznam v evidenci exportů níže a stáhne se soubor (Excel, případně CSV) se všemi doklady období. Zdrojové výdeje se exportem nemění.</p>`;
   }
   h+='</div>';
+  h+=acctExpDispatchSectionHtml(); /* v65.57 (OF-10): druhý zdroj podkladů – expedice zakázek */
   h+=`<div class="card"><h3>Evidence exportů (audit)</h3>
   <p style="color:var(--mut)">Každý vytvořený export tu zůstává dohledatelný – kdo ho vytvořil, kdy, za jaké období, z kolika dokladů a s jakým kontrolním součtem. Záznamy se nemažou; chybný záznam ředitel stornuje s uvedením důvodu a stornovaný export se přestane počítat do kontroly duplicit.</p>`;
   if(exps.length){
-    h+=table(['Číslo exportu','Vytvořil(a)','Kdy','Období','Dokladů','Součty','Kontrolní součet','Stav','Akce'],exps.map(e=>`<tr${e.cancelled?' style="opacity:.65"':''}><td><b>${esc(e.number)}</b>${e.repeated?'<br><span class="pill warn">opakovaný</span>':''}</td><td>${esc(e.createdByName||e.createdBy||'')}</td><td>${esc(fmtDateTime(e.createdAt))}</td><td>${esc(fmtDate(e.from))} – ${esc(fmtDate(e.to))}</td><td class="num">${e.count}</td><td>${esc(acctExportTotalsText(e))}</td><td>${esc(e.checksum)}</td><td>${e.cancelled?'<b>STORNOVÁNO</b><br><span style="color:var(--mut)">'+esc(fmtDateTime(e.cancelled.at))+' · '+esc(e.cancelled.reason)+'</span>':'<span class="pill ok">aktivní</span>'}</td><td class="acts" style="white-space:nowrap"><button class="btn small sec" onclick="acctExportDownload('${e.id}')">⬇ Stáhnout</button> <button class="btn small sec" onclick="acctExportPrint('${e.id}')">🖨 Souhrn</button>${!e.cancelled&&isDirectorUser()?` <button class="btn small danger" onclick="acctExportCancelGo('${e.id}')">Stornovat</button>`:''}</td></tr>`).join(''));
+    h+=table(['Číslo exportu','Vytvořil(a)','Kdy','Období','Dokladů','Součty','Kontrolní součet','Stav','Akce'],exps.map(e=>`<tr${e.cancelled?' style="opacity:.65"':''}><td><b>${esc(e.number)}</b>${e.kind==='podklady-fakturace-zakazky'?'<br><span class="pill info">ze zakázek (DL)</span>':''}${e.repeated?'<br><span class="pill warn">opakovaný</span>':''}</td><td>${esc(e.createdByName||e.createdBy||'')}</td><td>${esc(fmtDateTime(e.createdAt))}</td><td>${esc(fmtDate(e.from))} – ${esc(fmtDate(e.to))}</td><td class="num">${e.count}</td><td>${esc(acctExportTotalsText(e))}</td><td>${esc(e.checksum)}</td><td>${e.cancelled?'<b>STORNOVÁNO</b><br><span style="color:var(--mut)">'+esc(fmtDateTime(e.cancelled.at))+' · '+esc(e.cancelled.reason)+'</span>':'<span class="pill ok">aktivní</span>'}</td><td class="acts" style="white-space:nowrap"><button class="btn small sec" onclick="acctExportDownload('${e.id}')">⬇ Stáhnout</button> <button class="btn small sec" onclick="acctExportPrint('${e.id}')">🖨 Souhrn</button>${!e.cancelled&&isDirectorUser()?` <button class="btn small danger" onclick="acctExportCancelGo('${e.id}')">Stornovat</button>`:''}</td></tr>`).join(''));
   }else{
     h+='<div class="empty">Zatím nebyl vytvořen žádný export. Evidence se plní vytvořením exportu výše.</div>';
   }
