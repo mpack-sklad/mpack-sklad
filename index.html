@@ -108,6 +108,12 @@ dialog::backdrop{background:rgba(16,20,28,.5)}
 #scanVideo{aspect-ratio:4/3;object-fit:cover}
 #printArea{display:none}
 @media print{body{display:block!important}body>*{display:none!important}#printArea{display:block!important;color:#000;background:#fff;font-size:13px}#printArea table th,#printArea table td{border-bottom:1px solid #999;color:#000;background:#fff}@page{margin:13mm 12mm}}
+/* v65.59 (DC-2): pojmenované stránky pro jednotný tiskový rámec – skutečné číslování stran v okrajovém poli stránky (prohlížeče bez podpory okrajových polí @page číslování tiše vynechají, obsah se nemění), varianty A4 na šířku a A3. Rámec se používá jen u neřízených sestav (printReportHtml a spol.); řízené šablony (DL, nabídka, DOK-008, QSK-041) tisknou dál dosavadní cestou beze změny. */
+@page mpA4{size:A4 portrait;margin:14mm 12mm 15mm 12mm;@bottom-center{content:"Strana " counter(page) " z " counter(pages);font-family:Arial,Helvetica,sans-serif;font-size:8pt;color:#666}}
+@page mpA4L{size:A4 landscape;margin:12mm 12mm 14mm 12mm;@bottom-center{content:"Strana " counter(page) " z " counter(pages);font-family:Arial,Helvetica,sans-serif;font-size:8pt;color:#666}}
+@page mpA3{size:A3 portrait;margin:14mm 12mm 15mm 12mm;@bottom-center{content:"Strana " counter(page) " z " counter(pages);font-family:Arial,Helvetica,sans-serif;font-size:8pt;color:#666}}
+.prnA4{page:mpA4}.prnA4L{page:mpA4L}.prnA3{page:mpA3}
+@media print{#printArea thead{display:table-header-group}#printArea tfoot{display:table-footer-group}#printArea table{break-inside:auto}#printArea tr{break-inside:avoid}
 /* ===== Desktop: levý postranní panel s logem a navigací (v14 – přepracováno) =====
    Sloupec 270 px: hlavička má logo NAD nadpisem (dřív bylo logo vedle nadpisu
    v jednom řádku – textu zbývalo ~73 px, nadpis se lámala na „M-/PACK/SKLAD"
@@ -684,7 +690,7 @@ td.acts .actsBtn{display:none}
 .tStat{display:flex;gap:10px;flex-wrap:wrap}
 .tStat .card{flex:1;min-width:150px}
 .tStat .v{font-size:30px;font-weight:800;line-height:1.1}
-.docPrev{background:#ffffff;color:#000000;border:1px solid #999;padding:14px;overflow:auto;max-height:62vh;font-size:13px}
+.docPrev{background:#ffffff;color:#000000;border:1px solid #999;padding:14px;overflow:auto;max-height:62vh;font-size:13px;font-family:Arial,Helvetica,sans-serif}
 /* v65.49 (DC-1): označení pracovní verze dokumentu – pruh + vodoznak v náhledu (.docWmV) i tisku (.docWmP, fixed se opakuje na každé tištěné straně) */
 .docWmWrap{position:relative}
 .docDraftBanner{border:2px solid #c0392b;color:#c0392b;font-weight:700;text-align:center;padding:6px 8px;margin:0 0 10px;font-size:14px;letter-spacing:.4px;background:#fdf0ef}
@@ -17302,10 +17308,12 @@ function deleteOrder(id){
   save();render();
 }
 function printOrder(id){const o=DB.orders.find(x=>x.id===id);if(!o)return;const s=DB.settings;
-  document.getElementById('printArea').innerHTML=`<h2>Objednávka materiálu ${esc(o.number)}</h2><p><b>${esc(s.company)}</b>, ${esc(s.address||'')} ${s.ico?'IČO: '+esc(s.ico):''}<br>Dodavatel: <b>${esc(supName(o.supplierId))}</b><br>Datum objednání: ${o.orderDate||''} · Požadovaný termín: ${o.requiredDate||'—'} · Místo dodání: ${esc(o.place||'—')}</p>
-  <table><tr><th>Materiál</th><th>Skl. číslo</th><th>Množství</th><th>Jedn. cena</th><th>Celkem</th></tr>${o.items.map(it=>{const m=mat(it.materialId);return `<tr><td>${esc(m?m.name:'')}</td><td>${esc(m?m.sku:'')}</td><td>${fmt(it.qty)} ${esc(m?m.unit:'')}</td><td>${fmt(it.price)}</td><td>${fmt(it.qty*it.price)}</td></tr>`;}).join('')}</table>
-  <p><b>Celkem: ${fmt(o.items.reduce((a,it)=>a+it.qty*it.price,0))} ${esc(o.currency||'CZK')}</b></p><p>${esc(o.note||'')}</p>`;
-  window.print();}
+  /* v65.59 (DC-2): jednotný tiskový rámec s logem a číslovanými stranami (printReportHtml) – data objednávky beze změny */
+  printReportHtml('Objednávka materiálu '+o.number,
+  `<p style="font-size:12.5px">Odběratel: <b>${esc(s.company)}</b>, ${esc(s.address||'')}<br>Dodavatel: <b>${esc(supName(o.supplierId))}</b><br>Datum objednání: ${o.orderDate||''} · Požadovaný termín: ${o.requiredDate||'—'} · Místo dodání: ${esc(o.place||'—')}</p>`,
+  printTableHtml(['Materiál','Skl. číslo','Množství','Jedn. cena','Celkem'],o.items.map(it=>{const m=mat(it.materialId);return `<tr><td>${esc(m?m.name:'')}</td><td>${esc(m?m.sku:'')}</td><td style="text-align:right">${fmt(it.qty)} ${esc(m?m.unit:'')}</td><td style="text-align:right">${fmt(it.price)}</td><td style="text-align:right">${fmt(it.qty*it.price)}</td></tr>`;}).join('')),
+  `<p style="font-size:13px"><b>Celkem: ${fmt(o.items.reduce((a,it)=>a+it.qty*it.price,0))} ${esc(o.currency||'CZK')}</b></p>${o.note?`<p>${esc(o.note)}</p>`:''}`);
+}
 
 /* ================= EXPORTY ZÁSOB, INVENTURY A MATERIÁLŮ (v19) =================
    PŘÍČINA původní nefunkčnosti: v aplikaci žádné exporty zásob ani inventury
@@ -17348,12 +17356,12 @@ async function exportAoaToExcel(filename,sheetName,aoa){
 }
 function printReportHtml(title,subHtml,tableHtml,signHtml){
   const s=DB.settings;
-  document.getElementById('printArea').innerHTML=`<div style="font-family:Arial,Helvetica,sans-serif;color:#000">
+  document.getElementById('printArea').innerHTML=`<div class="prnA4"><div style="font-family:Arial,Helvetica,sans-serif;color:#000">
   <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #000;padding-bottom:8px;margin-bottom:12px"><img src="logo-mpack.png" alt="M-PACK" style="height:40px"><div style="text-align:right"><div style="font-size:19px;font-weight:800">${esc(title)}</div><div style="font-size:12px">${esc(s.company||'M-Pack s.r.o.')}${s.ico?' · IČO '+esc(s.ico):''}${s.dic?' · DIČ '+esc(s.dic):''}<br>Datum: ${today()}</div></div></div>
-  ${subHtml||''}${tableHtml||''}${signHtml||''}</div>`;
+  ${subHtml||''}${tableHtml||''}${signHtml||''}</div></div>`;
   window.print();
 }
-function printTableHtml(heads,rowsHtml){return `<table><tr>${heads.map(h=>`<th>${esc(h)}</th>`).join('')}</tr>${rowsHtml}</table>`;}
+function printTableHtml(heads,rowsHtml){return `<table><thead><tr>${heads.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rowsHtml}</tbody></table>`;} /* v65.59 (DC-2): thead se při tisku opakuje na každé straně */
 /* Fyzická místa skladu (v19): seznam je v Nastavení (settings.places), výchozí M-Pack a Sklad ELKO. */
 function placesList(){const p=DB.settings&&DB.settings.places;return (Array.isArray(p)&&p.length)?p:['M-Pack','Sklad ELKO'];}
 function regalOf(code){const m=String(code||'').match(/^\s*([A-Za-zÁČĎÉĚÍŇÓŘŠŤÚŮÝŽáčďéěíňóřšťúůýž]+)/);return m?m[1].toUpperCase():'';} /* regál = písmenná část kódu pozice (A1 → regál A) */
@@ -18066,10 +18074,13 @@ function closeJob(id){const j=jobById(id);const mats=new Set(DB.issues.filter(i=
   j.status='Uzavřená';DB.reservations=DB.reservations.filter(r=>r.jobId!==id);
   auditLog('Zakázky','upravil',j.number,'Zakázka uzavřena (bilance vyúčtována).',id);
   save();render();}
-function printSoupiska(id){const j=jobById(id);const s=soupiska(j);const st=DB.settings;
-  document.getElementById('printArea').innerHTML=`<h2>Soupiska materiálu – zakázka ${esc(j.number)}</h2><p><b>${esc(st.company)}</b> · Zákazník: ${esc(j.customer)} · Výrobek: ${esc(prodName(j.productId))} · Množství: ${fmt(j.qty)} ks</p>
-  <table><tr><th>Materiál</th><th>Norma vč. ztrát</th><th>Dostupné</th><th>Stav</th></tr>${s.lines.map(l=>{const m=mat(l.materialId);return `<tr><td>${esc(m?m.name:'')}</td><td>${fmt(l.need)} ${esc(m?m.unit:'')}</td><td>${fmt(l.avail)}</td><td>${l.ok?'OK':'CHYBÍ '+fmt(l.missing)}</td></tr>`;}).join('')}</table>
-  <p>Maximálně lze vyrobit: ${fmt(s.max)} ks.</p>`;window.print();}
+function printSoupiska(id){const j=jobById(id);const s=soupiska(j);
+  /* v65.59 (DC-2): jednotný tiskový rámec s logem a číslovanými stranami (printReportHtml) – data soupisky beze změny */
+  printReportHtml('Soupiska materiálu – zakázka '+j.number,
+  `<p style="font-size:12.5px">Zákazník: <b>${esc(j.customer)}</b> · Výrobek: ${esc(prodName(j.productId))} · Množství: ${fmt(j.qty)} ks</p>`,
+  printTableHtml(['Materiál','Norma vč. ztrát','Dostupné','Stav'],s.lines.map(l=>{const m=mat(l.materialId);return `<tr><td>${esc(m?m.name:'')}</td><td>${fmt(l.need)} ${esc(m?m.unit:'')}</td><td>${fmt(l.avail)}</td><td>${l.ok?'OK':'CHYBÍ '+fmt(l.missing)}</td></tr>`;}).join('')),
+  `<p style="font-size:13px">Maximálně lze vyrobit: <b>${fmt(s.max)} ks</b>.</p>`);
+}
 /* ================= ŘÍZENÝ PŘÍJEM ================= */
 const RSTEP=['Dodací list','Dodavatel','Objednávka','Kontrola množství','Šarže','Expirace','Skladová pozice','Potvrzení příjemky']; /* v24 (Z9): 10 kroků → 8 – kroky „Fotodokumentace" a „QR etikety" byly jen zaškrtávací políčko, patří do závěrečné rekapitulace */
 let curReceipt=null;
@@ -26494,21 +26505,22 @@ function printQuote(id){
   window.print();
   quoteIssueFinish(c,rec.version,'tisk');
 }
-/* v58 (FINANCE 360° F4): stažení nabídky jako PDF. PDF vzniká tiskovým
-   výstupem prohlížeče – stejný mechanismus jako ostatní dokumenty aplikace
-   (printArea); název dokumentu se nastaví na číslo nabídky, aby prohlížeč
-   při „Uložit jako PDF" předvyplnil soubor Nabidka-<číslo>.pdf, který jde
-   přiložit k e-mailu zákazníkovi. Vystavení se eviduje jako verze nabídky
-   stejně jako tisk. */
+/* v58 (FINANCE 360° F4): stažení nabídky jako PDF; od v65.59 (DC-3) PDF
+   generuje přímo aplikace jako skutečný soubor z téhož snímku nabídky,
+   který se zapisuje do evidence dokumentů (DC-1) – bez tiskového dialogu.
+   Soubor Nabidka-<číslo>.pdf jde přiložit k e-mailu zákazníkovi. Vystavení
+   se eviduje jako verze nabídky stejně jako tisk. */
 function downloadQuotePdf(id){
   const c=calcById(id);if(!c)return;
   const err=quoteIssuePrecheck(c);if(err){alert(err);return;}
   const rec=quoteIssueCore(c,S(),{by:currentUserEmail(),kind:'pdf',uid:uid});
   if(rec.err){alert(rec.err);return;}
-  document.getElementById('printArea').innerHTML=quoteDocHTML(c);
-  const oldTitle=document.title;document.title='Nabidka-'+rec.version.number;
-  window.print();
-  document.title=oldTitle;
+  /* v65.59 (DC-3): skutečný PDF soubor z téhož snímku nabídky, který drží evidence (DC-1) */
+  let qhtml=null;try{qhtml=quoteDocHTML(rec.version.snapshot||c);}catch(e){qhtml=null;}
+  if(qhtml==null){alert('PDF nabídky se nepodařilo vygenerovat.');return;}
+  try{
+    pdfDownloadHtml(qhtml,'Nabidka-'+rec.version.number+'.pdf',{title:'Cenová nabídka '+rec.version.number,sub:'verze nabídky '+rec.version.version,fileBase:'Nabidka-'+rec.version.number});
+  }catch(e){logErr('Stažení PDF nabídky',e);alert('PDF se nepodařilo vygenerovat – nabídku místo toho otevřu do tisku, odkud ji lze uložit jako PDF.');document.getElementById('printArea').innerHTML=quoteDocHTML(c);const oldTitle=document.title;document.title='Nabidka-'+rec.version.number;window.print();document.title=oldTitle;}
   quoteIssueFinish(c,rec.version,'pdf');
 }
 /* Společné dokončení vystavení: přechod stavu po prvním vystavení schválené
@@ -27922,13 +27934,13 @@ function internalDocHTML(c){
   <h4>Schvalovací historie</h4>
   ${(c.approvals&&c.approvals.length)?c.approvals.map(a=>`<p style="margin:2px 0">${esc(fmtDateTime(a.at))} · ${esc(authorLabel(a.user))} · verze ${a.version}${a.margin!=null?' · marže '+fmt(a.margin)+' %':''}${a.belowMin?' · pod minimální marží':''}</p>`).join(''):'<p style="margin:2px 0">Zatím žádné schválení.</p>'}
   ${c.internalNote?`<h4>Interní poznámka</h4><p>${esc(c.internalNote)}</p>`:''}
-  <div class="dlFoot"><span>${esc(st.company)} · interní kalkulační souhrn ke kalkulaci ${esc(c.number)}</span><span>Stránka 1</span></div>
+  <div class="dlFoot"><span>${esc(st.company)} · interní kalkulační souhrn ke kalkulaci ${esc(c.number)}</span></div>
   </div>`;
 }
 function printInternal(id){
   if(!can('marzeZobrazit')){alert('Interní souhrn obsahuje marže a ziskovost – vidí ho jen uživatelé s právem „Marže a ziskovost – zobrazit".');return;}
   const c=calcById(id);if(!c)return;
-  document.getElementById('printArea').innerHTML=internalDocHTML(c);
+  document.getElementById('printArea').innerHTML='<div class="prnA4">'+internalDocHTML(c)+'</div>'; /* v65.59 (DC-2): číslování stran z rámce */
   window.print();
 }
 function emailDraft(id){
@@ -35928,16 +35940,22 @@ function docRegPreview(id){
     +'<div class="row" style="margin-top:10px"><button class="btn" onclick="docRegPrintRec(\''+id+'\',false)">🖨 Vytisknout</button> <button class="btn sec" onclick="docRegPrintRec(\''+id+'\',true)">📄 Stáhnout PDF</button></div>',true);
 }
 /* Dotisk z evidence: vždy původně vystavená verze ze snímku, nikdy přepočet
-   z aktuálních dat. „Stáhnout PDF" = tisková cesta prohlížeče s názvem
-   souboru podle čísla dokumentu (skutečné PDF řeší etapa DC-3). */
+   z aktuálních dat. „Stáhnout PDF" od v65.59 (DC-3) generuje skutečný PDF
+   soubor přímo v aplikaci z obsahového snímku (pdfDownloadHtml) – bez
+   tiskového dialogu; tisk dál používá tiskovou cestu prohlížeče. */
 function docRegPrintRec(id,asPdf){
   const rec=docRegById(id);if(!rec)return;
   if(rec.snapshotKind==='soubor'){docRegOpenFile(rec);return;}
   const html=docRegHtml(rec);
   if(html==null){alert('Evidence pro tento dokument nedrží obsahový snímek – otevřu zdrojový modul; tisk z aktuálních dat nemusí odpovídat původně vystavené verzi.');docRegOpenSource(rec);return;}
+  if(asPdf){ /* v65.59 (DC-3): skutečný PDF soubor z obsahového snímku vystavené verze */
+    try{
+      pdfDownloadHtml(html,'Dokument-'+String(rec.number||rec.id).replace(/[^\w\-]+/g,'_')+'.pdf',{title:(DOC_REG_TYPE_LABELS[rec.type]||'Dokument')+' '+(rec.number||''),sub:'verze '+rec.version+' · vystavil '+authorLabel(rec.issuedBy)+', '+fmtDateTime(rec.issuedAt),fileBase:'Dokument-'+String(rec.number||rec.id)});
+    }catch(e){logErr('Stažení PDF z evidence dokumentů',e);alert('PDF se nepodařilo vygenerovat – dokument místo toho otevřu do tisku, odkud ho lze uložit jako PDF.');document.getElementById('printArea').innerHTML=html;window.print();}
+    return;
+  }
   document.getElementById('printArea').innerHTML=html;
-  if(asPdf){const oldTitle=document.title;document.title='Dokument-'+String(rec.number||rec.id).replace(/[^\w\-]+/g,'_');window.print();document.title=oldTitle;}
-  else window.print();
+  window.print();
 }
 function docRegOpenFile(rec){
   const d=officeById(rec.src.refId);if(!d){alert('Zdrojový dokument OFFICE nebyl nalezen.');return;}
@@ -36049,6 +36067,458 @@ function docDraftWrap(html,forPrint){
   const banner='<div class="docDraftBanner">⚠ '+DOC_DRAFT_TEXT+' – dokument není vystaven a nesmí se použít jako schválený doklad.</div>';
   return '<div class="docWmWrap">'+wm+banner+html+'</div>';
 }
+/* ================= v65.59 (DC-3) – SKUTEČNÉ PDF GENEROVANÉ V APLIKACI =================
+   Dokumenty z centrální evidence (DC-1) a hlavní dokumenty aplikace jdou stáhnout
+   jako skutečný PDF soubor – generuje ho sama aplikace z obsahového snímku
+   vystavené verze (totéž HTML, které se tiskne), bez serveru, bez externích
+   knihoven a bez tiskového dialogu prohlížeče. PDF je textové (vyhledávatelné,
+   kopírovatelné – vlastní kódování Helvetica + ToUnicode mapa), má záhlaví
+   dokumentu, zápatí se skutečným číslováním „Strana X z Y" a u pracovních
+   verzí vodoznak. Převod je vědomě textový: obrázky (logo) a SVG QR kódy se
+   do PDF nepřevádějí (logo nahrazuje textová hlavička dokumentu, kterou
+   snímek nese), sloupcové rozvržení (flex) se skládá pod sebe a velmi široké
+   tabulky (zadní strana DOK-008) se zužují – pro graficky věrný výstup těchto
+   dokumentů dál slouží tisková cesta. Etikety se do PDF nepřevádějí vůbec.
+   Znaková sada pokrývá češtinu, slovenštinu, němčinu, polštinu a maďarštinu
+   (Helvetica AFM); znaky mimo sadu se nahradí „?" a funkce to přizná v konzoli. */
+
+/* ---------- znaková sada: kódování, názvy glyfů a šířky (Helvetica AFM) ---------- */
+const PDF_ASCII_NAMES=['space','exclam','quotedbl','numbersign','dollar','percent','ampersand','quotesingle','parenleft','parenright','asterisk','plus','comma','hyphen','period','slash','zero','one','two','three','four','five','six','seven','eight','nine','colon','semicolon','less','equal','greater','question','at','A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W','X','Y','Z','bracketleft','backslash','bracketright','asciicircum','underscore','grave','a','b','c','d','e','f','g','h','i','j','k','l','m','n','o','p','q','r','s','t','u','v','w','x','y','z','braceleft','bar','braceright','asciitilde'];
+const PDF_ASCII_W=[278,278,355,556,556,889,667,222,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
+const PDF_L1_NAMES=['space','exclamdown','cent','sterling','currency','yen','brokenbar','section','dieresis','copyright','ordfeminine','guillemotleft','logicalnot','sfthyphen','registered','macron','degree','plusminus','twosuperior','threesuperior','acute','mu','paragraph','periodcentered','cedilla','onesuperior','ordmasculine','guillemotright','onequarter','onehalf','threequarters','questiondown','Agrave','Aacute','Acircumflex','Atilde','Adieresis','Aring','AE','Ccedilla','Egrave','Eacute','Ecircumflex','Edieresis','Igrave','Iacute','Icircumflex','Idieresis','Eth','Ntilde','Ograve','Oacute','Ocircumflex','Otilde','Odieresis','multiply','Oslash','Ugrave','Uacute','Ucircumflex','Udieresis','Yacute','Thorn','germandbls','agrave','aacute','acircumflex','atilde','adieresis','aring','ae','ccedilla','egrave','eacute','ecircumflex','edieresis','igrave','iacute','icircumflex','idieresis','eth','ntilde','ograve','oacute','ocircumflex','otilde','odieresis','divide','oslash','ugrave','uacute','ucircumflex','udieresis','yacute','thorn','ydieresis'];
+const PDF_L1_W=[278,333,556,556,556,556,260,556,333,737,370,556,584,333,737,333,400,584,333,333,333,556,537,278,333,333,365,556,834,834,834,611,667,667,667,667,667,667,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,500,556,556,556,556,278,278,278,278,556,556,556,556,556,556,556,584,611,556,556,556,556,500,556,500];
+/* kódy 128–159: [znak, název, šířka] – speciální znaky CP1252 + doplněné kódy */
+const PDF_SP=[[128,'€','Euro',556],[129,'ű','uhungarumlaut',556],[130,'‚','singlebasequote',222],[131,'ƒ','florin',556],[132,'„','quotedblbase',333],[133,'…','ellipsis',1000],[134,'†','dagger',556],[135,'‡','daggerdbl',556],[136,'ˆ','circumflex',333],[137,'‰','perthousand',1000],[138,'Š','Scaron',667],[139,'‹','guilsinglleft',333],[140,'Œ','OE',1000],[141,'Ź','Zacute',611],[142,'Ž','Zcaron',611],[143,'ź','zacute',500],[144,'Ż','Zdotaccent',611],[145,'‘','quoteleft',222],[146,'’','quoteright',222],[147,'“','quotedblleft',400],[148,'”','quotedblright',400],[149,'•','bullet',350],[150,'–','endash',556],[151,'—','emdash',1000],[152,'˜','tilde',333],[153,'™','trademark',1000],[154,'š','scaron',500],[155,'›','guilsinglright',333],[156,'œ','oe',944],[157,'ż','zdotaccent',500],[158,'ž','zcaron',500],[159,'Ÿ','Ydieresis',667]];
+/* kódy 0–31 a 127: [znak, název, šířka] – latinská rozšíření pro CZ/SK/PL/HU */
+const PDF_EX=[[0,'Ą','Aogonek',667],[1,'ą','aogonek',556],[2,'Ć','Cacute',722],[3,'ć','cacute',500],[4,'Č','Ccaron',722],[5,'č','ccaron',500],[6,'Ď','Dcaron',722],[7,'ď','dcaron',556],[8,'Ę','Eogonek',667],[9,'ę','eogonek',556],[10,'Ě','Ecaron',667],[11,'ě','ecaron',556],[12,'Ĺ','Lacute',556],[13,'ĺ','lacute',278],[14,'Ľ','Lcaron',556],[15,'ľ','lcaron',278],[16,'Ł','Lslash',556],[17,'ł','lslash',278],[18,'Ń','Nacute',722],[19,'ń','nacute',556],[20,'Ň','Ncaron',722],[21,'ň','ncaron',556],[22,'Ő','Ohungarumlaut',778],[23,'ő','ohungarumlaut',556],[24,'Ř','Rcaron',722],[25,'ř','rcaron',333],[26,'Ś','Sacute',667],[27,'ś','sacute',500],[28,'Ť','Tcaron',611],[29,'ť','tcaron',278],[30,'Ů','Uring',722],[31,'ů','uring',556],[127,'Ű','Uhungarumlaut',722]];
+const PDF_FONT=(()=>{ /* sestaví mapy: znak→kód, znak→šířka, kód→název, kód→znak */
+  const enc={},wid={},names=new Array(256).fill('question'),byCode={};
+  const put=(ch,code,name,w)=>{enc[ch]=code;wid[ch]=w;names[code]=name;byCode[code]=ch;};
+  for(let i=0;i<95;i++){const ch=String.fromCharCode(32+i);put(ch,32+i,PDF_ASCII_NAMES[i],PDF_ASCII_W[i]);}
+  for(let i=0;i<96;i++){const ch=String.fromCharCode(160+i);put(ch,160+i,PDF_L1_NAMES[i],PDF_L1_W[i]);}
+  PDF_SP.forEach(([code,ch,name,w])=>put(ch,code,name,w));
+  PDF_EX.forEach(([code,ch,name,w])=>put(ch,code,name,w));
+  return {enc,wid,names,byCode};
+})();
+const PDF_FALLBACK={'→':'->','←':'<-','↑':'^','↓':'v','⇒':'=>','✓':'','✔':'','⬜':'','☐':'','🔴':'','🟡':'','🟢':''};
+function pdfEncChar(ch){
+  if(PDF_FONT.enc[ch]!=null)return PDF_FONT.enc[ch];
+  if(PDF_FALLBACK[ch]!=null){const f=PDF_FALLBACK[ch];return f===''?-1:pdfEncChar(f[0]);}
+  return -2; /* neznámý znak → „?" */
+}
+function pdfEncode(text){ /* text → binární řetězec bajtů vlastního kódování */
+  let out='';for(const ch of String(text)){const c=pdfEncChar(ch);
+    if(c===-1)continue;
+    if(c===-2){out+='?';continue;}
+    out+=(c>=32&&c<=126&&ch.charCodeAt(0)===c)?ch:String.fromCharCode(c);
+  } return out;
+}
+function pdfTextW(text,size){ /* šířka textu v bodech pro danou velikost (Helvetica) */
+  let w=0;for(const ch of String(text)){const c=pdfEncChar(ch);if(c===-1)continue;w+=(PDF_FONT.wid[ch]!=null?PDF_FONT.wid[ch]:(c===-2?556:278));}
+  return w*size/1000;
+}
+function pdfEscBin(s){ /* escapování binárního řetězce do PDF literal string */
+  let out='';for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);
+    if(c===40)out+='\\(';else if(c===41)out+='\\)';else if(c===92)out+='\\\\';
+    else if(c<32||c===127)out+='\\'+c.toString(8).padStart(3,'0');
+    else out+=s[i];}
+  return out;
+}
+
+/* ---------- převod HTML → strom (vlastní tolerantní parser, bez DOM) ---------- */
+const PDF_ENT={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ',aacute:'á',eacute:'é',iacute:'í',oacute:'ó',uacute:'ú',yacute:'ý',Aacute:'Á',Eacute:'É',Iacute:'Í',Oacute:'Ó',Uacute:'Ú',Yacute:'Ý',auml:'ä',ouml:'ö',uuml:'ü',Auml:'Ä',Ouml:'Ö',Uuml:'Ü',szlig:'ß',ccaron:'č',scaron:'š',zcaron:'ž',Ccaron:'Č',Scaron:'Š',Zcaron:'Ž',ecaron:'ě',Ecaron:'Ě',ncaron:'ň',rcaron:'ř',dcaron:'ď',tcaron:'ť',uring:'ů',hellip:'…',mdash:'—',ndash:'–',bdquo:'„',ldquo:'“',rdquo:'”',lsquo:'‘',rsquo:'’',sbquo:'‚',laquo:'«',raquo:'»',euro:'€',deg:'°',sect:'§',copy:'©',reg:'®',trade:'™',middot:'·',bull:'•',times:'×',divide:'÷',plusmn:'±',frac12:'½',sup2:'²',sup3:'³',micro:'µ',para:'¶',iexcl:'¡',iquest:'¿',cent:'¢',pound:'£',yen:'¥',sect2:'§'};
+function pdfDecodeEnt(s){
+  return String(s).replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);/g,(m,g)=>{
+    if(g[0]==='#'){const n=(g[1]==='x'||g[1]==='X')?parseInt(g.slice(2),16):parseInt(g.slice(1),10);return isNaN(n)?m:String.fromCodePoint(n);}
+    return PDF_ENT[g]!=null?PDF_ENT[g]:m;
+  });
+}
+const PDF_VOID_TAGS={br:1,hr:1,img:1,input:1,meta:1,link:1,area:1,base:1,col:1,wbr:1,source:1,track:1,embed:1};
+const PDF_SKIP_TAGS={script:1,style:1,head:1,noscript:1,template:1,svg:1,select:1,textarea:1,button:1,input:1,iframe:1,object:1};
+function pdfParseAttrs(s){
+  const attrs={};const re=/([a-zA-Z_:][\w:.-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;let m;
+  while((m=re.exec(s))){attrs[m[1].toLowerCase()]=pdfDecodeEnt(m[2]!=null?m[2]:(m[3]!=null?m[3]:(m[4]!=null?m[4]:'')));}
+  return attrs;
+}
+function pdfParseHtml(html){
+  const root={tag:'#root',attrs:{},children:[]};const stack=[root];
+  const re=/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<![^>]*>|<\?[\s\S]*?\?>|<(\/?)([a-zA-Z][\w-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>|([^<]+)/g;
+  let m;
+  while((m=re.exec(String(html||'')))){
+    if(m[5]!=null){stack[stack.length-1].children.push({tag:'#text',text:pdfDecodeEnt(m[5])});continue;}
+    if(m[2]==null)continue; /* komentář / deklarace */
+    const tag=m[2].toLowerCase();
+    if(m[1]==='/'){ /* uzavírací značka: zavři nejbližší shodný prvek */
+      for(let i=stack.length-1;i>0;i--){if(stack[i].tag===tag){stack.length=i;break;}}
+      continue;
+    }
+    const node={tag,attrs:pdfParseAttrs(m[3]||''),children:[]};
+    stack[stack.length-1].children.push(node);
+    if(!PDF_VOID_TAGS[tag]&&m[4]!=='/')stack.push(node);
+  }
+  return root;
+}
+function pdfPlainText(node){
+  if(node.tag==='#text')return node.text;
+  if(PDF_SKIP_TAGS[node.tag])return '';
+  let out='';(node.children||[]).forEach(c=>{out+=pdfPlainText(c);});
+  return out;
+}
+
+/* ---------- styl prvku (tag + třídy + inline style) ---------- */
+function pdfParseStyleAttr(s){
+  const out={};String(s||'').split(';').forEach(part=>{const i=part.indexOf(':');if(i>0)out[part.slice(0,i).trim().toLowerCase()]=part.slice(i+1).trim();});
+  return out;
+}
+function pdfParseColor(v){
+  if(!v)return null;v=String(v).trim().toLowerCase();
+  const named={black:[0,0,0],white:[1,1,1],red:[1,0,0],green:[0,0.5,0],blue:[0,0,1],gray:[0.5,0.5,0.5],grey:[0.5,0.5,0.5],silver:[0.75,0.75,0.75],maroon:[0.5,0,0],purple:[0.5,0,0.5],navy:[0,0,0.5],teal:[0,0.5,0.5],olive:[0.5,0.5,0],orange:[1,0.65,0],magenta:[1,0,1],fuchsia:[1,0,1]};
+  if(named[v])return named[v];
+  let m=v.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/);if(m){let h=m[1];if(h.length===3)h=h.split('').map(c=>c+c).join('');return [parseInt(h.slice(0,2),16)/255,parseInt(h.slice(2,4),16)/255,parseInt(h.slice(4,6),16)/255];}
+  m=v.match(/^rgb\((\d+)[, ]+(\d+)[, ]+(\d+)\)$/);if(m)return [+m[1]/255,+m[2]/255,+m[3]/255];
+  return null;
+}
+const PDF_HEAD_SIZE={h1:16,h2:14,h3:12.5,h4:11.5,h5:11,h6:10.5};
+function pdfStyleOf(node,parent){
+  const st={bold:parent.bold,italic:parent.italic,size:parent.size,align:parent.align,color:parent.color,ul:parent.ul,st:parent.st};
+  const tag=node.tag,ist=pdfParseStyleAttr(node.attrs&&node.attrs.style);
+  if(tag==='b'||tag==='strong'||tag==='th'||PDF_HEAD_SIZE[tag])st.bold=true;
+  if(tag==='i'||tag==='em')st.italic=true;
+  if(tag==='u')st.ul=true;
+  if(tag==='s'||tag==='strike'||tag==='del')st.st=true;
+  if(PDF_HEAD_SIZE[tag]&&!(node.attrs&&node.attrs.style&&/font-size/.test(node.attrs.style)))st.size=PDF_HEAD_SIZE[tag];
+  if(tag==='small')st.size=Math.round(st.size*0.85*10)/10;
+  if(tag==='sub'||tag==='sup')st.size=Math.round(st.size*0.75*10)/10;
+  const cls=String((node.attrs&&node.attrs.class)||'');
+  if(/(^|\s)q(\s|$)/.test(cls)&&tag!=='table')st.align='right';
+  if(/(^|\s)dlFoot(\s|$)/.test(cls))st.size=8; /* patička firemních dokumentů */
+  if(/(^|\s)docDraftBanner(\s|$)/.test(cls)){st.bold=true;st.size=Math.max(st.size,10.5);st.color=[0.62,0.07,0.03];} /* pruh pracovní verze (DC-1) */
+  if(ist['font-weight']){const fw=ist['font-weight'];if(fw==='bold'||fw==='bolder'||parseInt(fw,10)>=600)st.bold=true;if(fw==='normal'||fw==='lighter'||parseInt(fw,10)<=400&&fw!=='bold')st.bold=false;}
+  if(ist['font-style']&&(ist['font-style']==='italic'||ist['font-style']==='oblique'))st.italic=true;
+  if(ist['font-size']){const fm=ist['font-size'].match(/([\d.]+)\s*(px|pt|em|rem|%)?/);if(fm){let v=parseFloat(fm[1]);const u=fm[2]||'px';if(u==='px')v=v*0.75;else if(u==='em'||u==='rem')v=v*parent.size;else if(u==='%')v=parent.size*v/100;st.size=Math.round(v*10)/10;}}
+  if(ist['text-align'])st.align=ist['text-align'];
+  if(node.attrs&&node.attrs.align)st.align=String(node.attrs.align).toLowerCase();
+  const col=pdfParseColor(ist.color);if(col)st.color=col;
+  if(ist['text-decoration']&&ist['text-decoration'].indexOf('underline')>=0)st.ul=true;
+  if(ist['text-decoration']&&ist['text-decoration'].indexOf('line-through')>=0)st.st=true;
+  return st;
+}
+
+/* ---------- rozvržení: strom → řádky ----------
+   Řádek: {runs:[{x,text,font,size,color,ul,st,w}], h, rule:{x1,x2,dy,w,color}|null,
+           tbl:gid|null, thead:bool, row:rowId|null, brk:bool (vynucený konec stránky)} */
+const PDF_BLOCK_TAGS={div:1,p:1,h1:1,h2:1,h3:1,h4:1,h5:1,h6:1,ul:1,ol:1,li:1,table:1,hr:1,blockquote:1,section:1,article:1,header:1,footer:1,form:1,fieldset:1,figure:1,figcaption:1,main:1,nav:1,pre:1,dl:1,dt:1,dd:1,center:1};
+function pdfFontOf(st){return st.bold?(st.italic?'F4':'F2'):(st.italic?'F3':'F1');}
+function pdfCollectInline(node,st,segs){
+  if(node.tag==='#text'){segs.push({text:node.text.replace(/[\s ]+/g,' '),st});return;}
+  if(PDF_SKIP_TAGS[node.tag])return;
+  /* tiskový zástupný text „Stránka 1" z patiček šablon (DL/nabídka/interní) se do PDF
+     nepřenáší – PDF čísluje strany samo v zápatí („Strana X z Y") */
+  if((node.tag==='span'||node.tag==='small')&&/^(Stránka|Seite|Page)\s+\d+$/.test(pdfPlainText(node).replace(/\s+/g,' ').trim()))return;
+  if(node.tag==='br'){segs.push({br:true});return;}
+  if(node.tag==='img'){const alt=(node.attrs&&node.attrs.alt)||'';if(alt)segs.push({text:' '+alt+' ',st:Object.assign({},st,{bold:true})});return;}
+  const cst=pdfStyleOf(node,st);
+  (node.children||[]).forEach(c=>pdfCollectInline(c,cst,segs));
+}
+function pdfWrapSegs(segs,width,align){
+  /* slova napříč segmenty → řádky; zarovnání řeší posun x celé řádky */
+  const words=[];
+  segs.forEach(sg=>{
+    if(sg.br){words.push({br:true});return;}
+    String(sg.text).split(' ').forEach((w,i,arr)=>{
+      if(w)words.push({text:w,st:sg.st,w:pdfTextW(w,sg.st.size),spaceAfter:i<arr.length-1?pdfTextW(' ',sg.st.size):0});
+      else if(i<arr.length-1)words.push({sp:true,st:sg.st,w:pdfTextW(' ',sg.st.size)});
+    });
+  });
+  const lines=[];let cur=[],curW=0;
+  const flush=()=>{if(!cur.length)return;
+    let wsum=0;cur.forEach(wd=>{wsum+=wd.w+(wd.spaceAfter||0);});
+    if(cur.length&&cur[cur.length-1].spaceAfter)wsum-=cur[cur.length-1].spaceAfter;
+    let x0=0;if(align==='center')x0=Math.max(0,(width-wsum)/2);else if(align==='right')x0=Math.max(0,width-wsum);
+    const runs=[];let x=x0;let maxSize=0;
+    cur.forEach(wd=>{runs.push({x,text:wd.text,font:pdfFontOf(wd.st),size:wd.st.size,color:wd.st.color,ul:wd.st.ul,st:wd.st.st,w:wd.w});x+=wd.w+(wd.spaceAfter||0);if(wd.st.size>maxSize)maxSize=wd.st.size;});
+    lines.push({runs,h:Math.max(9,maxSize*1.32),maxSize});
+    cur=[];curW=0;
+  };
+  words.forEach(wd=>{
+    if(wd.br){flush();if(!lines.length||lines[lines.length-1].runs.length)lines.push({runs:[],h:10,maxSize:10});return;}
+    if(wd.sp){if(cur.length){curW+=wd.w;const last=cur[cur.length-1];last.spaceAfter=(last.spaceAfter||0)+wd.w;}return;}
+    if(cur.length&&curW+wd.w>width){
+      flush();
+    }
+    if(wd.w>width){ /* příliš dlouhé slovo – lámat po znacích */
+      let rest=wd.text;
+      while(rest){
+        const room=width-curW;let take='';
+        for(const ch of rest){const cw=pdfTextW(ch,wd.st.size);if(pdfTextW(take,wd.st.size)+cw>room&&take)break;take+=ch;}
+        if(!take)take=rest[0];
+        cur.push({text:take,st:wd.st,w:pdfTextW(take,wd.st.size),spaceAfter:0});curW+=pdfTextW(take,wd.st.size);
+        rest=rest.slice(take.length);
+        if(rest)flush();
+      }
+      return;
+    }
+    cur.push(wd);curW+=wd.w+(wd.spaceAfter||0);
+  });
+  flush();
+  return lines;
+}
+let pdfTblSeq=0,pdfRowSeq=0;
+function pdfFlowChildren(node,width,st,tight){
+  const lines=[];let segs=[];
+  const flushPara=()=>{
+    if(!segs.length)return;
+    const hasText=segs.some(s=>s.br||String(s.text).trim());
+    if(hasText){
+      const pl=pdfWrapSegs(segs,width,st.align);
+      pl.forEach(l=>lines.push(l));
+      if(!tight)lines.push({runs:[],h:2.5,maxSize:0,gap:true});
+    }
+    segs=[];
+  };
+  const walk=(children,curSt)=>{
+    (children||[]).forEach(ch=>{
+      if(ch.tag==='#text'||!PDF_BLOCK_TAGS[ch.tag]&&!PDF_SKIP_TAGS[ch.tag]&&ch.tag!=='table'){pdfCollectInline(ch,curSt,segs);return;}
+      if(PDF_SKIP_TAGS[ch.tag])return;
+      flushPara();
+      const cst=pdfStyleOf(ch,curSt);
+      const cstyle=pdfParseStyleAttr(ch.attrs&&ch.attrs.style);
+      if(/page-break-before\s*:\s*always|break-before\s*:\s*page/.test(String((ch.attrs&&ch.attrs.style)||'')))lines.push({runs:[],h:0,maxSize:0,brk:true});
+      if(ch.tag==='table'){pdfTableLines(ch,width,cst).forEach(l=>lines.push(l));return;}
+      if(ch.tag==='hr'){lines.push({runs:[],h:7,maxSize:0,rule:{x1:0,x2:width,dy:3,w:0.7,color:[0.3,0.3,0.3]}});return;}
+      if(ch.tag==='ul'||ch.tag==='ol'){
+        let idx=0;
+        (ch.children||[]).forEach(li=>{
+          if(li.tag!=='li')return;idx++;
+          const prefix=ch.tag==='ol'?(idx+'. '):'•  ';
+          const liLines=pdfFlowChildren(li,width-14,pdfStyleOf(li,cst),true);
+          liLines.forEach((l,li2)=>{l.runs.forEach(r=>{r.x+=14;});if(li2===0&&l.runs.length)l.runs.unshift({x:0,text:prefix,font:pdfFontOf(cst),size:cst.size,color:cst.color,w:pdfTextW(prefix,cst.size)});lines.push(l);});
+        });
+        return;
+      }
+      /* běžný blokový prvek: vlastní tok dětí; nadpisy a odstavce dostanou odstup */
+      const inner=pdfFlowChildren(ch,width,cst,tight||ch.tag==='td'||ch.tag==='th');
+      if(PDF_HEAD_SIZE[ch.tag]&&lines.length)lines.push({runs:[],h:3,maxSize:0,gap:true});
+      inner.forEach(l=>lines.push(l));
+      if(ch.tag==='p'&&!tight)lines.push({runs:[],h:1.5,maxSize:0,gap:true});
+      void cstyle;
+    });
+  };
+  walk(node.children,st);
+  flushPara();
+  return lines;
+}
+function pdfCellStyle(cellNode,base,bold){
+  const st=pdfStyleOf(cellNode,base);
+  if(bold)st.bold=true;
+  return st;
+}
+function pdfTableLines(tbl,width,baseSt){
+  const gid=++pdfTblSeq;
+  /* --- sběr řádků a buněk --- */
+  const rowsRaw=[];
+  const takeRows=(parent,inHead)=>{
+    (parent.children||[]).forEach(ch=>{
+      if(ch.tag==='tr'){
+        const cells=[];(ch.children||[]).forEach(c=>{if(c.tag==='td'||c.tag==='th')cells.push({node:c,span:Math.max(1,parseInt(c.attrs&&c.attrs.colspan,10)||1),th:c.tag==='th'});});
+        if(cells.length)rowsRaw.push({cells,head:inHead||cells.every(c=>c.th),trCls:String((ch.attrs&&ch.attrs.class)||''),trNode:ch});
+      } else if(ch.tag==='thead')takeRows(ch,true);
+      else if(ch.tag==='tbody'||ch.tag==='tfoot')takeRows(ch,inHead);
+    });
+  };
+  takeRows(tbl,false);
+  if(!rowsRaw.length)return [];
+  const ncols=Math.max.apply(null,rowsRaw.map(r=>r.cells.reduce((a,c)=>a+c.span,0)));
+  const PAD=3.5;
+  const tblSize=baseSt.size||10;
+  /* --- šířky sloupců z obsahu --- */
+  const minW=new Array(ncols).fill(24),prefW=new Array(ncols).fill(24);
+  rowsRaw.forEach(r=>{
+    let col=0;
+    r.cells.forEach(c=>{
+      const txt=pdfPlainText(c.node).replace(/\s+/g,' ').trim();
+      const words=txt.split(' ').filter(Boolean);
+      const wMax=words.length?Math.max.apply(null,words.map(w=>pdfTextW(w,tblSize))):0;
+      const wTot=pdfTextW(txt,tblSize);
+      if(c.span===1){minW[col]=Math.max(minW[col],wMax+2*PAD);prefW[col]=Math.max(prefW[col],Math.min(wTot+2*PAD,width*0.6));}
+      else{const per=(wMax+2*PAD)/c.span;for(let k=0;k<c.span;k++){minW[col+k]=Math.max(minW[col+k],per);}}
+      col+=c.span;
+    });
+  });
+  const sum=a=>a.reduce((x,y)=>x+y,0);
+  let colW;
+  if(sum(minW)>=width){const sc=width/sum(minW);colW=minW.map(v=>Math.max(20,v*sc));}
+  else if(sum(prefW)<=width){const extra=(width-sum(prefW))/ncols;colW=prefW.map(v=>v+extra);}
+  else{const f=(width-sum(minW))/(sum(prefW)-sum(minW));colW=minW.map((v,i)=>v+(prefW[i]-v)*f);}
+  const colX=[0];for(let i=0;i<ncols;i++)colX.push(colX[i]+colW[i]);
+  /* --- vykreslení buněk do řádků --- */
+  const out=[];
+  rowsRaw.forEach(r=>{
+    const rowId=++pdfRowSeq;
+    const isGroup=/(^|\s)dlGroup(\s|$)/.test(r.trCls);
+    let col=0;const cellLines=[];
+    let rowMaxLines=1;
+    r.cells.forEach(c=>{
+      const cw=colW.slice(col,col+c.span).reduce((a,b)=>a+b,0);
+      const cst=pdfCellStyle(c.node,baseSt,r.head||isGroup);
+      const ll=pdfFlowChildren(c.node,cw-2*PAD,cst,true);
+      const useLines=ll.length?ll:[{runs:[],h:tblSize*1.32,maxSize:tblSize}];
+      cellLines.push({x:colX[col]+PAD,lines:useLines});
+      if(useLines.length>rowMaxLines)rowMaxLines=useLines.length;
+      col+=c.span;
+    });
+    for(let i=0;i<rowMaxLines;i++){
+      const runs=[];let h=tblSize*1.32;
+      cellLines.forEach(cl=>{
+        const l=cl.lines[Math.min(i,cl.lines.length-1)];
+        if(i<cl.lines.length){l.runs.forEach(rn=>{runs.push({x:cl.x+rn.x,text:rn.text,font:rn.font,size:rn.size,color:rn.color,ul:rn.ul,st:rn.st,w:rn.w});});if(l.h>h)h=l.h;}
+      });
+      const line={runs,h:h+(i===0?1.6:0)+(i===rowMaxLines-1?1.6:0),maxSize:tblSize,tbl:gid,thead:!!r.head,row:rowId};
+      if(i===rowMaxLines-1)line.rule={x1:0,x2:width,dy:2.4,w:r.head?0.9:0.4,color:r.head?[0.15,0.15,0.15]:[0.62,0.62,0.62]};
+      out.push(line);
+    }
+  });
+  return out;
+}
+
+/* ---------- stránkování a kreslení ---------- */
+const PDF_PW=595.28,PDF_PH=841.89,PDF_ML=34,PDF_MR=34,PDF_CW=PDF_PW-PDF_ML-PDF_MR;
+function pdfNum(n){return Math.round(n*100)/100;}
+function pdfColorOp(c,stroke){
+  if(!c)c=[0,0,0];
+  return pdfNum(c[0])+' '+pdfNum(c[1])+' '+pdfNum(c[2])+(stroke?' RG':' rg');
+}
+function pdfPaginate(lines,opts){
+  const MT=opts.title?54:40,MB=44,limit=PDF_PH-MB;
+  /* záhlaví tabulek podle gid (pro opakování po zlomu strany) */
+  const heads={};
+  lines.forEach(l=>{if(l.tbl&&l.thead){(heads[l.tbl]=heads[l.tbl]||[]).push(l);}});
+  /* výšky řádků tabulek (držet řádek pohromadě, když se vejde na stranu) */
+  const rowH={};lines.forEach(l=>{if(l.row)rowH[l.row]=(rowH[l.row]||0)+l.h;});
+  const pages=[];let page=[],y=MT;
+  const newPage=()=>{pages.push(page);page=[];y=MT;};
+  const place=(l,top)=>{page.push({l,top});y+=l.h;};
+  lines.forEach((l,idx)=>{
+    if(l.brk){if(page.length)newPage();return;}
+    if(l.h===0&&!l.runs.length&&!l.rule)return;
+    /* řádek tabulky, který se celý vejde na čerstvou stranu, se neláme */
+    if(l.row&&rowH[l.row]<=limit-MT&&rowH[l.row]>0){
+      const firstOfRow=idx===0||lines[idx-1].row!==l.row;
+      if(firstOfRow&&y+rowH[l.row]>limit&&page.length){newPage();
+        if(l.tbl&&heads[l.tbl]&&!l.thead)heads[l.tbl].forEach(hl=>place(hl,y));
+      }
+    }
+    if(y+l.h>limit&&page.length){
+      newPage();
+      if(l.tbl&&heads[l.tbl]&&!l.thead)heads[l.tbl].forEach(hl=>place(hl,y));
+    }
+    place(l,y);
+  });
+  if(page.length||!pages.length)pages.push(page);
+  /* --- kreslení do obsahových proudů --- */
+  const total=pages.length;
+  return pages.map((pg,pi)=>{
+    const ops=[];
+    if(opts.draft){ /* vodoznak pracovní verze */
+      const wm='PRACOVNÍ VERZE',sz=54,w=pdfTextW(wm,sz);
+      const cos=0.819,sin=0.574,cx=PDF_PW/2,cy=PDF_PH/2;
+      ops.push('q 0.93 0.78 0.74 rg BT /F2 '+sz+' Tf '+cos+' '+sin+' '+(-sin)+' '+cos+' '+pdfNum(cx-w*cos/2)+' '+pdfNum(cy-w*sin/2)+' Tm ('+pdfEscBin(pdfEncode(wm))+') Tj ET Q');
+    }
+    if(opts.title){
+      ops.push('BT /F2 9.5 Tf 0.3 0.3 0.3 rg 1 0 0 1 '+PDF_ML+' '+pdfNum(PDF_PH-30)+' Tm ('+pdfEscBin(pdfEncode(opts.title))+') Tj ET');
+      if(opts.sub){const sw=pdfTextW(opts.sub,8.5);ops.push('BT /F1 8.5 Tf 0.42 0.42 0.42 rg 1 0 0 1 '+pdfNum(PDF_PW-PDF_MR-sw)+' '+pdfNum(PDF_PH-30)+' Tm ('+pdfEscBin(pdfEncode(opts.sub))+') Tj ET');}
+      ops.push('0.75 G 0.6 w '+PDF_ML+' '+pdfNum(PDF_PH-36)+' m '+pdfNum(PDF_PW-PDF_MR)+' '+pdfNum(PDF_PH-36)+' l S');
+    }
+    pg.forEach(({l,top})=>{
+      const base=top+(l.maxSize||10)*1.02;
+      (l.runs||[]).forEach(r=>{
+        const yb=PDF_PH-base;
+        ops.push('BT /'+r.font+' '+r.size+' Tf '+pdfColorOp(r.color)+' 1 0 0 1 '+pdfNum(PDF_ML+r.x)+' '+pdfNum(yb)+' Tm ('+pdfEscBin(pdfEncode(r.text))+') Tj ET');
+        if(r.ul)ops.push(pdfColorOp(r.color,true)+' 0.5 w '+pdfNum(PDF_ML+r.x)+' '+pdfNum(yb-1.6)+' m '+pdfNum(PDF_ML+r.x+r.w)+' '+pdfNum(yb-1.6)+' l S');
+        if(r.st)ops.push(pdfColorOp(r.color,true)+' 0.5 w '+pdfNum(PDF_ML+r.x)+' '+pdfNum(yb+r.size*0.32)+' m '+pdfNum(PDF_ML+r.x+r.w)+' '+pdfNum(yb+r.size*0.32)+' l S');
+      });
+      if(l.rule){const ry=PDF_PH-(top+l.rule.dy);ops.push(pdfColorOp(l.rule.color,true)+' '+l.rule.w+' w '+pdfNum(PDF_ML+l.rule.x1)+' '+pdfNum(ry)+' m '+pdfNum(PDF_ML+l.rule.x2)+' '+pdfNum(ry)+' l S');}
+    });
+    /* zápatí: vlevo aplikace, vpravo skutečné číslování stran */
+    ops.push('BT /F1 8 Tf 0.45 0.45 0.45 rg 1 0 0 1 '+PDF_ML+' 24 Tm ('+pdfEscBin(pdfEncode(opts.footer||'M-PACK 360°'))+') Tj ET');
+    const pgTxt='Strana '+(pi+1)+' z '+total,pgW=pdfTextW(pgTxt,8);
+    ops.push('BT /F1 8 Tf 0.45 0.45 0.45 rg 1 0 0 1 '+pdfNum(PDF_PW-PDF_MR-pgW)+' 24 Tm ('+pdfEscBin(pdfEncode(pgTxt))+') Tj ET');
+    return ops.join('\n');
+  });
+}
+
+/* ---------- sestavení PDF souboru ---------- */
+function pdfDifferences(){
+  const parts=['0'];let prev=-1;
+  for(let c=0;c<256;c++){if(c!==prev+1)parts.push(String(c));parts.push('/'+PDF_FONT.names[c]);prev=c;}
+  return '[ '+parts.join(' ')+' ]';
+}
+function pdfToUnicode(){
+  let s='/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<00> <FF>\nendcodespacerange\n';
+  const codes=Object.keys(PDF_FONT.byCode).map(Number).sort((a,b)=>a-b);
+  for(let i=0;i<codes.length;i+=100){
+    const chunk=codes.slice(i,i+100);
+    s+=chunk.length+' beginbfchar\n';
+    chunk.forEach(c=>{const hex=PDF_FONT.byCode[c].codePointAt(0).toString(16).toUpperCase().padStart(4,'0');s+='<'+c.toString(16).toUpperCase().padStart(2,'0')+'> <'+hex+'>\n';});
+    s+='endbfchar\n';
+  }
+  return s+'endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend';
+}
+function pdfBuild(streams,meta){
+  const objs=[]; /* 1 katalog, 2 stránky, 3 ToUnicode, 4 Differences, 5–8 fonty, pak stránky */
+  const tu=pdfToUnicode();
+  objs[3]='<< /Length '+tu.length+' >>\nstream\n'+tu+'\nendstream';
+  objs[4]=pdfDifferences();
+  const fontNames=['Helvetica','Helvetica-Bold','Helvetica-Oblique','Helvetica-BoldOblique'];
+  fontNames.forEach((fn,i)=>{
+    objs[5+i]='<< /Type /Font /Subtype /Type1 /BaseFont /'+fn+' /Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences 4 0 R >> /ToUnicode 3 0 R >>';
+  });
+  const kids=[];
+  streams.forEach((content,i)=>{
+    const pageObj=9+i*2,contObj=10+i*2;
+    kids.push(pageObj+' 0 R');
+    objs[pageObj]='<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+PDF_PW+' '+PDF_PH+'] /Resources << /Font << /F1 5 0 R /F2 6 0 R /F3 7 0 R /F4 8 0 R >> >> /Contents '+contObj+' 0 R >>';
+    objs[contObj]='<< /Length '+content.length+' >>\nstream\n'+content+'\nendstream';
+  });
+  objs[2]='<< /Type /Pages /Kids [ '+kids.join(' ')+' ] /Count '+streams.length+' >>';
+  objs[1]='<< /Type /Catalog /Pages 2 0 R >>';
+  const infoObj=9+streams.length*2;
+  const escT=s=>String(s||'').replace(/[()\\]/g,' ');
+  objs[infoObj]='<< /Title ('+escT(meta.title||'Dokument')+') /Creator (M-PACK 360°) /Producer (M-PACK 360° – DOCUMENT & PRINT CENTER, etapa DC-3) >>';
+  let out='%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';
+  const offsets=[0];
+  for(let n=1;n<objs.length;n++){
+    if(objs[n]==null)continue;
+    offsets[n]=out.length;
+    out+=n+' 0 obj\n'+objs[n]+'\nendobj\n';
+  }
+  const xrefPos=out.length;
+  out+='xref\n0 '+objs.length+'\n0000000000 65535 f \n';
+  for(let n=1;n<objs.length;n++)out+=String(offsets[n]||0).padStart(10,'0')+' 00000 n \n';
+  out+='trailer\n<< /Size '+objs.length+' /Root 1 0 R /Info '+infoObj+' 0 R >>\nstartxref\n'+xrefPos+'\n%%EOF';
+  const bytes=new Uint8Array(out.length);
+  for(let i=0;i<out.length;i++)bytes[i]=out.charCodeAt(i)&0xFF;
+  return bytes;
+}
+
+/* ---------- veřejné API DC-3 ---------- */
+function pdfHtmlToBytes(html,opts){
+  opts=opts||{};
+  const src=String(html||'');
+  const draft=!!opts.draft||/docWm[PV]|docDraftBanner/.test(src);
+  const root=pdfParseHtml(src);
+  const base={bold:false,italic:false,size:10,align:'left',color:[0,0,0],ul:false,st:false};
+  const lines=pdfFlowChildren(root,PDF_CW,base,false);
+  const streams=pdfPaginate(lines,{title:opts.title||'',sub:opts.sub||'',footer:opts.footer||'',draft});
+  return pdfBuild(streams,{title:opts.title||opts.fileBase||'Dokument'});
+}
+/* Stáhne skutečný PDF soubor dokumentu z jeho HTML podoby (snímek vystavené
+   verze). Pracovní verze (vodoznak ve snímku) nesou vodoznak i v PDF. */
+function pdfDownloadHtml(html,filename,opts){
+  const bytes=pdfHtmlToBytes(html,opts||{});
+  downloadBlobFile(filename,new Blob([bytes],{type:'application/pdf'}));
+  return true;
+}
 /* ---------- pohled: centrální evidence dokumentů (modul OFFICE) ---------- */
 let docRegFType='',docRegFQ='',docRegFArch=false;
 function docRegSearchRender(){
@@ -36078,7 +36548,7 @@ function vOfcEvidence(el){
   +'</div>'
   +(legacy.length?'<div class="card"><h3>🗂 Dokumenty registru OFFICE bez záznamu DC-1 ('+legacy.length+')</h3><p style="color:var(--mut)">Nahrané před zavedením centrální evidence – jejich verze a schválení dál drží registr OFFICE (zpětné záznamy se nevymýšlejí). Každá nově nahraná verze těchto dokumentů už se do evidence výše zapíše automaticky.</p>'
     +table(['Dokument','Verze','Stav','Nahrál',''],legacy.map(d=>'<tr><td class="ofcWrap"><b>'+esc(d.name)+'</b></td><td>v'+d.version+'</td><td>'+ofcPills(d)+'</td><td>'+esc(authorLabel(d.uploadedBy))+'<br><span style="color:var(--mut);font-size:12.5px">'+esc(fmtDate(d.uploadedAt))+'</span></td><td><button class="btn small sec" onclick="ofcDetail(\''+d.id+'\')">Detail v OFFICE</button></td></tr>').join(''))+'</div>':'')
-  +'<p style="color:var(--mut);font-size:12.5px">„Stáhnout PDF" používá tiskovou cestu prohlížeče (uložení do PDF se jménem podle čísla dokumentu) – skutečné generování PDF souboru v aplikaci je etapa DC-3. Obsah řízených formulářů (DOK-008, QSK-041, šablona dodacího listu a nabídky) evidence nemění – jen je eviduje a dotiskuje.</p>';
+  +'<p style="color:var(--mut);font-size:12.5px">„Stáhnout PDF" od etapy DC-3 generuje skutečný PDF soubor přímo v aplikaci z obsahového snímku vystavené verze – bez tiskového dialogu. PDF je textová podoba dokumentu: obrázky (logo) a QR kódy se do něj nepřevádějí a sloupcové rozvržení se skládá pod sebe; graficky věrný výstup dál dává tisk. U dokumentů bez obsahového snímku a u souborů OFFICE se akce chová jako dosud. Obsah řízených formulářů (DOK-008, QSK-041, šablona dodacího listu a nabídky) evidence nemění – jen je eviduje a dotiskuje.</p>';
 }
 /* ---------- pohledy modulu OFFICE ---------- */
 const O_VIEWS=[['odokumenty','📁 Dokumenty'],['oevidence','📚 Evidence dokumentů'],['onahrat','⬆️ Nahrát dokument']]; /* v65.49 (DC-1): + Evidence dokumentů – centrální evidence vydaných dokumentů (dokumentové jádro) */
