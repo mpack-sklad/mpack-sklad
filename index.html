@@ -2779,11 +2779,40 @@ function dwMarkHealed(coll){
     return n;
   }catch(_){return 0;}
 }
+/* v65.54: oblast záznamu chyby DW se pozná (a) z číslice oblasti v poli
+   where – tvary sync4 / sync4-removed / sync5-notes / boot3 / retry4 /
+   reconcile5 (dřívější regex s \d na konci řetězce tvary se sufixem nikdy
+   nezahojil), nebo (b) u holého where='load' (dwFetchAll číslici nenese)
+   z kolekce: klíč kolekce nebo název její tabulky v mapě oblastí 3–6.
+   Kolekce oblastí 1–2 (DW_COLL) se z where='load' podle oblasti NEhojí
+   schválně – hojí je dwMarkHealed per kolekce v dwSyncAll/dwReconcile
+   a oblast by u nich byla nejednoznačná. Záznamy bez rozpoznatelné
+   oblasti (holé 'sync'/'boot'/'retry', 'boot-retry', cizí zdroje)
+   zůstávají otevřené. */
+function dwAreaDigitOfWhere(where){
+  const m=/^(sync|boot|retry|reconcile|load)(\d)/.exec(String(where||''));
+  return m?m[2]:null;
+}
+function dwCollAreaDigit(coll){
+  const c=String(coll||'');if(!c)return null;
+  const maps=[['3',(typeof DW3_COLL!=='undefined'?DW3_COLL:null)],['4',(typeof DW4_COLL!=='undefined'?DW4_COLL:null)],['5',(typeof DW5_COLL!=='undefined'?DW5_COLL:null)],['6',(typeof DW6_COLL!=='undefined'?DW6_COLL:null)]];
+  for(const pair of maps){
+    const map=pair[1];if(!map)continue;
+    if(map[c])return pair[0];
+    for(const k of Object.keys(map))if(map[k]&&map[k].table===c)return pair[0];
+  }
+  return null;
+}
 function dwMarkHealedArea(digit){
   try{
     if(typeof DB==='undefined'||!DB||!Array.isArray(DB.dwErrors))return 0;
     const d=String(digit||'');const nowIso=new Date().toISOString();let n=0;
-    for(const r of DB.dwErrors)if(r&&r.status==='open'&&/(sync|boot|retry)\d$/.test(String(r.where||''))&&String(r.where).slice(-1)===d){r.status='healed';r.healedAt=nowIso;n++;}
+    for(const r of DB.dwErrors){
+      if(!r||r.status!=='open')continue;
+      const wd=dwAreaDigitOfWhere(r.where);
+      if(wd){if(wd===d){r.status='healed';r.healedAt=nowIso;n++;}continue;}
+      if(String(r.where||'')==='load'&&dwCollAreaDigit(r.coll)===d){r.status='healed';r.healedAt=nowIso;n++;}
+    }
     if(n&&typeof refreshSyncIndicator==='function')refreshSyncIndicator();
     return n;
   }catch(_){return 0;}
@@ -4894,7 +4923,7 @@ function dw3RowProdOrder(rec){
     customer_name:rec.customer||null,order_ref:rec.orderRef||null,due_date:rec.dueDate||null,
     resp_production:rec.respProduction||null,
     checklist:rec.checklist||null,qc_block:rec.qcBlock||null,partial:rec.partial||null,assignments:rec.assignments||null,
-    cancelled_at:null,cancelled_by:null,cancelled_reason:null,
+    cancelled_at:rec.storno?dw2Ts(rec.storno.at):null,cancelled_by:rec.storno?(rec.storno.by||null):null,cancelled_reason:rec.storno?(rec.storno.reason||null):null, /* v65.54: storno výrobní zakázky se do relačního řádku promítá nativními sloupci zrušení */
     created_at:dw2Ts(rec.createdAt),created_by:rec.createdBy||null};
 }
 function dw3ProdOps(po,ctx){
@@ -5579,7 +5608,7 @@ const gwh3TermQueue=[]; /* {coll, id, tries} – neblokující opakování termi
 const GWH3_EXTRA={
   workplaces:['status','maxWorkers','allowedTech','allergenLimits'],
   machines:['invNumber','serialNumber','manufacturer','model','purchasePrice','motoHours','energyNote','servicePlan','spareParts','failureHistory','workersNeeded','weekCapacityH','packTypes','serviceNote','perfByProduct','locHistory','calibrations'],
-  prodOrders:['orderId','orderNo','qcTasks','finalCheck'],
+  prodOrders:['orderId','orderNo','qcTasks','finalCheck','storno'],
   prodRecords:['empIds','empNames'],
   workLogs:['term'],
   termCalls:['machineId','poId','empId'],
@@ -5707,6 +5736,7 @@ function gwh3JsonProdOrder(r,maps,kids){
     qtyOrdered:r.qty_ordered,qtyPlanned:r.qty_planned,status:r.status,respProduction:r.resp_production,
     checklist:checklist,qcBlock:r.qc_block,partial:r.partial,assignments:r.assignments,
     createdBy:r.created_by,createdAt:r.created_at,planOps:ops};
+  if(r.cancelled_at||r.cancelled_reason)rec.storno={reason:r.cancelled_reason||'',by:r.cancelled_by||'',at:r.cancelled_at||''}; /* v65.54: storno z nativních sloupců zrušení; extra.storno (vč. prevStatus) má přednost přes gwh3MergeExtra níže */
   if(k.whConfirm)rec.whConfirm=k.whConfirm;
   return gwh3MergeExtra(rec,r);
 }
@@ -7805,6 +7835,7 @@ async function gwh4LoadAll(){
     counts[coll]=DB[jk].length;
   }
   gwh4Fingerprint=gwh4FingerprintOf();
+  gwh4HealErrors(); /* v65.54: úspěšné načtení oblasti 4 hojí její otevřené chyby zrcadlení (starý záznam employees z chyby 400 ve v65.52 se sám uzavře) */
   return counts;
 }
 /* Dohánění záznamů vzniklých synchronními cestami mimo relační mutace:
@@ -7824,6 +7855,23 @@ async function gwh4SweepPending(){
     }
   }
   return n;
+}
+/* v65.54: hojení evidence chyb oblasti 4 po úspěšném načtení / ticku
+   hlídky. dwMarkHealed se volá pro klíč kolekce i pro název její
+   tabulky – chyby načtení (dwFetchAll) evidují coll jako název tabulky
+   (dwCollOfTable pro tabulky mimo DW_COLL vrací název tabulky), chyby
+   syncu jako klíč kolekce; u employees jsou obě hodnoty stejné. */
+function gwh4HealErrors(){
+  try{
+    if(typeof dwMarkHealed!=='function')return 0;
+    let n=0;
+    for(const coll of GWH4_ORDER){
+      n+=dwMarkHealed(coll)||0;
+      const t=(typeof DW4_COLL!=='undefined'&&DW4_COLL[coll])?DW4_COLL[coll].table:'';
+      if(t&&t!==coll)n+=dwMarkHealed(t)||0;
+    }
+    return n;
+  }catch(_){return 0;}
 }
 /* Hlídka cizích změn (vzor gdocsWatchTick/gwh1WatchTick): otisk
    klíč:row_version ze všech tabulek oblasti 4 se porovná s gwh4Rv;
@@ -7847,7 +7895,7 @@ async function gwh4WatchTick(){
       rows.forEach(r=>{const k=r.legacy_id!=null?String(r.legacy_id):(coll==='jobPositions'&&r.name?String(r.name):null);if(k!=null)parts.push(coll+':'+k+':'+(r.row_version||0));});
     }
     const fp=parts.sort().join('|');
-    if(fp===gwh4Fingerprint){gwh4RemoteNewer=false;return;}
+    if(fp===gwh4Fingerprint){gwh4RemoteNewer=false;gwh4HealErrors();return;} /* v65.54: otisk sedí = všechny tabulky oblasti 4 se právě úspěšně načetly, otevřené chyby oblasti se hojí */
     const busy=(typeof localDirty!=='undefined'&&localDirty)||(typeof userBusy==='function'&&userBusy());
     if(busy){gwh4RemoteNewer=true;return;}
     await gwh4LoadAll();
@@ -21001,10 +21049,10 @@ function prodOrderBalance(po){ /* materiálová bilance: potřeba z kusovníku (
   const pct=needTotal>0?Math.round(covered/needTotal*1000)/10:100;
   return {state:missing>0?'missing':'ok',lines:s.lines,needTotal:Math.round(needTotal*1000)/1000,covered:Math.round(covered*1000)/1000,pct:pct,missing:Math.round(missing*1000)/1000,max:s.max,bom:s.bom};
 }
-function poStatusPill(po){const cls={'Založená':'wait','Materiálová bilance':'info','Technologická příprava':'info','Naplánovaná':'info','Schválená':'ok','Ve výrobě':'info','Kontrola kvality':'warn','Hotová':'ok','Expedice':'ok'}[po.status]||'wait';
+function poStatusPill(po){const cls={'Založená':'wait','Materiálová bilance':'info','Technologická příprava':'info','Naplánovaná':'info','Schválená':'ok','Ve výrobě':'info','Kontrola kvality':'warn','Hotová':'ok','Expedice':'ok','Stornována':'dark'}[po.status]||'wait'; /* v65.54: + stav Stornována */
   return '<span class="pill '+cls+'">'+esc(po.status)+'</span>'+(po.qcBlock?' <span class="pill bad">⛔ BLOKACE KVALITY</span>':'')+(po.partial?' <span class="pill warn">částečné uvolnění (v27 – historický záznam)</span>':'')+poWhPillHtml(po);}
 function poAtRisk(po){ /* ohrožení jen z reálných dat: termín a bilance */
-  if(['Hotová','Expedice'].includes(po.status))return [];
+  if(['Hotová','Expedice','Stornována'].includes(po.status))return [];
   const r=[];const t=today();const soon=new Date(Date.now()+7*864e5).toISOString().slice(0,10);
   if(po.qcBlock)r.push('blokace kvality: '+po.qcBlock.reason);
   if(po.whConfirm&&po.whConfirm.status==='pozbylo')r.push('potvrzení skladu pozbylo platnosti: '+(po.whConfirm.invalidReason||'')); /* v28 */
@@ -21162,7 +21210,7 @@ function whConfirmCancelSave(poId){
 function vPotvrzeni(el){
   prodEnsure();poWhSyncAll();
   const canConfirm=can('vydej')||isDirectorUser();
-  const pos=(DB.prodOrders||[]).filter(p=>!['Hotová','Expedice'].includes(p.status));
+  const pos=(DB.prodOrders||[]).filter(p=>!['Hotová','Expedice','Stornována'].includes(p.status));
   const rows=pos.map(po=>({po:po,chk:poWhLiveCheck(po),cov:poWhCoverage(po)}));
   const waiting=rows.filter(x=>x.chk.state!=='valid');
   const confirmed=rows.filter(x=>x.chk.state==='valid');
@@ -21229,6 +21277,7 @@ function prodOrderSetStatus(poId,target,opts){
   opts=opts||{};
   const po=prodOrderById(poId);if(!po)return {err:'Výrobní zakázka nenalezena.'};
   const __gwh3=gwh3Begin(['prodOrders'],false);
+  if(po.storno)return {err:'Zakázka '+po.number+' je stornovaná ('+fmtDateTime(po.storno.at)+', důvod: '+po.storno.reason+') – její stav už nelze měnit. Stornovaná zakázka zůstává v evidenci a historii.'}; /* v65.54 */
   if(!PO_STATUSES.includes(target))return {err:'Neznámý stav zakázky.'};
   if(po.qcBlock&&!opts.force)return {err:'Zakázka je zablokovaná kontrolou kvality ('+po.qcBlock.reason+') – posouvat ji v životním cyklu smí až po uvolnění blokace ředitelem.'};
   if(target==='Schválená'){
@@ -21284,6 +21333,76 @@ function poStatusGo(poId,target){
   const r=prodOrderSetStatus(poId,target);
   if(r.err){alert(r.err);return;}
   prodOrderDlg(poId);
+}
+/* ---------- storno výrobní zakázky (v65.54) ----------
+   Chybějící akce doplněná podle stejných pravidel jako storna jinde
+   v systému (kalkulace v65.46, účetní exporty, zrušení potvrzení
+   skladu): povinný důvod + autor do auditu, žádný fyzický výmaz,
+   záznam zůstává v evidenci a historii; stav „Stornována" + objekt
+   storno {reason, by, at, prevStatus}. Konzervativní pravidla:
+   – po kroku Expedice je storno zablokované (výrobky už jsou
+     u zákazníka) s vysvětlením;
+   – má-li zakázka zapsanou spotřebu/výdeje materiálu nebo vyrobené
+     kusy, storno to výslovně hlásí a smí ho provést jen ředitel;
+     spotřeba ani vyrobené kusy se stornem NERUŠÍ ani nepřepisují –
+     zůstávají v evidenci skladu a zakázky skladu;
+   – rezervace zakázky skladu se uvolní stejně jako při uzavření
+     zakázky skladu (closeJob) a platné potvrzení skladu se označí
+     jako zrušené (vzor whConfirmCancel). */
+function poStornoInfo(po){
+  if(!po)return {issues:0,consumptions:0,made:0,reservations:0,hasConsumption:false,hasMade:false};
+  const issues=(DB.issues||[]).filter(i=>i.jobId===po.jobId).length;
+  const consumptions=(DB.consumptions||[]).filter(c=>c.jobId===po.jobId&&c.type!=='vratka').length;
+  const made=poQtyMade(po);
+  const reservations=(DB.reservations||[]).filter(r=>r.jobId===po.jobId).length;
+  return {issues:issues,consumptions:consumptions,made:made,reservations:reservations,hasConsumption:issues>0||consumptions>0,hasMade:made>0};
+}
+function poStornoWarnText(info){
+  const p=[];
+  if(info.issues)p.push(info.issues+' výdejek materiálu');
+  if(info.consumptions)p.push(info.consumptions+' záznamů spotřeby/odpisů');
+  if(info.hasMade)p.push('vyrobeno '+fmt(info.made)+' ks');
+  return p.join(', ');
+}
+function prodOrderStorno(poId,reason){
+  const po=prodOrderById(poId);if(!po)return {err:'Výrobní zakázka nenalezena.'};
+  if(po.storno)return {err:'Zakázka '+po.number+' už je stornovaná ('+fmtDateTime(po.storno.at)+', důvod: '+po.storno.reason+').'};
+  if(!(reason&&String(reason).trim()))return {err:'Důvod storna je povinný – bez důvodu nelze výrobní zakázku stornovat.'};
+  if(po.status==='Expedice')return {err:'Zakázku '+po.number+' ve stavu „Expedice" už stornovat nelze – výrobky byly expedovány zákazníkovi. Storno expedované zakázky systém nepovoluje; případnou nápravu řešte novou zakázkou nebo dobropisem.'};
+  const info=poStornoInfo(po);
+  if((info.hasConsumption||info.hasMade)&&!isDirectorUser())return {err:'Zakázka '+po.number+' má zapsanou skutečnost ('+poStornoWarnText(info)+') – stornovat ji smí jen ředitel.'};
+  const __gwh3=gwh3Begin(['prodOrders'],false);
+  const prev=po.status;
+  po.storno={reason:String(reason).trim(),by:currentUserEmail(),at:new Date().toISOString(),prevStatus:prev};
+  po.status='Stornována';
+  if(po.whConfirm&&po.whConfirm.status==='platne'){po.whConfirm.status='zruseno';po.whConfirm.cancelReason='Storno výrobní zakázky: '+po.storno.reason;po.whConfirm.cancelledBy=po.storno.by;po.whConfirm.cancelledAt=po.storno.at;}
+  const before=(DB.reservations||[]).length;
+  DB.reservations=(DB.reservations||[]).filter(r=>r.jobId!==po.jobId);
+  const freed=before-DB.reservations.length;
+  auditLog('Výroba','stornoval',po.number,'STORNO výrobní zakázky '+po.number+': předchozí stav „'+prev+'", důvod: '+po.storno.reason+'.'+(info.hasConsumption||info.hasMade?' POZOR – zakázka má zapsanou skutečnost: '+poStornoWarnText(info)+'. Spotřeba ani vyrobené kusy se stornem neruší a zůstávají v evidenci.':'')+' Rezervace zakázky skladu uvolněny ('+freed+' položek). Zakázka zůstává v evidenci a historii – nic se nemazalo.',po.id);
+  gwh3Commit(__gwh3);save();
+  return {ok:true,freed:freed,warnings:(info.hasConsumption||info.hasMade)?poStornoWarnText(info):''};
+}
+function prodOrderStornoDlg(poId){
+  if(!guard('vyrobaPlan'))return;
+  const po=prodOrderById(poId);if(!po)return;
+  if(po.storno){alert('Zakázka '+po.number+' už je stornovaná ('+fmtDateTime(po.storno.at)+', důvod: '+po.storno.reason+').');return;}
+  const info=poStornoInfo(po);
+  const hasFact=info.hasConsumption||info.hasMade;
+  if(po.status==='Expedice'){alert('Zakázku '+po.number+' ve stavu „Expedice" už stornovat nelze – výrobky byly expedovány zákazníkovi. Storno expedované zakázky systém nepovoluje; případnou nápravu řešte novou zakázkou nebo dobropisem.');return;}
+  if(hasFact&&!isDirectorUser()){alert('Zakázka '+po.number+' má zapsanou skutečnost ('+poStornoWarnText(info)+') – stornovat ji smí jen ředitel.');return;}
+  openDlg(`<h3>↩ Stornovat výrobní zakázku – ${esc(po.number)}</h3>
+  <p style="color:var(--mut)">${esc(po.customer||'')} · ${esc(prodName(po.productId))} · ${fmt(po.qtyPlanned)} ks · aktuální stav „${esc(po.status)}"<br>Zakázka se <b>nesmaže</b> – označí se jako stornovaná a zůstane v evidenci a historii. Rezervace materiálu zakázky skladu se uvolní (${info.reservations} položek) a platné potvrzení skladu se zruší. Důvod je povinný a zapíše se do historie zakázky i auditu.</p>
+  ${hasFact?`<div class="alert warn">⚠ <b>Zakázka má zapsanou skutečnost:</b> ${esc(poStornoWarnText(info))}. Storno tyto záznamy <b>neruší ani nepřepisuje</b> – spotřeba, výdeje i vyrobené kusy zůstávají v evidenci skladu a zakázky skladu. Storno proto provádí ředitel a skutečnost se výslovně zapíše do auditu.</div>`:''}
+  <div><label>Důvod storna *</label><input id="pos_reason" placeholder="např. zákazník objednávku zrušil…"></div>
+  <div class="err" id="pos_err"></div>
+  <div class="row" style="margin-top:12px"><button class="btn danger" onclick="prodOrderStornoSave('${poId}')">Stornovat zakázku</button></div>`);
+}
+function prodOrderStornoSave(poId){
+  const reason=(document.getElementById('pos_reason')||{}).value||'';
+  const r=prodOrderStorno(poId,reason);
+  if(r.err){document.getElementById('pos_err').textContent=r.err;return;}
+  document.getElementById('dlg').close();prodOrderDlg(poId);
 }
 /* v28: funkce částečného uvolnění (poReleasePartialDlg/poReleasePartialSave z v27) byly
    nařízením ředitele odstraněny – částečné uvolnění ani ředitelská výjimka pro start
@@ -21833,10 +21952,10 @@ function dirBriefing(){
   (DB.prodOrders||[]).forEach(po=>{(po.planOps||[]).forEach(e=>{if(String(e.start).slice(0,10)===t)todayOps.push({poId:po.id,number:po.number,op:e.name,machineId:e.machineId,start:e.start,end:e.end,kind:e.kind||'op'});});});
   todayOps.sort((a,b)=>gT(a.start)-gT(b.start));
   const running=(DB.prodOrders||[]).filter(po=>po.status==='Ve výrobě').map(po=>({poId:po.id,number:po.number}));
-  const atRisk=(DB.prodOrders||[]).filter(po=>{if(['Hotová','Expedice'].includes(po.status))return false;if(!po.dueDate||po.dueDate>lim3)return false;const started=['Ve výrobě','Kontrola kvality'].includes(po.status);return !(started&&ganttFullyPlanned(po));})
+  const atRisk=(DB.prodOrders||[]).filter(po=>{if(['Hotová','Expedice','Stornována'].includes(po.status))return false;if(!po.dueDate||po.dueDate>lim3)return false;const started=['Ve výrobě','Kontrola kvality'].includes(po.status);return !(started&&ganttFullyPlanned(po));})
     .map(po=>({poId:po.id,number:po.number,dueDate:po.dueDate,status:po.status,planned:ganttFullyPlanned(po),overdue:po.dueDate<t}));
-  const waitMat=(DB.prodOrders||[]).filter(po=>!['Hotová','Expedice'].includes(po.status)).map(po=>({po:po,b:prodOrderBalance(po)})).filter(x=>x.b.state==='missing').map(x=>({poId:x.po.id,number:x.po.number,pct:x.b.pct,dueDate:x.po.dueDate||''}));
-  const waitQc=(DB.prodOrders||[]).filter(po=>!['Hotová','Expedice'].includes(po.status)&&(po.qcBlock||po.status==='Kontrola kvality')).map(po=>({poId:po.id,number:po.number,reason:po.qcBlock?('blokace kvality: '+po.qcBlock.reason):'probíhá kontrola kvality (stav zakázky „Kontrola kvality")'}));
+  const waitMat=(DB.prodOrders||[]).filter(po=>!['Hotová','Expedice','Stornována'].includes(po.status)).map(po=>({po:po,b:prodOrderBalance(po)})).filter(x=>x.b.state==='missing').map(x=>({poId:x.po.id,number:x.po.number,pct:x.b.pct,dueDate:x.po.dueDate||''}));
+  const waitQc=(DB.prodOrders||[]).filter(po=>!['Hotová','Expedice','Stornována'].includes(po.status)&&(po.qcBlock||po.status==='Kontrola kvality')).map(po=>({poId:po.id,number:po.number,reason:po.qcBlock?('blokace kvality: '+po.qcBlock.reason):'probíhá kontrola kvality (stav zakázky „Kontrola kvality")'}));
   const downMachines=(DB.machines||[]).filter(m=>ganttMachineDown(m)).map(m=>{const ops=[];(DB.prodOrders||[]).forEach(po=>{if(['Hotová','Expedice'].includes(po.status))return;(po.planOps||[]).forEach(e=>{if(e.machineId===m.id&&e.kind!=='sanit'&&gT(e.end)>=tMs)ops.push({poId:po.id,number:po.number,op:e.name,start:e.start});});});return {machineId:m.id,name:m.name,status:m.status,ops:ops};});
   return {date:t,todayOps:todayOps,running:running,atRisk:atRisk,waitMat:waitMat,waitQc:waitQc,downMachines:downMachines,openCalls:termCallsOpen(),missed:qcMissedTasks()};
 }
@@ -22364,6 +22483,7 @@ function prodOrderDlg(id){
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${poStatusPill(po)} ${po.dueDate?'<span>📅 termín: <b>'+esc(fmtDate(po.dueDate))+'</b></span>':'<span style="color:var(--mut)">bez termínu</span>'} ${poAtRisk(po).map(r=>'<span class="pill bad">⚠️ '+esc(r)+'</span>').join('')}</div>
   ${po.qcBlock?`<div class="alert bad" style="margin-top:10px">⛔ <b>Zakázka je zablokovaná kontrolou kvality.</b> Důvod: ${esc(po.qcBlock.reason)} (zablokoval ${esc(prodUserName(po.qcBlock.by))}, ${esc(fmtDateTime(po.qcBlock.at))}). Zakázku nelze posouvat v životním cyklu ani na ni vydávat. ${isDirectorUser()?'<button class="btn small" onclick="poQcUnblockGo(\''+po.id+'\')">Uvolnit blokaci (ředitel)</button>':''}</div>`:''}
   ${po.partial?`<div class="alert warn" style="margin-top:10px">⚠️ Zakázka byla uvolněna <b>částečně</b> na ${fmt(po.partial.qty)} ks. Důvod: ${esc(po.partial.reason)} (${esc(prodUserName(po.partial.by))}, ${esc(fmtDateTime(po.partial.at))}).</div>`:''}
+  ${po.storno?`<div class="alert warn" style="margin-top:10px">↩ <b>Zakázka byla stornována</b> (${esc(prodUserName(po.storno.by))}, ${esc(fmtDateTime(po.storno.at))}, předchozí stav „${esc(po.storno.prevStatus||'')}"). Důvod: ${esc(po.storno.reason)} Zakázka zůstává v evidenci a historii – její stav už nelze měnit.</div>`:''}
   <h4>📋 Karta zakázky</h4>
   <div class="row">
     <div><label>Zákazník</label><br>${esc(po.customer||'—')}</div>
@@ -22378,9 +22498,10 @@ function prodOrderDlg(id){
     <div><label>Ekonomika (Kalkulant)</label><br>${calc?'kalkulace '+esc(calc.number||'')+' – plán vs. skutečnost v modulu Kalkulant':'<span style="color:var(--mut)">bez dat – zakázka nemá navázanou kalkulaci</span>'}</div>
   </div>
   <h4 style="margin-top:16px">🔄 Životní cyklus</h4>
-  <div class="row">${PO_STATUSES.map((s,i)=>`<button class="btn small ${s===po.status?'':'sec'}" ${s===po.status?'disabled':''} onclick="poStatusGo('${po.id}','${s}')">${i+1}. ${esc(s)}</button>`).join('')}</div>
-  <p style="color:var(--mut)">Přechod do „Schválená“ vyžaduje 100% materiálovou bilanci a platné potvrzení skladu, přechod do „Ve výrobě“ navíc splněný a podepsaný checklist (v28 – tvrdá brána sklad → výroba; částečné uvolnění neexistuje). Aktuální krok: <b>${idx+1} z ${PO_STATUSES.length}</b>.</p>
-  ${!po.qcBlock&&isDirectorUser()?`<div class="row"><button class="btn small danger" onclick="poQcBlockDlg('${po.id}')">⛔ Zablokovat zakázku kvalitou…</button></div>`:''}
+  ${po.storno?'<p style="color:var(--mut)">Životní cyklus je stornem ukončený – stav zakázky už nelze měnit.</p>':`<div class="row">${PO_STATUSES.map((s,i)=>`<button class="btn small ${s===po.status?'':'sec'}" ${s===po.status?'disabled':''} onclick="poStatusGo('${po.id}','${s}')">${i+1}. ${esc(s)}</button>`).join('')}</div>
+  <p style="color:var(--mut)">Přechod do „Schválená“ vyžaduje 100% materiálovou bilanci a platné potvrzení skladu, přechod do „Ve výrobě“ navíc splněný a podepsaný checklist (v28 – tvrdá brána sklad → výroba; částečné uvolnění neexistuje). Aktuální krok: <b>${idx+1} z ${PO_STATUSES.length}</b>.</p>`}
+  ${!po.qcBlock&&!po.storno&&isDirectorUser()?`<div class="row"><button class="btn small danger" onclick="poQcBlockDlg('${po.id}')">⛔ Zablokovat zakázku kvalitou…</button></div>`:''}
+  ${!po.storno&&canEdit?`<div class="row"><button class="btn small danger" onclick="prodOrderStornoDlg('${po.id}')">↩ Stornovat zakázku…</button></div>`:''}
   <h4 style="margin-top:16px">📦 Materiálová bilance (propojení se skladem)</h4>
   ${b.state==='nobom'?'<p style="color:var(--mut)">Chybí doplnit: výrobek nemá kusovník – bilanci nelze spočítat a zakázku nelze uvolnit.</p>':b.state==='nojob'?'<p style="color:var(--mut)">Chybí navázaná zakázka skladu.</p>':`
   <p>Připravenost: <b>${fmt(b.pct)} %</b> · potřeba celkem ${fmt(b.needTotal)} · kryto ${fmt(b.covered)} · chybí ${fmt(b.missing)} · z dostupného materiálu lze vyrobit nejvýše <b>${fmt(b.max)} ks</b>. Dostupnost = použitelné šarže (schválená kvalita, neblokované, neprošlé) minus rezervace jiných zakázek, FEFO logika skladu.</p>
@@ -23150,7 +23271,7 @@ function dashB_expediceDnes(){
   <div class="row" style="margin-top:8px"><button class="btn small sec" onclick="myWorkGoSklad('expedice')">Expedice →</button><button class="btn small sec" onclick="myWorkGoSklad('hotove')">Hotové výrobky →</button></div>`);
 }
 function dashB_potvrzeniVyroba(){
-  const waiting=(DB.prodOrders||[]).filter(po=>!['Hotová','Expedice'].includes(po.status)&&poWhLiveCheck(po).state!=='valid');
+  const waiting=(DB.prodOrders||[]).filter(po=>!['Hotová','Expedice','Stornována'].includes(po.status)&&poWhLiveCheck(po).state!=='valid');
   return dashCard('potvrzeniVyroba',`
   <p style="margin:4px 0">Výrobní zakázky bez platného potvrzení skladu: <b>${waiting.length}</b>${waiting.length?`<br><span style="color:var(--mut)">${waiting.slice(0,3).map(po=>esc(po.number)).join(', ')}${waiting.length>3?', …':''}</span>`:''}</p>
   <div class="row" style="margin-top:8px"><button class="btn small sec" onclick="myWorkGoSklad('potvrzeni')">Potvrzení pro výrobu →</button></div>`);
