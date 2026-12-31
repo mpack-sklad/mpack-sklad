@@ -1757,7 +1757,7 @@ function fixSettings(s){s=s||(typeof DB!=='undefined'&&DB.settings);if(!s)return
   try{if(typeof DB!=='undefined'&&DB&&DB.settings===s&&typeof dqMigrateState==='function')dqMigrateState(DB);}catch(_){} /* v65.53 (část C): jednorázová idempotentní migrace dqFindings → dqWork po každém načtení/normalizaci stavu (boot z cloudu, lokální cache přes boot cesty, import, konfliktní cesty i sloučení volají fixSettings nad globálním DB); defenzivně v try/catch – při chybě migrace původní data neničí (dqMigrateState stav přepíše až po úspěšném převodu celého seznamu) */
 }
 function emptyDB(){return {settings:Object.assign({},SUPPLIER_DEFAULTS,{tolerance:5,worker:'',modules:{sklad:true,kalkulant:false,vyroba:false,office:false,kalendar:false,testovani:true,skoleni:true,connect:true,mail:true}}),
- materials:[],suppliers:[],positions:[],centers:[],products:[],boms:[],orders:[],jobs:[],lots:[],receipts:[],issues:[],consumptions:[],reservations:[],dispatches:[],customers:[],audit:[],auditArchive:[],documents:[],issuedDocs:[],sales:null,connect:null,mail:null,seedImport:null,seedWarehouses:null,warehouses:[],rackPositions:[],rackStock:[],rackMoves:[],seedPositions:null,transfers:[],workplaces:[],machines:[],prodRecords:[],prodOrders:[],nonconformities:[],sections:[],employees:[],empPositionHistory:[],dqFindings:[],dqWork:[],workLogs:[],termCalls:[],attendance:[],shiftPatterns:[],shiftPlan:[],leaveRequests:[],attClosings:[],jobClosings:[],attFixRequests:[],rolloutIssues:[],inventories:[],qmsSamples:[],complaints:[],qmsAudits:[],qmsDocs:[],sanPlan:[],sanLogs:[],swabs:[],dddLog:[],chemicals:[],prospects:[],prospectBatches:[],hunterMergeProposals:[],hunterTasks:[],competitors:[],fairs:[],hunterTrips:[],hunterCosts:[],hunterSourceChecks:[],ctActions:[],ctSessions:[],mcItems:[],mcDiffNotes:{},mcBackups:[],mcRollback:null,mcRollbackHistory:[],mcCheckState:{},raynetConflicts:{},raynetRuns:[],prodDocs:[],vdQcTasks:[],testScenarios:[],testRuns:[],testResults:[],testDefects:[],trainings:[],trainingRecords:[],seq:{order:0,job:0,receipt:0,issue:0,dispatch:0,transfer:0,inv:0,prodOrder:0,nc:0,sample:0,complaint:0,qmsAudit:0,prospectBatch:0,hunterMerge:0,hunterTask:0,hunterDraft:0,testRun:0,testDefect:0,hunterTrip:0,hunterCost:0,hunterSourceCheck:0,ctAction:0,ctSession:0,mcItem:0,mcBackup:0,prodDoc:0,vdQc:0}};}
+ materials:[],suppliers:[],positions:[],centers:[],products:[],boms:[],orders:[],jobs:[],lots:[],receipts:[],issues:[],consumptions:[],reservations:[],dispatches:[],customers:[],audit:[],auditArchive:[],documents:[],issuedDocs:[],sales:null,connect:null,mail:null,seedImport:null,seedWarehouses:null,warehouses:[],rackPositions:[],rackStock:[],rackMoves:[],seedPositions:null,transfers:[],workplaces:[],machines:[],prodRecords:[],prodOrders:[],nonconformities:[],sections:[],employees:[],empPositionHistory:[],dqFindings:[],dqWork:[],workLogs:[],termCalls:[],attendance:[],shiftPatterns:[],shiftPlan:[],leaveRequests:[],attClosings:[],jobClosings:[],attFixRequests:[],rolloutIssues:[],orderFlow:[],inventories:[],qmsSamples:[],complaints:[],qmsAudits:[],qmsDocs:[],sanPlan:[],sanLogs:[],swabs:[],dddLog:[],chemicals:[],prospects:[],prospectBatches:[],hunterMergeProposals:[],hunterTasks:[],competitors:[],fairs:[],hunterTrips:[],hunterCosts:[],hunterSourceChecks:[],ctActions:[],ctSessions:[],mcItems:[],mcDiffNotes:{},mcBackups:[],mcRollback:null,mcRollbackHistory:[],mcCheckState:{},raynetConflicts:{},raynetRuns:[],prodDocs:[],vdQcTasks:[],testScenarios:[],testRuns:[],testResults:[],testDefects:[],trainings:[],trainingRecords:[],seq:{order:0,job:0,receipt:0,issue:0,dispatch:0,transfer:0,inv:0,prodOrder:0,nc:0,sample:0,complaint:0,qmsAudit:0,prospectBatch:0,hunterMerge:0,hunterTask:0,hunterDraft:0,testRun:0,testDefect:0,hunterTrip:0,hunterCost:0,hunterSourceCheck:0,ctAction:0,ctSession:0,mcItem:0,mcBackup:0,prodDoc:0,vdQc:0}};}
 function loadCache(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.settings){const db=Object.assign(emptyDB(),d);fixSettings(db.settings);try{dqMigrateState(db);}catch(_){}return db; /* v65.53 (část C): lokální cache se migruje už v loadCache – cesta enterOffline fixSettings nad globálním DB znovu nevolá */}}catch(e){logErr('Načtení lokální cache',e);}return emptyDB();}
 /* v65.2 (etapa E1, můstek proti růstu stavu – riziko P0-3): lokální kopie stavu v zařízení.
    Stav aplikace je jeden JSON (produkce 28. 12. 2026 ≈ 3,4 mil. znaků a roste hlavně
@@ -1817,6 +1817,7 @@ function mergeTierB(localDb,cloudDb){ /* doplní do (zmenšené) lokální kopie
 let DB=emptyDB();
 function save(){
   perfBump(); /* v65.32: změna stavu zneplatní memoizované odvozené výpočty */
+  try{orderFlowSync();}catch(_){} /* v65.55 (OF-6): odvozený tok zakázky + předávací úkoly */
   persistLocal(); /* v65.2: lokální kopie se ukládá výhradně přes můstek persistLocal */
   if(offlineMode){ /* v23 (audit A5/bod 34): offline změny se značí – po přihlášení se nabídne jejich ověření a odeslání */
     try{localStorage.setItem(OFFLINE_DIRTY_KEY,new Date().toISOString());}catch(e){logErr('Označení offline změn',e);}
@@ -2526,7 +2527,7 @@ function dwBuildRow(coll,rec,ctx){
     case 'rackPositions':return dwRowRackPositions(rec);
     case 'rackStock':return dwRowRackStock(rec,ctx.rpIdByKey||{},ctx.matIdByName||{});
     case 'customers':return dwRowCompanies(rec);
-    case 'products':return {id:dwUuid('prod:'+rec.id),legacy_id:String(rec.id),name:rec.name,code:rec.code||null,note:rec.note||null};
+    case 'products':return {id:dwUuid('prod:'+rec.id),legacy_id:String(rec.id),name:rec.name,code:rec.code||null,note:rec.note||null,is_active:rec.active===false?false:true}; /* v65.55 (část C) */
     case 'boms':return {id:dwUuid('bom:'+rec.id),legacy_id:String(rec.id),name:rec.name||null,note:rec.note||null};
     case 'lots':return dw2RowLot(rec,ctx);
     case 'receipts':return dw2RowReceipt(rec);
@@ -2928,7 +2929,7 @@ async function dwLoadTables(coll){
      deaktivovaný materiál dostane v mapování příznak active:false a zůstane
      dohledatelný). Ostatní kolekce oblasti 1: deaktivovaný řádek = záznam
      odstraněný z JSON, proto se dál skrývá (chování v65.5 beze změny). */
-  const gwh1InclInactive=(coll==='positions'||coll==='materials');
+  const gwh1InclInactive=(coll==='positions'||coll==='materials'||coll==='products'); /* v65.55 (část C): neaktivní výrobky se z načtení NEfiltrují – zůstávají v katalogu označené */
   const rows=(await dwFetchAll(table,'*')).filter(r=>gwh1InclInactive||r.is_active!==false);
   if(coll==='warehouses')return rows.map(dwJsonWarehouses);
   if(coll==='materials'){
@@ -2939,7 +2940,7 @@ async function dwLoadTables(coll){
     return rows.map(r=>dwJsonMaterials(r,{list:garByMat[r.legacy_id]||[]}));
   }
   if(coll==='rackPositions')return rows.map(dwJsonRackPositions);
-  if(coll==='products')return rows.map(r=>{if(typeof gwh1NoteRv==='function')gwh1NoteRv('products',r.legacy_id,r.row_version);return {id:r.legacy_id,name:r.name,code:r.code,note:r.note};}); /* v65.52 (krok G – oblast 1): row_version do gwh1Rv */
+  if(coll==='products')return rows.map(r=>{if(typeof gwh1NoteRv==='function')gwh1NoteRv('products',r.legacy_id,r.row_version);const rec={id:r.legacy_id,name:r.name,code:r.code,note:r.note};if(r.is_active===false)rec.active=false;return rec;}); /* v65.55 (část C): příznak active z is_active (vzor materiálů z v65.52) */ /* v65.52 (krok G – oblast 1): row_version do gwh1Rv */
   if(coll==='boms')return rows.map(r=>{if(typeof gwh1NoteRv==='function')gwh1NoteRv('boms',r.legacy_id,r.row_version);return {id:r.legacy_id,name:r.name,note:r.note};}); /* v65.52 (krok G – oblast 1): row_version do gwh1Rv */
   if(coll==='positions'){
     const wh=await dwFetchAll('warehouses','id,number');const byId={};wh.forEach(w=>{byId[w.id]=w;});
@@ -10782,7 +10783,7 @@ const GWH5_WRAPS={
   akvCreateCase:['ownCases','inquiries','caseTasks','prospects'],
   h360MergeDecide:['prospects'],h360Transition:['prospects'],akvSetPhase:['prospects'],
   akvApproveMany:['prospects'],akvPrepareOffer:['prospects'],akvExclude:['prospects'],akvMarkSentMany:['prospects'],
-  feasTaskSync:['caseTasks'],mailCreateTask:['caseTasks'],
+  feasTaskSync:['caseTasks'],mailCreateTask:['caseTasks'],orderFlowSync:['caseTasks'],
   jobCostCloseCore:['jobClosings'],jobCostCloseCancelCore:['jobClosings'],
   acctExportCreate:['acctExports'],acctExportCancelCore:['acctExports'],
   hbiTripCreate:['hunterTrips'],hbiTripSetStatus:['hunterTrips'],
@@ -12797,7 +12798,7 @@ async function cloudSave(){
    revize po přihlášení dál nikdy nejde do sloučení, protože pro něj relace
    nemá synchronizovaný základ – rozhoduje dialog jako dosud. */
 const MERGE_MAX_ATTEMPTS=5;
-const MERGE_COLLECTIONS=['documents','receipts','issues','lots','consumptions','dispatches','transfers','rackMoves','reservations','prodRecords','workLogs','termCalls','leaveRequests','attFixRequests','empPositionHistory','dqWork','testRuns','testResults','testDefects','trainingRecords','materials','prospects','customers','issuedDocs']; /* v65.47: + materials, prospects a customers (připojení nových záznamů + přenos úprav záznamů, kterých se kolega mezitím nedotkl; souběžná úprava téhož záznamu = dialog nad daným záznamem); v65.49 (DC-1): + issuedDocs – centrální evidence vystavených dokumentů je append-only (záznamy vznikají celé s vlastním uid při vystavení a obsahově se needitují; jediná pozdější změna je příznak archivace záznamu, jejíž souběh řeší dialog jako u ostatních záznamových kolekcí) */
+const MERGE_COLLECTIONS=['documents','receipts','issues','lots','consumptions','dispatches','transfers','rackMoves','reservations','prodRecords','workLogs','termCalls','leaveRequests','attFixRequests','empPositionHistory','dqWork','testRuns','testResults','testDefects','trainingRecords','materials','prospects','customers','issuedDocs','orderFlow']; /* v65.47: + materials, prospects a customers (připojení nových záznamů + přenos úprav záznamů, kterých se kolega mezitím nedotkl; souběžná úprava téhož záznamu = dialog nad daným záznamem); v65.49 (DC-1): + issuedDocs – centrální evidence vystavených dokumentů je append-only (záznamy vznikají celé s vlastním uid při vystavení a obsahově se needitují; jediná pozdější změna je příznak archivace záznamu, jejíž souběh řeší dialog jako u ostatních záznamových kolekcí) */
 const MERGE_SALES_COLLECTIONS=['calculations','inquiries','quoteVersions','acctExports','caseTasks','caseActivities','ownCases']; /* v65.47: + ownCases (jen připojení nových případů) */
 const MERGE_COLL_KEYFN={customers:function(r){if(r&&r.raynetId!==null&&r.raynetId!==undefined&&String(r.raynetId)!=='')return 'rn:'+String(r.raynetId);return mergeRecId(r);}}; /* v65.47: firmy z Raynetu nemají pole id – jejich stabilní identitou je raynetId (tentýž klíč používá dvojí zápis pro tabulku companies); záznam bez raynetId i id se záznamově neslučuje (konflikt celého klíče jako dosud) */
 const MERGE_SKIP_ROOT=['_rev','_lastBy','_lastAt','saveLastError','dwLastError','dwErrors','dwHealth','dwHealthAreas']; /* v65.32: + evidence chyb a zdraví DW */
@@ -17777,7 +17778,7 @@ function vInventura(el){
 function vKusovniky(el){
   el.innerHTML=`<h2>Výrobky a kusovníky (BOM = seznam materiálu na jeden výrobek)</h2>
   <div class="card"><h3>Nový výrobek</h3><form onsubmit="return saveProduct(event)"><div class="row"><div><label>Název výrobku *</label><input id="pr_name" list="rnProdList" placeholder="nebo vyberte z katalogu Raynetu…" required></div><div><label>Skladové číslo výrobku</label><input id="pr_sku"></div><div><label>Hmotnost 1 ks (kg)</label><input id="pr_w" type="number" step="any" value="0"></div></div><br><button class="btn">Uložit výrobek</button></form></div>
-  ${DB.products.map(p=>{const bom=activeBom(p.id);return `<div class="card"><h3>${esc(p.name)} ${p.sku?'('+esc(p.sku)+')':''}</h3>
+  ${DB.products.map(p=>{const bom=activeBom(p.id);return `<div class="card"><h3>${esc(p.name)} ${p.sku?'('+esc(p.sku)+')':''} ${p.active===false?'<span class="pill bad">NEAKTIVNÍ</span>':''}</h3>${p.active===false?`<p class="alert warn">⛔ Výrobek je neaktivní${p.inactiveBy?' – deaktivoval '+esc(userDisplayName(p.inactiveBy))+' '+esc(fmtDateTime(p.inactiveAt||'')):''}. Nenabízí se pro nové zakázky; existující zakázky a kusovníky zůstávají beze změny.</p>`:''}
     ${bom?`<p style="color:var(--mut)">Aktivní verze kusovníku: <b>${esc(bom.version)}</b> (platnost od ${bom.validFrom||'—'}) · materiálové náklady na 1 ks: <b>${fmt(bomCost(bom))} Kč</b>${bom.approved===false?' · <span class="pill warn">neschválená – používá se jen proto, že schválená verze neexistuje</span>':''}</p>
     ${(function(){const pend=DB.boms.filter(b=>b.productId===p.id&&b.approved===false);return pend.length?`<p class="alert warn">⏳ Neschválené verze: ${pend.map(b=>esc(b.version)).join(', ')}${can('schvalovaniSkladu')?pend.map(b=>` <button class="btn small" onclick="bomApprove('${b.id}')">✔ Schválit ${esc(b.version)}</button>`).join(''):' – schvaluje uživatel s právem „Schvalování ve skladu"'}</p>`:'';})()}
     ${table(['Materiál / polotovar','Norma','Na (ks výrobků)','Ztráta %','Alternativa'],bom.items.map(it=>{const m=mat(it.materialId);const sub=it.subProductId?DB.products.find(x=>x.id===it.subProductId):null;const am=it.altMaterialId?mat(it.altMaterialId):null;return `<tr><td>${sub?'🏭 polotovar: '+esc(sub.name):esc(m?m.name:'?')}${it.conv&&it.conv!==1?'<br><span style="color:var(--mut)">převod jednotek ×'+fmt(it.conv)+'</span>':''}${it.pack?'<br><span style="color:var(--mut)">balení po '+fmt(it.pack)+'</span>':''}</td><td>${fmt(it.norm)} ${esc(m?m.unit:'')}</td><td>${fmt(it.basis)}</td><td>${fmt(it.loss)}</td><td>${am?esc(am.name):esc(it.alt||'')}</td></tr>`;}).join(''))}`:'<p style="color:var(--mut)">Výrobek zatím nemá kusovník.</p>'}
@@ -17787,7 +17788,7 @@ function vKusovniky(el){
     <div class="row"><button class="btn sec" onclick="bomAddItem('${p.id}')">+ Položka</button><button class="btn" onclick="bomSave('${p.id}')">Uložit jako novou verzi</button>
     ${bom?`<button class="btn sec" onclick="bomCopy('${p.id}')">📋 Kopírovat aktivní verzi</button>`:''}
     <span><label style="display:inline-block" class="btn sec">⬆ Import verze z Excelu<input type="file" accept=".xlsx,.xls" style="display:none" onchange="bomImportExcel('${p.id}',this)"></label></span>
-    <button class="btn sec" onclick="delItem('products','${p.id}','výrobek')">Smazat výrobek</button></div>
+    ${p.active===false?`<button class="btn sec" onclick="prodToggleActive('${p.id}')">↩ Znovu aktivovat výrobek</button>`:`<button class="btn sec" onclick="prodToggleActive('${p.id}')">Deaktivovat výrobek</button>`}</div>
     <p style="color:var(--mut)">Import z Excelu: první řádek hlavička, sloupce A = skladové číslo nebo název materiálu, B = norma, C = základ (na kolik ks), D = ztráta %. Polotovar v položce znamená víceúrovňový kusovník – jeho normy se do soupisky rozbalí rekurzivně.</p></div>`;}).join('')}
   ${DB.products.length===0?'<div class="empty">Zatím žádný výrobek. Příklad: „Balíček ořechů 250 g". Kusovník pak určuje normu materiálu na 1 výrobek včetně ztrát.</div>':''}`;
 }
@@ -17800,7 +17801,7 @@ function bomItemRow(pid,it,i){const bm=it.materialId?mat(it.materialId):null;con
   <div><label>Norma</label><input id="bi_n_${pid}_${i}" type="number" step="any" value="${it.norm}"></div>
   <div><label>Na kolik ks výrobků</label><input id="bi_b_${pid}_${i}" type="number" step="any" value="${it.basis||1}"></div>
   <div><label>Ztráta %</label><input id="bi_l_${pid}_${i}" type="number" step="any" value="${it.loss||0}"></div>
-  <div><label>Polotovar (víceúrovňový BOM)</label><select id="bi_s_${pid}_${i}"><option value="">— není polotovar —</option>${DB.products.filter(p=>p.id!==pid).map(p=>`<option value="${p.id}" ${it.subProductId===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>
+  <div><label>Polotovar (víceúrovňový BOM)</label><select id="bi_s_${pid}_${i}"><option value="">— není polotovar —</option>${DB.products.filter(p=>p.id!==pid&&(prodActive(p)||it.subProductId===p.id)).map(p=>`<option value="${p.id}" ${it.subProductId===p.id?'selected':''}>${esc(p.name)}${p.active===false?' (neaktivní)':''}</option>`).join('')}</select></div>
   <div><label>Alternativní materiál (vazba) – hledejte psaním</label><input id="bi_am_${pid}_${i}" list="matDatalist" value="${esc(am?am.name+' ('+am.sku+')':'')}" placeholder="— žádný —"></div>
   <div><label>Alternativa (text)</label><input id="bi_a_${pid}_${i}" value="${esc(it.alt||'')}"></div>
   <div><label>Převod jednotek × (norma je v jiné jednotce)</label><input id="bi_c_${pid}_${i}" type="number" step="any" value="${it.conv||1}"></div>
@@ -17855,8 +17856,41 @@ async function bomImportExcel(pid,input){ /* v23: import kusovníku z Excelu –
   }catch(e){alert('Import kusovníku se nezdařil (soubor se nepodařilo přečíst – je potřeba připojení pro knihovnu Excelu).');}
   input.value='';
 }
-function saveProduct(e){e.preventDefault();if(!guard('kmenova'))return false;const rec={id:uid(),name:document.getElementById('pr_name').value.trim(),sku:document.getElementById('pr_sku').value.trim(),weight:+document.getElementById('pr_w').value||0};DB.products.push(rec);
+function saveProduct(e){e.preventDefault();if(!guard('kmenova'))return false;const rec={id:uid(),name:document.getElementById('pr_name').value.trim(),sku:document.getElementById('pr_sku').value.trim(),weight:+document.getElementById('pr_w').value||0,active:true};DB.products.push(rec);
   auditLog('Výrobky','vytvořil',rec.name,'Nový výrobek: '+recordSummary('products',rec),rec.id);save();render();return false;}
+
+/* ===== v65.55 (část C): aktivní příznak výrobku =====
+   Výrobek se nikdy nemaže – jen deaktivuje. Příznak active (výchozí
+   aktivní; starší záznamy bez pole jsou aktivní) se v relačním režimu
+   oblasti 1 nese sloupcem products.is_active (vzor materiálů/pozic
+   z v65.52): builder ho zapisuje, loader ho vrací jako active:false jen
+   u neaktivních a neaktivní výrobky se z načtení NEfiltrují – v katalogu
+   zůstávají viditelné a označené. Neaktivní výrobek se nenabízí při
+   zakládání nových zakázek skladu ani jako polotovar do nových verzí
+   kusovníků (už použitý polotovar v rozepsané verzi zůstává zachovaný).
+   Autor a čas deaktivace jsou trvale v auditu aplikace (auditLog);
+   pole inactiveBy/inactiveAt jsou jen JSON pomůcka pro popisek v katalogu. */
+function prodActive(p){return !p||p.active!==false;}
+function prodSetActive(id,active){
+  const p=(DB.products||[]).find(x=>x.id===id);if(!p)return false;
+  if(active){p.active=true;delete p.inactiveBy;delete p.inactiveAt;}
+  else{p.active=false;p.inactiveBy=currentUserEmail();p.inactiveAt=new Date().toISOString();}
+  return true;
+}
+function prodToggleActive(id){
+  if(!guard('kmenova'))return;
+  const p=(DB.products||[]).find(x=>x.id===id);if(!p)return;
+  if(prodActive(p)){
+    if(!confirm('Deaktivovat výrobek „'+p.name+'"?\n\nVýrobek se přestane nabízet při zakládání nových zakázek a jako polotovar do nových kusovníků. Existující zakázky, kusovníky a historie se nemění a výrobek zůstane v katalogu viditelně označený jako neaktivní. Nic se nemaže.'))return;
+    prodSetActive(id,false);
+    auditLog('Výrobky','deaktivoval',p.name,'Výrobek deaktivován – nenabízí se pro nové zakázky, v katalogu zůstává označený jako neaktivní.',id);
+  }else{
+    if(!confirm('Znovu aktivovat výrobek „'+p.name+'"?\n\nVýrobek se opět začne nabízet při zakládání nových zakázek.'))return;
+    prodSetActive(id,true);
+    auditLog('Výrobky','aktivoval',p.name,'Výrobek znovu aktivován – opět se nabízí pro nové zakázky.',id);
+  }
+  save();render();
+}
 
 /* ================= ZAKÁZKY + SOUPISKY + BILANCE ================= */
 /* ===== ZAKÁZKY VE STYLU RAYNETU (v12) – hlavička projektu, souhrnný proužek, záložky ===== */
@@ -17884,7 +17918,7 @@ function vZakazky(el){
   ${freshnessHtml()}
   <div class="card"><h3>Nová zakázka</h3><form onsubmit="return saveJob(event)">
   <div class="row"><div><label>Zákazník *</label><input id="j_cust" list="custList" placeholder="Začněte psát název firmy…" required></div>
-  <div><label>Výrobek *</label><select id="j_prod">${DB.products.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')||'<option value="">— nejdřív založte výrobek s kusovníkem —</option>'}</select></div>
+  <div><label>Výrobek *</label><select id="j_prod">${DB.products.filter(prodActive).map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')||'<option value="">— nejdřív založte výrobek s kusovníkem —</option>'}</select></div>
   <div><label>Počet výrobků *</label><input id="j_qty" type="number" step="1" required></div>
   <div><label>Katalog výrobků z Raynetu</label><input id="j_cat" list="rnProdList" placeholder="Vyberte název z katalogu Raynetu…" onchange="jobCatalogPick(this.value)"></div>
   <div><label>Termín výroby</label><input id="j_date" type="date"></div>
@@ -17928,7 +17962,7 @@ function vZakazky(el){
       <button class="btn sec" onclick="enterModule('vyroba')">Otevřít plán výroby</button>`:`<span>🏭 Výrobní fáze: <b>${esc(prodPhaseOf(j))}</b></span> ${moduleOffNoteHtml('Modul Výroba je vypnutý – zatím se nepoužívá (doděláváme sklad), fázi ani plán výroby teď nelze měnit.')}`}
     </div>
     <div class="row" style="margin-top:10px">
-      <button class="btn sec" onclick="reserveJob('${j.id}')">Rezervovat dostupný materiál</button>
+      <button class="btn sec" onclick="orderCardOpen('${j.orderId||j.id}')">🗂️ Karta zakázky</button><button class="btn sec" onclick="reserveJob('${j.id}')">Rezervovat dostupný materiál</button>
       <button class="btn sec" onclick="finishProductionOpen('${j.id}')">🏁 Naskladnit hotové výrobky</button>
       <button class="btn sec" onclick="printSoupiska('${j.id}')">Tisk soupisky</button>
       ${can('marzeZobrazit')?`<button class="btn sec" onclick="jobActualDlg('${j.id}')">💰 Skutečné náklady a uzávěrka</button>`:''}
@@ -17957,10 +17991,10 @@ function jobCatalogPick(name){
   const rp=(raynetProducts||[]).find(x=>(x.name||'').trim().toLowerCase()===String(name||'').trim().toLowerCase());
   if(!rp)return;
   let prod=DB.products.find(x=>(x.name||'').trim().toLowerCase()===String(rp.name||'').trim().toLowerCase());
-  if(!prod){prod={id:uid(),name:rp.name,sku:rp.code||'',weight:0};DB.products.push(prod);
+  if(!prod){prod={id:uid(),name:rp.name,sku:rp.code||'',weight:0,active:true};DB.products.push(prod);
     auditLog('Výrobky','vytvořil',prod.name,'Výrobek založen z katalogu produktů Raynetu (při zakládání zakázky).',prod.id);save();}
   const sel=document.getElementById('j_prod');
-  if(sel){sel.innerHTML=DB.products.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');sel.value=prod.id;}
+  if(sel){sel.innerHTML=DB.products.filter(prodActive).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');if(prodActive(prod)){sel.value=prod.id;}else{alert('Výrobek '+prod.name+' je neaktivní – pro novou zakázku ho nejdřív znovu aktivujte v sekci Výrobky a kusovníky.');}}
 }
 function saveJob(e){e.preventDefault();if(!guard('zakazky'))return false;const pid=document.getElementById('j_prod').value;
   if(!pid){document.getElementById('j_err').textContent='Nejdřív založte výrobek s kusovníkem.';return false;}
@@ -22764,7 +22798,7 @@ function vProdVyrobky(el){
   prodEnsure();
   el.innerHTML=`<h2>Výrobky a technologie</h2>
   <p style="color:var(--mut)">Výrobky se zakládají ve skladu (Kusovníky); tady se k nim doplňuje technologický postup (operace, stroje, normy, kontrolní body) a alergenový profil. Kusovník ze skladu určuje materiálovou bilanci výrobních zakázek.</p>
-  <div class="card">${DB.products.length?table(['Výrobek','Varianta','Gramáž','Alergeny','Operací','Kontrolní plán','Kusovník',''],DB.products.map(p=>{const bom=activeBom(p.id);return `<tr><td><b>${esc(p.name)}</b>${p.sku?'<br><span style="color:var(--mut);font-size:12px">'+esc(p.sku)+'</span>':''}</td><td>${esc(p.variant||'—')}</td><td class="num">${p.weight?fmt(p.weight)+' g':'—'}</td><td>${esc(p.allergens||'—')}</td><td class="num">${(p.techOps||[]).length}</td><td class="num">${(p.qcPlan||[]).length}</td><td>${bom?'<span class="pill ok">má kusovník</span>':'<span class="pill bad">chybí doplnit</span>'}</td><td><button class="btn small sec" onclick="techDlg('${p.id}')">Technologie…</button></td></tr>`;}).join('')):'<p style="color:var(--mut)">Zatím žádné výrobky – založte je ve skladu v sekci Kusovníky.</p>'}</div>`;
+  <div class="card">${DB.products.length?table(['Výrobek','Varianta','Gramáž','Alergeny','Operací','Kontrolní plán','Kusovník',''],DB.products.map(p=>{const bom=activeBom(p.id);return `<tr><td><b>${esc(p.name)}</b>${p.active===false?' <span class="pill bad">NEAKTIVNÍ</span>':''}${p.sku?'<br><span style="color:var(--mut);font-size:12px">'+esc(p.sku)+'</span>':''}</td><td>${esc(p.variant||'—')}</td><td class="num">${p.weight?fmt(p.weight)+' g':'—'}</td><td>${esc(p.allergens||'—')}</td><td class="num">${(p.techOps||[]).length}</td><td class="num">${(p.qcPlan||[]).length}</td><td>${bom?'<span class="pill ok">má kusovník</span>':'<span class="pill bad">chybí doplnit</span>'}</td><td><button class="btn small sec" onclick="techDlg('${p.id}')">Technologie…</button></td></tr>`;}).join('')):'<p style="color:var(--mut)">Zatím žádné výrobky – založte je ve skladu v sekci Kusovníky.</p>'}</div>`;
 }
 /* ---------- přehled výroby (dashboard ředitele + Command Center + kvalita) ---------- */
 function vProdPrehled(el){
@@ -24848,7 +24882,7 @@ function salesScopeNoteHtml(){
 }
 
 /* ================= NAVIGACE MODULU OBCHOD ================= */
-const S_VIEWS=[['sobehled','📊 Přehled obchodu'],['scentrum','🧑‍💼 Moje centrum'],['sanalyzy','📈 Analýzy'],['skalendar','🗓️ Kalendář'],['poptavky','📩 Poptávky'],['kalkulace','🧮 Kalkulace'],['suzaverky','🔒 Uzávěrky a odchylky'],['sfinance','💹 Finance dashboard'],['sucto','🧾 Podklady pro účetnictví'],['pripady','📥 Obchodní případy'],['sazby','💰 Sazby a pravidla'],['sznalosti','📚 Znalostní databáze'],['sreditel','🎩 AI ředitel'],['semaily','✉️ E-mailové centrum'],['snastaveni','⚙️ Nastavení modulu']];
+const S_VIEWS=[['sobehled','📊 Přehled obchodu'],['scentrum','🧑‍💼 Moje centrum'],['szakazka','🗂️ Karta zakázky'],['sanalyzy','📈 Analýzy'],['skalendar','🗓️ Kalendář'],['poptavky','📩 Poptávky'],['kalkulace','🧮 Kalkulace'],['suzaverky','🔒 Uzávěrky a odchylky'],['sfinance','💹 Finance dashboard'],['sucto','🧾 Podklady pro účetnictví'],['pripady','📥 Obchodní případy'],['sazby','💰 Sazby a pravidla'],['sznalosti','📚 Znalostní databáze'],['sreditel','🎩 AI ředitel'],['semaily','✉️ E-mailové centrum'],['snastaveni','⚙️ Nastavení modulu']];
 let sview='sobehled';
 function sgo(v){sview=v;const nv=document.getElementById('mainNav');if(nv)nv.classList.remove('open');render();}
 function renderSales(appEl){
@@ -24856,7 +24890,7 @@ function renderSales(appEl){
   if(sview==='skalendar'&&!moduleOn('kalendar'))sview='sobehled'; /* v22: vypnutý kalendář se v modulu Obchod nenabízí ani neotevře */
   if(sview==='scentrum'&&!can('obchodCentrum'))sview='sobehled'; /* v65.48 (OF-4): centrum obchodníka se bez práva obchodCentrum nenabízí ani neotevře */
   document.getElementById('mainNav').innerHTML='<div class="navHead">Modul Obchod</div>'+S_VIEWS.filter(([k])=>(k!=='skalendar'||moduleOn('kalendar'))&&(k!=='scentrum'||can('obchodCentrum'))).map(([k,l])=>`<button data-k="${k}" class="${sview===k?'active':''}" onclick="sgo('${k}')">${l}</button>`).join('')+'<button id="navMore" onclick="toggleNavMore()">☰ Více</button>';
-  const fn={sobehled:vSPrehled,sanalyzy:vSAnalyzy,skalendar:vSKalendar,poptavky:vSPoptavky,kalkulace:vSKalkulace,kalkedit:vSKalkEdit,suzaverky:vSUzaverky,sfinance:vSFinance,sucto:vSUcto,pripady:vSPripady,sazby:vSSazby,sznalosti:vSZnalosti,sreditel:vSReditel,semaily:vSEmaily,snastaveni:vSNastaveni,scentrum:vSCentrum}[sview]||vSPrehled;
+  const fn={sobehled:vSPrehled,sanalyzy:vSAnalyzy,skalendar:vSKalendar,poptavky:vSPoptavky,kalkulace:vSKalkulace,kalkedit:vSKalkEdit,suzaverky:vSUzaverky,sfinance:vSFinance,sucto:vSUcto,pripady:vSPripady,sazby:vSSazby,sznalosti:vSZnalosti,sreditel:vSReditel,semaily:vSEmaily,snastaveni:vSNastaveni,scentrum:vSCentrum,szakazka:vSOrderCard}[sview]||vSPrehled;
   appEl.innerHTML='';fn(appEl);
 }
 
@@ -24896,6 +24930,293 @@ function vSPrehled(el){
   <button class="btn add" onclick="calcNew()">+ Nová kalkulace</button>
   <button class="btn sec" onclick="sgo('pripady')">Obchodní případy z Raynetu</button>
   <button class="btn sec" onclick="sgo('sazby')">Sazby a pravidla</button></div></div>`;
+}
+
+/* ===== v65.55 (OF-3 + OF-6): centrální karta zakázky a odvozený tok zakázky =====
+   OF-6: stav zakázky se ODVODÍ z podřízených záznamů (frontier = nejvyšší
+   doložený krok OF_STEPS), nikdy se nepřepíná ručně. Průběh se drží
+   v kolekci DB.orderFlow (jen JSON, vzor dqWork – bez relační tabulky);
+   při postupu fronty vzniká právě jeden předávací úkol pro další krok
+   (kolekce sales.caseTasks, caseRef 'order:<orderId>'); splnění kroku se
+   pozná z evidence a jeho otevřený úkol se sám uzavře. Vše se auditLoguje.
+   OF-3: pohled „Karta zakázky" (Obchod → Karta zakázky) skládá celou
+   zakázku z existujících záznamů podle trvalého orderId (OF-2) – nic se
+   nedubluje, karta jen čte a proklikává do stávajících editorů a pohledů. */
+const OF_STEPS=[
+ [1,'Nová poptávka','Obchodník'],[2,'Technická příprava','Technolog'],[3,'Kalkulace','Kalkulant'],
+ [4,'Nabídka','Obchodník'],[5,'Objednávka','Obchodník'],[6,'Soupiska','Skladník'],
+ [7,'Výrobní předpis','Technolog'],[8,'Sklad','Skladník'],[9,'Plánování','Vedoucí výroby'],
+ [10,'Výroba','Mistr'],[11,'Kvalita','Kontrolor kvality'],[12,'Expedice','Expedient'],
+ [13,'Fakturační podklady','Účetní'],[14,'Ekonomické vyhodnocení','Ředitel']];
+const OF_CLOSE_STEP=15;
+function ofStepLabel(n){const s=OF_STEPS.find(x=>x[0]===n);return s?s[1]:(n===OF_CLOSE_STEP?'Uzavřít zakázku':'');}
+function ofFlowList(){if(!Array.isArray(DB.orderFlow))DB.orderFlow=[];return DB.orderFlow;}
+function ofFlowRec(key){return ofFlowList().find(r=>r.orderKey===key)||null;}
+/* Index zakázek: seskupí všechny podřízené záznamy podle trvalého orderId.
+   Záznamy bez orderId (starší data) se seskupí podle vlastního klíče,
+   kalkulace se přichytí i přes zakázku skladu (jobId) a poptávku. */
+function ofOrderIndex(){
+  const map={};
+  const get=k=>{if(!map[k])map[k]={key:k,orderId:'',orderNo:'',inquiries:[],ownCases:[],calcs:[],jobs:[],prodOrders:[],prodDocs:[],dispatches:[],closings:[],exports:[]};return map[k];};
+  const keyOf=r=>(r&&r.orderId)?String(r.orderId):null;
+  (S().inquiries||[]).forEach(q=>{const o=get(keyOf(q)||('inq:'+q.id));o.inquiries.push(q);if(q.orderId)o.orderId=String(q.orderId);if(q.orderNo)o.orderNo=q.orderNo;});
+  (S().ownCases||[]).forEach(c=>{const o=get(keyOf(c)||('own:'+c.id));o.ownCases.push(c);if(c.orderId)o.orderId=String(c.orderId);if(c.orderNo)o.orderNo=c.orderNo;});
+  const jobKey={};
+  (DB.jobs||[]).forEach(j=>{const k=keyOf(j)||j.id;jobKey[j.id]=k;const o=get(k);o.jobs.push(j);if(j.orderId)o.orderId=String(j.orderId);if(j.number)o.orderNo=j.number;else if(j.orderNo)o.orderNo=j.orderNo;});
+  (S().calculations||[]).forEach(c=>{let k=keyOf(c);if(!k&&c.jobId&&jobKey[c.jobId])k=jobKey[c.jobId];if(!k&&c.inquiryId){const q=(S().inquiries||[]).find(x=>x.id===c.inquiryId);if(q)k=keyOf(q)||('inq:'+q.id);}if(!k)k='calc:'+c.id;const o=get(k);o.calcs.push(c);if(c.orderId)o.orderId=String(c.orderId);if(c.orderNo)o.orderNo=c.orderNo;});
+  const byJob={};Object.values(map).forEach(o=>o.jobs.forEach(j=>{byJob[j.id]=o;}));
+  const attach=(rec,coll)=>{let o=(rec.jobId&&byJob[rec.jobId])||null;if(!o&&rec.orderId)o=get(String(rec.orderId));if(!o)o=get('misc:'+(rec.jobId||rec.id));o[coll].push(rec);if(rec.orderId)o.orderId=String(rec.orderId);if(rec.orderNo&&!o.orderNo)o.orderNo=rec.orderNo;};
+  (DB.prodOrders||[]).forEach(p=>attach(p,'prodOrders'));
+  (DB.prodDocs||[]).forEach(d=>attach(d,'prodDocs'));
+  (DB.dispatches||[]).forEach(d=>attach(d,'dispatches'));
+  (DB.jobClosings||[]).forEach(c=>attach(c,'closings'));
+  (S().acctExports||[]).forEach(x=>{if(x.cancelled)return;(x.rows||[]).forEach(r=>{const o=(r.jobId&&byJob[r.jobId])||(r.orderId?get(String(r.orderId)):null);if(o&&!o.exports.find(e=>e.id===x.id))o.exports.push(x);});});
+  return Object.values(map);
+}
+function ofMainCalc(o){const live=(o.calcs||[]).filter(c=>!c.storno);if(!live.length)return null;const job=o.jobs[0];if(job&&job.calcId){const c=live.find(x=>x.id===job.calcId);if(c)return c;}return live.slice().sort((a,b)=>String(b.updatedAt||b.createdAt||'').localeCompare(String(a.updatedAt||a.createdAt||'')))[0];}
+function ofCaseRefs(o){return o.inquiries.map(q=>'inq:'+q.id).concat(o.ownCases.map(c=>'own:'+c.id));}
+/* Evidence kroků: pro každý krok 1–14 říká, zda ho podřízené záznamy dokládají. */
+function ofEvidence(o){
+  const ev={};const job=o.jobs[0]||null;const calc=ofMainCalc(o);
+  ev[1]=!!(o.inquiries.length||o.ownCases.length||o.calcs.length||o.jobs.length);
+  ev[2]=ofCaseRefs(o).some(ref=>{const f=(typeof feasGet==='function')?feasGet(ref):null;return !!(f&&f.status==='schvaleno');});
+  ev[3]=!!calc;
+  ev[4]=!!(calc&&(['nabidka','odeslana','ceka','vyjednavani','prijata','zakazka'].indexOf(calc.status)>=0||(S().quoteVersions||[]).some(v=>v.calcId===calc.id)));
+  ev[5]=!!(job||(calc&&['prijata','zakazka'].indexOf(calc.status)>=0));
+  ev[6]=!!(job&&(job.bomId||(DB.reservations||[]).some(r=>r.jobId===job.id)));
+  ev[7]=!!(job&&o.prodDocs.some(d=>d.status!=='stornovano'));
+  ev[8]=o.prodOrders.some(p=>p.whConfirm&&p.whConfirm.status==='platne');
+  ev[9]=o.prodOrders.some(p=>PO_STATUSES.indexOf(p.status)>=3||(p.assignments&&p.assignments.length>0));
+  ev[10]=o.prodOrders.some(p=>PO_STATUSES.indexOf(p.status)>=5)||!!(job&&((DB.prodRecords||[]).some(r=>r.jobId===job.id)||(DB.workLogs||[]).some(w=>w.jobId===job.id||(w.poId&&o.prodOrders.some(p=>p.id===w.poId)))));
+  ev[11]=o.prodOrders.some(p=>{const fc=p.finalCheck;return !!((fc&&fc.result==='OK')||(fc&&fc.result==='NOK'&&fc.overrideReason)||PO_STATUSES.indexOf(p.status)>=7);});
+  ev[12]=!!(o.dispatches.length||o.prodOrders.some(p=>p.status==='Expedice'));
+  ev[13]=!!o.exports.length;
+  ev[14]=o.closings.some(c=>!c.cancelled);
+  return ev;
+}
+function ofFrontier(ev){let F=0;OF_STEPS.forEach(s=>{if(ev[s[0]])F=Math.max(F,s[0]);});return F;}
+function ofIsClosed(o,ev){const job=o.jobs[0];return !!(job&&job.status==='Uzavřená'&&ev[14]);}
+function ofBlockers(o,ev){
+  const out=[];const job=o.jobs[0]||null;const calc=ofMainCalc(o);
+  o.prodOrders.forEach(p=>{if(p.qcBlock)out.push({level:'bad',text:'Výrobní příkaz '+(p.number||'')+': blokace kvality – '+p.qcBlock});});
+  if(job&&ev[6]){try{const s=soupiska(job);(s.lines||[]).filter(l=>!l.ok).forEach(l=>{const m=mat(l.materialId);out.push({level:'bad',text:'Chybí materiál: '+(m?m.name+' ('+m.sku+')':l.materialId)+' – potřeba '+fmt(l.need)+', dostupné '+fmt(l.avail!=null?l.avail:0)+', chybí '+fmt(l.missing||0)+'.'});});if(s.max!=null&&(+job.qty||0)>s.max)out.push({level:'warn',text:'Ze zásob lze vyrobit jen '+fmt(s.max)+' ks z '+fmt(job.qty)+' ks zakázky.'});}catch(_){}}
+  if(o.prodOrders.length&&ev[6]&&!ev[8])out.push({level:'warn',text:'Chybí platné potvrzení skladu k výrobnímu příkazu (soupiska, šarže, množství).'});
+  ofCaseRefs(o).forEach(ref=>{const f=(typeof feasGet==='function')?feasGet(ref):null;if(f&&f.status==='ceka')out.push({level:'warn',text:'Technická proveditelnost čeká na posouzení technologa.'});});
+  if(calc&&calc.status==='zamítnuta')out.push({level:'warn',text:'Kalkulace byla zamítnuta – tok zakázky je zastavený.'});
+  o.closings.filter(c=>!c.cancelled).forEach(c=>{if(c.result&&c.result.complete===false)out.push({level:'warn',text:'Výsledná kalkulace je neúplná (předběžná) – chybí: '+((c.result.missing||[]).join(', ')||'část podkladů')+'.'});});
+  return out;
+}
+function ofOrderDue(o){const job=o.jobs[0];if(job)return (typeof jobTerm==='function'?jobTerm(job):'')||job.planDate||'';const po=o.prodOrders[0];if(po&&po.dueDate)return po.dueDate;const calc=ofMainCalc(o);if(calc&&calc.termDate)return calc.termDate;const q=o.inquiries[0];if(q&&q.termDate)return q.termDate;const oc=o.ownCases[0];if(oc&&oc.expectedClose)return oc.expectedClose;return '';}
+function ofEmployeeByPositions(names){const emps=(DB.employees||[]).filter(e=>(typeof empSelectable==='function')?empSelectable(e):e.active!==false);for(let i=0;i<names.length;i++){const e=emps.find(x=>(typeof posEmpPositionName==='function')&&posEmpPositionName(x)===names[i]);if(e)return userDisplayName(e.email||e.id);}return '';}
+function ofResponsible(step,o){
+  const calc=ofMainCalc(o);
+  if(step===1||step===4||step===5){if(calc){const n=(typeof calcOwnerName==='function')?calcOwnerName(calc):'';if(n)return n;if(calc.salesperson)return calc.salesperson;}const q=o.inquiries[0];if(q&&q.createdBy)return userDisplayName(q.createdBy);const oc=o.ownCases[0];if(oc&&oc.createdBy)return userDisplayName(oc.createdBy);return 'Obchodník';}
+  const role=(OF_STEPS.find(s=>s[0]===step)||[])[2]||'';
+  const tries={3:['Kalkulant','Obchodník'],10:['Mistr','Vedoucí výroby'],12:['Expedient','Skladník'],15:['Vedoucí skladu','Skladník']}[step]||[role];
+  return ofEmployeeByPositions(tries)||role;
+}
+function ofFlowTasks(o){const key=o.orderId||o.key;return (S().caseTasks||[]).filter(t=>t.flowAuto&&(t.orderId===key||t.caseRef==='order:'+key));}
+function ofFlowTaskEnsure(o,step){
+  const key=o.orderId||o.key;const fk=key+'#'+step;const sc=S();if(!Array.isArray(sc.caseTasks))sc.caseTasks=[];
+  if(sc.caseTasks.some(t=>t.flowKey===fk))return null;
+  const title=step===OF_CLOSE_STEP?('Uzavřít zakázku '+(o.orderNo||'')+' (ekonomická uzávěrka je hotová)'):('Další krok zakázky '+(o.orderNo||'')+': '+ofStepLabel(step));
+  const t={id:uid(),caseRef:'order:'+key,title:title,due:ofOrderDue(o),responsible:ofResponsible(step,o),done:false,doneAt:'',flowAuto:true,flowKey:fk,orderId:key,orderNo:o.orderNo||'',flowStep:step,createdAt:new Date().toISOString(),createdBy:currentUserEmail()};
+  sc.caseTasks.push(t);return t;
+}
+function ofFlowTaskAutoClose(o,F,ev){
+  const key=o.orderId||o.key;let n=0;
+  (S().caseTasks||[]).forEach(t=>{if(t.flowAuto&&(t.orderId===key||t.caseRef==='order:'+key)&&!t.done&&(t.flowStep<=F||(t.flowStep===OF_CLOSE_STEP&&!ev[14]))){t.done=true;t.doneAt=new Date().toISOString();n++;}});
+  return n;
+}
+/* Hlavní synchronizace toku: volá se z save() (a je obalená relačním
+   wrapperem oblasti 5, aby se nové úkoly uložily i relačně). Nikdy sama
+   nevolá save() – běží uvnitř ukládání. Vrací počet změn fronty. */
+let ofSyncBusy=false;
+function orderFlowSync(){
+  if(ofSyncBusy)return 0;ofSyncBusy=true;let changed=0;
+  try{
+    ofOrderIndex().forEach(o=>{
+      const key=o.orderId||o.key;const ev=ofEvidence(o);const F=ofFrontier(ev);if(!F)return;
+      const closed=ofIsClosed(o,ev);const now=new Date().toISOString();
+      let rec=ofFlowRec(key);
+      if(!rec){rec={id:'of:'+key,orderKey:key,orderId:o.orderId||'',orderNo:o.orderNo||'',stage:0,closed:false,history:[],createdAt:now,updatedAt:now};ofFlowList().push(rec);}
+      if(o.orderNo)rec.orderNo=o.orderNo;if(o.orderId)rec.orderId=o.orderId;
+      const advanced=F>rec.stage;
+      if(advanced){const first=rec.stage===0;rec.stage=F;rec.updatedAt=now;rec.history.push({stage:F,at:now,by:currentUserEmail(),note:first?'tok založen na kroku '+F:'postup na krok '+F});auditLog('Obchod – Tok zakázky','postup',rec.orderNo||key,'Zakázka '+(rec.orderNo||key)+' postoupila na krok '+F+'/14 ('+ofStepLabel(F)+').',key);changed++;}
+      ofFlowTaskAutoClose(o,F,ev);
+      if(closed&&!rec.closed){rec.closed=true;rec.updatedAt=now;rec.history.push({stage:F,at:now,by:currentUserEmail(),note:'zakázka uzavřena'});(S().caseTasks||[]).forEach(t=>{if(t.flowAuto&&(t.orderId===key||t.caseRef==='order:'+key)&&!t.done){t.done=true;t.doneAt=now;}});auditLog('Obchod – Tok zakázky','uzavřeno',rec.orderNo||key,'Zakázka '+(rec.orderNo||key)+' je uzavřená (zakázka skladu uzavřena a ekonomická uzávěrka hotová).',key);changed++;}
+      else if(!closed&&advanced){ofFlowTaskEnsure(o,F<14?F+1:OF_CLOSE_STEP);}
+    });
+    return changed;
+  }finally{ofSyncBusy=false;}
+}
+/* ===== OF-3: karta zakázky ===== */
+let ofCardOrderId='',ofCardTab='prehled';
+const OF_CARD_TABS=[['prehled','Přehled'],['zakaznik','Zákazník'],['komunikace','Komunikace'],['poptavka','Poptávka'],['specifikace','Technická specifikace'],['kalkulace','Kalkulace'],['nabidka','Nabídka'],['objednavka','Objednávka'],['soupiska','Soupiska'],['predpis','Výrobní předpis'],['sklad','Sklad'],['planovani','Plánování'],['vyroba','Výroba'],['kvalita','Kvalita'],['expedice','Expedice'],['podklady','Fakturační podklady'],['vysledna','Výsledná kalkulace'],['dokumenty','Dokumenty'],['ukoly','Úkoly'],['historie','Historie změn']];
+function orderCardOpen(key){ofCardOrderId=key;ofCardTab='prehled';enterModule('obchod');sview='szakazka';render();}
+function ofCardSetTab(t){ofCardTab=t;render();}
+function ofCardPick(key){if(key)orderCardOpen(key);}
+function ofSummary(o){const ev=ofEvidence(o);return {ev:ev,F:ofFrontier(ev),calc:ofMainCalc(o),job:o.jobs[0]||null,closed:ofIsClosed(o,ev),blockers:ofBlockers(o,ev)};}
+function ofCardData(key){
+  const o=ofOrderIndex().find(x=>(x.orderId||x.key)===key||x.key===key);if(!o)return null;
+  const sm=ofSummary(o);let actuals=null;
+  if(sm.calc||sm.job){try{const cl=o.closings.find(c=>!c.cancelled);actuals=cl?cl.result:jobActualCompute(sm.calc,sm.job,DB,sm.calc?null:jobActualCurrentRates(DB));}catch(_){actuals=null;}}
+  return {o:o,ev:sm.ev,F:sm.F,calc:sm.calc,job:sm.job,closed:sm.closed,blockers:sm.blockers,actuals:actuals,flow:ofFlowRec(o.orderId||o.key),tasks:ofFlowTasks(o)};
+}
+function ofMoney(n){return fmt(Math.round((+n||0)*100)/100)+' Kč';}
+function vSOrderCard(el){
+  const idx=ofOrderIndex();
+  if(!ofCardOrderId||!idx.some(x=>(x.orderId||x.key)===ofCardOrderId)){
+    const rows=idx.map(o=>({o:o,sm:ofSummary(o)})).sort((a,b)=>String(b.o.orderNo||'').localeCompare(String(a.o.orderNo||'')));
+    el.innerHTML='<h2>🗂️ Karta zakázky</h2><div class="card"><h3>Všechny zakázky ('+rows.length+')</h3>'
+      +'<p style="color:var(--mut)">Jedna karta = jedna zakázka od poptávky po skutečný zisk. Stav se odvozuje automaticky ze záznamů (OF-6) – nic se nepřepíná ručně. Kliknutím na „Otevřít kartu" se dostanete na detail; odtud vedou prokliky do všech podřízených záznamů.</p>'
+      +(rows.length?table(['Číslo zakázky','Zákazník','Výrobek','Krok toku','Blokace','Termín',''],rows.map(r=>{const o=r.o,sm=r.sm;const cust=(sm.calc&&sm.calc.customerName)||(sm.job&&sm.job.customer)||(o.inquiries[0]&&o.inquiries[0].customerName)||(o.ownCases[0]&&o.ownCases[0].customerName)||'—';const prod=(sm.calc&&sm.calc.productName)||(sm.job?prodName(sm.job.productId):'')||(o.inquiries[0]&&o.inquiries[0].productName)||'—';return '<tr><td><b>'+esc(o.orderNo||o.key)+'</b></td><td>'+esc(cust)+'</td><td>'+esc(prod)+'</td><td>'+(sm.closed?'<span class="pill ok">Uzavřena</span>':'<span class="pill prog">krok '+sm.F+'/14 – '+esc(ofStepLabel(sm.F))+'</span>')+'</td><td>'+(sm.blockers.length?'<span class="pill bad">'+sm.blockers.length+'×</span>':'—')+'</td><td>'+esc(ofOrderDue(o)||'—')+'</td><td><button class="btn small" onclick="orderCardOpen(\''+(o.orderId||o.key)+'\')">Otevřít kartu</button></td></tr>';}).join('')):'<div class="empty">Zatím žádná zakázka. Karty vznikají z poptávek, kalkulací a zakázek skladu.</div>')
+      +'</div>';
+    return;
+  }
+  const d=ofCardData(ofCardOrderId);const o=d.o,calc=d.calc,job=d.job;
+  const custName=(calc&&calc.customerName)||(job&&job.customer)||(o.inquiries[0]&&o.inquiries[0].customerName)||(o.ownCases[0]&&o.ownCases[0].customerName)||'—';
+  const prodLabel=(calc&&calc.productName)||(job?prodName(job.productId):'')||(o.inquiries[0]&&o.inquiries[0].productName)||'—';
+  const qty=(calc&&calc.qty)||(job&&job.qty)||(o.inquiries[0]&&o.inquiries[0].qty)||0;
+  const nextStep=d.closed?0:(d.F<14?d.F+1:OF_CLOSE_STEP);
+  const openTask=d.tasks.find(t=>!t.done);
+  const chips=OF_STEPS.map(s=>{const st=d.ev[s[0]]?'ok':(s[0]===nextStep?'prog':'wait');return '<span class="pill '+st+'" title="'+esc(s[2])+'">'+s[0]+'. '+esc(s[1])+'</span>';}).join(' ')
+    +(d.F>=14?' <span class="pill '+(d.closed?'ok':'prog')+'">15. Uzavřít zakázku</span>':'');
+  let h='<p><button class="btn sec" onclick="ofCardOrderId=\'\';render()">← Všechny zakázky</button></p>'
+    +'<h2>🗂️ Karta zakázky '+esc(o.orderNo||o.key)+'</h2>'
+    +'<div class="card"><div class="sumStrip">'
+    +'<div><div class="sLab">Zákazník</div><div class="sVal">'+esc(custName)+'</div></div>'
+    +'<div><div class="sLab">Výrobek</div><div class="sVal">'+esc(prodLabel)+'</div></div>'
+    +'<div><div class="sLab">Množství</div><div class="sVal">'+(qty?fmt(qty)+' ks':'—')+'</div></div>'
+    +'<div><div class="sLab">Termín</div><div class="sVal">'+esc(ofOrderDue(o)||'—')+'</div></div>'
+    +'<div><div class="sLab">Stav toku</div><div class="sVal">'+(d.closed?'Uzavřena':'Krok '+d.F+'/14')+'</div></div>'
+    +'</div>'
+    +'<p>'+chips+'</p>'
+    +(d.closed?'<p><span class="pill ok">✔ Zakázka je uzavřená</span></p>':'<p style="color:var(--mut)">Další krok: <b>'+(nextStep===OF_CLOSE_STEP?'Uzavřít zakázku':ofStepLabel(nextStep))+'</b>'+(openTask&&openTask.responsible?' · odpovědný: <b>'+esc(openTask.responsible)+'</b>':'')+(openTask?' · předávací úkol je založený v Moje centrum / úkolech případu':'')+'</p>')
+    +(d.blockers.length?d.blockers.map(b=>'<p class="alert '+(b.level==='bad'?'bad':'warn')+'">'+(b.level==='bad'?'⛔':'⚠️')+' '+esc(b.text)+'</p>').join(''):'')
+    +'</div>'
+    +'<div class="rtabs">'+OF_CARD_TABS.map(t=>'<button class="rtab'+(ofCardTab===t[0]?' on':'')+'" onclick="ofCardSetTab(\''+t[0]+'\')">'+esc(t[1])+'</button>').join('')+'</div>'
+    +'<div class="card">'+ofCardTabHtml(d,ofCardTab)+'</div>';
+  el.innerHTML=h;
+}
+function ofCardTabHtml(d,tab){
+  const o=d.o,calc=d.calc,job=d.job;
+  const kv=(k,v)=>'<tr><td style="color:var(--mut)">'+esc(k)+'</td><td>'+v+'</td></tr>';
+  if(tab==='prehled'){
+    let a='';
+    if(d.actuals){const ac=d.actuals;a='<h3>Ekonomika zakázky</h3>'+table(['','Kč'],[kv('Výnos (cena)',ofMoney(ac.actualPrice)),can('marzeZobrazit')?kv('Plánované náklady',ofMoney(ac.planTotal)):'' ,can('marzeZobrazit')?kv('Skutečné náklady',ofMoney(ac.actualTotal)):'',can('marzeZobrazit')?kv('Skutečný zisk',ofMoney(ac.actualProfit)):'' ,can('marzeZobrazit')?kv('Skutečná marže',fmt(ac.actualMargin)+' %'):''].filter(Boolean).join(''))+'<p style="color:var(--mut)">'+(ac.complete?'Výsledná kalkulace je úplná.':'Předběžné hodnoty – chybí: '+esc((ac.missing||[]).join(', '))+'.')+' Podrobnosti v záložce Výsledná kalkulace.</p>';}
+    return '<h3>Přehled zakázky</h3>'+table(['',''],[kv('Číslo zakázky','<b>'+esc(o.orderNo||o.key)+'</b>'),kv('Trvalé orderId',esc(o.orderId||'(před OF-2 – klíč '+o.key+')')),kv('Aktuální krok',d.closed?'Uzavřena':(d.F+'/14 – '+esc(ofStepLabel(d.F)))),kv('Poptávek / případů',String(o.inquiries.length+o.ownCases.length)),kv('Kalkulací',String(o.calcs.length)),kv('Zakázek skladu',String(o.jobs.length)),kv('Výrobních příkazů',String(o.prodOrders.length)),kv('Expedic',String(o.dispatches.length)),kv('Fakturačních podkladů',String(o.exports.length)),kv('Uzávěrek',String(o.closings.filter(c=>!c.cancelled).length))].join(''))+a;
+  }
+  if(tab==='zakaznik'){
+    const cust=(job&&job.customerId)?(DB.customers||[]).find(c=>c.id===job.customerId):(calc&&calc.customerId?(DB.customers||[]).find(c=>c.id===calc.customerId):null)||(typeof custByName==='function'?custByName((calc&&calc.customerName)||(job&&job.customer)||''):null);
+    if(!cust)return '<div class="empty">Karta zákazníka není navázaná (zakázka nemá customerId a název se nenašel v kartách zákazníků). Zákazník se páruje podle přesného názvu – viz OF-2.</div>';
+    const ct=(cust.contacts||[])[0]||{};
+    return '<h3>'+esc(cust.name||'')+'</h3>'+table(['',''],[kv('IČO',esc(cust.ico||'—')),kv('DIČ',esc(cust.dic||'—')),kv('Adresa',esc([cust.street,cust.city,cust.zip].filter(Boolean).join(', ')||'—')),kv('Kontakt',esc(ct.name||cust.contactName||'—')),kv('E-mail',esc(ct.email||cust.email||'—')),kv('Telefon',esc(ct.phone||cust.phone||'—'))].join(''))
+      +'<p><button class="btn sec" onclick="enterModule(\'sklad\');custOpenDetail(\''+cust.id+'\')">Otevřít kartu zákazníka ve skladu</button></p>';
+  }
+  if(tab==='komunikace'){
+    const refs=ofCaseRefs(o);const acts=(S().caseActivities||[]).filter(a=>refs.indexOf(a.caseRef)>=0).slice().reverse();
+    return '<h3>Komunikace k případu</h3>'+(acts.length?table(['Kdy','Typ','Záznam','Autor'],acts.map(a=>'<tr><td>'+esc(fmtDateTime(a.datetime||a.createdAt||''))+'</td><td>'+esc(a.type||'')+'</td><td>'+esc(a.text||a.note||'')+'</td><td>'+esc(a.author||'')+'</td></tr>').join('')):'<div class="empty">Žádné záznamy komunikace. Aktivity se vedou u obchodního případu (Obchod → Obchodní případy).</div>')
+      +(o.ownCases.length?'<p><button class="btn sec" onclick="sgo(\'pripady\')">Otevřít obchodní případy</button></p>':'');
+  }
+  if(tab==='poptavka'){
+    let s='';
+    if(o.inquiries.length)s+='<h3>Poptávky</h3>'+table(['Číslo','Zákazník','Výrobek','Množství','Termín','Stav',''],o.inquiries.map(q=>'<tr><td><b>'+esc(q.number||'')+'</b></td><td>'+esc(q.customerName||'')+'</td><td>'+esc(q.productName||'')+'</td><td class="num">'+fmt(q.qty||0)+'</td><td>'+esc(q.termDate||'—')+'</td><td>'+esc(q.status||'')+'</td><td><button class="btn small" onclick="hubInqEdit(\''+q.id+'\')">Otevřít</button></td></tr>').join(''));
+    if(o.ownCases.length)s+='<h3>Obchodní případy</h3>'+table(['Číslo','Zákazník','Výrobek','Stav',''],o.ownCases.map(c=>'<tr><td><b>'+esc(c.number||'')+'</b></td><td>'+esc(c.customerName||'')+'</td><td>'+esc(c.productName||'')+'</td><td>'+esc(c.status||'')+'</td><td><button class="btn small" onclick="sgo(\'pripady\')">Otevřít v případech</button></td></tr>').join(''));
+    return s||'<div class="empty">Zakázka nevznikla z poptávky (např. ruční zakázka skladu).</div>';
+  }
+  if(tab==='specifikace'){
+    let s='';
+    ofCaseRefs(o).forEach(ref=>{const f=(typeof feasGet==='function')?feasGet(ref):null;if(!f)return;s+='<h3>Technická proveditelnost – '+esc(f.status||'')+'</h3>'+table(['',''],[kv('Stav',esc(f.status||'')),kv('Posoudil',esc(f.decidedBy||'—')),kv('Kdy',esc(fmtDateTime(f.decidedAt||''))),kv('Poznámka',esc(f.note||'—')),kv('Materiál zákazníka',((f.materials||[]).map(m=>esc(m.name||'')+' '+fmt(m.qty||0)+' '+esc(m.unit||'')).join('; ')||'—'))].join(''));});
+    o.inquiries.forEach(q=>{s+='<h3>Specifikace z poptávky '+esc(q.number||'')+'</h3>'+table(['',''],[kv('Balení',esc(q.packagingType||q.packaging||'—')),kv('Etikety',esc(q.labelsReq||'—')),kv('Balicí požadavky',esc(q.packingReq||'—')),kv('Alergeny',esc(q.allergens||'—')),kv('Kvalita',esc(q.qualityReq||'—')),kv('Specifické požadavky',esc(q.specificReq||'—')),kv('Vlastnictví materiálu',esc(q.materialOwnership||'—')),kv('Doprava',esc(q.transportReq||'—'))].join(''));});
+    return s||'<div class="empty">Zatím bez technické specifikace – vznikne posouzením proveditelnosti u poptávky/případu (OF-5).</div>';
+  }
+  if(tab==='kalkulace'){
+    if(!o.calcs.length)return '<div class="empty">Zatím žádná kalkulace.</div>';
+    return '<h3>Kalkulace</h3>'+table(['Číslo','Verze','Stav','Cena',''],o.calcs.map(c=>'<tr><td><b>'+esc(c.number||'')+'</b>'+(c.storno?' <span class="pill bad">STORNO</span>':'')+'</td><td>'+esc(c.versionLabel||('v'+(c.version||1)))+'</td><td>'+esc((typeof CALC_STATES!=='undefined'&&(CALC_STATES.find(s=>s[0]===c.status)||[])[1])||c.status||'')+'</td><td class="num">'+ofMoney((typeof salesCalcResult==='function'?(salesCalcResult(c)||{}).price:0)||0)+'</td><td><button class="btn small" onclick="calcOpen(\''+c.id+'\')">Otevřít kalkulaci</button></td></tr>').join(''));
+  }
+  if(tab==='nabidka'){
+    const vers=(S().quoteVersions||[]).filter(v=>o.calcs.some(c=>c.id===v.calcId));
+    let s='<h3>Nabídky</h3>';
+    if(calc)s+=table(['',''],[kv('Číslo nabídky',esc((typeof quoteNumberOf==='function'&&quoteNumberOf(calc))||'—')),kv('Stav kalkulace',esc(calc.status||''))].join(''));
+    s+=(vers.length?table(['Číslo','Verze','Vydáno','Cena'],vers.map(v=>'<tr><td><b>'+esc(v.number||'')+'</b></td><td>'+esc(v.version||'')+'</td><td>'+esc(fmtDateTime(v.createdAt||''))+'</td><td class="num">'+(v.price!=null?ofMoney(v.price):'—')+'</td></tr>').join('')):'<p style="color:var(--mut)">Zatím žádná vydaná verze nabídky – nabídka se vydává z editoru kalkulace.</p>');
+    if(calc)s+='<p><button class="btn sec" onclick="calcOpen(\''+calc.id+'\')">Otevřít kalkulaci / nabídku</button></p>';
+    return s;
+  }
+  if(tab==='objednavka'){
+    if(!o.jobs.length)return '<div class="empty">Zatím žádná zakázka skladu – vznikne převodem přijaté kalkulace nebo ručně ve skladu.</div>';
+    return '<h3>Zakázky skladu</h3>'+table(['Číslo','Zákazník','Výrobek','Množství','Termín','Stav',''],o.jobs.map(j=>'<tr><td><b>'+esc(j.number||'')+'</b></td><td>'+esc(j.customer||'')+'</td><td>'+esc(prodName(j.productId))+'</td><td class="num">'+fmt(j.qty||0)+'</td><td>'+esc((typeof jobTerm==='function'?jobTerm(j):'')||j.planDate||'—')+'</td><td>'+esc(j.status||'')+'</td><td style="white-space:nowrap"><button class="btn small sec" onclick="enterModule(\'sklad\');view=\'zakazky\';render()">Otevřít ve skladu</button> <button class="btn small sec" onclick="jobActualDlg(\''+j.id+'\')">Výsledná kalkulace</button></td></tr>').join(''));
+  }
+  if(tab==='soupiska'){
+    if(!job)return '<div class="empty">Soupiska se váže na zakázku skladu – zatím nevznikla.</div>';
+    let s='<h3>Soupiska zakázky '+esc(job.number||'')+'</h3>';
+    try{const sp=soupiska(job);s+=(sp.lines&&sp.lines.length?table(['Materiál','Potřeba','Dostupné','Stav'],sp.lines.map(l=>{const m=mat(l.materialId);return '<tr><td>'+esc(m?m.name+' ('+m.sku+')':l.materialId)+'</td><td class="num">'+fmt(l.need)+'</td><td class="num">'+fmt(l.avail!=null?l.avail:0)+'</td><td>'+(l.ok?'<span class="pill ok">OK</span>':'<span class="pill bad">chybí '+fmt(l.missing||0)+'</span>')+'</td></tr>';}).join('')):'<p style="color:var(--mut)">Kusovník zatím nemá položky.</p>')+'<p style="color:var(--mut)">Ze zásob lze vyrobit max. '+fmt(sp.max||0)+' ks.</p>';}catch(_){s+='<p class="alert warn">Soupisku se nepodařilo složit (chybí kusovník?).</p>';}
+    const res=(DB.reservations||[]).filter(r=>r.jobId===job.id);
+    s+='<h3>Rezervace ('+res.length+')</h3>'+(res.length?table(['Materiál','Šarže','Množství','Stav'],res.map(r=>{const m=mat(r.materialId);return '<tr><td>'+esc(m?m.name:r.materialId)+'</td><td>'+esc(r.batch||'—')+'</td><td class="num">'+fmt(r.qty||0)+'</td><td>'+esc(r.status||'')+'</td></tr>';}).join('')):'<p style="color:var(--mut)">Žádné rezervace.</p>');
+    return s;
+  }
+  if(tab==='predpis'){
+    if(!o.prodDocs.length)return '<div class="empty">Zatím žádný výrobní předpis (DOK-008) – zakládá se ve Výrobě u zakázky.</div>';
+    return '<h3>Výrobní předpisy</h3>'+table(['Číslo','Formulář','Verze dokumentu','Stav',''],o.prodDocs.map(x=>'<tr><td><b>'+esc(x.number||'')+'</b></td><td>'+esc(x.formCode||'')+'</td><td>'+esc(x.docVersion||'')+'</td><td>'+esc(x.status||'')+'</td><td><button class="btn small sec" onclick="enterModule(\'vyroba\')">Otevřít ve Výrobě</button></td></tr>').join(''));
+  }
+  if(tab==='sklad'){
+    if(!o.prodOrders.length)return '<div class="empty">Zatím žádný výrobní příkaz – potvrzení skladu se váže na něj.</div>';
+    return '<h3>Potvrzení skladu</h3>'+o.prodOrders.map(p=>{const w=p.whConfirm;return '<div class="card" style="margin:8px 0"><h3>'+esc(p.number||'')+'</h3>'+(w?table(['',''],[kv('Stav potvrzení',esc(w.status||'')),kv('Potvrdil',esc(w.by||'—')),kv('Kdy',esc(fmtDateTime(w.at||''))),kv('Kusovník',esc((w.bomVersion||'')+' / '+(w.bomId||'')))].join('')):'<p style="color:var(--mut)">Sklad zatím nepotvrdil.</p>')+'</div>';}).join('')
+      +'<p><button class="btn sec" onclick="enterModule(\'sklad\');view=\'potvrzeni\';render()">Otevřít potvrzení skladu</button></p>';
+  }
+  if(tab==='planovani'){
+    if(!o.prodOrders.length)return '<div class="empty">Zatím žádný výrobní příkaz k naplánování.</div>';
+    return '<h3>Plánování výroby</h3>'+o.prodOrders.map(p=>'<div class="card" style="margin:8px 0"><h3>'+esc(p.number||'')+' – '+esc(p.status||'')+'</h3>'+((p.assignments&&p.assignments.length)?table(['Stroj / pracoviště','Od','Do'],p.assignments.map(a=>{const mc=(DB.machines||[]).find(m=>m.id===a.machineId);const wp=(DB.workplaces||[]).find(w=>w.id===a.workplaceId);return '<tr><td>'+esc((mc&&mc.name)||(wp&&wp.name)||'—')+'</td><td>'+esc(a.from||'—')+'</td><td>'+esc(a.to||'—')+'</td></tr>';}).join('')):'<p style="color:var(--mut)">Zatím nenaplánováno na stroj/pracoviště.</p>')+'</div>').join('')
+      +'<p><button class="btn sec" onclick="enterModule(\'vyroba\')">Otevřít plánování ve Výrobě</button></p>';
+  }
+  if(tab==='vyroba'){
+    if(!o.prodOrders.length)return '<div class="empty">Zatím žádný výrobní příkaz.</div>';
+    return '<h3>Výrobní příkazy</h3>'+table(['Číslo','Stav','Plán ks','Vyrobeno ks','Termín',''],o.prodOrders.map(p=>'<tr><td><b>'+esc(p.number||'')+'</b>'+(p.storno?' <span class="pill bad">STORNO</span>':'')+'</td><td>'+esc(p.status||'')+'</td><td class="num">'+fmt(p.qtyPlanned||p.qtyOrdered||0)+'</td><td class="num">'+fmt((typeof jobGoodQty==='function'&&p.jobId)?jobGoodQty(p.jobId):0)+'</td><td>'+esc(p.dueDate||'—')+'</td><td><button class="btn small sec" onclick="enterModule(\'vyroba\')">Otevřít ve Výrobě</button></td></tr>').join(''));
+  }
+  if(tab==='kvalita'){
+    if(!o.prodOrders.length)return '<div class="empty">Zatím žádný výrobní příkaz.</div>';
+    return '<h3>Kvalita</h3>'+o.prodOrders.map(p=>{const fc=p.finalCheck||{};const items=fc.items||[];return '<div class="card" style="margin:8px 0"><h3>'+esc(p.number||'')+'</h3>'+(p.qcBlock?'<p class="alert bad">⛔ Blokace kvality: '+esc(p.qcBlock)+'</p>':'')+table(['',''],[kv('Výstupní kontrola',esc(fc.result||'—')),kv('Zkontroloval',esc(fc.by||'—')),kv('Kdy',esc(fmtDateTime(fc.at||''))),kv('Bodů kontroly',String(items.length)),kv('NOK s přepsáním',esc(fc.overrideReason||'—'))].join(''))+'</div>';}).join('')
+      +'<p><button class="btn sec" onclick="enterModule(\'vyroba\')">Otevřít kvalitu ve Výrobě</button></p>';
+  }
+  if(tab==='expedice'){
+    if(!o.dispatches.length)return '<div class="empty">Zatím žádná expedice.</div>';
+    return '<h3>Expedice / dodací listy</h3>'+table(['Číslo DL','Datum','Množství','Šarže','Dopravce',''],o.dispatches.map(x=>'<tr><td><b>'+esc(x.number||'')+'</b></td><td>'+esc(x.date||'—')+'</td><td class="num">'+fmt(x.qty||0)+'</td><td>'+esc(x.batch||'—')+'</td><td>'+esc(x.carrier||'—')+'</td><td><button class="btn small sec" onclick="enterModule(\'sklad\');view=\'expedice\';render()">Otevřít expedici</button></td></tr>').join(''));
+  }
+  if(tab==='podklady'){
+    if(!o.exports.length)return '<div class="empty">Zatím žádné fakturační podklady s touto zakázkou.</div>';
+    return '<h3>Fakturační podklady</h3>'+table(['Číslo','Období','Vydal','Stav',''],o.exports.map(x=>'<tr><td><b>'+esc(x.number||'')+'</b></td><td>'+esc((x.from||'')+' – '+(x.to||''))+'</td><td>'+esc(x.createdBy||'—')+'</td><td>'+(x.cancelled?'<span class="pill bad">STORNO</span>':'<span class="pill ok">vydáno</span>')+'</td><td><button class="btn small sec" onclick="sgo(\'sucto\')">Otevřít podklady</button></td></tr>').join(''));
+  }
+  if(tab==='vysledna'){
+    if(!d.actuals)return '<div class="empty">Výslednou kalkulaci zatím nelze složit (chybí kalkulace i zakázka skladu).</div>';
+    const ac=d.actuals;const cl=o.closings.find(c=>!c.cancelled);
+    return '<h3>Výsledná kalkulace '+(cl?'('+esc(cl.number||'uzávěrka')+')':'(živý výpočet – uzávěrka zatím není)')+'</h3>'
+      +table(['Položka','Kč'],[kv('Výnos (skutečná cena)',ofMoney(ac.actualPrice)),kv('Plánované náklady',ofMoney(ac.planTotal)),kv('Skutečné náklady',ofMoney(ac.actualTotal)),can('marzeZobrazit')?kv('Plánovaný zisk',ofMoney((+ac.actualPrice||0)-(+ac.planTotal||0))):'',can('marzeZobrazit')?kv('Skutečný zisk',ofMoney(ac.actualProfit)):'',can('marzeZobrazit')?kv('Plánovaná marže',fmt(ac.planMargin)+' %'):'',can('marzeZobrazit')?kv('Skutečná marže',fmt(ac.actualMargin)+' %'):''].filter(Boolean).join(''))
+      +'<p style="color:var(--mut)">'+(ac.complete?'✔ Výsledná kalkulace je úplná.':'⚠️ Předběžná – chybí: '+esc((ac.missing||[]).join(', '))+'.')+'</p>'
+      +(job?'<p><button class="btn sec" onclick="jobActualDlg(\''+job.id+'\')">Otevřít výslednou kalkulaci zakázky</button></p>':'');
+  }
+  if(tab==='dokumenty'){
+    const ids=new Set();o.inquiries.forEach(x=>ids.add(x.id));o.ownCases.forEach(x=>ids.add(x.id));o.calcs.forEach(x=>ids.add(x.id));o.jobs.forEach(x=>ids.add(x.id));o.prodOrders.forEach(x=>ids.add(x.id));o.prodDocs.forEach(x=>ids.add(x.id));o.dispatches.forEach(x=>ids.add(x.id));o.closings.forEach(x=>ids.add(x.id));o.exports.forEach(x=>ids.add(x.id));
+    const nums=new Set();o.jobs.forEach(x=>nums.add(x.number));o.prodOrders.forEach(x=>nums.add(x.number));o.dispatches.forEach(x=>nums.add(x.number));o.calcs.forEach(x=>nums.add(x.number));
+    const docs=(DB.issuedDocs||[]).filter(x=>x.src&&ids.has(x.src.refId)||nums.has(x.number));
+    let s='<h3>Dokumenty zakázky (registr vydaných dokumentů)</h3>';
+    s+=(docs.length?table(['Typ','Číslo','Verze','Vydáno','Stav'],docs.map(x=>'<tr><td>'+esc(x.type||'')+'</td><td><b>'+esc(x.number||'')+'</b></td><td>'+esc(x.version||'')+'</td><td>'+esc(fmtDateTime(x.issuedAt||''))+' '+esc(x.issuedBy||'')+'</td><td>'+esc(x.status||'')+'</td></tr>').join('')):'<p style="color:var(--mut)">V registru vydaných dokumentů (DC-1) zatím k zakázce nic není.</p>');
+    if(o.prodDocs.length)s+='<h3>Výrobní předpisy</h3>'+table(['Číslo','Formulář','Stav'],o.prodDocs.map(x=>'<tr><td><b>'+esc(x.number||'')+'</b></td><td>'+esc(x.formCode||'')+'</td><td>'+esc(x.status||'')+'</td></tr>').join(''));
+    return s;
+  }
+  if(tab==='ukoly'){
+    const refs=ofCaseRefs(o);const tasks=(S().caseTasks||[]).filter(t=>(t.flowAuto&&(t.orderId===(o.orderId||o.key)||t.caseRef==='order:'+(o.orderId||o.key)))||refs.indexOf(t.caseRef)>=0);
+    if(!tasks.length)return '<div class="empty">Žádné úkoly. Předávací úkoly vznikají automaticky při postupu toku zakázky (OF-6).</div>';
+    return '<h3>Úkoly zakázky</h3>'+table(['','Úkol','Odpovědný','Termín','Stav'],tasks.map(t=>'<tr><td><input type="checkbox" '+(t.done?'checked':'')+' onchange="caseTaskToggle(\''+t.id+'\')"></td><td>'+esc(t.title||'')+(t.flowAuto?' <span class="pill info">tok zakázky</span>':'')+'</td><td>'+esc(t.responsible||'—')+'</td><td>'+esc(t.due||'—')+'</td><td>'+(t.done?'<span class="pill ok">hotovo</span>':'<span class="pill prog">otevřený</span>')+'</td></tr>').join(''));
+  }
+  if(tab==='historie'){
+    const ids=new Set();o.inquiries.forEach(x=>ids.add(x.id));o.ownCases.forEach(x=>ids.add(x.id));o.calcs.forEach(x=>ids.add(x.id));o.jobs.forEach(x=>ids.add(x.id));o.prodOrders.forEach(x=>ids.add(x.id));o.prodDocs.forEach(x=>ids.add(x.id));o.dispatches.forEach(x=>ids.add(x.id));o.closings.forEach(x=>ids.add(x.id));
+    let s='';
+    if(d.flow&&d.flow.history&&d.flow.history.length)s+='<h3>Historie toku zakázky</h3>'+table(['Kdy','Krok','Kdo','Poznámka'],d.flow.history.slice().reverse().map(hx=>'<tr><td>'+esc(fmtDateTime(hx.at||''))+'</td><td>'+esc(hx.stage+'/14 – '+ofStepLabel(hx.stage))+'</td><td>'+esc(hx.by||'')+'</td><td>'+esc(hx.note||'')+'</td></tr>').join(''));
+    const rows=(typeof auditAll==='function'?auditAll():[]).filter(a=>(a.refId&&ids.has(a.refId))||(o.orderNo&&a.ident===o.orderNo)).slice(-100).reverse();
+    s+='<h3>Auditní historie podřízených záznamů</h3>'+(rows.length?table(['Kdy','Modul','Akce','Záznam','Popis','Kdo'],rows.map(a=>'<tr><td>'+esc(fmtDateTime(a.ts||''))+'</td><td>'+esc(a.module||'')+'</td><td>'+esc(a.action||'')+'</td><td>'+esc(a.ident||'')+'</td><td>'+esc(a.summary||'')+'</td><td>'+esc(a.user||'')+'</td></tr>').join('')):'<p style="color:var(--mut)">Žádné auditní záznamy.</p>');
+    return s;
+  }
+  return '<div class="empty">Neznámá záložka.</div>';
 }
 
 /* ================= v65.48 – OF-4 PRACOVNÍ CENTRUM OBCHODNÍKA + OF-5 TECHNICKÁ PROVEDITELNOST (ORDER FLOW 360° body 4 a 6) =================
@@ -25428,7 +25749,7 @@ function vSKalkulace(el){
     <td>${esc(c.productName||'—')}</td><td class="num">${fmt(c.qty)} ${esc(c.unit||'ks')}</td>
     <td><span class="pill ${calcPillClass(c.status)}">${esc(calcStateLabel(c.status))}</span>${c.jobId?'<br><span class="pill ok">zakázka skladu ✓</span>':''}</td>
     <td class="num">${calcMoney(c,r)}</td>
-    <td style="white-space:nowrap"><button class="btn small" onclick="calcOpen('${c.id}')">Otevřít</button> <button class="btn small sec" onclick="calcCopy('${c.id}')">Kopie</button> <button class="btn small danger" onclick="calcDel('${c.id}')">Smazat</button></td></tr>`;}).join('')):'<div class="empty">Žádná kalkulace v aktuálním rozsahu obchodníka. Založte ji tlačítkem výše, z poptávky nebo z obchodního případu.</div>'}
+    <td style="white-space:nowrap">${c.orderId?`<button class="btn small sec" onclick="orderCardOpen('${c.orderId}')">Karta zakázky</button> `:''}<button class="btn small" onclick="calcOpen('${c.id}')">Otevřít</button> <button class="btn small sec" onclick="calcCopy('${c.id}')">Kopie</button> <button class="btn small danger" onclick="calcDel('${c.id}')">Smazat</button></td></tr>`;}).join('')):'<div class="empty">Žádná kalkulace v aktuálním rozsahu obchodníka. Založte ji tlačítkem výše, z poptávky nebo z obchodního případu.</div>'}
   </div>`;
 }
 function calcCopy(id){
