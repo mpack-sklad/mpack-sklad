@@ -1754,10 +1754,11 @@ function fixSettings(s){s=s||(typeof DB!=='undefined'&&DB.settings);if(!s)return
   if(typeof s.connectPushV63!=='boolean')s.connectPushV63=true; /* v63 (CONNECT 360° – push + grafika): příznak verze migrace. Migrace je čistě DOPLŇUJÍCÍ a žádná data nemění: kolekce DB.connect.pushSubs (push předplatná zařízení) a nastavení DB.connect.settings.vapidPublic (veřejný VAPID klíč) vznikají líně přes connectEnsure() prázdné; grafika Connectu (varianta B pro Přivolání, A pro ostatní pohledy) je jen prezentační vrstva z nových CSS tříd ve vlastním bloku v63style. Žádná existující data, doklady, nastavení ani práva se nemění. */
   if(!Array.isArray(s.positionCatalog))s.positionCatalog=[]; /* v65.21: katalog pozic žije v settings.positionCatalog (objekty); empPositions je z něj odvozený seznam názvů */
   if(!s.posCatalogV6521){s.posCatalogV6521=true; /* v65.21 (ETAPA A katalogu pozic): jednorázová DOPLŇUJÍCÍ migrace – posBuildCatalog postaví katalog z číselníku empPositions a 17 popisů pozic ze ZIPu ředitele (16 stávajících + 7 nových + 7 odlišných variant = 30; 3 shody sloučeny do existujících pozic vč. jejich popisů) a empPositions přepíše na názvy katalogu. Karty zaměstnanců ani jiná data se nemění – vazba zaměstnance na pozici (positionId) vzniká až při prvním uložení karty v empSave, do té doby se pozice čte z textového snímku přes posEmpPositionId. */ if(typeof posBuildCatalog==='function')posBuildCatalog(s);}
+  try{if(typeof DB!=='undefined'&&DB&&DB.settings===s&&typeof dqMigrateState==='function')dqMigrateState(DB);}catch(_){} /* v65.53 (část C): jednorázová idempotentní migrace dqFindings → dqWork po každém načtení/normalizaci stavu (boot z cloudu, lokální cache přes boot cesty, import, konfliktní cesty i sloučení volají fixSettings nad globálním DB); defenzivně v try/catch – při chybě migrace původní data neničí (dqMigrateState stav přepíše až po úspěšném převodu celého seznamu) */
 }
 function emptyDB(){return {settings:Object.assign({},SUPPLIER_DEFAULTS,{tolerance:5,worker:'',modules:{sklad:true,kalkulant:false,vyroba:false,office:false,kalendar:false,testovani:true,skoleni:true,connect:true,mail:true}}),
- materials:[],suppliers:[],positions:[],centers:[],products:[],boms:[],orders:[],jobs:[],lots:[],receipts:[],issues:[],consumptions:[],reservations:[],dispatches:[],customers:[],audit:[],auditArchive:[],documents:[],issuedDocs:[],sales:null,connect:null,mail:null,seedImport:null,seedWarehouses:null,warehouses:[],rackPositions:[],rackStock:[],rackMoves:[],seedPositions:null,transfers:[],workplaces:[],machines:[],prodRecords:[],prodOrders:[],nonconformities:[],sections:[],employees:[],empPositionHistory:[],dqFindings:[],workLogs:[],termCalls:[],attendance:[],shiftPatterns:[],shiftPlan:[],leaveRequests:[],attClosings:[],jobClosings:[],attFixRequests:[],rolloutIssues:[],inventories:[],qmsSamples:[],complaints:[],qmsAudits:[],qmsDocs:[],sanPlan:[],sanLogs:[],swabs:[],dddLog:[],chemicals:[],prospects:[],prospectBatches:[],hunterMergeProposals:[],hunterTasks:[],competitors:[],fairs:[],hunterTrips:[],hunterCosts:[],hunterSourceChecks:[],ctActions:[],ctSessions:[],mcItems:[],mcDiffNotes:{},mcBackups:[],mcRollback:null,mcRollbackHistory:[],mcCheckState:{},raynetConflicts:{},raynetRuns:[],prodDocs:[],vdQcTasks:[],testScenarios:[],testRuns:[],testResults:[],testDefects:[],trainings:[],trainingRecords:[],seq:{order:0,job:0,receipt:0,issue:0,dispatch:0,transfer:0,inv:0,prodOrder:0,nc:0,sample:0,complaint:0,qmsAudit:0,prospectBatch:0,hunterMerge:0,hunterTask:0,hunterDraft:0,testRun:0,testDefect:0,hunterTrip:0,hunterCost:0,hunterSourceCheck:0,ctAction:0,ctSession:0,mcItem:0,mcBackup:0,prodDoc:0,vdQc:0}};}
-function loadCache(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.settings){const db=Object.assign(emptyDB(),d);fixSettings(db.settings);return db;}}catch(e){logErr('Načtení lokální cache',e);}return emptyDB();}
+ materials:[],suppliers:[],positions:[],centers:[],products:[],boms:[],orders:[],jobs:[],lots:[],receipts:[],issues:[],consumptions:[],reservations:[],dispatches:[],customers:[],audit:[],auditArchive:[],documents:[],issuedDocs:[],sales:null,connect:null,mail:null,seedImport:null,seedWarehouses:null,warehouses:[],rackPositions:[],rackStock:[],rackMoves:[],seedPositions:null,transfers:[],workplaces:[],machines:[],prodRecords:[],prodOrders:[],nonconformities:[],sections:[],employees:[],empPositionHistory:[],dqFindings:[],dqWork:[],workLogs:[],termCalls:[],attendance:[],shiftPatterns:[],shiftPlan:[],leaveRequests:[],attClosings:[],jobClosings:[],attFixRequests:[],rolloutIssues:[],inventories:[],qmsSamples:[],complaints:[],qmsAudits:[],qmsDocs:[],sanPlan:[],sanLogs:[],swabs:[],dddLog:[],chemicals:[],prospects:[],prospectBatches:[],hunterMergeProposals:[],hunterTasks:[],competitors:[],fairs:[],hunterTrips:[],hunterCosts:[],hunterSourceChecks:[],ctActions:[],ctSessions:[],mcItems:[],mcDiffNotes:{},mcBackups:[],mcRollback:null,mcRollbackHistory:[],mcCheckState:{},raynetConflicts:{},raynetRuns:[],prodDocs:[],vdQcTasks:[],testScenarios:[],testRuns:[],testResults:[],testDefects:[],trainings:[],trainingRecords:[],seq:{order:0,job:0,receipt:0,issue:0,dispatch:0,transfer:0,inv:0,prodOrder:0,nc:0,sample:0,complaint:0,qmsAudit:0,prospectBatch:0,hunterMerge:0,hunterTask:0,hunterDraft:0,testRun:0,testDefect:0,hunterTrip:0,hunterCost:0,hunterSourceCheck:0,ctAction:0,ctSession:0,mcItem:0,mcBackup:0,prodDoc:0,vdQc:0}};}
+function loadCache(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.settings){const db=Object.assign(emptyDB(),d);fixSettings(db.settings);try{dqMigrateState(db);}catch(_){}return db; /* v65.53 (část C): lokální cache se migruje už v loadCache – cesta enterOffline fixSettings nad globálním DB znovu nevolá */}}catch(e){logErr('Načtení lokální cache',e);}return emptyDB();}
 /* v65.2 (etapa E1, můstek proti růstu stavu – riziko P0-3): lokální kopie stavu v zařízení.
    Stav aplikace je jeden JSON (produkce 28. 12. 2026 ≈ 3,4 mil. znaků a roste hlavně
    denními dávkami Sales Huntera); localStorage má strop ~5 MB na origin (sdílí ho
@@ -1788,13 +1789,13 @@ function hideCacheWarn(){const b=document.getElementById('cacheWarnBar');if(b)b.
 function persistLocal(){
   pinScrubState(); /* v65.17: pinHash se do žádné ukládané kopie stavu nedostane */
   let full;
-  try{full=JSON.stringify(gdocsStripCopy(DB));}catch(e){logErr('Serializace stavu pro lokální kopii',e);showCacheWarn();return false;} /* v65.25: gdocsStripCopy před serializací odstraní pracovní zámek docRv z dokumentů (vzor pinScrubState) */
+  try{full=JSON.stringify(gdocsStripCopy(dqStripCopy(DB)));} /* v65.53 (část C): dqStripCopy před serializací vyprázdní dqFindings – do lokální kopie stavu se ukládá jen dqWork */catch(e){logErr('Serializace stavu pro lokální kopii',e);showCacheWarn();return false;} /* v65.25: gdocsStripCopy před serializací odstraní pracovní zámek docRv z dokumentů (vzor pinScrubState) */
   if(full.length<=LOCAL_FULL_LIMIT){
     try{localStorage.setItem(KEY,full);cacheMetaWrite(false,full.length,false);hideCacheWarn();return true;}
     catch(e){logErr('Lokální uložení stavu',e);} /* kvóta může být plná i pod limitem (sdílený origin) – pokračuje se zmenšenou kopií */
   }
   try{
-    localStorage.setItem(KEY,JSON.stringify(gdocsStripCopy(slimCacheCopy(DB))));
+    localStorage.setItem(KEY,JSON.stringify(gdocsStripCopy(dqStripCopy(slimCacheCopy(DB)))));
     cacheMetaWrite(true,full.length,false);hideCacheWarn();return true;
   }catch(e){
     logErr('Lokální uložení zmenšené kopie stavu',e);
@@ -5299,6 +5300,7 @@ function dw3EnsureShadow(){
 }
 async function dw3SyncCollection(coll){
   const rep={inserted:0,updated:0,noop:0,conflicts:0,removed:[],deactivated:0,reactivated:0,errors:[]};
+  if(typeof GWH3_COLLS!=='undefined'&&GWH3_COLLS[coll]&&typeof gwh3On==='function'&&gwh3On()){rep.skipped='krokG';return rep;} /* v65.52 (krok G – oblast 3): při zapnutém wh3Relational jsou autoritou tabulek samy relační mutace – DW3 NEzrcadlí, jinak by zastaralá JSON kopie relační změny dorovnávala zpět (vzor dokumentů v dw5SyncCollection). qcPlans v GWH3_COLLS není – dál se zrcadlí ze settings. */
   const ctx=await dw3Ctx(coll);
   const shadow=dwShadow[coll]||(dwShadow[coll]={});
   const seen={};
@@ -5343,6 +5345,7 @@ async function dw3SyncAll(){
 async function dw3Reconcile(coll,onlyIds){
   const table=DW3_COLL[coll].table;
   const rep={checked:0,inserted:0,updated:0,ok:0,conflicts:0,deactivated:0,reactivated:0,alreadyInactive:0,foreign:0,serverOps:[]};
+  if(typeof GWH3_COLLS!=='undefined'&&GWH3_COLLS[coll]&&typeof gwh3On==='function'&&gwh3On()){rep.skipped='krokG';return rep;} /* v65.52 (krok G – oblast 3): viz dw3SyncCollection – při zapnutém příznaku se přepnuté kolekce přes DW3 nedorovnávají */
   const ctx=await dw3Ctx(coll);
   const only=onlyIds?new Set(onlyIds.map(String)):null;
   let rows=await dwFetchAll(table,'*');
@@ -5472,16 +5475,13 @@ function dw3JsonWorkplace(r,secById){
     mapH:r.map_h===null||r.map_h===undefined?null:Number(r.map_h)};
 }
 async function dw3LoadTables(coll){
-  if(coll==='sections'){
-    const rows=(await dwFetchAll('sections','*')).filter(r=>r.is_active!==false);
-    return rows.map(r=>({id:r.legacy_id,name:r.name,code:r.code,note:r.note}));
-  }
-  if(coll==='workplaces'){
-    const secs=await dwFetchAll('sections','id,legacy_id');const byId={};
-    secs.forEach(s=>{byId[s.id]=s;});
-    const rows=(await dwFetchAll('workplaces','*')).filter(r=>r.is_active!==false);
-    return rows.map(r=>dw3JsonWorkplace(r,byId));
-  }
+  /* v65.52 (krok G – oblast 3): zpětné mapování pro všech 19 přepínaných
+     kolekcí oblasti 3 vč. dětí DW3_AUX řeší gwh3LoadColl v bloku
+     KROK G – OBLAST 3 (mapování je věrnou inverzí dw3BuildRow/dw3Row*,
+     row_version zachycuje do paměťové mapy gwh3Rv). qcPlans se záměrně
+     NEPŘEPÍNÁ (virtuální kolekce odvozená ze settings – dw3QcPlanRecords),
+     proto pro ni dál vrací null = čte se ze settings jako dosud. */
+  if(typeof GWH3_COLLS!=='undefined'&&GWH3_COLLS[coll]&&typeof gwh3LoadColl==='function')return gwh3LoadColl(coll);
   return null;
 }
 /* --- Napojení na běh vrstev DW/DW2 bez jejich úpravy ---
@@ -5507,6 +5507,769 @@ dwBootReconcile=async function(){
   return r;
 };
 /* ================= E4-DW3: konec rozšíření oblasti 3 ================= */
+/* ================= KROK G – OBLAST 3: relační čtení/zápis výroby a kvality (v65.52) =================
+   Třetí oblast kroku G (po dokumentech v65.25 a oblastech 1–2 v65.52, jejichž
+   vzor tento blok následuje). Kolekce: sections, workplaces, machines,
+   prodOrders, prodRecords, workLogs, termCalls, planProposal, prodDocs,
+   vdQcTasks, qmsSamples, nonconformities, complaints, qmsAudits, sanPlan,
+   sanLogs, swabs, dddLog, chemicals + děti DW3_AUX (prodOps, orderChecklist,
+   machineFaults, ncCapa, complaintAction, whConfirmations).
+   qcPlans se NEPŘEPÍNÁ – je to virtuální kolekce odvozená ze
+   settings.qcChecklist/qcFinalChecklist (dw3QcPlanRecords), v GWH3_COLLS
+   proto záměrně chybí a dw3LoadTables('qcPlans') dál vrací null.
+   Při zapnutém příznaku settings.wh3Relational (čtený defenzivně ===true;
+   výchozí VYPNUTÝ – příznak se do fixSettings/emptyDB NEdoplňuje, přepnutí
+   je samostatný krok ředitele po ověření parity v den přepnutí) jsou
+   autoritou těchto kolekcí relační tabulky DW3:
+   – čtení: dw3LoadTables (rozšířená tímto balíčkem z původních 2 kolekcí
+     na všech 19 přepínaných) sestaví kolekce z tabulek vč. dětí;
+     row_version se drží VÝHRADNĚ v paměťové mapě gwh3Rv (klíč = id
+     záznamu) – NIKDY jako pole záznamu, takže se nemůže uložit do
+     app_state ani lokální kopie (žádný strip proto není potřeba);
+   – pole, která builder DW3 do sloupců tabulek nenese (karta stroje,
+     qcTasks/finalCheck zakázky, 5×Proč/8D/CAPA neshody, nálezy auditu,
+     vazby terminálových volání aj.), nese sloupec `extra jsonb`
+     (delta-goblast3.sql – PŘIPRAVENÁ, v produkci zatím NEPUŠTĚNÁ;
+     gwh3RowFor ho plní jen v relačním režimu, zrcadlení DW3 se
+     nedotýká). Loader extra slučuje zpět do záznamu, takže round-trip
+     builder→řádky→loader je bezztrátový;
+   – zápis: gwh3Persist(coll, rec) per záznam přes gwh3RowFor
+     (= dw3BuildRow + extra) a dwInsertRow / hlídaný dwUpdateRow
+     (podmínka row_version z gwh3Rv); děti přes existující mechanismy
+     DW3_AUX (dw3MirrorChildren → dw3ChildSync / dw3MirrorWhConfirm).
+     Konflikt verze se týká jen toho jednoho záznamu: přenačtení +
+     dialog, nikdy slepý přepis;
+   – směrování (v65.53, oprava balíčku v65.52): DOVNITŘ mutačních
+     funkcí vzorem oblasti 2 – ŽÁDNÁ funkce se globálně nepřepisuje
+     (původní instalace async obálek GWH3_WRAP/gwh3WrapFn byla
+     odstraněna: i při vypnutém příznaku měnila synchronní návratové
+     hodnoty na Promise a rozbíjela prodOrderCreate/vdDocCreate).
+     Každá z 47 funkcí mapy GWH3_ROUTE si sama na začátku mutační
+     cesty vezme snímek gwh3Begin(colls,term) a před svým save()
+     zavolá gwh3Commit(handle) – perzistence běží jako sledovaný
+     promise v gwh3Pending a ukládací/hlídkové body ji awaitují přes
+     gwh3Flush(). Při vypnutém příznaku gwh3Begin vrací null,
+     gwh3Commit nedělá nic a chování funkcí je bajtově totožné se
+     základem. Terminálové funkce (term*) mají režim neblokující:
+     selhání perzistence jde do fronty opakování gwh3TermQueue
+     (opakuje hlídka a další terminálový zápis), nikdy nehází chybu
+     do terminálu a neukazuje dialog;
+   – DW3 (dw3SyncCollection/dw3Reconcile) při zapnutém příznaku
+     přepnuté kolekce NEzrcadlí (skipped='krokG'), jinak by zastaralá
+     JSON kopie relační změny dorovnávala zpět. JSON kopie v app_state
+     se dál ukládá (pro starší relace a jako podklad rollbacku);
+   – rollback: gwh3RollbackAlign() (blokující dorovnání všech kolekcí
+     z tabulek do JSON + save()) a teprve pak vypnutí příznaku;
+   – boot/hlídka: tento balíček NESAHÁ na boot řetěz ani startRevWatch /
+     checkRemoteRev / persistLocal / cloudSaveAttempt / save() – jen
+     exponuje gwh3BootInit() a gwh3WatchTick(); jejich napojení na 60s
+     hlídku je samostatný krok po rozhodnutí ředitele.
+   Při vypnutém příznaku se blok neuplatní: žádná funkce není
+   přepsaná, hooky gwh3Begin/gwh3Commit jsou no-op a aplikace se
+   chová přesně jako základ (ověřeno testem synchronního kontraktu
+   v harnessu v65.53). */
+const GWH3_COLLS={sections:1,workplaces:1,machines:1,prodOrders:1,prodRecords:1,workLogs:1,termCalls:1,planProposal:1,prodDocs:1,vdQcTasks:1,qmsSamples:1,nonconformities:1,complaints:1,qmsAudits:1,sanPlan:1,sanLogs:1,swabs:1,dddLog:1,chemicals:1};
+const GWH3_ORDER=['sections','workplaces','machines','prodOrders','prodRecords','workLogs','termCalls','planProposal','prodDocs','vdQcTasks','qmsSamples','nonconformities','complaints','qmsAudits','sanPlan','sanLogs','swabs','dddLog','chemicals'];
+const gwh3Rv={};GWH3_ORDER.forEach(c=>{gwh3Rv[c]={};});
+let gwh3Fingerprint='';
+let gwh3RemoteNewer=false;
+let gwh3WatchBusy=false;
+let gwh3BootDone=false;
+const gwh3TermQueue=[]; /* {coll, id, tries} – neblokující opakování terminálových zápisů */
+const GWH3_EXTRA={
+  workplaces:['status','maxWorkers','allowedTech','allergenLimits'],
+  machines:['invNumber','serialNumber','manufacturer','model','purchasePrice','motoHours','energyNote','servicePlan','spareParts','failureHistory','workersNeeded','weekCapacityH','packTypes','serviceNote','perfByProduct','locHistory','calibrations'],
+  prodOrders:['orderId','orderNo','qcTasks','finalCheck'],
+  prodRecords:['empIds','empNames'],
+  workLogs:['term'],
+  termCalls:['machineId','poId','empId'],
+  vdQcTasks:['number','jobId','docNumber','slot','dueAt','items','samples','status','late','filledBy','filledAt','kkBy','kkAt','escLevel','escAt','escHistory','note'],
+  nonconformities:['place','qty','qtyUnit','cost','respEmpId','whys','d8','capa'],
+  complaints:['updatedAt'],
+  qmsAudits:['standard','findings'],
+  sanPlan:['role'],
+  sanLogs:['note']
+};
+function gwh3On(){return !!(typeof DB!=='undefined'&&DB&&DB.settings&&DB.settings.wh3Relational===true);}
+function gwh3NoteRv(coll,key,rv){
+  if(!GWH3_COLLS[coll]||key===null||key===undefined||rv===null||rv===undefined)return;
+  gwh3Rv[coll][String(key)]=rv;
+}
+function gwh3GetRv(coll,key){
+  if(!GWH3_COLLS[coll]||key===null||key===undefined)return null;
+  const v=gwh3Rv[coll][String(key)];
+  return (v===null||v===undefined)?null:v;
+}
+function gwh3FingerprintOf(){
+  const parts=[];
+  for(const coll of GWH3_ORDER){
+    const m=gwh3Rv[coll]||{};
+    for(const k of Object.keys(m))parts.push(coll+':'+k+':'+m[k]);
+  }
+  return parts.sort().join('|');
+}
+function gwh3ConflictError(coll,key,serverRec){
+  const e=new Error('Záznam ('+coll+'/'+key+') mezitím změnil jiný uživatel.');
+  e.gwh3Conflict=true;e.gwh3Coll=coll;e.gwh3Key=key;e.serverRec=serverRec||null;return e;
+}
+function gwh3ExtraOf(coll,rec){
+  const ex={};
+  (GWH3_EXTRA[coll]||[]).forEach(f=>{if(rec&&rec[f]!==undefined)ex[f]=rec[f];});
+  if(coll==='prodOrders'&&rec){
+    /* děti planOps nesou vše kromě auto/forOpIdx sanitačních bloků plánovače */
+    const px={};let any=false;
+    (rec.planOps||[]).forEach((op,idx)=>{
+      if(!op)return;const e={};
+      if(op.auto!==undefined)e.auto=op.auto;
+      if(op.forOpIdx!==undefined)e.forOpIdx=op.forOpIdx;
+      if(Object.keys(e).length){px[String((op.opIdx!==null&&op.opIdx!==undefined)?op.opIdx:idx)]=e;any=true;}
+    });
+    if(any)ex.planOpsExtra=px;
+    /* wh_confirmations nenese bomId/bomVersion potvrzení – drží je extra */
+    if(rec.whConfirm&&(rec.whConfirm.bomId!==undefined||rec.whConfirm.bomVersion!==undefined))
+      ex.whConfirmBom={bomId:rec.whConfirm.bomId,bomVersion:rec.whConfirm.bomVersion};
+  }
+  return ex;
+}
+function gwh3RowFor(coll,rec,ctx){
+  const row=dw3BuildRow(coll,rec,ctx);
+  if(!row)return null;
+  const ex=gwh3ExtraOf(coll,rec);
+  if(Object.keys(ex).length)row.extra=ex;
+  return row;
+}
+function gwh3MergeExtra(rec,r){
+  if(r&&r.extra&&typeof r.extra==='object'&&!Array.isArray(r.extra)){
+    const ex=Object.assign({},r.extra);
+    if(rec&&Array.isArray(rec.planOps)&&ex.planOpsExtra){
+      rec.planOps.forEach((op,idx)=>{
+        if(!op)return;const e=ex.planOpsExtra[String((op.opIdx!==null&&op.opIdx!==undefined)?op.opIdx:idx)];
+        if(e)Object.assign(op,e);
+      });
+    }
+    delete ex.planOpsExtra;
+    if(ex.whConfirmBom&&rec.whConfirm){Object.assign(rec.whConfirm,ex.whConfirmBom);}
+    delete ex.whConfirmBom;
+    Object.assign(rec,ex);
+  }
+  return rec;
+}
+/* --- zpětné mapování řádek → záznam (věrné inverze dw3Row* builderů) --- */
+function gwh3LegacyMaps(maps){
+  const out={};
+  Object.keys(maps||{}).forEach(k=>{out[k]={};(maps[k]||[]).forEach(r=>{if(r&&r.id)out[k][r.id]=r.legacy_id;});});
+  return out;
+}
+async function gwh3FetchMaps(){
+  const [secs,wps,eqs,pos,pdocs,lots,plans,prods]=await Promise.all([
+    dwFetchAll('sections','id,legacy_id'),dwFetchAll('workplaces','id,legacy_id,name'),
+    dwFetchAll('equipment','id,legacy_id'),dwFetchAll('production_orders','id,legacy_id'),
+    dwFetchAll('production_documents','id,legacy_id'),dwFetchAll('lots','id,legacy_id'),
+    dwFetchAll('sanitation_plans','id,legacy_id'),dwFetchAll('products','id,legacy_id')]);
+  const maps=gwh3LegacyMaps({sec:secs,wp:wps,eq:eqs,po:pos,pdoc:pdocs,lot:lots,sanp:plans,prod:prods});
+  maps.wpName={};wps.forEach(w=>{if(w&&w.id)maps.wpName[w.id]=w.name;});
+  return maps;
+}
+function gwh3JsonSection(r){gwh3NoteRv('sections',r.legacy_id,r.row_version);return {id:r.legacy_id,name:r.name,code:r.code,note:r.note};}
+function gwh3JsonWorkplace(r,maps){
+  gwh3NoteRv('workplaces',r.legacy_id,r.row_version);
+  const rec=dw3JsonWorkplace(r,{});
+  /* dw3JsonWorkplace sekci resolvuje z předané mapy – tady ji dosadíme z fetch map */
+  rec.sectionId=r.section_id?(maps.sec[r.section_id]||null):null;
+  rec.code=r.code;
+  return gwh3MergeExtra(rec,r);
+}
+function gwh3JsonMachine(r,maps,faultsByEq){
+  gwh3NoteRv('machines',r.legacy_id,r.row_version);
+  const rec={id:r.legacy_id,name:r.name,type:r.type||r.kind,koje:(r.koje_name!==null&&r.koje_name!==undefined)?r.koje_name:(r.workplace_id?(maps.wpName[r.workplace_id]||null):null),
+    status:r.status,note:r.note,perfNominal:r.perf_nominal,changeoverMin:r.changeover_min,sanitationMin:r.sanitation_min,calibValidTo:r.calib_valid_to};
+  /* faults se přidá jen když stroj poruchy má – karta z machineSave klíč faults nemá */
+  if(faultsByEq&&faultsByEq[r.id]&&faultsByEq[r.id].length)rec.faults=faultsByEq[r.id];
+  return gwh3MergeExtra(rec,r);
+}
+function gwh3JsonProdOrder(r,maps,kids){
+  gwh3NoteRv('prodOrders',r.legacy_id,r.row_version);
+  const k=(kids&&kids[r.id])||{};
+  const ops=(k.ops||[]).slice().sort((a,b)=>(a.seq_no||0)-(b.seq_no||0)).map(o=>({
+    opIdx:o.seq_no,name:o.name,machineId:o.equipment_id?(maps.eq[o.equipment_id]||null):null,
+    altMachineId:o.alt_equipment_legacy_id,workers:o.workers,setupMin:o.setup_min,
+    start:o.planned_from,end:o.planned_to,durMin:o.dur_min,locked:!!o.locked,kind:o.kind,manual:!!o.manual}));
+  let checklist=r.checklist||null;
+  if(k.checklist&&k.checklist.length){
+    const items=k.checklist.slice().sort((a,b)=>String(a.legacy_id).localeCompare(String(b.legacy_id),undefined,{numeric:true})).map(it=>({label:it.item,done:!!it.checked}));
+    const sig=k.checklist.find(it=>it.signature)||k.checklist.find(it=>it.checked_by);
+    const signedAtRow=k.checklist.filter(it=>it.checked&&it.checked_at).sort((a,b)=>String(a.checked_at)<String(b.checked_at)?1:-1)[0];
+    checklist={items:items,signedBy:sig?(sig.signature||sig.checked_by||''):'' ,signedAt:signedAtRow?signedAtRow.checked_at:''};
+  }
+  const rec={id:r.legacy_id,number:r.number,jobId:r.job_legacy_id,
+    productId:r.product_id?(maps.prod[r.product_id]||null):null,
+    customer:r.customer_name,orderRef:r.order_ref,dueDate:r.due_date,
+    qtyOrdered:r.qty_ordered,qtyPlanned:r.qty_planned,status:r.status,respProduction:r.resp_production,
+    checklist:checklist,qcBlock:r.qc_block,partial:r.partial,assignments:r.assignments,
+    createdBy:r.created_by,createdAt:r.created_at,planOps:ops};
+  if(k.whConfirm)rec.whConfirm=k.whConfirm;
+  return gwh3MergeExtra(rec,r);
+}
+function gwh3JsonProdRecord(r){
+  gwh3NoteRv('prodRecords',r.legacy_id,r.row_version);
+  const rec={id:r.legacy_id,jobId:r.job_legacy_id,date:r.record_date,shift:r.shift_name,
+    machineHours:r.machine_hours,workers:r.workers,qtyMade:r.qty_produced,
+    downtimeMin:r.downtime_min,downtimeReason:r.downtime_reason,note:r.note,
+    createdBy:r.created_by,createdAt:r.created_at};
+  return gwh3MergeExtra(rec,r);
+}
+function gwh3JsonWorkLog(r,maps){
+  gwh3NoteRv('workLogs',r.legacy_id,r.row_version);
+  const rec={id:r.legacy_id,employeeId:r.employee_legacy_id,type:r.type,date:r.work_date,
+    from:r.from_time,to:r.to_time,koje:r.koje_name,deviceId:r.device_legacy_id,
+    prodOrderId:r.production_order_id?(maps.po[r.production_order_id]||null):null,
+    downtimeReason:r.downtime_code,planned:!!r.planned,note:r.note};
+  /* terminálové záznamy createdBy/createdAt nemají – přidat jen když v řádku jsou */
+  if(r.created_by!==null&&r.created_by!==undefined)rec.createdBy=r.created_by;
+  if(r.created_at!==null&&r.created_at!==undefined)rec.createdAt=r.created_at;
+  return gwh3MergeExtra(rec,r);
+}
+function gwh3JsonTermCall(r,maps){
+  gwh3NoteRv('termCalls',r.legacy_id,r.row_version);
+  const rec={id:r.legacy_id,type:r.kind,koje:(r.koje_name!==null&&r.koje_name!==undefined)?r.koje_name:(r.workplace_id?(maps.wpName[r.workplace_id]||null):null),
+    byUser:r.created_by,at:r.called_at,status:r.status,doneBy:r.resolved_by,doneAt:r.resolved_at};
+  return gwh3MergeExtra(rec,r);
+}
+function gwh3JsonProdDoc(r){
+  gwh3NoteRv('prodDocs',r.legacy_id,r.row_version);
+  /* builder ukládá celý záznam do payload – loader ho vrací beze změny */
+  if(r.payload&&typeof r.payload==='object')return r.payload;
+  return {id:r.legacy_id,number:r.number,prodOrderId:r.production_order_id,formCode:r.kind,status:r.status,
+    stornoAt:r.cancelled_at,stornoBy:r.cancelled_by,stornoReason:r.cancelled_reason,createdBy:r.created_by,createdAt:r.created_at};
+}
+function gwh3JsonVdQcTask(r,maps){
+  gwh3NoteRv('vdQcTasks',r.legacy_id,r.row_version);
+  const rec={id:r.legacy_id,docId:r.doc_legacy_id||(r.document_id?(maps.pdoc[r.document_id]||null):null),
+    date:r.task_date,shift:r.shift_name,nok:r.result==='nok',
+    createdBy:r.created_by,createdAt:r.created_at};
+  /* storno klíče má úkol až po stornu – před ním je loader nepřidává */
+  if(r.cancelled_at!==null&&r.cancelled_at!==undefined){rec.stornoAt=r.cancelled_at;rec.stornoBy=r.cancelled_by;rec.stornoReason=r.cancelled_reason;}
+  return gwh3MergeExtra(rec,r);
+}
+function gwh3JsonQmsSample(r,maps){
+  gwh3NoteRv('qmsSamples',r.legacy_id,r.row_version);
+  return {id:r.legacy_id,number:r.number,type:r.sample_type,
+    prodOrderId:r.production_order_id?(maps.po[r.production_order_id]||null):null,
+    lotId:r.lot_id?(maps.lot[r.lot_id]||null):null,
+    takenAt:(typeof r.sampled_at==='string'&&r.sampled_at.endsWith('T00:00:00.000Z'))?r.sampled_at.slice(0,10):r.sampled_at,lab:r.lab,limit:r.limit_text,result:r.result,verdict:r.verdict,
+    place:r.place,keepUntil:r.keep_until,createdBy:r.created_by,createdAt:r.created_at};
+}
+function gwh3JsonNonconformity(r,maps,kids){
+  gwh3NoteRv('nonconformities',r.legacy_id,r.row_version);
+  const rec={id:r.legacy_id,number:r.number,
+    prodOrderId:r.production_order_id?(maps.po[r.production_order_id]||null):null,
+    lotId:r.lot_id?(maps.lot[r.lot_id]||null):null,
+    date:r.record_date,category:r.category,severity:r.severity,desc:r.description,
+    photo:r.attach_ref,status:r.status,action:r.corrective,cause:r.root_cause,
+    resp:r.responsible,dueDate:r.due_date,effectiveness:r.effectiveness,
+    createdBy:r.created_by,createdAt:r.created_at};
+  const capa=(kids&&kids[r.id])||null;
+  if(capa&&rec.capa===undefined)rec.capa=capa;
+  return gwh3MergeExtra(rec,r);
+}
+function gwh3JsonComplaint(r,maps){
+  gwh3NoteRv('complaints',r.legacy_id,r.row_version);
+  const rec={id:r.legacy_id,number:r.number,date:r.record_date,customer:r.customer_name,
+    prodOrderId:r.production_order_id?(maps.po[r.production_order_id]||null):null,
+    finishedLotId:r.finished_lot_legacy_id,desc:r.description,qty:r.qty,photo:r.photo_ref,
+    cause:r.cause,statement:r.statement,action:r.action_text,ncId:r.nc_legacy_id,
+    cost:r.cost,status:r.status,dueDate:r.due_date,createdBy:r.created_by,createdAt:r.created_at};
+  return gwh3MergeExtra(rec,r);
+}
+function gwh3JsonQmsAudit(r){
+  gwh3NoteRv('qmsAudits',r.legacy_id,r.row_version);
+  const rec={id:r.legacy_id,number:r.number,type:r.kind,date:r.audit_date,auditor:r.auditor,
+    result:r.result,createdBy:r.created_by,createdAt:r.created_at};
+  return gwh3MergeExtra(rec,r);
+}
+function gwh3JsonSanPlan(r){
+  gwh3NoteRv('sanPlan',r.legacy_id,r.row_version);
+  const rec={id:r.legacy_id,name:r.task,freq:r.frequency,place:r.area,active:r.active!==false,
+    createdBy:r.created_by,createdAt:r.created_at};
+  return gwh3MergeExtra(rec,r);
+}
+function gwh3JsonSanLog(r,maps){
+  gwh3NoteRv('sanLogs',r.legacy_id,r.row_version);
+  const rec={id:r.legacy_id,planId:r.plan_id?(maps.sanp[r.plan_id]||null):null,
+    at:r.done_at,by:r.done_by,result:r.result};
+  return gwh3MergeExtra(rec,r);
+}
+function gwh3JsonSwab(r){
+  gwh3NoteRv('swabs',r.legacy_id,r.row_version);
+  return {id:r.legacy_id,date:r.swab_date,place:r.place,result:r.result,by:r.created_by,createdAt:r.created_at};
+}
+function gwh3JsonDdd(r){
+  gwh3NoteRv('dddLog',r.legacy_id,r.row_version);
+  return {id:r.legacy_id,date:r.record_date,company:r.provider,note:r.note,by:r.created_by,createdAt:r.created_at};
+}
+function gwh3JsonChemical(r){
+  gwh3NoteRv('chemicals',r.legacy_id,r.row_version);
+  return {id:r.legacy_id,name:r.name,sds:r.sds_ref,place:r.storage_place,by:r.created_by,createdAt:r.created_at};
+}
+/* Načtení jedné kolekce z tabulek (volá rozšířená dw3LoadTables).
+   qcPlans sem nepatří – vrací null jako dosud. */
+async function gwh3LoadColl(coll){
+  if(!GWH3_COLLS[coll])return null;
+  const table=DW3_COLL[coll].table;
+  if(coll==='sections'){
+    const rows=(await dwFetchAll(table,'*')).filter(r=>r.is_active!==false);
+    return rows.map(gwh3JsonSection);
+  }
+  if(coll==='planProposal'){
+    const rows=(await dwFetchAll(table,'*')).filter(r=>r.is_active!==false);
+    return rows.map(r=>{gwh3NoteRv('planProposal',r.legacy_id,r.row_version);
+      /* builder ukládá celý návrh do sloupce proposal – loader ho vrací beze změny */
+      return (r.proposal&&typeof r.proposal==='object')?r.proposal:
+        {id:r.legacy_id,createdAt:r.created_at,createdBy:r.created_by};});
+  }
+  const maps=await gwh3FetchMaps();
+  const rows=(await dwFetchAll(table,'*')).filter(r=>r.is_active!==false);
+  if(coll==='workplaces')return rows.map(r=>gwh3JsonWorkplace(r,maps));
+  if(coll==='machines'){
+    const evs=(await dwFetchAll('equipment_events','*')).filter(x=>x.is_active!==false&&x.kind==='porucha');
+    const byEq={};
+    evs.sort((a,b)=>String(a.legacy_id).localeCompare(String(b.legacy_id),undefined,{numeric:true})).forEach(x=>{
+      (byEq[x.equipment_id]=byEq[x.equipment_id]||[]).push({at:x.event_at,note:x.description,byUser:x.performed_by});
+    });
+    return rows.map(r=>gwh3JsonMachine(r,maps,byEq));
+  }
+  if(coll==='prodOrders'){
+    const [ops,checks,whcs]=await Promise.all([
+      dwFetchAll('production_operations','*'),dwFetchAll('line_release_checklists','*'),dwFetchAll('wh_confirmations','*')]);
+    const kids={};
+    const kid=id=>(kids[id]=kids[id]||{ops:[],checklist:[],whConfirm:null});
+    ops.filter(x=>x.is_active!==false).forEach(x=>{kid(x.production_order_id).ops.push(x);});
+    checks.filter(x=>x.is_active!==false).forEach(x=>{kid(x.production_order_id).checklist.push(x);});
+    whcs.forEach(x=>{
+      if(x.legacy_id===null||x.legacy_id===undefined)return;
+      kid(x.production_order_id).whConfirm={status:DW3_WHCONF_TO_APP[x.status]||x.status,by:x.confirmed_by,at:x.confirmed_at,snapshot:x.balance_snapshot};
+    });
+    return rows.map(r=>gwh3JsonProdOrder(r,maps,kids));
+  }
+  if(coll==='nonconformities'){
+    const capas=(await dwFetchAll('corrective_actions','*')).filter(x=>x.is_active!==false&&x.nonconformity_id);
+    const kids={};
+    capas.forEach(x=>{kids[x.nonconformity_id]={action:x.action,resp:x.owner_email||'',dueDate:x.due_at,status:x.status};});
+    return rows.map(r=>gwh3JsonNonconformity(r,maps,kids));
+  }
+  if(coll==='prodRecords')return rows.map(gwh3JsonProdRecord);
+  if(coll==='workLogs')return rows.map(r=>gwh3JsonWorkLog(r,maps));
+  if(coll==='termCalls')return rows.map(r=>gwh3JsonTermCall(r,maps));
+  if(coll==='prodDocs')return rows.map(gwh3JsonProdDoc);
+  if(coll==='vdQcTasks')return rows.map(r=>gwh3JsonVdQcTask(r,maps));
+  if(coll==='qmsSamples')return rows.map(r=>gwh3JsonQmsSample(r,maps));
+  if(coll==='complaints')return rows.map(r=>gwh3JsonComplaint(r,maps));
+  if(coll==='qmsAudits')return rows.map(gwh3JsonQmsAudit);
+  if(coll==='sanPlan')return rows.map(gwh3JsonSanPlan);
+  if(coll==='sanLogs')return rows.map(r=>gwh3JsonSanLog(r,maps));
+  if(coll==='swabs')return rows.map(gwh3JsonSwab);
+  if(coll==='dddLog')return rows.map(gwh3JsonDdd);
+  if(coll==='chemicals')return rows.map(gwh3JsonChemical);
+  return null;
+}
+async function gwh3ReloadOne(coll,key){
+  const recs=await dw3LoadTables(coll);
+  if(coll==='planProposal'){
+    const rec=(recs||[])[0]||null;
+    if(typeof DB!=='undefined')DB.planProposal=rec;
+    return rec;
+  }
+  const rec=(recs||[]).find(r=>String(r.id)===String(key))||null;
+  if(rec&&typeof DB!=='undefined'&&Array.isArray(DB[coll])){
+    const i=DB[coll].findIndex(r=>String(r.id)===String(key));
+    if(i>=0)DB[coll][i]=rec;else DB[coll].push(rec);
+  }
+  return rec;
+}
+function gwh3ShowConflict(coll,key,serverRec){
+  try{
+    const dlg=document.getElementById('dlg');if(!dlg)return;
+    const label=serverRec?String(serverRec.name||serverRec.number||serverRec.id||key):String(key);
+    dlg.innerHTML='<div class="dlg akvDlg"><h3 style="margin-top:0">⚠️ Záznam mezitím změnil jiný uživatel</h3>'
+      +'<p>Záznam <b>'+esc(label)+'</b> (kolekce '+esc(coll)+') mezitím upravil jiný uživatel. Vaše změna se <b>neuložila</b> – v evidenci je načtená aktuální verze z databáze. Zadejte prosím změnu znovu nad aktuální verzí. Žádná jiná práce ani jiný záznam tím nejsou dotčeny.</p>'
+      +'<div class="dlgBtns"><button class="btn sec" onclick="ofcCloseDlg()">Zavřít</button></div></div>';
+    ofcOpenDlg();
+  }catch(_){}
+}
+/* --- zápis jednoho záznamu (insert / hlídaný patch + děti DW3_AUX) --- */
+async function gwh3Persist(coll,rec,ctx){
+  if(!GWH3_COLLS[coll])throw new Error('Krok G oblast 3: neznámá kolekce '+coll+'.');
+  if(!rec||rec.id===null||rec.id===undefined)throw new Error('Krok G oblast 3: záznam kolekce '+coll+' nemá id – relačně ho zapsat nelze.');
+  const key=String(rec.id),table=DW3_COLL[coll].table;
+  const c=ctx||await dw3Ctx(coll);
+  const row=gwh3RowFor(coll,rec,c);
+  const existing=await dwGetByLegacy(table,key);
+  if(!existing){
+    const ins=await dwInsertRow(table,row);
+    if(ins)gwh3NoteRv(coll,key,ins.row_version);
+    if(ins&&(coll==='prodOrders'||coll==='machines'||coll==='nonconformities'||coll==='complaints')){
+      await dw3MirrorChildren(coll,rec,c,ins.id,'sync');
+    }
+    return {action:'insert',row:ins||null};
+  }
+  let rv=gwh3GetRv(coll,key);
+  if(rv!=null&&rv!==existing.row_version){
+    const srv=await gwh3ReloadOne(coll,key);
+    throw gwh3ConflictError(coll,key,srv);
+  }
+  if(rv==null){rv=existing.row_version;gwh3NoteRv(coll,key,rv);}
+  let cur=existing;
+  if(cur.is_active===false){
+    const re=await dwUpdateRow(table,key,{is_active:true,deactivated_at:null,deactivated_by:null,deactivated_reason:null},cur.row_version);
+    if(!re||!re.length){const srv=await gwh3ReloadOne(coll,key);throw gwh3ConflictError(coll,key,srv);}
+    cur=re[0];rv=cur.row_version;gwh3NoteRv(coll,key,rv);
+  }
+  let diff=dw3RowDiff(row,cur);
+  /* R-O3-3 pojistka (stejná jako dw3Mirror): stav 'potvrzeno' píše jen RPC */
+  if(coll==='prodOrders'&&cur.status==='potvrzeno'&&diff&&('status' in diff)){
+    delete diff.status;if(!Object.keys(diff).length)diff=null;
+  }
+  let headRow=cur;
+  if(diff){
+    const upd=await dwUpdateRow(table,key,diff,rv);
+    if(!upd||!upd.length){
+      const srv=await gwh3ReloadOne(coll,key);
+      throw gwh3ConflictError(coll,key,srv);
+    }
+    headRow=upd[0];gwh3NoteRv(coll,key,headRow.row_version);
+  }
+  if(coll==='prodOrders'||coll==='machines'||coll==='nonconformities'||coll==='complaints'){
+    await dw3MirrorChildren(coll,rec,c,headRow.id,'sync');
+  }
+  return {action:diff?'update':'noop',row:headRow};
+}
+/* Odstranění záznamu v relačním režimu = jen deaktivace řádku + dětí
+   (trvalé pravidlo „nic se nemaže“), hlídaná row_version. */
+async function gwh3Deactivate(coll,rec){
+  if(coll==='planProposal'){
+    const key=String(rec&&rec.id);const existing=await dwGetByLegacy('plan_proposals',key);
+    if(!existing)return {action:'absent'};
+    const upd=await dwUpdateRow('plan_proposals',key,{is_active:false,deactivated_at:new Date().toISOString(),deactivated_by:dwUserEmail()||null,deactivated_reason:'Odstraněno v aplikaci – relační režim kroku G oblasti 3 (v65.52); řádek zůstává zachován.'},existing.row_version);
+    if(!upd||!upd.length){const srv=await gwh3ReloadOne(coll,key);throw gwh3ConflictError(coll,key,srv);}
+    return {action:'deactivate',row:upd[0]};
+  }
+  const key=String(rec.id),table=DW3_COLL[coll].table;
+  const existing=await dwGetByLegacy(table,key);
+  if(!existing)return {action:'absent'};
+  let rv=gwh3GetRv(coll,key);
+  if(rv!=null&&rv!==existing.row_version){const srv=await gwh3ReloadOne(coll,key);throw gwh3ConflictError(coll,key,srv);}
+  if(rv==null)rv=existing.row_version;
+  const patch={is_active:false,deactivated_at:new Date().toISOString(),deactivated_by:dwUserEmail()||null,deactivated_reason:'Odstraněno v aplikaci – relační režim kroku G oblasti 3 (v65.52); řádek zůstává zachován.'};
+  const upd=await dwUpdateRow(table,key,patch,rv);
+  if(!upd||!upd.length){const srv=await gwh3ReloadOne(coll,key);throw gwh3ConflictError(coll,key,srv);}
+  gwh3NoteRv(coll,key,upd[0].row_version);
+  if(coll==='prodOrders'){
+    const agg={inserted:0,updated:0,reactivated:0,deactivated:0,conflicts:0,foreign:0};
+    const add=r=>{if(!r)return;agg.deactivated+=r.deactivated;agg.conflicts+=r.conflicts;};
+    add(await dw3ChildSync('prodOps',[],existing.id,key,'sync'));
+    add(await dw3ChildSync('orderChecklist',[],existing.id,key,'sync'));
+    /* wh_confirmations řádek zůstává jako historie – tabulka nemá deaktivaci (vzor dw3HandleRemoved) */
+  }
+  return {action:'deactivate',row:upd[0]};
+}
+/* Neblokující perzistence pro terminál: chyba/konflikt nikdy nehází –
+   záznam jde do fronty opakování a terminál běží dál nad JSON kopií. */
+function gwh3QueueTerm(coll,id){
+  const k=coll+':'+id;
+  const ex=gwh3TermQueue.find(q=>q.coll+':'+q.id===k);
+  if(ex){ex.tries=0;return;}
+  gwh3TermQueue.push({coll:coll,id:String(id),tries:0});
+}
+async function gwh3PersistTerm(coll,rec){
+  try{await gwh3Persist(coll,rec);return true;}
+  catch(e){
+    gwh3QueueTerm(coll,rec.id);
+    if(typeof logErr==='function')logErr('Krok G oblast 3 – terminálový zápis odložen do fronty ('+coll+'/'+rec.id+')',e);
+    return false;
+  }
+}
+async function gwh3FlushTermQueue(){
+  if(!gwh3On()||!gwh3TermQueue.length)return 0;
+  let done=0;
+  for(const q of gwh3TermQueue.slice()){
+    const rec=q.coll==='planProposal'?(typeof DB!=='undefined'?DB.planProposal:null):((typeof DB!=='undefined'&&DB[q.coll])||[]).find(r=>String(r.id)===q.id);
+    if(!rec){gwh3TermQueue.splice(gwh3TermQueue.indexOf(q),1);done++;continue;}
+    try{await gwh3Persist(q.coll,rec);gwh3TermQueue.splice(gwh3TermQueue.indexOf(q),1);done++;}
+    catch(e){
+      q.tries++;
+      if(q.tries>=5){gwh3TermQueue.splice(gwh3TermQueue.indexOf(q),1);if(typeof logErr==='function')logErr('Krok G oblast 3 – terminálový zápis z fronty po 5 pokusech vzdán ('+q.coll+'/'+q.id+'); záznam žije v JSON kopii a dorovná ho sweep/rollback',e);}
+    }
+  }
+  return done;
+}
+/* Načtení všech přepnutých kolekcí z tabulek do DB. Lokální záznamy,
+   které v tabulkách ještě nejsou a nikdy se nezrcadlily (bez záznamu
+   v gwh3Rv), se zachovají připojené za relační část – přenačtení
+   žádnou rozpracovanou práci neskryje (vzor gdocsLoadRegistry).
+   qcPlans se nenačítá – zůstává odvozená ze settings. */
+async function gwh3LoadAll(){
+  const counts={};
+  for(const coll of GWH3_ORDER){
+    const recs=await dw3LoadTables(coll);
+    if(coll==='planProposal'){
+      if(recs&&recs.length)DB.planProposal=recs[0];
+      else if(!(DB.planProposal&&gwh3GetRv('planProposal',DB.planProposal.id)==null))DB.planProposal=null;
+      counts[coll]=DB.planProposal?1:0;
+      continue;
+    }
+    const ids={};(recs||[]).forEach(r=>{ids[String(r.id)]=1;});
+    const pending=(DB[coll]||[]).filter(r=>r&&r.id!==null&&r.id!==undefined&&!ids[String(r.id)]&&gwh3GetRv(coll,r.id)==null);
+    DB[coll]=(recs||[]).concat(pending);
+    counts[coll]=DB[coll].length;
+  }
+  gwh3Fingerprint=gwh3FingerprintOf();
+  return counts;
+}
+/* Dohánění záznamů vzniklých synchronními cestami mimo relační obálky
+   (starší relace, přímé push do DB.*): záznam bez záznamu v gwh3Rv se
+   zapíše přes gwh3Persist (insert, nebo jen převzetí row_version). */
+async function gwh3SweepPending(){
+  if(!gwh3On())return 0;
+  let n=0;
+  for(const coll of GWH3_ORDER){
+    const recs=coll==='planProposal'?(DB.planProposal?[DB.planProposal]:[]):(DB[coll]||[]);
+    for(const rec of recs){
+      if(!rec||rec.id===null||rec.id===undefined)continue;
+      if(gwh3GetRv(coll,rec.id)!=null)continue;
+      try{const r=await gwh3Persist(coll,rec);if(r&&r.action==='insert')n++;}
+      catch(e){if(typeof logErr==='function')logErr('Krok G oblast 3 – doplnění záznamu '+coll+'/'+rec.id,e);}
+    }
+  }
+  return n;
+}
+/* Hlídka cizích změn (vzor gdocsWatchTick): otisk id:row_version ze
+   všech přepnutých tabulek se porovná s gwh3Rv; cizí změna se přenačte
+   bez reloadu celého stavu – ale jen když uživatel právě nepracuje
+   a nemá neuložené změny. Napojení na 60s hlídku checkRemoteRev tento
+   balíček záměrně NEDĚLÁ (viz záhlaví bloku). */
+async function gwh3WatchTick(){
+  if(!gwh3On()||gwh3WatchBusy)return;
+  if(typeof cloudMode==='undefined'||!cloudMode)return;
+  if(typeof offlineMode!=='undefined'&&offlineMode)return;
+  if(typeof session==='undefined'||!session)return;
+  if(typeof pendingConflict!=='undefined'&&pendingConflict)return;
+  if(typeof saveInFlight!=='undefined'&&saveInFlight)return;
+  gwh3WatchBusy=true;
+  try{
+    await gwh3Flush();
+    await gwh3FlushTermQueue();
+    await gwh3SweepPending();
+    const parts=[];
+    for(const coll of GWH3_ORDER){
+      const rows=await dwFetchAll(DW3_COLL[coll].table,'legacy_id,row_version');
+      rows.forEach(r=>{if(r.legacy_id!=null)parts.push(coll+':'+String(r.legacy_id)+':'+(r.row_version||0));});
+    }
+    const fp=parts.sort().join('|');
+    if(fp===gwh3Fingerprint){gwh3RemoteNewer=false;return;}
+    const busy=(typeof localDirty!=='undefined'&&localDirty)||(typeof userBusy==='function'&&userBusy());
+    if(busy){gwh3RemoteNewer=true;return;}
+    await gwh3LoadAll();
+    gwh3RemoteNewer=false;
+    if(typeof mergeSetBase==='function')mergeSetBase(DB);
+    if(typeof persistLocal==='function')persistLocal();
+    if(typeof render==='function')render();
+  }
+  catch(e){if(typeof logErr==='function')logErr('Krok G oblast 3 – hlídka výroby a kvality',e);}
+  finally{gwh3WatchBusy=false;}
+}
+async function gwh3BootInit(){
+  if(gwh3BootDone)return;gwh3BootDone=true;
+  if(!gwh3On())return;
+  if(typeof pendingConflict!=='undefined'&&pendingConflict)return; /* konfliktní dialog bootu má přednost – dorovná až hlídka/vyřešení konfliktu */
+  try{
+    await gwh3Flush();
+    await gwh3LoadAll();
+    await gwh3SweepPending();
+    await gwh3FlushTermQueue();
+    if(typeof mergeSetBase==='function')mergeSetBase(DB);
+    if(typeof persistLocal==='function')persistLocal();
+    if(typeof render==='function')render();
+  }
+  catch(e){if(typeof logErr==='function')logErr('Krok G oblast 3 – načtení výroby a kvality z databáze při startu',e);}
+}
+/* Rollback (blokující krok): všechny přepnuté kolekce se z tabulek
+   dorovnají do JSON stavu a uloží – teprve potom smí ředitel příznak
+   vypnout, jinak by záznamy vzniklé po přepnutí v JSON kopii chyběly.
+   Na rozdíl od gwh3LoadAll se tu lokální nezrcadlené záznamy
+   NEzachovávají – autoritou jsou tabulky (vzor gdocsRollbackAlign).
+   qcPlans se rollbacku neúčastní (odvozená ze settings). */
+async function gwh3RollbackAlign(){
+  const counts={};
+  for(const coll of GWH3_ORDER){
+    const recs=await dw3LoadTables(coll);
+    if(coll==='planProposal'){DB.planProposal=(recs&&recs.length)?recs[0]:null;counts[coll]=DB.planProposal?1:0;continue;}
+    DB[coll]=recs||[];
+    counts[coll]=DB[coll].length;
+  }
+  gwh3Fingerprint=gwh3FingerprintOf();
+  if(typeof mergeSetBase==='function')mergeSetBase(DB);
+  if(typeof save==='function')save();
+  return counts;
+}
+async function gwh3RollbackAlignUi(){
+  if(typeof isDirectorUser!=='function'||!isDirectorUser())return;
+  try{const c=await gwh3RollbackAlign();alert('Výroba a kvalita byly dorovnány z databáze ('+GWH3_ORDER.map(k=>k+' '+c[k]).join(', ')+') a uloženy do JSON stavu. Relační režim oblasti 3 teď lze bezpečně vypnout.');}
+  catch(e){alert('Dorovnání výroby a kvality z databáze selhalo ('+((e&&e.message)||e)+') – režim zůstává zapnutý.');}
+}
+async function gwh3ToggleUi(on){
+  if(typeof isDirectorUser!=='function'||!isDirectorUser())return;
+  if(on){
+    if(!confirm('Zapnout relační režim oblasti 3 (krok G)? Výroba a kvalita (stroje, výrobní zakázky, záznamy, terminál, dokumenty výroby, QC, neshody, reklamace, audity, sanitace) se načtou z databázových tabulek a jejich zápisy půjdou přímo do nich. Před zapnutím musí být v produkční DB puštěná delta-goblast3.sql (sloupec extra) a ověřená parita oblasti 3 v den přepnutí (postup v protokolu balíčku v65.52). qcPlans se nepřepínají – zůstávají odvozené z nastavení.'))return;
+    try{await gwh3LoadAll();}
+    catch(e){alert('Výrobu a kvalitu se z databáze nepodařilo načíst ('+((e&&e.message)||e)+') – režim zůstává vypnutý.');return;}
+    DB.settings.wh3Relational=true;
+    await gwh3SweepPending();
+    if(typeof mergeSetBase==='function')mergeSetBase(DB);
+    if(typeof save==='function')save();
+    if(typeof render==='function')render();
+    alert('Relační režim oblasti 3 je zapnutý – výroba a kvalita se čtou a zapisují přímo do databáze.');
+  }else{
+    if(!confirm('Vypnout relační režim oblasti 3? Nejdřív proběhne blokující dorovnání výroby a kvality z databáze do JSON stavu a teprve pak se režim vypne.'))return;
+    try{await gwh3RollbackAlign();}
+    catch(e){alert('Dorovnání výroby a kvality z databáze selhalo ('+((e&&e.message)||e)+') – režim zůstává zapnutý.');return;}
+    DB.settings.wh3Relational=false;
+    if(typeof save==='function')save();
+    if(typeof render==='function')render();
+    alert('Relační režim oblasti 3 je vypnutý. Výroba a kvalita dál žijí v JSON stavu a DW3 je opět zrcadlí.');
+  }
+}
+function gwh3AdminPanelHtml(){
+  const on=gwh3On();
+  return '<div class="card"><b>🗄️ Krok G – oblast 3: výroba a kvalita (jen ředitel)</b><br>'
+    +'<span style="color:var(--mut);font-size:12.5px">Relační režim kolekcí sections / workplaces / machines / prodOrders / prodRecords / workLogs / termCalls / planProposal / prodDocs / vdQcTasks / qmsSamples / nonconformities / complaints / qmsAudits / sanPlan / sanLogs / swabs / dddLog / chemicals (+ děti DW3_AUX): <b>'+(on?'ZAPNUTÝ – výroba a kvalita se čtou a zapisují přímo do databázových tabulek; app_state je jen kopie pro starší verze a rollback.':'VYPNUTÝ – výroba a kvalita žijí v JSON stavu jako dosud a tabulky je jen zrcadlí (DW3).')+'</b> qcPlans se nepřepínají (virtuální kolekce ze settings). Přepnutí je samostatný krok po puštění delta-goblast3.sql a ověření parity v den přepnutí (protokol balíčku v65.52); příznak po nasazení zůstává vypnutý.</span>'
+    +'<div class="dlgBtns" style="margin-top:8px">'
+    +(on
+      ?'<button class="btn sec" onclick="gwh3RollbackAlignUi()">↩️ Dorovnat výrobu a kvalitu z databáze (příprava rollbacku)</button><button class="btn sec" style="color:var(--bad)" onclick="gwh3ToggleUi(false)">Vypnout relační režim</button>'
+      :'<button class="btn sec" onclick="gwh3ToggleUi(true)">Zapnout relační režim</button>')
+    +'</div></div>';
+}
+/* --- směrování mutací (v65.53): hooky UVNITŘ mutačních funkcí,
+       vzor oblasti 2 (gwh2Track/gwh2Flush) ---
+   Původní balíček v65.52 tu instaloval async obálky GWH3_WRAP přes
+   47 funkcí; i při vypnutém příznaku tím synchronní návratové
+   hodnoty (prodOrderCreate → po, vdDocCreate → {ok,doc}) degradovaly
+   na Promise a volající se rozbili. Obálky jsou ODSTRANĚNÉ – žádná
+   funkce se globálně nepřepisuje. Místo nich každá funkce z mapy
+   GWH3_ROUTE volá uvnitř svého těla:
+     const __gwh3=gwh3Begin([kolekce],term?)  – za úvodními guardy,
+       před první mutací; při vypnutém příznaku vrací null;
+     gwh3Commit(__gwh3);                      – před svým save()
+       (u funkcí bez save() na konci mutační cesty); spustí
+       gwh3PersistDiff jako sledovaný promise v gwh3Pending.
+   Diff se vyhodnocuje až při běhu promise (mikroúloha po doběhnutí
+   synchronní funkce), takže vnořené volání funkce z mapy jinou
+   funkcí z mapy je bezpečné: vnitřní commit doběhne první,
+   vnější diff je poté prázdný/noop – gwh3Persist je idempotentní
+   (hlídaný update přes row_version z gwh3Rv; prázdný dw3RowDiff
+   nedělá PATCH, děti se zrcadlí idempotentním 'sync').
+   Terminálový režim nikdy nehází: gwh3PersistDiff v term režimu
+   volá výhradně gwh3PersistTerm (chyby zachytává, záznam jde do
+   gwh3TermQueue) a deaktivace řeší gwh3QueueTerm – ověřeno četbou
+   kódu i harnessem. Neterminální konflikty řeší gwh3PersistDiff
+   sám dialogem gwh3ShowConflict; ostatní chyby commit loguje přes
+   logErr a promise v gwh3Pending nikdy nezůstane rejected. */
+const gwh3Pending=new Set();
+function gwh3Begin(colls,termMode){
+  if(!gwh3On())return null;
+  return {colls:(colls||[]).slice(),term:!!termMode,snap:gwh3SnapColls(colls||[])};
+}
+function gwh3Commit(h){
+  if(!h)return;
+  const p=Promise.resolve().then(()=>gwh3PersistDiff(h.colls,h.snap,h.term))
+    .catch(e=>{if(typeof logErr==='function')logErr('Krok G oblast 3 – relační zápis po mutaci ('+h.colls.join(',')+')',e);});
+  gwh3Pending.add(p);
+  p.then(()=>gwh3Pending.delete(p),()=>gwh3Pending.delete(p));
+}
+async function gwh3Flush(){while(gwh3Pending.size){await Promise.all(Array.from(gwh3Pending));}}
+/* Mapa směrování: funkce → dotčené kolekce (term = neblokující
+   terminálový režim s frontou opakování). Jen dokumentace hooků
+   vložených do těl funkcí – NIC se podle ní nepřepisuje. */
+const GWH3_ROUTE={
+  sectionAdd:{c:['sections']},sectionRename:{c:['sections']},sectionDelete:{c:['sections']},
+  kojeAdd:{c:['workplaces']},kojeRename:{c:['workplaces','machines']},kojeDelete:{c:['workplaces']},kojeCardSave:{c:['workplaces']},
+  machineSave:{c:['machines']},machineDelete:{c:['machines']},
+  prodOrderCreate:{c:['prodOrders']},prodOrderSetStatus:{c:['prodOrders']},
+  poChecklistToggle:{c:['prodOrders']},poChecklistSign:{c:['prodOrders']},poFinalToggle:{c:['prodOrders']},
+  qcRecordTask:{c:['prodOrders']},
+  prodRecordAdd:{c:['prodRecords']},prodRecordDel:{c:['prodRecords']},
+  planProposalCreate:{c:['planProposal']},planProposalAccept:{c:['planProposal','prodOrders']},planProposalDiscard:{c:['planProposal']},
+  vdDocCreate:{c:['prodDocs']},vdQcGenerate:{c:['vdQcTasks']},vdQcFill:{c:['vdQcTasks','prodDocs']},
+  sampleCreate:{c:['qmsSamples']},sampleDelete:{c:['qmsSamples']},
+  ncCreate:{c:['nonconformities']},ncSave:{c:['nonconformities']},ncDelete:{c:['nonconformities']},
+  complaintCreate:{c:['complaints']},complaintUpdate:{c:['complaints']},complaintDelete:{c:['complaints']},
+  qmsAuditCreate:{c:['qmsAudits']},qmsAuditDelete:{c:['qmsAudits']},
+  sanPlanCreate:{c:['sanPlan']},sanLogAdd:{c:['sanLogs']},
+  swabSaveFrom:{c:['swabs']},dddSaveFrom:{c:['dddLog']},chemicalSaveFrom:{c:['chemicals']},
+  termStartWork:{c:['workLogs','machines'],term:true},termPauseWork:{c:['workLogs','machines'],term:true},
+  termResumeWork:{c:['workLogs','machines'],term:true},termStopWork:{c:['workLogs','machines','prodRecords'],term:true},
+  termAddPieces:{c:['prodOrders','prodRecords'],term:true},termAddScrap:{c:['prodOrders','prodRecords'],term:true},
+  termReportFault:{c:['machines'],term:true},
+  termCall:{c:['termCalls'],term:true},termCallDone:{c:['termCalls'],term:true}
+};
+function gwh3SnapColls(colls){
+  const snap={};
+  for(const coll of colls){
+    if(coll==='planProposal'){snap[coll]=DB.planProposal?JSON.stringify(DB.planProposal):null;continue;}
+    snap[coll]={};
+    (DB[coll]||[]).forEach(r=>{if(r&&r.id!==null&&r.id!==undefined)snap[coll][String(r.id)]=JSON.stringify(r);});
+  }
+  return snap;
+}
+async function gwh3PersistDiff(colls,snap,termMode){
+  const out={persisted:0,deactivated:0,conflicts:0,errors:0};
+  for(const coll of colls){
+    if(coll==='planProposal'){
+      const before=snap[coll];
+      const now=DB.planProposal?JSON.stringify(DB.planProposal):null;
+      if(before===now)continue;
+      if(!DB.planProposal){
+        if(before){try{await gwh3Deactivate('planProposal',JSON.parse(before));out.deactivated++;}catch(e){out.errors++;if(typeof logErr==='function')logErr('Krok G oblast 3 – deaktivace planProposal',e);}}
+        continue;
+      }
+      if(termMode){if(await gwh3PersistTerm(coll,DB.planProposal))out.persisted++;else out.errors++;}
+      else{
+        try{await gwh3Persist(coll,DB.planProposal);out.persisted++;}
+        catch(e){out.errors++;if(e&&e.gwh3Conflict){out.conflicts++;gwh3ShowConflict(coll,String(DB.planProposal.id),e.serverRec);}else if(typeof logErr==='function')logErr('Krok G oblast 3 – zápis planProposal',e);}
+      }
+      continue;
+    }
+    const before=snap[coll]||{};
+    const seen={};
+    for(const rec of (DB[coll]||[])){
+      if(!rec||rec.id===null||rec.id===undefined)continue;
+      const k=String(rec.id);seen[k]=1;
+      if(before[k]===JSON.stringify(rec))continue;
+      if(termMode){
+        if(await gwh3PersistTerm(coll,rec))out.persisted++;else out.errors++;
+      }else{
+        try{await gwh3Persist(coll,rec);out.persisted++;}
+        catch(e){
+          out.errors++;
+          if(e&&e.gwh3Conflict){out.conflicts++;gwh3ShowConflict(coll,k,e.serverRec);}
+          else if(typeof logErr==='function')logErr('Krok G oblast 3 – zápis '+coll+'/'+k,e);
+        }
+      }
+    }
+    for(const k of Object.keys(before)){
+      if(seen[k])continue;
+      const oldRec=JSON.parse(before[k]);
+      if(termMode){gwh3QueueTerm(coll,k);out.errors++;}
+      else{
+        try{await gwh3Deactivate(coll,oldRec);out.deactivated++;}
+        catch(e){out.errors++;if(e&&e.gwh3Conflict){out.conflicts++;gwh3ShowConflict(coll,k,e.serverRec);}else if(typeof logErr==='function')logErr('Krok G oblast 3 – deaktivace '+coll+'/'+k,e);}
+      }
+    }
+  }
+  return out;
+}
+/* (instalace obálek gwh3WrapFn/GWH3_WRAP byla ve v65.53 odstraněna – viz výše) */
+
+/* ================= KROK G – OBLAST 3: konec ================= */
 /* ================= E4-DW4: DVOJÍ ZÁPIS – OBLAST 4 (lidé) =================
    Navazující vrstva na E4-DW (oblast 1), E4-DW2 (oblast 2) a E4-DW3
    (oblast 3) – bloky DW/DW2/DW3 ani oprava v65.12 se NEMĚNÍ ani o bajt;
@@ -7079,7 +7842,8 @@ async function gwh4WatchTick(){
     await gwh4SweepPending();
     const parts=[];
     for(const coll of GWH4_ORDER){
-      const rows=await dwFetchAll(DW4_COLL[coll].table,'legacy_id,name,row_version');
+      const sel=coll==='jobPositions'?'legacy_id,name,row_version':'legacy_id,row_version'; /* v65.53: oprava chyby 400 (protokol-employees-400) – sloupec name má z tabulek oblasti 4 jen job_positions; sdílený select s name padal na employees a dalších 6 tabulkách (42703) */
+      const rows=await dwFetchAll(DW4_COLL[coll].table,sel);
       rows.forEach(r=>{const k=r.legacy_id!=null?String(r.legacy_id):(coll==='jobPositions'&&r.name?String(r.name):null);if(k!=null)parts.push(coll+':'+k+':'+(r.row_version||0));});
     }
     const fp=parts.sort().join('|');
@@ -11840,7 +12604,7 @@ async function cloudSaveAttempt(attempt){
   const newRev=(baseRev==null?0:baseRev)+1;
   /* v65.9: payload je KOPIE stavu s novou revizí – DB se přepíše až po potvrzení serverem (žádná fantomová revize po neúspěchu) */
   pinScrubState(); /* v65.17: ani cloudový dokument app_state nesmí nést pinHash */
-  const payload=Object.assign({},DB,{_rev:newRev,_lastBy:email,_lastAt:now});
+  const payload=Object.assign({},dqStripCopy(DB),{_rev:newRev,_lastBy:email,_lastAt:now}); /* v65.53 (část C): ani cloudový dokument app_state nenese dqFindings – jen dqWork (vzor pinScrub/gdocsStrip výše) */
   if(payload.documents&&payload.documents.some(d=>d&&'docRv' in d))payload.documents=payload.documents.map(gdocsStripRec); /* v65.25 (krok G): pracovní zámek docRv (row_version řádku) se do app_state nikdy neukládá – patří jen relační vrstvě této relace */
   try{
     let rows=null;
@@ -11985,7 +12749,7 @@ async function cloudSave(){
    revize po přihlášení dál nikdy nejde do sloučení, protože pro něj relace
    nemá synchronizovaný základ – rozhoduje dialog jako dosud. */
 const MERGE_MAX_ATTEMPTS=5;
-const MERGE_COLLECTIONS=['documents','receipts','issues','lots','consumptions','dispatches','transfers','rackMoves','reservations','prodRecords','workLogs','termCalls','leaveRequests','attFixRequests','empPositionHistory','dqFindings','testRuns','testResults','testDefects','trainingRecords','materials','prospects','customers','issuedDocs']; /* v65.47: + materials, prospects a customers (připojení nových záznamů + přenos úprav záznamů, kterých se kolega mezitím nedotkl; souběžná úprava téhož záznamu = dialog nad daným záznamem); v65.49 (DC-1): + issuedDocs – centrální evidence vystavených dokumentů je append-only (záznamy vznikají celé s vlastním uid při vystavení a obsahově se needitují; jediná pozdější změna je příznak archivace záznamu, jejíž souběh řeší dialog jako u ostatních záznamových kolekcí) */
+const MERGE_COLLECTIONS=['documents','receipts','issues','lots','consumptions','dispatches','transfers','rackMoves','reservations','prodRecords','workLogs','termCalls','leaveRequests','attFixRequests','empPositionHistory','dqWork','testRuns','testResults','testDefects','trainingRecords','materials','prospects','customers','issuedDocs']; /* v65.47: + materials, prospects a customers (připojení nových záznamů + přenos úprav záznamů, kterých se kolega mezitím nedotkl; souběžná úprava téhož záznamu = dialog nad daným záznamem); v65.49 (DC-1): + issuedDocs – centrální evidence vystavených dokumentů je append-only (záznamy vznikají celé s vlastním uid při vystavení a obsahově se needitují; jediná pozdější změna je příznak archivace záznamu, jejíž souběh řeší dialog jako u ostatních záznamových kolekcí) */
 const MERGE_SALES_COLLECTIONS=['calculations','inquiries','quoteVersions','acctExports','caseTasks','caseActivities','ownCases']; /* v65.47: + ownCases (jen připojení nových případů) */
 const MERGE_COLL_KEYFN={customers:function(r){if(r&&r.raynetId!==null&&r.raynetId!==undefined&&String(r.raynetId)!=='')return 'rn:'+String(r.raynetId);return mergeRecId(r);}}; /* v65.47: firmy z Raynetu nemají pole id – jejich stabilní identitou je raynetId (tentýž klíč používá dvojí zápis pro tabulku companies); záznam bez raynetId i id se záznamově neslučuje (konflikt celého klíče jako dosud) */
 const MERGE_SKIP_ROOT=['_rev','_lastBy','_lastAt','saveLastError','dwLastError','dwErrors','dwHealth','dwHealthAreas']; /* v65.32: + evidence chyb a zdraví DW */
@@ -12208,6 +12972,7 @@ function tryAutoMerge(serverData){
     const B=mergeBase;
     const L=mergeClone(DB),S=mergeClone(serverData);
     if(!L||!S)return {ok:false,why:'stav nelze připravit ke sloučení'};
+    try{dqMigrateState(L);dqMigrateState(B);dqMigrateState(S);}catch(_){} /* v65.53 (část C): starší relace/server může nést dqFindings bez dqWork – před záznamovým sloučením dqWork se všechny tři strany převedou na nový model (konverze je ztrátově prázdná jen pro dqFindings, dqWork se sjednocuje po klíči, existující dqWork záznam má přednost); výstup sloučení tak nikdy nenese dqFindings a dqWork se slučuje po záznamech jako ostatní kolekce */
     const out={};const per={};let total=0;
     const updPer={};let updatedTotal=0;
     const conflicts=[];const heldKeys={};const heldRecords=[];const carried=[];
@@ -16066,7 +16831,94 @@ const DQ_RULES=[
  {id:'regal-pozice-neznama',name:'Pozice regálové evidence mimo číselník',sev:'stredni',desc:'Regálová evidence uvádí pozici, která není v číselníku pozic – nesoulad fyzického umístění.'}
 ];
 function dqRule(id){return DQ_RULES.find(r=>r.id===id)||{id:id,name:id,sev:'stredni'};}
-function dqList(){return (DB.dqFindings=DB.dqFindings||[]);}
+/* v65.53 (část C – payload diet DQC): DB.dqFindings se NEUKLÁDÁ jako součást
+   celodokumentového stavu (v rev. 192: 3 773 záznamů = 40,8 % celého stavu).
+   Perzistují jen kompaktní pracovní záznamy DB.dqWork (id = key nálezu, aby
+   fungovalo záznamové slučování v MERGE_COLLECTIONS); plný tvar nálezu se
+   materializuje na vyžádání v dqList() z dqDetect() + dqWork. Materializovaný
+   seznam žije jen jako návratová hodnota v paměti – do DB se nikdy nezapisuje
+   a serializace (persistLocal / cloudSaveAttempt) dqFindings přes dqStripCopy
+   vždy vyprázdní, i kdyby se do DB dostala ze starší kopie stavu. */
+function dqWorkList(){return (DB.dqWork=DB.dqWork||[]);}
+function dqWorkByKey(key){return dqWorkList().find(w=>w&&w.id===key)||null;}
+/* Jednorázová, idempotentní a defenzivní migrace starého tvaru: každý nález
+   z state.dqFindings → kompaktní záznam dqWork. Převod se nejdřív celý postaví
+   stranou a do stavu se zapíše až po úspěchu; při chybě zůstávají původní data
+   nedotčená a migrace se přeskočí (chyba se zaloguje). Záznam dqWork, který už
+   pro daný klíč existuje (novější relace), má přednost a nepřepisuje se. */
+function dqMigrateState(state){
+  try{
+    if(!state||typeof state!=='object')return 0;
+    if(!Array.isArray(state.dqWork))state.dqWork=[];
+    const src=Array.isArray(state.dqFindings)?state.dqFindings:[];
+    if(!src.length){state.dqFindings=[];return 0;}
+    const have={};state.dqWork.forEach(w=>{if(w&&w.id)have[w.id]=1;});
+    const conv=[];
+    for(const f of src){
+      if(!f||typeof f!=='object')continue;
+      const key=f.key||((f.ruleId||'')+'|'+(f.entityType||'')+'|'+(f.entityId||''));
+      if(!key||have[key])continue;have[key]=1;
+      const hist=Array.isArray(f.history)?f.history:[];
+      const w={id:key,ca:f.createdAt||'',cb:(hist[0]&&hist[0].user)||'',snap:{t:f.title||'',d:f.detail||'',q:(f.qty===undefined?null:f.qty),u:f.unit||''}};
+      if(f.status&&f.status!=='novy'){w.st=f.status;if(f.status==='vyreseny'&&f.resolvedAt)w.ra=f.resolvedAt;}
+      if(f.assigneeId)w.ai=f.assigneeId;
+      if(f.assigneeName)w.an=f.assigneeName;
+      if(f.dueDate)w.dd=f.dueDate;
+      if(f.exceptionReason)w.er=f.exceptionReason;
+      if(hist.length>1)w.h=hist.slice(1);
+      conv.push(w);
+    }
+    state.dqWork=state.dqWork.concat(conv);
+    state.dqFindings=[];
+    return conv.length;
+  }catch(e){try{logErr('Migrace dqFindings na dqWork (v65.53)',e);}catch(_){}return 0;}
+}
+/* Serializační pojistka (vzor gdocsStripCopy/pinScrubState): vrátí kopii stavu
+   s vyprázdněnými dqFindings; DB samotné se nedotýká. Když jsou dqFindings už
+   prázdné, vrací původní objekt beze změny. */
+function dqStripCopy(db){
+  if(!db||!Array.isArray(db.dqFindings)||!db.dqFindings.length)return db;
+  const c=Object.assign({},db);c.dqFindings=[];return c;
+}
+/* Materializace jednoho nálezu v plném dosavadním tvaru: základ (pravidlo,
+   závažnost, titulek, detail, množství) z aktuální detekce p, není-li problém
+   právě detekován, ze snímku snap pracovního záznamu w; stavová pole z w.
+   Úvodní záznam historie se generuje z ca/cb a názvu pravidla (stejný text
+   jako dosud zakládal dqRunEngine); updatedAt = čas posledního záznamu
+   historie, jinak ca; lastSeenAt otevřených = settings.dqLastRunAt. */
+function dqMatFinding(w,p){
+  const key=w.id;const parts=String(key).split('|');
+  const ruleId=p?p.ruleId:parts[0];
+  const rule=dqRule(ruleId);
+  const snap=w.snap||{};
+  const status=w.st||'novy';
+  const ca=w.ca||'';
+  const hist=[{ts:ca,user:w.cb||'',action:'vytvořen',note:'Nález vytvořen kontrolou datové kvality (pravidlo „'+rule.name+'").'}].concat(Array.isArray(w.h)?w.h:[]);
+  const upd=hist.length?String(hist[hist.length-1].ts||ca):ca;
+  return {id:dqFindingId(key),key:key,ruleId:ruleId,severity:rule.sev,entityType:p?p.entityType:(parts[1]||''),entityId:p?p.entityId:parts.slice(2).join('|'),title:p?p.title:(snap.t||''),detail:p?p.detail:(snap.d||''),qty:p?p.qty:(snap.q===undefined?null:snap.q),unit:p?p.unit:(snap.u||''),status:status,assigneeId:w.ai||'',assigneeName:w.an||'',dueDate:w.dd||'',exceptionReason:w.er||'',createdAt:ca,updatedAt:upd,lastSeenAt:status==='vyreseny'?(w.ra||upd):((typeof DB!=='undefined'&&DB.settings&&DB.settings.dqLastRunAt)||ca),resolvedAt:w.ra||'',history:hist};
+}
+function dqList(){
+  const problems=dqDetect();
+  const byKey={};problems.forEach(p=>{byKey[p.key]=p;});
+  const work=dqWorkList();const wKeys={};work.forEach(w=>{if(w&&w.id)wKeys[w.id]=1;});
+  const out=[];
+  work.forEach(w=>{if(!w||!w.id)return;const p=byKey[w.id];if(p||w.snap)out.push(dqMatFinding(w,p));});
+  problems.forEach(p=>{ /* problém bez pracovního záznamu (motor od poslední změny dat ještě neběžel): přechodný nález ve výchozím stavu, createdAt = čas materializace; trvalý záznam založí až dqRunEngine */
+    if(wKeys[p.key])return;const now=new Date().toISOString();const rule=dqRule(p.ruleId);
+    out.push({id:dqFindingId(p.key),key:p.key,ruleId:p.ruleId,severity:rule.sev,entityType:p.entityType,entityId:p.entityId,title:p.title,detail:p.detail,qty:p.qty,unit:p.unit,status:'novy',assigneeId:'',assigneeName:'',dueDate:'',exceptionReason:'',createdAt:now,updatedAt:now,lastSeenAt:now,resolvedAt:'',history:[{ts:now,user:'',action:'vytvořen',note:'Nález vytvořen kontrolou datové kvality (pravidlo „'+rule.name+'").'}]});
+  });
+  return out;
+}
+/* Pracovní záznam pro mutační UI funkce: existující vrátí, chybějící založí
+   ze snímku materializovaného nálezu src (aby se změna měla kam zapsat). */
+function dqWorkEnsure(key,src){
+  let w=dqWorkByKey(key);
+  if(!w){
+    w={id:key,ca:(src&&src.createdAt)||new Date().toISOString(),cb:(src&&src.history&&src.history[0]&&src.history[0].user)||currentUserEmail(),snap:src?{t:src.title||'',d:src.detail||'',q:(src.qty===undefined?null:src.qty),u:src.unit||''}:{t:'',d:'',q:null,u:''}};
+    dqWorkList().push(w);
+  }else if(!w.snap&&src){w.snap={t:src.title||'',d:src.detail||'',q:(src.qty===undefined?null:src.qty),u:src.unit||''};}
+  return w;
+}
 function dqHash(s){let h=0x811c9dc5;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0;}return h.toString(36);}
 function dqFindingId(key){return 'dq'+dqHash(key);}
 function dqStockByMaterial(){const s={};(DB.lots||[]).forEach(l=>{s[l.materialId]=(s[l.materialId]||0)+(+l.qty||0);});return s;}
@@ -16156,33 +17008,33 @@ function dqDetect(){
   });
   return P;
 }
-/* Běh motoru: jen zakládá/aktualizuje/uzavírá nálezy v DB.dqFindings.
-   Dat skladu (materiály, šarže, pozice, evidence) se nikdy nedotýká. */
+/* Běh motoru: jen zakládá/aktualizuje/uzavírá pracovní záznamy nálezů v DB.dqWork
+   (v65.53; plné nálezy materializuje dqList). Dat skladu se nikdy nedotýká. */
 function dqRunEngine(){
   const problems=dqDetect();
   const now=new Date().toISOString();
   const user=currentUserEmail();
-  const list=dqList();
-  const byKey={};list.forEach(f=>{byKey[f.key]=f;});
+  const work=dqWorkList();
+  const byKey={};work.forEach(w=>{if(w&&w.id)byKey[w.id]=w;});
   const seen={};
   let created=0,reopened=0,closed=0,kept=0;
   problems.forEach(p=>{
     seen[p.key]=1;
-    const rule=dqRule(p.ruleId);
-    const f=byKey[p.key];
-    if(!f){
-      list.push({id:dqFindingId(p.key),key:p.key,ruleId:p.ruleId,severity:rule.sev,entityType:p.entityType,entityId:p.entityId,title:p.title,detail:p.detail,qty:p.qty,unit:p.unit,status:'novy',assigneeId:'',assigneeName:'',dueDate:'',exceptionReason:'',createdAt:now,updatedAt:now,lastSeenAt:now,resolvedAt:'',history:[{ts:now,user:user,action:'vytvořen',note:'Nález vytvořen kontrolou datové kvality (pravidlo „'+rule.name+'").'}]});
+    const w=byKey[p.key];
+    if(!w){
+      const nw={id:p.key,ca:now,cb:user,snap:{t:p.title,d:p.detail,q:p.qty,u:p.unit}};
+      work.push(nw);byKey[p.key]=nw;
       created++;
     }else{
-      f.lastSeenAt=now;f.detail=p.detail;f.title=p.title;f.severity=rule.sev;f.qty=p.qty;f.unit=p.unit;
-      if(f.status==='vyreseny'){f.status='novy';f.resolvedAt='';f.updatedAt=now;f.history.push({ts:now,user:user,action:'znovu otevřen',note:'Problém se při kontrole objevil znovu.'});reopened++;}
+      w.snap={t:p.title,d:p.detail,q:p.qty,u:p.unit};
+      if(w.st==='vyreseny'){delete w.st;delete w.ra;if(!Array.isArray(w.h))w.h=[];w.h.push({ts:now,user:user,action:'znovu otevřen',note:'Problém se při kontrole objevil znovu.'});reopened++;}
       else kept++;
     }
   });
-  list.forEach(f=>{
-    if(!seen[f.key]&&(f.status==='novy'||f.status==='v_reseni'||f.status==='vyjimka')){
-      f.status='vyreseny';f.resolvedAt=now;f.updatedAt=now;
-      f.history.push({ts:now,user:user,action:'automaticky uzavřen',note:'Problém už při kontrole není detekován – nález uzavřen automaticky.'});
+  work.forEach(w=>{
+    if(!w||!w.id||!w.snap)return;
+    if(!seen[w.id]&&w.st!=='vyreseny'){
+      w.st='vyreseny';w.ra=now;if(!Array.isArray(w.h))w.h=[];w.h.push({ts:now,user:user,action:'automaticky uzavřen',note:'Problém už při kontrole není detekován – nález uzavřen automaticky.'});
       closed++;
     }
   });
@@ -16263,12 +17115,15 @@ function dqDetailSave(id){
   if(st!==f.status)changes.push('stav: '+(DQ_STATUS_LABEL[f.status]||f.status)+' → '+(DQ_STATUS_LABEL[st]||st));
   if(!changes.length&&!note){alert('Nebyla zadána žádná změna ani poznámka.');return;}
   const now=new Date().toISOString();
-  f.assigneeId=aId;f.assigneeName=aName;f.dueDate=due;
-  if(st==='vyjimka')f.exceptionReason=exc||note;
-  if(st==='vyreseny'&&f.status!=='vyreseny'){f.resolvedAt=now;}
-  if(st!=='vyreseny')f.resolvedAt='';
-  f.status=st;f.updatedAt=now;
-  f.history.push({ts:now,user:currentUserEmail(),action:'úprava nálezu',note:(changes.join('; ')||'jen poznámka')+(note?' · '+note:'')});
+  const w=dqWorkEnsure(f.key,f); /* v65.53 (část C): změna se zapisuje do pracovního záznamu dqWork, ne do materializovaného nálezu */
+  if(aId){w.ai=aId;w.an=aName;}else{delete w.ai;delete w.an;}
+  if(due)w.dd=due;else delete w.dd;
+  if(st==='vyjimka')w.er=exc||note;
+  if(st==='vyreseny'&&f.status!=='vyreseny')w.ra=now;
+  if(st!=='vyreseny')delete w.ra;
+  if(st==='novy')delete w.st;else w.st=st;
+  if(!Array.isArray(w.h))w.h=[];
+  w.h.push({ts:now,user:currentUserEmail(),action:'úprava nálezu',note:(changes.join('; ')||'jen poznámka')+(note?' · '+note:'')});
   auditLog('Data Quality','nález',f.title,(changes.join('; ')||'Poznámka k nálezu')+(note?' · '+note:''),f.id);
   save();document.getElementById('dlg').close();render();
 }
@@ -16286,9 +17141,10 @@ function dqRepairGo(id){
   const reason=document.getElementById('dq_reason').value.trim();
   if(!reason){alert('Důvod opravy je povinný – bez něj řízenou opravu nelze zahájit.');return;}
   const now=new Date().toISOString();
-  if(f.status==='novy'){f.status='v_reseni';}
-  f.updatedAt=now;
-  f.history.push({ts:now,user:currentUserEmail(),action:'řízená oprava zahájena',note:reason});
+  const w=dqWorkEnsure(f.key,f); /* v65.53 (část C): změna se zapisuje do pracovního záznamu dqWork, ne do materializovaného nálezu */
+  if(f.status==='novy')w.st='v_reseni';
+  if(!Array.isArray(w.h))w.h=[];
+  w.h.push({ts:now,user:currentUserEmail(),action:'řízená oprava zahájena',note:reason});
   auditLog('Data Quality','řízená oprava',f.title,'Zahájena řízená oprava nálezu. Důvod: '+reason,f.id);
   save();document.getElementById('dlg').close();
   if(f.entityType==='material'){
@@ -19807,19 +20663,21 @@ function kojeCardSave(id){
   if(!guard('vyrobaPlan'))return;
   const w=DB.workplaces.find(x=>x.id===id);if(!w)return;
   const g=sid=>{const e=document.getElementById(sid);return e?e.value:'';};
+  const __gwh3=gwh3Begin(['workplaces'],false);
   const old=w.status||'Volná';
   w.status=g('kj_st_'+id)||'Volná';w.sectionId=g('kj_sec_'+id);w.maxWorkers=+g('kj_max_'+id)||0;w.allowedTech=g('kj_tech_'+id).trim();w.allergenLimits=g('kj_alg_'+id).trim();
   auditLog('Výroba','upravil',w.name,'Karta kóje uložena: stav '+old+' → '+w.status+', úsek '+sectionName(w.sectionId)+', max. pracovníků '+(w.maxWorkers||'—')+', povolené technologie '+(w.allowedTech||'—')+', alergenová omezení '+(w.allergenLimits||'—')+'.',id);
-  save();render();
+  gwh3Commit(__gwh3);save();render();
 }
 function sectionAdd(){
   if(!guard('vyrobaPlan'))return;
   const inp=document.getElementById('sec_new');const name=inp?inp.value.trim():'';
   if(!name){alert('Vyplňte název úseku.');return;}
   if((DB.sections||[]).some(s=>s.name===name)){alert('Úsek „'+name+'“ už existuje.');return;}
+  const __gwh3=gwh3Begin(['sections'],false);
   const rec={id:uid(),name:name};DB.sections.push(rec);
   auditLog('Výroba','vytvořil',name,'Nový úsek závodu v hierarchii výroby.',rec.id);
-  save();render();
+  gwh3Commit(__gwh3);save();render();
 }
 function sectionRename(id){
   if(!guard('vyrobaPlan'))return;
@@ -19827,9 +20685,10 @@ function sectionRename(id){
   const inp=document.getElementById('sec_name_'+id);const nn=inp?inp.value.trim():'';
   if(!nn||nn===s.name)return;
   if(DB.sections.some(x=>x.id!==id&&x.name===nn)){alert('Úsek s názvem „'+nn+'“ už existuje.');return;}
+  const __gwh3=gwh3Begin(['sections'],false);
   const old=s.name;s.name=nn;
   auditLog('Výroba','upravil',nn,'Úsek přejmenován: '+old+' → '+nn+'.',id);
-  save();render();
+  gwh3Commit(__gwh3);save();render();
 }
 function sectionDelete(id){
   if(!guard('vyrobaPlan'))return;
@@ -19837,18 +20696,20 @@ function sectionDelete(id){
   const used=DB.workplaces.filter(w=>w.sectionId===id).length;
   if(used){alert('Úsek „'+s.name+'“ nelze smazat: má přiřazených '+used+' kojí/pracovišť. Nejdřív je přeřaďte.');return;}
   if(!confirm('Opravdu smazat úsek „'+s.name+'“?'))return;
+  const __gwh3=gwh3Begin(['sections'],false);
   DB.sections=DB.sections.filter(x=>x.id!==id);
   auditLog('Výroba','smazal',s.name,'Úsek smazán z hierarchie závodu.',id);
-  save();render();
+  gwh3Commit(__gwh3);save();render();
 }
 function kojeAdd(){
   if(!guard('vyrobaPlan'))return;
   const inp=document.getElementById('kj_new');const name=inp?inp.value.trim():'';
   if(!name){alert('Vyplňte název koje.');return;}
   if(DB.workplaces.some(w=>w.name===name)){alert('Koje „'+name+'“ už v číselníku je.');return;}
+  const __gwh3=gwh3Begin(['workplaces'],false);
   const rec={id:uid(),name:name};DB.workplaces.push(rec);
   auditLog('Výroba','vytvořil',name,'Nová koje (pracoviště) v číselníku výroby.',rec.id);
-  save();render();
+  gwh3Commit(__gwh3);save();render();
 }
 function kojeRename(id){
   if(!guard('vyrobaPlan'))return;
@@ -19856,11 +20717,12 @@ function kojeRename(id){
   const inp=document.getElementById('kj_name_'+id);const nn=inp?inp.value.trim():'';
   if(!nn||nn===w.name)return;
   if(DB.workplaces.some(x=>x.id!==id&&x.name===nn)){alert('Koje s názvem „'+nn+'“ už existuje.');return;}
+  const __gwh3=gwh3Begin(['workplaces','machines'],false);
   const old=w.name;w.name=nn;
   DB.jobs.forEach(j=>{if(j.koje===old)j.koje=nn;});
   DB.machines.forEach(m=>{if(m.koje===old)m.koje=nn;});
   auditLog('Výroba','upravil',nn,'Koje přejmenována: '+old+' → '+nn+' (propsáno do zakázek a strojů).',id);
-  save();render();
+  gwh3Commit(__gwh3);save();render();
 }
 function kojeDelete(id){
   if(!guard('vyrobaPlan'))return;
@@ -19869,9 +20731,10 @@ function kojeDelete(id){
   const usedM=DB.machines.filter(m=>m.koje===w.name).length;
   if(usedJ||usedM){alert('Koji „'+w.name+'“ nelze smazat: je přiřazená u '+usedJ+' zakázek a '+usedM+' strojů. Nejdřív ji u nich změňte.');return;}
   if(!confirm('Opravdu smazat koji „'+w.name+'“ z číselníku?'))return;
+  const __gwh3=gwh3Begin(['workplaces'],false);
   DB.workplaces=DB.workplaces.filter(x=>x.id!==id);
   auditLog('Výroba','smazal',w.name,'Koje smazána z číselníku výroby.',id);
-  save();render();
+  gwh3Commit(__gwh3);save();render();
 }
 /* ================= STROJE ================= */
 let machineEditId='';
@@ -19930,6 +20793,7 @@ function machineSave(e){
   if(!data.name)return false;
   const msErrs=machineValidate(data);if(msErrs.length){alert(msErrs.join('\n'));return false;} /* v65.31: validace jádra karty stroje */
   if(DB.machines.some(m=>m.id!==id&&m.name===data.name)){alert('Stroj s názvem „'+data.name+'“ už v číselníku je.');return false;}
+  const __gwh3=gwh3Begin(['machines'],false);
   if(id){const m=machineById(id);if(!m)return false;const old=m.name;const oldKoje=m.koje||'';
     Object.assign(m,data);
     if((data.koje||'')!==oldKoje){ /* v27: historie umístění zařízení – každý přesun mezi kójemi se zapisuje */
@@ -19939,7 +20803,7 @@ function machineSave(e){
     auditLog('Výroba','upravil',data.name,'Stroj upraven: '+old+' → '+data.name+', koje '+(data.koje||'—')+', stav '+data.status+', nominální výkon '+(data.perfNominal?fmt(data.perfNominal)+' ks/h':'—')+', přestavba '+(data.changeoverMin?fmt(data.changeoverMin)+' min':'—')+', sanitace '+(data.sanitationMin?fmt(data.sanitationMin)+' min':'—')+', obsluha '+(data.workersNeeded||'—')+', výkonů dle výrobků '+data.perfByProduct.length+(data.note?', poznámka: '+data.note:'')+(data.serviceNote?', servis: '+data.serviceNote:''),id);}
   else{const rec=Object.assign({id:uid()},data);DB.machines.push(rec);
     auditLog('Výroba','vytvořil',data.name,'Nový stroj v číselníku výroby, koje '+(data.koje||'—')+'.',rec.id);}
-  machineEditId='';save();render();return false;
+  machineEditId='';gwh3Commit(__gwh3);save();render();return false;
 }
 function machineEdit(id){machineEditId=id;render();}
 function machineDelete(id){
@@ -19948,9 +20812,10 @@ function machineDelete(id){
   const used=DB.jobs.filter(j=>j.machineId===id).length;
   if(used){alert('Stroj „'+m.name+'“ nelze smazat: je přiřazený u '+used+' zakázek. Nejdřív ho u nich změňte.');return;}
   if(!confirm('Opravdu smazat stroj „'+m.name+'“ z číselníku?'))return;
+  const __gwh3=gwh3Begin(['machines'],false);
   DB.machines=DB.machines.filter(x=>x.id!==id);
   auditLog('Výroba','smazal',m.name,'Stroj smazán z číselníku výroby.',id);
-  save();render();
+  gwh3Commit(__gwh3);save();render();
 }
 /* ================= NASTAVENÍ VÝROBY ================= */
 function prodPhasesSaveFrom(taId,msgId){
@@ -20094,21 +20959,23 @@ function prodRecordAdd(id){
   const prErrs=prodRecordValidate({machineHours:mh,workers:workers,qtyMade:+g('pr_qty')||0,downtimeMin:+g('pr_down')||0}); /* v65.31: validace jádra výrobních časů */
   if(prErrs.length){alert(prErrs.join('\n'));return;}
   if(!(mh>0)&&!(workers>0)){alert('Vyplňte skutečný čas stroje nebo počet obsluhy – prázdný záznam nemá smysl.');return;}
+  const __gwh3=gwh3Begin(['prodRecords'],false);
   const rec={id:uid(),jobId:id,date:g('pr_date')||today(),shift:g('pr_shift'),machineHours:mh,workers:workers,empIds:empIds,empNames:empNames,qtyMade:+g('pr_qty')||0,downtimeMin:+g('pr_down')||0,downtimeReason:g('pr_downReason').trim(),note:g('pr_note').trim(),createdBy:currentUserEmail(),createdAt:new Date().toISOString()};
   DB.prodRecords.push(rec);
   if(rec.qtyMade>0)j.produced=(+j.produced||0)+rec.qtyMade;
   auditLog('Výroba','vytvořil',j.number,'Výrobní záznam '+fmtDate(rec.date)+' ('+rec.shift+'): skutečný čas stroje '+fmt(rec.machineHours)+' h, skutečná obsluha '+fmt(rec.workers)+' lidí'+(rec.empNames&&rec.empNames.length?' ('+rec.empNames.join(', ')+')':'')+', vyrobeno '+fmt(rec.qtyMade)+' ks'+(rec.downtimeMin>0?', prostoj '+fmt(rec.downtimeMin)+' min'+(rec.downtimeReason?' ('+rec.downtimeReason+')':''):'')+'. Údaje se propisují do plánu vs. skutečnosti kalkulace.',rec.id);
-  save();prodJobDlg(id);
+  gwh3Commit(__gwh3);save();prodJobDlg(id);
 }
 function prodRecordDel(recId){
   if(!guard('vyrobaPlan'))return;
   const rec=(DB.prodRecords||[]).find(x=>x.id===recId);if(!rec)return;
   const j=jobById(rec.jobId);
   if(!confirm('Smazat výrobní záznam z '+fmtDate(rec.date)+' (čas stroje '+fmt(rec.machineHours)+' h)? Vyrobené množství se zakázce odečte a změna se zapíše do Historie změn.'))return;
+  const __gwh3=gwh3Begin(['prodRecords'],false);
   DB.prodRecords=DB.prodRecords.filter(x=>x.id!==recId);
   if(j&&rec.qtyMade>0)j.produced=Math.max(0,(+j.produced||0)-rec.qtyMade);
   auditLog('Výroba','smazal',j?j.number:'zakázka','Smazán výrobní záznam '+fmtDate(rec.date)+': čas stroje '+fmt(rec.machineHours)+' h, obsluha '+fmt(rec.workers)+' lidí, vyrobeno '+fmt(rec.qtyMade)+' ks.',rec.jobId);
-  save();if(j)prodJobDlg(j.id);else render();
+  gwh3Commit(__gwh3);save();if(j)prodJobDlg(j.id);else render();
 }
 function prodOpenJob(id){prodDlgJob=null;const d=document.getElementById('dlg');if(d&&d.open)d.close();if(currentModule!=='sklad')currentModule='sklad';go('zakazky');}
 function prodOpenCase(id){const j=jobById(id);if(!j)return;const ref=caseRefForJob(j);prodDlgJob=null;if(ref)caseOpenDetailFromRef(ref);}
@@ -20342,23 +21209,26 @@ function poChecklistComplete(po){const c=poChecklist(po);return c.items.length>0
 function poChecklistToggle(poId,idx,checked){
   if(!guard('vyrobaPlan'))return;
   const po=prodOrderById(poId);if(!po)return;const c=poChecklist(po);if(!c.items[idx])return;
+  const __gwh3=gwh3Begin(['prodOrders'],false);
   c.items[idx].done=!!checked;
   if(!checked){c.signedBy='';c.signedAt='';}
   auditLog('Kvalita','upravil',po.number,'Checklist uvolnění linky: bod „'+c.items[idx].label+'“ '+(checked?'splněn':'zrušen jako splněný')+'.',po.id);
-  save();prodOrderDlg(poId);
+  gwh3Commit(__gwh3);save();prodOrderDlg(poId);
 }
 function poChecklistSign(poId){
   if(!guard('vyrobaPlan'))return;
   const po=prodOrderById(poId);if(!po)return;const c=poChecklist(po);
   if(!c.items.length||!c.items.every(i=>i.done)){alert('Checklist nelze podepsat – nejsou splněné všechny body.');return;}
+  const __gwh3=gwh3Begin(['prodOrders'],false);
   c.signedBy=currentUserEmail();c.signedAt=new Date().toISOString();
   auditLog('Kvalita','upravil',po.number,'Checklist uvolnění linky kompletně splněn a podepsán odpovědnou osobou '+prodUserName(c.signedBy)+' ('+fmtDateTime(c.signedAt)+').',po.id);
-  save();prodOrderDlg(poId);
+  gwh3Commit(__gwh3);save();prodOrderDlg(poId);
 }
 /* ---------- životní cyklus výrobní zakázky ---------- */
 function prodOrderSetStatus(poId,target,opts){
   opts=opts||{};
   const po=prodOrderById(poId);if(!po)return {err:'Výrobní zakázka nenalezena.'};
+  const __gwh3=gwh3Begin(['prodOrders'],false);
   if(!PO_STATUSES.includes(target))return {err:'Neznámý stav zakázky.'};
   if(po.qcBlock&&!opts.force)return {err:'Zakázka je zablokovaná kontrolou kvality ('+po.qcBlock.reason+') – posouvat ji v životním cyklu smí až po uvolnění blokace ředitelem.'};
   if(target==='Schválená'){
@@ -20395,7 +21265,7 @@ function prodOrderSetStatus(poId,target,opts){
   const j=jobById(po.jobId);const phaseMap={'Ve výrobě':'Ve výrobě','Kontrola kvality':'Kontrola kvality','Hotová':'Hotovo','Expedice':'K expedici'};
   if(j&&phaseMap[target]&&prodPhases().includes(phaseMap[target]))j.prodPhase=phaseMap[target];
   auditLog('Výroba','upravil',po.number,'Stav výrobní zakázky: '+old+' → '+target+(target==='Schválená'?' (uvolněno s platným potvrzením skladu – bilance 100 % dle soupisky; potvrzení: '+(po.whConfirm?prodUserName(po.whConfirm.by)+', '+fmtDateTime(po.whConfirm.at):'')+')':'')+'.',po.id);
-  save();
+  gwh3Commit(__gwh3);save();
   return {ok:true};
 }
 function poStatusGo(poId,target){
@@ -20460,11 +21330,12 @@ function prodOrderCreate(jobId){
   const j=jobById(jobId);if(!j)return null;
   if(prodOrderForJob(jobId)){alert('K této zakázce skladu už výrobní zakázka existuje ('+prodOrderForJob(jobId).number+').');return null;}
   ensureOrder(j); /* v65.51 (OF-2): výrobní zakázka dědí centrální zakázku ze zakázky skladu */
+  const __gwh3=gwh3Begin(['prodOrders'],false);
   const po={id:uid(),number:nextProdOrderNumber(),jobId:j.id,orderId:j.orderId||'',orderNo:j.orderNo||j.number||'',productId:j.productId,customer:j.customer||'',orderRef:j.zakCode||'',dueDate:jobTerm(j)||'',qtyOrdered:+j.qty||0,qtyPlanned:+j.qty||0,status:'Založená',respProduction:j.respProduction||'',checklist:null,qcBlock:null,partial:null,assignments:[],createdBy:currentUserEmail(),createdAt:new Date().toISOString()};
   poChecklist(po);
   DB.prodOrders.push(po);
   auditLog('Výroba','vytvořil',po.number,'Výrobní zakázka založena ze zakázky skladu '+j.number+' ('+(j.customer||'')+', '+prodName(j.productId)+', '+fmt(po.qtyPlanned)+' ks, termín '+(po.dueDate?fmtDate(po.dueDate):'—')+').',po.id);
-  save();return po;
+  gwh3Commit(__gwh3);save();return po;
 }
 function prodOrderCreateGo(){
   const sel=document.getElementById('po_job');if(!sel||!sel.value){alert('Vyberte zakázku skladu.');return;}
@@ -20903,15 +21774,17 @@ function planProposalCreate(){
   const S=prodAiSettings();
   const fromMs=gSnapMs(Date.now());
   const r=planProposeCore(fromMs,S.horizonDays);
+  const __gwh3=gwh3Begin(['planProposal'],false);
   DB.planProposal={id:uid(),createdAt:new Date().toISOString(),createdBy:currentUserEmail(),from:gS(fromMs),horizonDays:S.horizonDays,blocks:r.blocks,unplaced:r.unplaced,notes:r.notes};
   auditLog('Výroba','vytvořil','Návrh plánu','🧠 Plánovač výroby vytvořil návrh plánu (horizont '+S.horizonDays+' dní): '+r.blocks.filter(b=>b.kind!=='sanit').length+' operací pro '+new Set(r.blocks.map(b=>b.poId)).size+' zakázek, nevešlo se '+r.unplaced.length+' zakázek. Návrh sám nic nemění – plán zakázek se změní až přijetím ředitelem.',null);
-  save();
+  gwh3Commit(__gwh3);save();
   return {ok:true,blocks:r.blocks.length,unplaced:r.unplaced.length};
 }
 function planProposalAccept(){
   if(!guard('vyrobaPlan'))return {err:'Nemáte právo „Výroba – upravovat plán".'};
   const prop=DB.planProposal;
   if(!prop||!Array.isArray(prop.blocks)||!prop.blocks.length)return {err:'Žádný návrh plánu k přijetí tu není – nejdřív ho vytvořte tlačítkem „🧠 Navrhnout plán".'};
+  const __gwh3=gwh3Begin(['planProposal','prodOrders'],false);
   const work=ganttCloneWork();
   const poIds=[...new Set(prop.blocks.map(b=>b.poId))];
   poIds.forEach(id=>{const arr=work[id]||(work[id]=[]);prop.blocks.filter(b=>b.poId===id).forEach(b=>{const e={};Object.keys(b).forEach(k=>{if(k!=='poId'&&k!=='why')e[k]=b[k];});arr.push(e);});});
@@ -20922,14 +21795,15 @@ function planProposalAccept(){
   ganttApplyWork(work,poIds,'přijat návrh plánu plánovače z '+fmtDateTime(prop.createdAt)+' ('+prop.blocks.filter(b=>b.kind!=='sanit').length+' operací, '+poIds.length+' zakázek).');
   DB.planProposal=null;
   auditLog('Výroba','upravil','Návrh plánu','Ředitel přijal návrh plánu plánovače z '+fmtDateTime(prop.createdAt)+' – bloky jsou zapsané v plánech zakázek.',null);
-  save();
+  gwh3Commit(__gwh3);save();
   return {ok:true};
 }
 function planProposalDiscard(){
   if(!DB.planProposal)return {err:'Žádný návrh plánu tu není.'};
+  const __gwh3=gwh3Begin(['planProposal'],false);
   const at=DB.planProposal.createdAt;DB.planProposal=null;
   auditLog('Výroba','smazal','Návrh plánu','Ředitel zahodil návrh plánu plánovače z '+fmtDateTime(at)+' – plány zakázek se nezměnily.',null);
-  save();
+  gwh3Commit(__gwh3);save();
   return {ok:true};
 }
 function planProposalCreateGo(){const r=planProposalCreate();if(r.err){ganttMsgDlg('Návrh plánu se nepodařilo vytvořit',[r.err]);return;}render();}
@@ -21910,19 +22784,21 @@ function ncSave(id){
   const ncRespEmpId=g('nc_resp_emp');const ncRespText=ncRespEmpId?empName(ncRespEmpId):g('nc_resp').trim(); /* v65.27 (ETAPA B1): odpovědná osoba výběrem zaměstnance (vazba respEmpId + snímek jména v resp); textové pole zůstává pro externí osoby mimo firmu */
   const ncCapaRespEmpId=g('nc_capa_resp_emp');const ncCapaRespText=ncCapaRespEmpId?empName(ncCapaRespEmpId):g('nc_capa_resp').trim();
   const data={prodOrderId:g('nc_po'),place:g('nc_place').trim(),category:g('nc_cat'),severity:g('nc_sev'),qty:+g('nc_qty')||0,qtyUnit:g('nc_unit'),photo:g('nc_photo').trim(),status:g('nc_status')||'otevrena',desc:desc,action:g('nc_action').trim(),cause:g('nc_cause').trim(),resp:ncRespText,respEmpId:ncRespEmpId||'',dueDate:g('nc_due'),cost:+g('nc_cost')||0,effectiveness:g('nc_eff').trim(),whys:[0,1,2,3,4].map(i=>g('nc_why_'+i).trim()),d8:{d1:g('nc_d8_d1').trim(),d2:g('nc_d8_d2').trim(),d3:g('nc_d8_d3').trim(),d4:g('nc_d8_d4').trim(),d5:g('nc_d8_d5').trim(),d6:g('nc_d8_d6').trim(),d7:g('nc_d8_d7').trim(),d8:g('nc_d8_d8').trim()},capa:{action:g('nc_capa_action').trim(),resp:ncCapaRespText,respEmpId:ncCapaRespEmpId||'',dueDate:g('nc_capa_due'),status:g('nc_capa_status')||'otevrena',verification:g('nc_capa_ver').trim()}}; /* v30: 8D / 5 WHY / CAPA se ukládají s neshodou */
+  const __gwh3=gwh3Begin(['nonconformities'],false);
   if(id){const n=ncById(id);if(!n)return;Object.assign(n,data);n.updatedAt=new Date().toISOString();
     auditLog('Kvalita','upravil',n.number,'Neshoda upravena: '+n.desc+' (kategorie '+n.category+', závažnost '+n.severity+', stav '+NC_STATUS_LABELS[n.status]+').',n.id);}
   else{const rec=Object.assign({id:uid(),number:nextNcNumber(),createdBy:currentUserEmail(),createdAt:new Date().toISOString()},data);DB.nonconformities.push(rec);
     auditLog('Kvalita','vytvořil',rec.number,'Nová neshoda: '+rec.desc+' (kategorie '+rec.category+', závažnost '+rec.severity+', množství '+fmt(rec.qty)+' '+rec.qtyUnit+').',rec.id);}
-  save();document.getElementById('dlg').close();render();
+  gwh3Commit(__gwh3);save();document.getElementById('dlg').close();render();
 }
 function ncDelete(id){
   if(!guard('mazani'))return;
   const n=ncById(id);if(!n)return;
   if(!confirm('Opravdu smazat neshodu '+n.number+'? Smazání se zapíše do Historie změn.'))return;
+  const __gwh3=gwh3Begin(['nonconformities'],false);
   DB.nonconformities=DB.nonconformities.filter(x=>x.id!==id);
   auditLog('Kvalita','smazal',n.number,'Neshoda smazána: '+n.desc,id);
-  save();document.getElementById('dlg').close();render();
+  gwh3Commit(__gwh3);save();document.getElementById('dlg').close();render();
 }
 /* ---------- pohled: Kvalita (QMS) ---------- */
 function vProdKvalita(el){
@@ -28480,10 +29356,11 @@ function ncCreate(data){
   if(!guard('vyrobaPlan'))return {err:'Neshody zakládají jen uživatelé s právem „Výroba – upravovat plán“.'};
   data=data||{};
   if(!(data.desc||'').trim())return {err:'Popis neshody je povinný.'};
+  const __gwh3=gwh3Begin(['nonconformities'],false);
   const rec=Object.assign({id:uid(),number:nextNcNumber(),createdBy:currentUserEmail(),createdAt:new Date().toISOString(),date:today(),prodOrderId:'',lotId:'',place:'',category:'výroba',severity:'závažná',qty:0,qtyUnit:'ks',photo:'',status:'otevrena',action:'',cause:'',resp:'',dueDate:'',cost:0,effectiveness:''},data);
   (DB.nonconformities=DB.nonconformities||[]).push(rec);
   auditLog('Kvalita','vytvořil',rec.number,'Nová neshoda: '+rec.desc+' (kategorie '+rec.category+', závažnost '+rec.severity+').',rec.id);
-  save();return {ok:true,rec:rec};
+  gwh3Commit(__gwh3);save();return {ok:true,rec:rec};
 }
 
 /* ============================================================
@@ -28570,10 +29447,11 @@ function qcRecordTask(poId,taskId,o){
     const gc=qcGaugeCheck(o.gaugeId);if(!gc.ok)return {err:gc.reason};
   }
   if(o.result==='NOK'&&t.critical&&!o.confirmBlock)return {needsBlock:true,err:'Kritická kontrola „'+t.name+'“ vyšla NOK. Potvrďte prosím zablokování zakázky kvalitou – bez něj výsledek nelze zapsat.'};
+  const __gwh3=gwh3Begin(['prodOrders'],false);
   t.result=o.result;t.value=(o.value===''||o.value==null||isNaN(+o.value))?null:+o.value;t.gaugeId=o.gaugeId||'';t.by=currentUserEmail();t.at=new Date().toISOString();
   const outTol=(t.value!=null&&((t.tolMin!=null&&t.value<t.tolMin)||(t.tolMax!=null&&t.value>t.tolMax)));
   auditLog('Kvalita','upravil',po.number,'Průběžná kontrola „'+t.name+'“: výsledek '+t.result+(t.value!=null?', naměřeno '+fmt(t.value)+(t.measure?' ('+t.measure+')':''):'')+(t.gaugeId?', měřidlo '+(machineById(t.gaugeId)||{}).name:'')+(t.dueAt?', termín kontroly '+fmtDateTime(t.dueAt):'')+(outTol?'. POZOR: naměřená hodnota je mimo nastavenou toleranci':'')+'.',po.id);
-  save();
+  gwh3Commit(__gwh3);save();
   if(o.result==='NOK'&&t.critical&&o.confirmBlock){const br=poQcBlock(poId,'Kritická průběžná kontrola „'+t.name+'“ NOK ('+fmtDateTime(t.at)+')');if(br.err)return {err:'Kontrola je zapsaná, ale blokace zakázky se nepodařila: '+br.err};}
   return {ok:true};
 }
@@ -28626,10 +29504,11 @@ function poFinalCheck(po){
 function poFinalToggle(poId,idx,checked){
   if(!guard('vyrobaPlan'))return;
   const po=prodOrderById(poId);if(!po)return;const fc=poFinalCheck(po);if(!fc.items[idx])return;
+  const __gwh3=gwh3Begin(['prodOrders'],false);
   fc.items[idx].done=!!checked;
   if(!checked&&fc.result){fc.result='';fc.by='';fc.at='';fc.overrideReason='';}
   auditLog('Kvalita','upravil',po.number,'Výstupní kontrola: bod „'+fc.items[idx].label+'“ '+(checked?'splněn':'zrušen jako splněný')+'.',po.id);
-  save();prodOrderDlg(poId);
+  gwh3Commit(__gwh3);save();prodOrderDlg(poId);
 }
 function poFinalSetResult(poId,result,overrideReason){
   const po=prodOrderById(poId);if(!po)return {err:'Výrobní zakázka nenalezena.'};
@@ -28709,18 +29588,20 @@ function sampleCreate(data){
   data=data||{};
   if(!SAMPLE_TYPES[data.type])return {err:'Vyberte typ vzorku / rozboru.'};
   if(!SAMPLE_VERDICTS[data.verdict||'ceka'])data.verdict='ceka';
+  const __gwh3=gwh3Begin(['qmsSamples'],false);
   const rec={id:uid(),number:nextSampleNumber(),type:data.type,prodOrderId:data.prodOrderId||'',lotId:data.lotId||'',takenAt:data.takenAt||today(),lab:(data.lab||'').trim(),limit:(data.limit||'').trim(),result:(data.result||'').trim(),verdict:data.verdict,place:(data.place||'').trim(),keepUntil:data.keepUntil||'',createdBy:currentUserEmail(),createdAt:new Date().toISOString()};
   (DB.qmsSamples=DB.qmsSamples||[]).push(rec);
   const po=rec.prodOrderId?prodOrderById(rec.prodOrderId):null;
   auditLog('Kvalita','vytvořil',rec.number,'Nový vzorek: '+(SAMPLE_TYPES[rec.type]||rec.type)+(po?' u zakázky '+po.number:'')+(rec.lotId&&lotById(rec.lotId)?', šarže '+(lotById(rec.lotId).batch||'—'):'')+', odebrán '+fmtDate(rec.takenAt)+(rec.lab?', laboratoř '+rec.lab:'')+', výsledek: '+SAMPLE_VERDICTS[rec.verdict]+(rec.verdict==='nevyhovuje'?' – POZOR, nevyhovující výsledek, zvažte blokaci šarže/zakázky.':'.'),rec.id);
-  save();return {ok:true,rec:rec};
+  gwh3Commit(__gwh3);save();return {ok:true,rec:rec};
 }
 function sampleDelete(id){
   if(!guard('mazani'))return {err:'Mazat vzorky smí jen uživatel s právem mazání.'};
   const s=sampleById(id);if(!s)return {err:'Vzorek nenalezen.'};
+  const __gwh3=gwh3Begin(['qmsSamples'],false);
   DB.qmsSamples=DB.qmsSamples.filter(x=>x.id!==id);
   auditLog('Kvalita','smazal',s.number,'Vzorek smazán: '+(SAMPLE_TYPES[s.type]||s.type)+', výsledek '+SAMPLE_VERDICTS[s.verdict]+'.',id);
-  save();return {ok:true};
+  gwh3Commit(__gwh3);save();return {ok:true};
 }
 function sampleDlg(presetPoId){
   if(!guard('vyrobaPlan'))return;
@@ -28825,24 +29706,27 @@ function complaintCreate(data){
   data=data||{};
   if(!(data.customer||'').trim())return {err:'Zákazník je povinný.'};
   if(!(data.desc||'').trim())return {err:'Popis reklamace je povinný.'};
+  const __gwh3=gwh3Begin(['complaints'],false);
   const rec={id:uid(),number:nextComplaintNumber(),date:data.date||today(),customer:data.customer.trim(),prodOrderId:data.prodOrderId||'',finishedLotId:data.finishedLotId||'',desc:data.desc.trim(),qty:+data.qty||0,photo:(data.photo||'').trim(),cause:(data.cause||'').trim(),statement:(data.statement||'').trim(),action:(data.action||'').trim(),ncId:data.ncId||'',cost:+data.cost||0,status:COMPLAINT_STATUSES[data.status]?data.status:'prijata',dueDate:data.dueDate||'',createdBy:currentUserEmail(),createdAt:new Date().toISOString()};
   (DB.complaints=DB.complaints||[]).push(rec);
   auditLog('Kvalita','vytvořil',rec.number,'Nová reklamace zákazníka '+rec.customer+': '+rec.desc+(rec.prodOrderId&&prodOrderById(rec.prodOrderId)?' (zakázka '+prodOrderById(rec.prodOrderId).number+')':'')+', množství '+fmt(rec.qty)+' ks, finanční dopad '+fmt(rec.cost)+' Kč.',rec.id);
-  save();return {ok:true,rec:rec};
+  gwh3Commit(__gwh3);save();return {ok:true,rec:rec};
 }
 function complaintUpdate(id,data){
   if(!guard('vyrobaPlan'))return {err:'Reklamace upravují jen uživatelé s právem „Výroba – upravovat plán“.'};
   const c=complaintById(id);if(!c)return {err:'Reklamace nenalezena.'};
+  const __gwh3=gwh3Begin(['complaints'],false);
   Object.assign(c,data);c.updatedAt=new Date().toISOString();
   auditLog('Kvalita','upravil',c.number,'Reklamace upravena: stav '+(COMPLAINT_STATUSES[c.status]||c.status)+', příčina: '+(c.cause||'—')+', nápravné opatření: '+(c.action||'—')+', finanční dopad '+fmt(c.cost)+' Kč.',c.id);
-  save();return {ok:true};
+  gwh3Commit(__gwh3);save();return {ok:true};
 }
 function complaintDelete(id){
   if(!guard('mazani'))return {err:'Mazat reklamace smí jen uživatel s právem mazání.'};
   const c=complaintById(id);if(!c)return {err:'Reklamace nenalezena.'};
+  const __gwh3=gwh3Begin(['complaints'],false);
   DB.complaints=DB.complaints.filter(x=>x.id!==id);
   auditLog('Kvalita','smazal',c.number,'Reklamace smazána: '+c.desc,id);
-  save();return {ok:true};
+  gwh3Commit(__gwh3);save();return {ok:true};
 }
 function complaintRecurringIds(){ /* opakující se příčina u stejného výrobku nebo zákazníka – počítáno z dat */
   const list=DB.complaints||[];const flagged={};
@@ -28894,10 +29778,11 @@ function qmsAuditCreate(data){
   if(!QMS_AUDIT_TYPES[data.type])return {err:'Vyberte typ auditu.'};
   if(!QMS_AUDIT_STANDARDS[data.standard])return {err:'Vyberte normu auditu.'};
   const findings=(data.findings||[]).filter(f=>(f.desc||'').trim()).map(f=>({desc:f.desc.trim(),ncId:''}));
+  const __gwh3=gwh3Begin(['qmsAudits'],false);
   const rec={id:uid(),number:nextQmsAuditNumber(),type:data.type,standard:data.standard,date:data.date||today(),auditor:(data.auditor||'').trim(),result:(data.result||'').trim(),findings:findings,createdBy:currentUserEmail(),createdAt:new Date().toISOString()};
   (DB.qmsAudits=DB.qmsAudits||[]).push(rec);
   auditLog('Kvalita','vytvořil',rec.number,'Nový audit: '+QMS_AUDIT_TYPES[rec.type]+' / '+QMS_AUDIT_STANDARDS[rec.standard]+', dne '+fmtDate(rec.date)+', auditor '+(rec.auditor||'—')+', výsledek: '+(rec.result||'—')+', nálezů '+findings.length+'.',rec.id);
-  save();return {ok:true,rec:rec};
+  gwh3Commit(__gwh3);save();return {ok:true,rec:rec};
 }
 function qmsAuditFindingNc(auditId,idx){
   if(!guard('vyrobaPlan'))return {err:'Neshody zakládají jen uživatelé s právem „Výroba – upravovat plán“.'};
@@ -28913,9 +29798,10 @@ function qmsAuditFindingNc(auditId,idx){
 function qmsAuditDelete(id){
   if(!guard('mazani'))return {err:'Mazat audity smí jen uživatel s právem mazání.'};
   const a=qmsAuditById(id);if(!a)return {err:'Audit nenalezen.'};
+  const __gwh3=gwh3Begin(['qmsAudits'],false);
   DB.qmsAudits=DB.qmsAudits.filter(x=>x.id!==id);
   auditLog('Kvalita','smazal',a.number,'Audit smazán: '+QMS_AUDIT_TYPES[a.type]+' / '+QMS_AUDIT_STANDARDS[a.standard]+'.',id);
-  save();return {ok:true};
+  gwh3Commit(__gwh3);save();return {ok:true};
 }
 let qmsAuditDlgId=null;
 function qmsAuditDlg(){
@@ -28974,19 +29860,21 @@ function sanPlanCreate(data){
   data=data||{};
   if(!(data.name||'').trim())return {err:'Název úkolu čištění je povinný.'};
   if(!SAN_FREQS[data.freq])return {err:'Vyberte četnost (denní / týdenní / měsíční).'};
+  const __gwh3=gwh3Begin(['sanPlan'],false);
   const rec={id:uid(),name:data.name.trim(),freq:data.freq,place:(data.place||'').trim(),role:(data.role||'').trim(),active:data.active!==false,createdBy:currentUserEmail(),createdAt:new Date().toISOString()};
   (DB.sanPlan=DB.sanPlan||[]).push(rec);
   auditLog('Kvalita','vytvořil',rec.name,'Nový sanitační úkol: '+rec.name+', četnost '+SAN_FREQS[rec.freq]+(rec.place?', pracoviště/kóje/stroj '+rec.place:'')+(rec.role?', odpovědná role '+rec.role:'')+'.',rec.id);
-  save();return {ok:true,rec:rec};
+  gwh3Commit(__gwh3);save();return {ok:true,rec:rec};
 }
 function sanLogAdd(planId,result,note){
   if(!guard('vyrobaPlan'))return {err:'Provedení sanitace zapisují jen uživatelé s právem „Výroba – upravovat plán“.'};
   const p=(DB.sanPlan||[]).find(x=>x.id===planId);if(!p)return {err:'Úkol sanitace nenalezen.'};
   if(result!=='OK'&&result!=='NOK')return {err:'Výsledek musí být OK nebo NOK.'};
+  const __gwh3=gwh3Begin(['sanLogs'],false);
   const rec={id:uid(),planId:planId,at:new Date().toISOString(),by:currentUserEmail(),result:result,note:(note||'').trim()};
   (DB.sanLogs=DB.sanLogs||[]).push(rec);
   auditLog('Kvalita','zapsal',p.name,'Provedení sanitace „'+p.name+'": '+(result==='OK'?'✅ OK':'⛔ NOK')+(rec.note?' – '+rec.note:'')+'.',planId);
-  save();return {ok:true,rec:rec};
+  gwh3Commit(__gwh3);save();return {ok:true,rec:rec};
 }
 function sanPlanState(p){
   const logs=(DB.sanLogs||[]).filter(l=>l.planId===p.id);
@@ -29032,10 +29920,11 @@ function swabSaveFrom(){
   const g=id=>{const e=document.getElementById(id);return e?e.value:'';};
   const date=g('sw_date')||today(),place=g('sw_place').trim(),result=g('sw_result').trim();
   if(!place){alert('Místo stěru je povinné.');return;}
+  const __gwh3=gwh3Begin(['swabs'],false);
   const rec={id:uid(),date:date,place:place,result:result,by:currentUserEmail(),createdAt:new Date().toISOString()};
   (DB.swabs=DB.swabs||[]).push(rec);
   auditLog('Kvalita','zapsal',place,'Nový stěr: '+place+', dne '+fmtDate(date)+', výsledek: '+(result||'—')+'.',rec.id);
-  save();document.getElementById('dlg').close();render();
+  gwh3Commit(__gwh3);save();document.getElementById('dlg').close();render();
 }
 function swabDlg(){
   if(!guard('vyrobaPlan'))return;
@@ -29050,10 +29939,11 @@ function dddSaveFrom(){
   const g=id=>{const e=document.getElementById(id);return e?e.value:'';};
   const date=g('dd_date')||today(),company=g('dd_company').trim(),note=g('dd_note').trim();
   if(!company){alert('Firma DDD je povinná.');return;}
+  const __gwh3=gwh3Begin(['dddLog'],false);
   const rec={id:uid(),date:date,company:company,note:note,by:currentUserEmail(),createdAt:new Date().toISOString()};
   (DB.dddLog=DB.dddLog||[]).push(rec);
   auditLog('Kvalita','zapsal',company,'Nový DDD zásah: '+company+', dne '+fmtDate(date)+(note?', '+note:'')+'.',rec.id);
-  save();document.getElementById('dlg').close();render();
+  gwh3Commit(__gwh3);save();document.getElementById('dlg').close();render();
 }
 function dddDlg(){
   if(!guard('vyrobaPlan'))return;
@@ -29068,10 +29958,11 @@ function chemicalSaveFrom(){
   const g=id=>{const e=document.getElementById(id);return e?e.value:'';};
   const name=g('ch_name').trim(),sds=g('ch_sds').trim(),place=g('ch_place').trim();
   if(!name){alert('Název chemického prostředku je povinný.');return;}
+  const __gwh3=gwh3Begin(['chemicals'],false);
   const rec={id:uid(),name:name,sds:sds,place:place,by:currentUserEmail(),createdAt:new Date().toISOString()};
   (DB.chemicals=DB.chemicals||[]).push(rec);
   auditLog('Kvalita','zapsal',name,'Nový chemický prostředek: '+name+(place?', umístění '+place:'')+(sds?', bezpečnostní list: '+sds:'')+'.',rec.id);
-  save();document.getElementById('dlg').close();render();
+  gwh3Commit(__gwh3);save();document.getElementById('dlg').close();render();
 }
 function chemicalDlg(){
   if(!guard('vyrobaPlan'))return;
@@ -29432,80 +30323,91 @@ function termStartWork(poId,machineId,empId){
     if(open.prodOrderId===poId&&open.deviceId===machineId&&open.type==='výroba')return {err:'Výroba už na této zakázce běží (záznam činnosti od '+open.from+').'};
     return {err:'open',openId:open.id,msg:'Obsluha '+e.name+' má rozdělanou jinou činnost ('+open.type+' od '+open.from+'). Neslučitelné činnosti současně nejdou – nejdřív předchozí činnost ukončete.'};
   }
+  const __gwh3=gwh3Begin(['workLogs','machines'],true);
   const w={id:uid(),employeeId:empId,type:'výroba',date:today(),from:gHM(Date.now()),to:'',koje:m.koje||'',deviceId:machineId,prodOrderId:poId,downtimeReason:'',planned:false,note:'Terminál',term:true};
   DB.workLogs.push(w);
   if(m.status==='Volný')m.status='Ve výrobě';
   auditLog('Výroba','vytvořil',po.number,'Terminál: '+e.name+' zahájil(a) výrobu na stroji '+m.name+' v '+w.from+'.',po.id);
-  save();return {ok:true,work:w};
+  gwh3Commit(__gwh3);save();return {ok:true,work:w};
 }
 function termPauseWork(poId,machineId,empId,reason){
   if(!reason)return {err:'Vyberte důvod přerušení z číselníku prostojů.'};
   const open=(DB.workLogs||[]).find(w=>w.employeeId===empId&&!w.to&&w.type==='výroba'&&w.prodOrderId===poId);
   if(!open)return {err:'Neběží žádná výroba, kterou by šlo přerušit – nejdřív výrobu zahajte tlačítkem Zahájit výrobu.'};
+  const __gwh3=gwh3Begin(['workLogs','machines'],true);
   termFinishWork(open,'přerušeno – '+reason);
   const m=machineById(machineId);
   const w={id:uid(),employeeId:empId,type:'prostoj',date:today(),from:gHM(Date.now()),to:'',koje:m?(m.koje||''):'',deviceId:machineId,prodOrderId:poId,downtimeReason:reason,planned:false,note:'Terminál – přerušení výroby',term:true};
   DB.workLogs.push(w);
   auditLog('Výroba','vytvořil',(prodOrderById(poId)||{}).number||'','Terminál: výroba přerušena, důvod: '+reason+' (obsluha '+empName(empId)+').',poId);
-  save();return {ok:true,work:w};
+  gwh3Commit(__gwh3);save();return {ok:true,work:w};
 }
 function termResumeWork(poId,machineId,empId){
+  const __gwh3=gwh3Begin(['workLogs','machines'],true);
   const open=(DB.workLogs||[]).find(w=>w.employeeId===empId&&!w.to&&w.type!=='výroba'&&w.prodOrderId===poId);
   if(open)termFinishWork(open,'pokračování výroby');
-  return termStartWork(poId,machineId,empId);
+  const __r=termStartWork(poId,machineId,empId);
+  gwh3Commit(__gwh3);
+  return __r;
 }
 function termStopWork(poId,empId,machineId){
   const open=(DB.workLogs||[]).filter(w=>w.employeeId===empId&&!w.to&&(!poId||w.prodOrderId===poId));
   if(!open.length)return {err:'Žádná běžící činnost k ukončení – výroba na tomto stroji právě neběží.'};
+  const __gwh3=gwh3Begin(['workLogs','machines','prodRecords'],true);
   open.forEach(w=>termFinishWork(w,'ukončení z terminálu'));
   if(machineId)termMachineFree(machineId);
   auditLog('Výroba','upravil',empName(empId),'Terminál: výroba ukončena obsluhou '+empName(empId)+' (uzavřeno '+open.length+' záznamů činností).',poId||'');
-  save();return {ok:true};
+  gwh3Commit(__gwh3);save();return {ok:true};
 }
 function termAddPieces(poId,qty,empId){
   const po=prodOrderById(poId);if(!po)return {err:'Výrobní zakázka nenalezena – obnovte obrazovku terminálu a vyberte zakázku znovu.'};
   const q=+qty;if(!(q>0))return {err:'Zadejte počet vyrobených kusů (větší než 0).'};
   const j=jobById(po.jobId);if(!j)return {err:'Chybí navázaná zakázka skladu.'};
   const m=termMachineId?machineById(termMachineId):null;
+  const __gwh3=gwh3Begin(['prodOrders','prodRecords'],true);
   const rec={id:uid(),jobId:j.id,date:today(),shift:termShift(),machineHours:0,workers:1,qtyMade:q,downtimeMin:0,downtimeReason:'',note:'Terminál'+(m?' – '+m.name:'')+(empId?' · obsluha '+empName(empId):''),createdBy:currentUserEmail(),createdAt:new Date().toISOString(),termEmpId:empId||'',empIds:empId?[empId]:[],empNames:empId?[empName(empId)]:[]}; /* v65.27 (ETAPA B1): obsluha terminálu i jako vazba + snímek (sjednoceno s ručními záznamy) */
   DB.prodRecords.push(rec);
   j.produced=(+j.produced||0)+q;
   auditLog('Výroba','vytvořil',po.number,'Terminál: zapsáno '+fmt(q)+' vyrobených ks'+(empId?' (obsluha '+empName(empId)+')':'')+'. Celkem na zakázce vyrobeno '+fmt(j.produced)+' ks.',po.id);
-  save();return {ok:true,rec:rec};
+  gwh3Commit(__gwh3);save();return {ok:true,rec:rec};
 }
 function termAddScrap(poId,qty,reason,empId){
   const po=prodOrderById(poId);if(!po)return {err:'Výrobní zakázka nenalezena – obnovte obrazovku terminálu a vyberte zakázku znovu.'};
   const q=+qty;if(!(q>0))return {err:'Zadejte počet zmetků (větší než 0).'};
   if(!reason)return {err:'Vyberte důvod zmetků z číselníku.'};
+  const __gwh3=gwh3Begin(['prodOrders','prodRecords'],true);
   po.scraps=po.scraps||[];
   const rec={id:uid(),at:new Date().toISOString(),qty:q,reason:reason,empId:empId||'',byUser:currentUserEmail(),machineId:termMachineId||''};
   po.scraps.push(rec);
   auditLog('Výroba','vytvořil',po.number,'Terminál: zapsáno '+fmt(q)+' zmetků, důvod: '+reason+(empId?' (obsluha '+empName(empId)+')':'')+'.',po.id);
-  save();return {ok:true,rec:rec};
+  gwh3Commit(__gwh3);save();return {ok:true,rec:rec};
 }
 function termReportFault(machineId,empId,note){
   const m=machineById(machineId);if(!m)return {err:'Stroj nenalezen – vyberte stroj znovu ze seznamu na terminálu.'};
+  const __gwh3=gwh3Begin(['machines'],true);
   m.status='Porucha';
   (m.faults=m.faults||[]).push({at:new Date().toISOString(),empId:empId||'',byUser:currentUserEmail(),note:note||'',poId:termPoId||''});
   auditLog('Výroba','upravil',m.name,'Terminál: nahlášena PORUCHA stroje'+(note?' – '+note:'')+(empId?' (obsluha '+empName(empId)+')':'')+'. Stav stroje nastaven na Porucha; porucha se zobrazuje na kartě stroje a v Přehledu výroby.',m.id);
-  save();return {ok:true};
+  gwh3Commit(__gwh3);save();return {ok:true};
 }
 function termCall(type,machineId,empId){
   if(!TERM_CALL_TYPES[type])return {err:'Neznámý typ volání – použijte tlačítka pro přivolání pomoci (vedoucí, kvalita, skladník, údržba).'};
   const m=machineById(machineId);if(!m)return {err:'Stroj nenalezen – vyberte stroj znovu ze seznamu na terminálu.'};
   if(!Array.isArray(DB.termCalls))DB.termCalls=[];
+  const __gwh3=gwh3Begin(['termCalls'],true);
   const c={id:uid(),type:type,machineId:machineId,koje:m.koje||'',poId:termPoId||'',empId:empId||'',byUser:currentUserEmail(),at:new Date().toISOString(),status:'otevrene',doneBy:'',doneAt:''};
   DB.termCalls.push(c);
   auditLog('Výroba','vytvořil',m.name,'Terminál: přivolána pomoc – '+TERM_CALL_TYPES[type]+(empId?' (volá '+empName(empId)+')':'')+'.',termPoId||'');
-  save();return {ok:true,call:c};
+  gwh3Commit(__gwh3);save();return {ok:true,call:c};
 }
 function termCallsOpen(){return (DB.termCalls||[]).filter(c=>c.status==='otevrene');}
 function termCallDone(callId){
   const c=(DB.termCalls||[]).find(x=>x.id===callId);if(!c)return {err:'Volání nenalezeno.'};
   if(c.status!=='otevrene')return {err:'Volání už je vyřízené.'};
+  const __gwh3=gwh3Begin(['termCalls'],true);
   c.status='vyrizene';c.doneBy=currentUserEmail();c.doneAt=new Date().toISOString();
   auditLog('Výroba','upravil',TERM_CALL_TYPES[c.type]||c.type,'Volání z terminálu vyřízeno ('+((machineById(c.machineId)||{}).name||'stroj')+', voláno '+fmtDateTime(c.at)+').',c.poId||'');
-  save();return {ok:true};
+  gwh3Commit(__gwh3);save();return {ok:true};
 }
 function termCallDoneGo(id){
   if(!(isDirectorUser()||can('vyrobaPlan'))){alert('Vyřídit volání z terminálu smí ředitel nebo uživatel s právem „Výroba – upravovat plán“.');return;}
@@ -38003,6 +38905,7 @@ function vdDocCreate(jobId,vpCislo){
   if(existing)return {error:'Zakázka '+j.number+' už má aktivní výrobní dokument '+existing.number+' – druhý dokument k téže zakázce se nezakládá (původní případně stornujte s důvodem).',doc:existing};
   const po=prodOrderForJob(jobId);
   const pre=vdPrefill(jobId);
+  const __gwh3=gwh3Begin(['prodDocs'],false);
   DB.seq.prodDoc++;
   const doc={id:uid(),number:vdNum('VDOK',DB.seq.prodDoc),jobId:jobId,jobNumber:j.number,prodOrderId:po?po.id:'',prodOrderNumber:po?po.number:'',
     formCode:VD_DOC_META.code,formVersion:VD_DOC_META.version,formValidFrom:VD_DOC_META.validFrom,docVersion:1,history:[],
@@ -38012,7 +38915,7 @@ function vdDocCreate(jobId,vpCislo){
   DB.prodDocs.push(doc);
   docRegVd(doc); /* v65.49 (DC-1): založení výrobního dokumentu (hlavní cesta DOK-008) se zapíše do centrální evidence dokumentů */
   auditLog('Výrobní dokumenty','vytvořil',doc.number,'Výrobní předpis ('+VD_DOC_META.code+', verze formuláře '+VD_DOC_META.version+') založen k zakázce '+j.number+(po?(', výrobní zakázka '+po.number):'')+' – hlavička předvyplněna ze zakázky/obchodního případu, zadání doplní obchod.',doc.id);
-  save();return {ok:true,doc:doc};
+  gwh3Commit(__gwh3);save();return {ok:true,doc:doc};
 }
 /* ---------- úprava zadání (obchod) + verzování po podpisu ---------- */
 function vdSpecSave(id,patch){
@@ -38263,6 +39166,7 @@ function vdQcGenerate(id,dateStr,shiftName){
   const d=String(dateStr||today()).slice(0,10);
   const dup=(DB.vdQcTasks||[]).some(t=>t.docId===id&&t.date===d&&t.shift===shiftName&&t.status!=='stornovano');
   if(dup)return {error:'Pro '+fmtDate(d)+' ('+shiftName+' směna) už QC úkoly tohoto dokumentu existují – duplicitní sada se nezakládá.'};
+  const __gwh3=gwh3Begin(['vdQcTasks'],false);
   const w=vdShiftWindow(shiftName,d);
   const created=[];
   for(const [t0,t1] of vdQcSlots(w,shiftName)){
@@ -38276,7 +39180,7 @@ function vdQcGenerate(id,dateStr,shiftName){
   }
   if(!created.length)return {error:'Pro zvolenou směnu nevznikl žádný hodinový interval – zkontrolujte směnový vzor.'};
   auditLog('Výrobní dokumenty','vytvořil',doc.number,'Průběžné kontroly kvality ('+VD_QC_META.code+', verze formuláře '+VD_QC_META.version+'): založeno '+created.length+' časovaných QC úkolů pro '+fmtDate(d)+' ('+shiftName+' směna) – kontrola každých '+VD_QC_INTERVAL_MIN+' minut, min. '+VD_QC_MIN_SAMPLES+' sáček, '+VD_QC_ITEMS.length+' kontrolních bodů.',doc.id);
-  save();return {ok:true,doc:doc,tasks:created};
+  gwh3Commit(__gwh3);save();return {ok:true,doc:doc,tasks:created};
 }
 function vdQcEscalationState(task,nowMs){
   if(!task||task.status==='splneno'||task.status==='stornovano')return {status:task?task.status:'',escLevel:task?task.escLevel||0:0};
@@ -38320,13 +39224,14 @@ async function vdQcFill(taskId,marks,samples,empId,pin,note){
   });
   if(items.some(x=>!x))return {error:'Neznámá značka kontroly – povolené značky dle legendy originálu: '+Object.keys(VD_QC_MARKS).join(', ')+'.'};
   if(items.every(x=>!x.mark))return {error:'Vyplňte aspoň jeden kontrolní bod – prázdná kontrola se neukládá.'};
+  const __gwh3=gwh3Begin(['vdQcTasks','prodDocs'],false);
   const wasLate=t.status==='propadlo';
   t.items=items;t.samples=s;t.note=String(note||'').trim();
   t.nok=items.some(x=>x.mark==='+');
   t.status='splneno';t.late=wasLate;
   t.filledBy=vdSignSnapshot(chk.emp);t.filledAt=new Date().toISOString();
   auditLog('Výrobní dokumenty',t.nok?'upozornil':'vyplnil',t.number,'Kontrola při výrobě vyplněna ('+t.docNumber+', '+fmtDate(t.date)+', '+t.shift+', interval '+t.slot+'): '+fmt(s)+' sáčků, vyplnil(a) '+chk.emp.name+(t.nok?' – VÝSLEDEK OBSAHUJE „+" (přezkoušeno NENÍ v pořádku), nutná reakce KK/vedení.':'')+(wasLate?' Vyplněno PO termínu (úkol byl propadlý, eskalace úroveň '+(t.escLevel||0)+').':''),t.docId);
-  save();return {ok:true,task:t};
+  gwh3Commit(__gwh3);save();return {ok:true,task:t};
 }
 async function vdQcKkCheck(taskId,empId,pin){
   vdEnsure();
