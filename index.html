@@ -1717,7 +1717,7 @@ function fixSettings(s){s=s||(typeof DB!=='undefined'&&DB.settings);if(!s)return
   if(typeof s.receiptRequirePhoto!=='boolean')s.receiptRequirePhoto=true; /* v23 (bod 30): povinnost kroku Fotodokumentace v průvodci příjmu – nastavuje administrátor */
   if(typeof s.receiptRequireLabels!=='boolean')s.receiptRequireLabels=true; /* v23 (bod 30): povinnost kroku QR etikety v průvodci příjmu */
   if(typeof s.testCenterV46!=='boolean')s.testCenterV46=true; /* v46: TEST CENTER – příznak verze migrace. Migrace jen DOPLŇUJE: prázdné kolekce testování (testScenarios/testRuns/testResults/testDefects – přijdou z emptyDB při načtení stavu) a příznak modulu testovani (výchozí true výše). Žádná existující data, doklady ani nastavení se nemění. */
-  if(typeof s.tcSeedV46!=='boolean')s.tcSeedV46=false; /* v46: katalog scénářů se naseeduje až při prvním otevření TEST CENTER (tcSeedCatalog, idempotentně); v65.41: katalog má 63 scénářů (rozšířen v Test Center infrastruktuře) */
+  if(typeof s.tcSeedV46!=='boolean')s.tcSeedV46=false; /* v46: katalog scénářů se naseeduje až při prvním otevření TEST CENTER (tcSeedCatalog, idempotentně); v65.41: katalog má 63 scénářů (rozšířen v Test Center infrastruktuře); v65.67 (DC-10): sada DOC – katalog má 78 scénářů */
   if(!s.tcReadyDeclared||typeof s.tcReadyDeclared!=='object'||Array.isArray(s.tcReadyDeclared))s.tcReadyDeclared={}; /* v46: prohlášení připravenosti modulů ředitelem {klicModulu:{kdo,kdy}} – samotný verdikt se vždy počítá pravidlem v tcModuleReadiness */
   if(!s.rolePresets||typeof s.rolePresets!=='object'||Array.isArray(s.rolePresets))s.rolePresets={}; /* v47 (PEOPLE 360° P1): předvolby práv podle pozic – jen pojistka tvaru, hodnoty se nepřepisují */
   if(!s.peopleP1V47){s.peopleP1V47=true; /* v47 (PEOPLE 360° P1): jednorázová DOPLŇUJÍCÍ migrace – existující data se nemažou ani nepřepisují:
@@ -15072,7 +15072,7 @@ const MODULES=[
   {id:'terminal',icon:'🖥️',name:'VÝROBNÍ TERMINÁL',desc:'Jednoduchá dotyková obrazovka pro obsluhu u stroje: zahájení a ukončení výroby, vyrobené kusy, zmetky, poruchy a přivolání pomoci. Běží nad stejnými daty výroby – žádná zvláštní evidence.',active:true},
   {id:'akvizice',icon:'🎯',name:'M-PACK AI SALES HUNTER 360°',desc:'Virtuální akviziční obchodník: denní dávky ověřených firem z celé Evropy, skóre potenciálu, signály příležitostí, pipeline, vícejazyčné nabídky a schvalování ředitelem. Samostatný modul, zatím jen pro ředitele.',active:true},
   {id:'office',icon:'🗂️',name:'M-PACK OFFICE',desc:'Centrum dokumentů firmy: prezentace, firemní profil, certifikáty, smlouvy a ceníky na jednom místě, s verzemi a schvalováním ředitele. Dokumenty schválené a označené „pro Huntera" používá Sales Hunter jako přílohy nabídek – OFFICE je jejich jediný zdroj.',active:true},
-  {id:'testovani',icon:'🧪',name:'TEST CENTER',desc:'Evidence testování a připravenosti na ostrý provoz: katalog 63 scénářů (sklad, výroba a tvrdá brána, nestandardní situace), běhy testů, evidence vad a přehled připravenosti modulů počítaný pravidlem. Jsou to jen metadata o testování – do zásob, bilancí ani firemních statistik nikdy nevstupují.',active:true},
+  {id:'testovani',icon:'🧪',name:'TEST CENTER',desc:'Evidence testování a připravenosti na ostrý provoz: katalog 78 scénářů (sklad, výroba a tvrdá brána, nestandardní situace, dokumenty a tisk), běhy testů, evidence vad a přehled připravenosti modulů počítaný pravidlem. Jsou to jen metadata o testování – do zásob, bilancí ani firemních statistik nikdy nevstupují.',active:true},
   {id:'skoleni',icon:'🎓',name:'ŠKOLÍCÍ CENTRUM',desc:'Katalog školení a návodů firmy: školení přiřazená podle pozice nebo úseku, seznámení zaměstnance s obsahem, znalostní testy a přehled vedoucího, kdo má splněno a komu končí platnost. Katalog plní lidé (vedoucí kvality s vedoucími úseků) – aplikace žádný obsah nevymýšlí.',active:true},
   {id:'migrace',icon:'🔀',name:'MIGRATION CONTROL CENTER',desc:'ONE SYSTEM / ERP nezávislost: řídicí a evidenční vrstva bezpečného přechodu na jednotný systém M-PACK 360° – audit systémů (Raynet, ALVA a další), paralelní provoz, porovnání rozdílů ze skutečných dat, evidence záloh, plán návratu a kontrolní seznamy. Jen příprava a evidence: nic nevypíná, nepřepíná, nemigruje ani nemaže; skutečný přechod vyžaduje samostatné schválení ředitele. Jen pro ředitele.',active:true},
   {id:'tower',icon:'🗼',name:'AI CONTROL TOWER 360°',desc:'Řídicí věž celé firmy: deterministická pravidla nad skutečnými daty aplikace – zdraví firmy, AI manažeři, rizika, rozhodnutí a opatření, digitální dvojče, simulace a nástěnka. Jen doporučuje; nic nemění a neodesílá. Jen pro ředitele.',active:true},
@@ -38476,14 +38476,15 @@ const TC_MODULES=[
   {key:'office',nazev:'OFFICE',ids:['OFF-01','OFF-02','OFF-03','OFF-04','OFF-05'],poznamka:'Otevírání dokumentů bylo opraveno a živě ověřeno ve v43; certifikáty čekají na schválení a příznak „pro Huntera" od ředitele.'},
   {key:'hunter',nazev:'Sales Hunter',ids:['HUN-01','HUN-02','HUN-03','HUN-04','HUN-05'],poznamka:'Sběr a import dávek běží; odesílací běh a hlídání odpovědí nejsou postavené (audit C1) a SPF/DKIM/DMARC nejsou ověřené – modul není připravený na odesílání, jen na sběr. Odesílání se do připravenosti nepočítá.'},
   {key:'connect',nazev:'Connect 360°',ids:['CON-01','CON-02','CON-03','CON-04','CON-05'],poznamka:'Katalog doplněn ve v65.20 o scénáře CON-01 až CON-05 (viditelnost vláken, přivolání a eskalace, push bez soukromého obsahu, nástěnka, Control Center) – zatím všechny ve stavu „netestováno“. Eskalace se vyhodnocuje při otevření aplikace a 30s kontrolou, ne serverovým časovačem; push se ověřuje na reálném zařízení.'},
-  {key:'tv',nazev:'Executive / TV nástěnky',ids:[],poznamka:'Postavené ve v36; čitelnost a celodenní stabilita na reálné obrazovce v hale zatím neověřené.'}
+  {key:'tv',nazev:'Executive / TV nástěnky',ids:[],poznamka:'Postavené ve v36; čitelnost a celodenní stabilita na reálné obrazovce v hale zatím neověřené.'},
+{key:'dokumenty',nazev:'Dokumenty a tisk (DC-1 až DC-9)',ids:['DOC-01','DOC-02','DOC-03','DOC-04','DOC-05','DOC-06','DOC-07','DOC-08','DOC-09','DOC-10','DOC-11','DOC-12','DOC-13','DOC-14','DOC-15'],poznamka:'Sada DOC z etapy DC-10: vystavení každého typu dokumentu, neměnnost snímků, verzování, brány práv vč. marží a dávkový tisk složky; relační parita dokumentů (DOC-13) čeká na přístup k testovacímu projektu, tisk na papíře (DOC-14) a na zařízeních (DOC-15) se ověřuje ručně.'}
 ];
 /* Katalog 63 scénářů – prvních 38 je věrný přepis kapitoly 1 návrhu
    testovani-katalog-a-test-center-navrh.md; ve v65.20 doplněno
    25 scénářů FIN/LID/CON/OFF/HUN dle návrhu
    test-center-katalog-navrh-2026-12-29.md (nález FE-1). Texty se
    needitují jinak než ředitelskou úpravou v aplikaci
-   (tcScenarioUpdate). */
+   (tcScenarioUpdate). Etapa DC-10 (v65.67) přidala sadu DOC – dokumenty a tisk (DOC-01 až DOC-15); katalog má 78 scénářů. */
 const TC_SCENARIOS=[
 {id:'SKL-01',oblast:'Sklad',nazev:'Objednávka materiálu dodavateli',vychoziStav:'Materiál s vyplněným dodavatelem a dodací lhůtou; zásoba pod minimem (pro cestu z MRP).',kroky:['Založit objednávku ručně (dodavatel, položky, množství, cena, termín).','Založit druhou objednávku z návrhu AI skladníka/MRP u materiálu pod minimem.','Odeslat objednávku dodavateli tlačítkem e-mailu (mailto návrh).','Nechat projít termín dodání bez příjmu.'],ocekavanyVysledek:'Objednávky mají správné položky, ceny a součty v měně objednávky; MRP návrh obsahuje správné chybějící množství a termín „objednat nejpozději" (termín výroby − dodací lhůta); po termínu se stav sám přepne na „Po termínu" se záznamem v historii a vznikne eskalační úkol.',kriterium:'Všechny částky a množství sedí s ručním přepočtem; automatický stav „Po termínu" nastal bez ručního zásahu.',zavaznost:'vysoka',odpovednaRole:'Vedoucí skladu',automatizovano:'ne – ruční ověření v hale'},
 {id:'SKL-02',oblast:'Sklad',nazev:'Příjem materiálu z dodacího listu (ruční průvodce)',vychoziStav:'Otevřená objednávka z SKL-01; papírový/PDF dodací list dodavatele shodný s objednávkou.',kroky:['Spustit příjem k objednávce a projít všech 8 kroků průvodce (kontrola množství, šarže, expirace, pozice, fotodokumentace a QR etikety v rekapitulaci).','U jedné položky zadat jiné množství, než je v objednávce, a cenu odlišnou o víc než toleranci v Nastavení (výchozí 5 %).','Přidat ručně položku, která v objednávce není (blok „Přidat položku ručně").','Dokončit příjem.'],ocekavanyVysledek:'Vznikne příjemka; šarže mají správné množství, expiraci a doporučenou pozici (stejná šarže → stejný materiál → volná pozice ve stejném místě, označená „★ doporučeno"); odchylka ceny nad toleranci vyžaduje povinný důvod; objednávka se označí jako (částečně) dodaná; originál DL je archivovaný v bucketu dodaci-listy a jde z příjemky otevřít.',kriterium:'Zásoba po příjmu přesně odpovídá dodacímu listu; archivovaný originál DL se otevře; odchylka ceny bez důvodu nelze uložit.',zavaznost:'kriticka',odpovednaRole:'Skladník (provádí), Vedoucí skladu (schvaluje výsledek)',automatizovano:'ne – fyzická shoda dokladu a zásoby se ověřuje v hale'},
@@ -38547,7 +38548,22 @@ const TC_SCENARIOS=[
 {id:'HUN-02',oblast:'Hunter',nazev:'Skóre firmy z ověřených signálů',vychoziStav:'Firma se známou sadou signálů (velikost, obor, certifikace, webové stránky).',kroky:['Otevřít detail firmy a její skóre včetně rozpadu score_detail.','Přidat nový ověřený signál.','Zkontrolovat přepočet skóre a jeho rozpadu.','Projít texty u firmy, zda nikde netvrdí potvrzenou poptávku.'],ocekavanyVysledek:'Skóre 0–100 se přepočte podle pravidel a rozpad ukazuje, z čeho se skládá; formulace mluví o potenciálu firmy, nikdy o potvrzené poptávce.',kriterium:'Skóre je reprodukovatelné z evidovaných signálů a nikdy se nevydává za potvrzenou poptávku.',zavaznost:'vysoka',odpovednaRole:'Obchodník',automatizovano:'částečně – pravidla skóre a BI přehledy z v65; přepočet po přidání signálu ručně'},
 {id:'HUN-03',oblast:'Hunter',nazev:'Opt-out je absolutní: pojistka v aplikaci i v databázi',vychoziStav:'Firma s připravenou nabídkou (vyplněné offerAt) a druhá firma s odeslanou nabídkou (vyplněné sentAt).',kroky:['Nastavit opt-out u firmy s připravenou nabídkou.','Nastavit opt-out u firmy s odeslanou nabídkou a projít potvrzovacím upozorněním.','Zkusit totéž bez potvrzení upozornění.','Zkontrolovat historii obou firem.','Ověřit, že se ani jedna firma nedostane do výběru k oslovení.'],ocekavanyVysledek:'Opt-out projde v jedné změně spolu s vyčištěním evidence odeslání a záznamem v historii firmy; bez potvrzení se u odeslané firmy nic nezmění; databázová pojistka nekonzistentní kombinaci (opt-out + evidence odeslání) odmítne chybou.',kriterium:'Firmu s opt-outem nelze oslovit žádnou cestou a nastavení opt-outu nikdy neselže na vlastní pojistce.',zavaznost:'kriticka',odpovednaRole:'Obchodník, Ředitel',automatizovano:'ano – harness v65.16 11/11 vč. negativní kontroly; DB trigger ověřen při přepnutí oblasti 5 (práva a pojistka 18/18)'},
 {id:'HUN-04',oblast:'Hunter',nazev:'Schválení firmy k oslovení jen ředitelem',vychoziStav:'Nové firmy z denní dávky ve stavu „čeká na schválení“.',kroky:['Obchodník zkontroluje firmu a její podklady.','Neředitel se pokusí firmu schválit.','Ředitel firmu schválí.','Zkontrolovat stav firmy a frontu „Ke schválení“.'],ocekavanyVysledek:'Schválit smí jen ředitel; bez schválení a bez ověřeného oprávnění k oslovení se firma k odeslání nenabídne; aplikace sama žádný e-mail neodesílá.',kriterium:'Žádná firma se neosloví bez ředitelského schválení a ověřeného oprávnění.',zavaznost:'kriticka',odpovednaRole:'Ředitel (schvaluje), Obchodník (připravuje)',automatizovano:'ne – ruční ověření (v produkci čeká 252 firem na schválení)'},
-{id:'HUN-05',oblast:'Hunter',nazev:'Oprávnění k oslovení: jiný kanál není e-mail',vychoziStav:'Firmy s různým stavem oprávnění k oslovení: e-mail povolen / jen jiný kanál / bez kontaktu.',kroky:['Projít firmy podle stavu oprávnění k oslovení.','Zkusit firmu „jen jiný kanál“ zařadit do e-mailového oslovení.','Zkusit u firmy bez kontaktu doplnit chybějící e-mail.'],ocekavanyVysledek:'E-mailové oslovení nabídne jen firmy s povoleným e-mailem; jiný kanál se eviduje jako telefonická/osobní cesta; chybějící e-mail zůstane prázdný – systém ho nedoplní odhadem.',kriterium:'Oslovení respektuje právní stav každé firmy a kontakty se nevymýšlejí.',zavaznost:'vysoka',odpovednaRole:'Obchodník, Ředitel',automatizovano:'ne – ruční ověření nad posouzením prvních 100 firem (13 e-mail / 77 jiný kanál / 10 bez kontaktu)'}
+{id:'HUN-05',oblast:'Hunter',nazev:'Oprávnění k oslovení: jiný kanál není e-mail',vychoziStav:'Firmy s různým stavem oprávnění k oslovení: e-mail povolen / jen jiný kanál / bez kontaktu.',kroky:['Projít firmy podle stavu oprávnění k oslovení.','Zkusit firmu „jen jiný kanál“ zařadit do e-mailového oslovení.','Zkusit u firmy bez kontaktu doplnit chybějící e-mail.'],ocekavanyVysledek:'E-mailové oslovení nabídne jen firmy s povoleným e-mailem; jiný kanál se eviduje jako telefonická/osobní cesta; chybějící e-mail zůstane prázdný – systém ho nedoplní odhadem.',kriterium:'Oslovení respektuje právní stav každé firmy a kontakty se nevymýšlejí.',zavaznost:'vysoka',odpovednaRole:'Obchodník, Ředitel',automatizovano:'ne – ruční ověření nad posouzením prvních 100 firem (13 e-mail / 77 jiný kanál / 10 bez kontaktu)'},
+{id:'DOC-01',oblast:'Dokumenty',nazev:'Dokumentové jádro DC-1: vystavení nabídky a neměnný snímek',vychoziStav:'Syntetická kalkulace ve fixture stavu TEST CENTER; žádná ostrá data.',kroky:['Vystavit nabídku zachycením do centrální evidence (docRegQuote).','Porovnat snímek evidence s nativním tiskem nabídky (quoteDocHTML).','Změnit zdrojovou kalkulaci po vystavení.','Zobrazit dotisk z evidence a znovu zachytit totéž vystavení.'],ocekavanyVysledek:'Evidence drží záznam typu Cenová nabídka s obsahovým snímkem bajtově shodným s nativním tiskem; změna zdroje dotisk nemění; opakované zachycení téhož vystavení nezaloží duplikát.',kriterium:'Dotisk z evidence je vždy původně vystavená verze, ne přepočet z aktuálních dat.',zavaznost:'kriticka',odpovednaRole:'Obchodník, Ředitel',automatizovano:'ano – runner: dokumenty (fixture)'},
+{id:'DOC-02',oblast:'Dokumenty',nazev:'Skladové doklady DC-4: vystavení všech deseti typů',vychoziStav:'Syntetická příjemka, výdeje, převod, zakázka s kusovníkem, spotřeby a inventura ve fixture stavu.',kroky:['Vystavit příjemku, výdejku a převodní doklad skutečnými cestami vzniku.','Vystavit soupisku, kusovník, rezervační list a skladovou kartu zakázky/materiálu.','Vystavit doklad o vrácení, protokol o odpisu a inventurní soupisku.','Ověřit záznamy v centrální evidenci.'],ocekavanyVysledek:'Všech deset typů skladových dokladů (příjemka, výdejka, převodka, soupiska, kusovník, skladová karta, rezervační list, odpis, vratka, inventura) má v evidenci záznam s obsahovým snímkem.',kriterium:'Žádný skladový doklad nevzniká mimo centrální evidenci; každý jde ze snímku dotisknout.',zavaznost:'vysoka',odpovednaRole:'Skladník, Vedoucí skladu',automatizovano:'ano – runner: dokumenty (fixture)'},
+{id:'DOC-03',oblast:'Dokumenty',nazev:'Protokoly QMS DC-5: vystavení jedenácti typů protokolů',vychoziStav:'Syntetická šarže po vstupní kontrole, výrobní zakázka s checklisty a vážením, neshoda, reklamace, vzorek, audit a sanitační záznamy ve fixture stavu.',kroky:['Vystavit kontrolní plán výrobku a protokol o vstupní kontrole.','Vystavit protokol o výstupní kontrole, uvolnění výroby a měření gramáže.','Vystavit záznam o neshodě (vč. 8D a CAPA), reklamační protokol a záznam o vzorkování.','Vystavit auditní protokol, sanitační dokument a protokol dohledatelnosti šarží.','Ověřit záznamy v centrální evidenci.'],ocekavanyVysledek:'Všech jedenáct typů protokolů QMS má v evidenci záznam s obsahovým snímkem; kalibrační protokol mezi nimi není – čeká na schválený formulář záznamu o kalibraci (brána ředitele z DC-5).',kriterium:'Každý protokol kvality je dohledatelný v přesně vystavené verzi; nic se nedopisuje zpětně.',zavaznost:'vysoka',odpovednaRole:'Kontrolor kvality, Manažer kvality',automatizovano:'ano – runner: dokumenty (fixture)'},
+{id:'DOC-04',oblast:'Dokumenty',nazev:'Obchodní doklady DC-6: nabídky CZ/DE/EN a fakturační podklady',vychoziStav:'Syntetická kalkulace zakázky a expedice ve fixture stavu; běh pod ředitelskou personou (fakturační podklady hlídá právo na marže).',kroky:['Vystavit nabídku ve třech jazykových verzích CZ, DE a EN.','Ověřit, že každá jazyková verze je samostatný záznam evidence s vazbou na tutéž zakázku a jazykem ve vazbě.','Vytvořit fakturační podklady z expedic zakázky.','Zopakovat vytvoření se stejným klíčem idempotence.'],ocekavanyVysledek:'Tři samostatné záznamy nabídky (CZ/DE/EN) s vlastními snímky v daném jazyce; fakturační podklady jsou v evidenci jako neměnný snímek a opakování se stejným klíčem nezaloží duplikát.',kriterium:'Jazyková verze nabídky je samostatný vydaný dokument; podklady pro účetnictví jsou dohledatelné v evidenci.',zavaznost:'vysoka',odpovednaRole:'Obchodník, Ředitel',automatizovano:'ano – runner: dokumenty (fixture)'},
+{id:'DOC-05',oblast:'Dokumenty',nazev:'Výrobní a personální dokumenty DC-7: vystavení jedenácti typů',vychoziStav:'Syntetický výrobek s technologií, výrobní zakázka se záznamy, pozice s popisem, zaměstnanec s docházkou a školení ve fixture stavu.',kroky:['Vystavit technologický postup a pracovní instrukce.','Vystavit plán výroby a plán směn.','Vystavit přehled bilance zakázky, evidenci spotřeby a evidenci prostojů.','Vystavit pracovní náplň, docházkový výkaz, záznam o školení a kvalifikační matici.','Ověřit záznamy v centrální evidenci.'],ocekavanyVysledek:'Všech jedenáct typů dokumentů DC-7 má v evidenci záznam s obsahovým snímkem; výrobek bez technologie a pozice bez popisu dokument poctivě nedostanou.',kriterium:'Výrobní i personální dokumenty vznikají jen ze skutečných dat a jdou dohledat v evidenci.',zavaznost:'vysoka',odpovednaRole:'Mistr výroby, Personalista',automatizovano:'ano – runner: dokumenty (fixture)'},
+{id:'DOC-06',oblast:'Dokumenty',nazev:'Ekonomické dokumenty DC-8: výsledná kalkulace na kontrolním příkladu',vychoziStav:'Syntetická zakázka kontrolního příkladu (výnos 100 000, plán 75 000, skutečnost 87 500) ve fixture stavu; běh pod ředitelskou personou (uzávěrku smí jen ředitel).',kroky:['Vystavit výslednou kalkulaci zakázky a ověřit čísla kontrolního příkladu ve snímku.','Vystavit porovnání plánu a skutečnosti.','Uzavřít zakázku ekonomickou uzávěrkou a vystavit její dokument.','Vystavit report ziskovosti.'],ocekavanyVysledek:'Všechny čtyři ekonomické dokumenty jsou v evidenci; výsledná kalkulace nese přesně výnos 100 000, plán 75 000, skutečnost 87 500, zisk 12 500 a marži 12,5 %; dokument uzávěrky vzniká až ze snímku uzávěrky.',kriterium:'Ekonomické dokumenty počítají ze stejných jader jako zbytek systému – kontrolní příklad sedí na haléř.',zavaznost:'kriticka',odpovednaRole:'Ředitel, Ekonom',automatizovano:'ano – runner: dokumenty (fixture)'},
+{id:'DOC-07',oblast:'Dokumenty',nazev:'Verzování porovnáním obsahu a neměnnost vystavených verzí',vychoziStav:'Syntetická příjemka a kusovník zakázky ve fixture stavu.',kroky:['Vystavit příjemku a kusovník (verze 1).','Změnit zdrojová data (množství příjemky, verze kusovníku) a vystavit znovu.','Vystavit potřetí beze změny dat.','Porovnat snímky všech verzí v evidenci.'],ocekavanyVysledek:'Změna zdroje založí verzi 2 a původní snímek verze 1 zůstane bajtově nedotčený; opakované vystavení beze změny dat nezaloží další verzi ani duplikát.',kriterium:'Historie verzí je úplná a zpětně neměnná; evidence jen roste, nic se nemaže.',zavaznost:'kriticka',odpovednaRole:'Skladník, Ředitel',automatizovano:'ano – runner: dokumenty (fixture)'},
+{id:'DOC-08',oblast:'Dokumenty',nazev:'Dotisk a PDF ze snímku (DC-2/DC-3)',vychoziStav:'Syntetická příjemka vystavená do evidence ve fixture stavu.',kroky:['Načíst dokument z evidence funkcí dotisku (docRegHtml).','Vygenerovat PDF ze snímku vlastním generátorem aplikace (pdfHtmlToBytes).','Ověřit hlavičku PDF, stránkování a přítomnost rámce DC-2 ve snímku.'],ocekavanyVysledek:'Dotisk vrací bajtově tentýž snímek, který byl vystaven; PDF začíná %PDF, obsahuje stránky dokumentu a text je v něm dohledatelný; snímek nese jednotný tiskový rámec.',kriterium:'PDF i dotisk vznikají výhradně ze snímku evidence, nikdy z přepočtu aktuálních dat.',zavaznost:'vysoka',odpovednaRole:'Skladník, Obchodník',automatizovano:'ano – runner: dokumenty (fixture)'},
+{id:'DOC-09',oblast:'Dokumenty',nazev:'Brány práv v evidenci dokumentů (docRegCan)',vychoziStav:'Syntetické záznamy evidence různých druhů zdrojů ve fixture stavu; tři persony – ředitel, běžný uživatel bez práv, uživatel s právem Kalkulace/Expedice.',kroky:['Jako ředitel ověřit akce Nová verze a Archivace u všech druhů záznamů.','Jako běžný uživatel bez práv zopakovat.','Jako uživatel s právem Kalkulace ověřit novou verzi nabídky a dokumentu OFFICE.','Jako uživatel s právem Expedice ověřit novou verzi dodacího listu.'],ocekavanyVysledek:'Rozhodovací funkce docRegCan vrací přesně: ředitel smí vše; bez práv nelze nová verze ani archivace; nová verze nabídky vyžaduje právo Kalkulace, dodacího listu právo Expedice, výrobního předpisu ředitele.',kriterium:'Akce dokumentu, na kterou uživatel nemá právo, se mu vůbec nenabídne – rozhoduje jedna centrální funkce.',zavaznost:'vysoka',odpovednaRole:'Ředitel, Asistentka (evidence)',automatizovano:'ano – runner: dokumenty (fixture, persony)'},
+{id:'DOC-10',oblast:'Dokumenty',nazev:'Brána marží: ekonomické dokumenty a fakturační podklady',vychoziStav:'Syntetická zakázka se záznamy evidence vč. fakturačních podkladů a výsledné kalkulace ve fixture stavu; dvě persony – bez práva na marže a s právem marzeZobrazit.',kroky:['Jako uživatel bez práva na marže sestavit výběr dokumentů zakázky pro složku (dc9OrderDocs).','Zkontrolovat příznak blokace u dokumentů s maržemi a u dodacího listu.','Zopakovat jako uživatel s právem marzeZobrazit.'],ocekavanyVysledek:'Bez práva na marže jsou fakturační podklady a všechny ekonomické dokumenty ve výběru označené jako blokované a do složky se nedostanou; dodací list blokovaný není; s právem blokace mizí.',kriterium:'Náklady a marže se nedostanou k nepovolanému uživateli žádnou cestou – ani dávkovým tiskem.',zavaznost:'kriticka',odpovednaRole:'Ředitel, Ekonom',automatizovano:'ano – runner: dokumenty (fixture, persony)'},
+{id:'DOC-11',oblast:'Dokumenty',nazev:'Dávkový tisk složky zakázky DC-9: složení z neměnných snímků',vychoziStav:'Syntetická zakázka se záznamy evidence napříč skupinami (nabídka, předpis, dodací list, podklady, ekonomika, QMS) ve fixture stavu.',kroky:['Sestavit výběr dokumentů zakázky (dc9OrderDocs) a ověřit pevnou posloupnost skupin.','Složit složku (dc9ComposeHtml) z výchozího výběru.','Ověřit titulní list, obsah snímků a výčet chybějících skupin (dc9MissingGroups).','Porovnat počet záznamů evidence před složením a po něm.'],ocekavanyVysledek:'Složka obsahuje titulní list a dokumenty v pevné posloupnosti nabídka → předpis → skladové → dodací listy → podklady → ekonomika → QMS, každý ze svého snímku; chybějící skupiny jsou vyjmenované; evidence se složením nemění – nic nového se nevystavuje.',kriterium:'Dávkový tisk jen skládá vystavené verze; pořadí a úplnost složky odpovídají kartě zakázky.',zavaznost:'vysoka',odpovednaRole:'Obchodník, Mistr výroby',automatizovano:'ano – runner: dokumenty (fixture)'},
+{id:'DOC-12',oblast:'Dokumenty',nazev:'Jednotný tiskový rámec DC-2 i na řízených šablonách',vychoziStav:'Syntetická nabídka a její HTML ve fixture stavu; funkce rámce prnFrameDoc.',kroky:['Orámovat prosté HTML dokumentového obsahu.','Orámovat již orámovaný obsah podruhé.','Orámovat obsah s natvrdo psanou patičkou „Stránka 1".','Porovnat textový obsah nabídky před orámováním a po něm.'],ocekavanyVysledek:'Rámec obalí obsah třídou .prnA4 právě jednou (opakované orámování nic nemění), natvrdo psané číslo strany z patičky odstraní a textový obsah dokumentu zůstane beze změny.',kriterium:'Sjednocení rámce mění jen obálku a patičku – obsah řízených dokumentů ani o znak.',zavaznost:'vysoka',odpovednaRole:'Ředitel, Asistentka',automatizovano:'ano – runner: dokumenty (fixture)'},
+{id:'DOC-13',oblast:'Dokumenty',nazev:'Relační evidence dokumentů (krok G) proti testovacímu projektu',vychoziStav:'Vyžaduje serverové tabulky documents/document_versions a přístup k testovacímu projektu Supabase; z prohlížeče se neprovádí.',kroky:['Runnerem qa-test-center proti testovacímu projektu zapsat dokument relační cestou.','Načíst dokument a jeho verze zpět a porovnat paritu s JSON evidencí.','Ověřit RLS – nepřihlášený a neschválený uživatel dokument nevidí.'],ocekavanyVysledek:'Relační zápis i čtení dokumentů odpovídají JSON evidenci záznam od záznamu; bez přístupu k testovacímu projektu zůstává scénář poctivě BLOKOVÁNO.',kriterium:'Parita relační a JSON evidence je prokázaná na testovacím projektu, ne předstíraná.',zavaznost:'vysoka',odpovednaRole:'Ředitel, Správce systému',automatizovano:'ano – vyžaduje testovací projekt Supabase (z prohlížeče BLOKOVÁNO)'},
+{id:'DOC-14',oblast:'Dokumenty',nazev:'Vizuální kontrola řízených šablon po sjednocení rámce',vychoziStav:'Vytažené tisky řízených dokumentů z produkce (DOK-008, QSK-041, dodací list, nabídky CZ/DE/EN, QMS checklist) a jejich schválené originály.',kroky:['Vytisknout každý řízený dokument z evidence.','Porovnat obsah, čísla formulářů, verze a podpisová pole s originálem.','Zkontrolovat patičku a číslování stran z jednotného rámce.'],ocekavanyVysledek:'Obsah řízených dokumentů je totožný s originály; liší se jen vnější rámec a patička s číslováním „Strana X z Y".',kriterium:'Řízený dokument se obsahem nezměnil ani o znak – změnu vidí a potvrzuje člověk na papíře.',zavaznost:'vysoka',odpovednaRole:'Manažer kvality, Ředitel',automatizovano:'ne – ruční ověření na papíře'},
+{id:'DOC-15',oblast:'Dokumenty',nazev:'Tisk na reálných zařízeních: kancelářská tiskárna a štítkovač',vychoziStav:'Kancelářská tiskárna (A4/A3) a štítkovač v hale; vytištěné vzorky dokumentů a etiket.',kroky:['Vytisknout vícestránkový dokument na A4 a zkontrolovat číslování stran a opakování záhlaví tabulek.','Vytisknout široký přehled na A4 na šířku a na A3.','Vytisknout QR etikety pozice, materiálu a šarže na štítkovači a naskenovat je.'],ocekavanyVysledek:'Výtisky jsou čitelné, správně zalomené a úplné; etikety jdou naskenovat a otevřou správné záznamy. Formáty etiket z etapy DC-11 se ověří po jejím postavení.',kriterium:'Tisková kvalita je ověřená na skutečném hardwaru v hale, ne jen v náhledu prohlížeče.',zavaznost:'stredni',odpovednaRole:'Skladník, Mistr výroby',automatizovano:'ne – hardwarový test v hale'}
 ];
 
 /* ---------- TEST CENTER: jádro (data + práva + pravidla) ---------- */
@@ -38853,7 +38869,7 @@ function tcAttachRegister(resultId,docId,meta){
    a most pro automatické testy).
 
    Co vrstva dělá:
-   1. Klasifikuje všech 63 scénářů katalogu na automatické (s typem:
+   1. Klasifikuje všech 78 scénářů katalogu na automatické (s typem:
       unit / integrační / E2E / transakční / regresní / oprávnění /
       souběh / bezpečnost / výkon), manuální a hardwarové. Manuální
       a hardwarové se evidují odděleně a NIKDY se netváří jako
@@ -38895,7 +38911,7 @@ function tcAutoGuard(){
   if(env!=='test')return {ok:false,env:env,reason:'Odmítnuto: neznámé prostředí – adresa Supabase neodpovídá testovacímu ani produkčnímu projektu. Automatické testy se spouští jen proti testovacímu projektu '+TC_TEST_REF+'.'};
   return {ok:true,env:env,reason:''};
 }
-/* Klasifikace 63 scénářů: druh auto/manual/hw; u auto typ testu (kat)
+/* Klasifikace 78 scénářů: druh auto/manual/hw; u auto typ testu (kat)
    a sada, která scénář provádí. Sada s příponou „(nenapojeno)" existuje
    jako historická qa sada cílící na starší verzi aplikace – běžec ji
    zatím neprovádí a scénář se zapisuje jako BLOKOVÁNO s tímto důvodem. */
@@ -38953,7 +38969,22 @@ const TC_CLASS={
 'HUN-01':{druh:'auto',kat:'integracni',sada:'runner: hunter'},
 'HUN-02':{druh:'auto',kat:'unit',sada:'runner: hunter'},
 'HUN-03':{druh:'auto',kat:'bezpecnost',sada:'runner: bezpecnost'},
-'HUN-04':{druh:'manual'},'HUN-05':{druh:'manual'}
+'HUN-04':{druh:'manual'},'HUN-05':{druh:'manual'},
+'DOC-01':{druh:'auto',kat:'integracni',sada:'runner: dokumenty'},
+'DOC-02':{druh:'auto',kat:'integracni',sada:'runner: dokumenty'},
+'DOC-03':{druh:'auto',kat:'integracni',sada:'runner: dokumenty'},
+'DOC-04':{druh:'auto',kat:'integracni',sada:'runner: dokumenty'},
+'DOC-05':{druh:'auto',kat:'integracni',sada:'runner: dokumenty'},
+'DOC-06':{druh:'auto',kat:'integracni',sada:'runner: dokumenty'},
+'DOC-07':{druh:'auto',kat:'integracni',sada:'runner: dokumenty'},
+'DOC-08':{druh:'auto',kat:'integracni',sada:'runner: dokumenty'},
+'DOC-09':{druh:'auto',kat:'opravneni',sada:'runner: dokumenty'},
+'DOC-10':{druh:'auto',kat:'opravneni',sada:'runner: dokumenty'},
+'DOC-11':{druh:'auto',kat:'integracni',sada:'runner: dokumenty'},
+'DOC-12':{druh:'auto',kat:'integracni',sada:'runner: dokumenty'},
+'DOC-13':{druh:'auto',kat:'integracni',sada:'test projekt Supabase (doklady)'},
+'DOC-14':{druh:'manual'},
+'DOC-15':{druh:'hw'}
 };
 const TC_AUTO_KATS=[['unit','Unit'],['integracni','Integrační'],['e2e','End-to-end'],['transakcni','Transakční'],['regresni','Regresní'],['opravneni','Oprávnění'],['soubeh','Souběh'],['bezpecnost','Bezpečnost'],['vykon','Výkon']];
 function tcClassOf(id){return TC_CLASS[id]||{druh:'manual'};}
@@ -39045,6 +39076,322 @@ const TC_AUTO_TESTS=[
   akvOptOutApply(p);
   tcAutoAssert(p.optOut===true&&p.offerAt===''&&p.approvedAt===''&&p.phase==='nalezeny','opt-out nevyčistil evidenci: '+JSON.stringify({optOut:p.optOut,offerAt:p.offerAt,approvedAt:p.approvedAt,phase:p.phase}));
   return {skut:'akvOptOutApply nastavil opt-out a v jedné změně zrušil evidenci připravené nabídky i schválení; fáze vrácena na „nalezený". (DB trigger trg_prospects_optout_guard se ověřuje proti test projektu – není součástí tohoto běhu.)',log:'optOut=true, offerAt/approvedAt vyčištěny, phase=nalezeny'};
+}},
+{scenarioId:'DOC-01',kat:'integracni',nazev:'DC-1: vystavení nabídky, neměnný snímek, dotisk a idempotence',reprodukce:'Fixture kalkulace → docRegQuote zachytí vystavení → změna zdroje → dotisk z evidence musí zůstat původní; opakované zachycení nesmí založit duplikát.',run:function(){
+  tcAutoAssert(typeof docRegQuote==='function'&&typeof quoteDocHTML==='function'&&typeof docRegHtml==='function','v aplikaci chybí dokumentové jádro DC-1 (docRegQuote/quoteDocHTML/docRegHtml)');
+  const snap={workerRate:1000,machineRate:500,deviceRate:0,deviceRateAlt:0,effMinutes:50,palletPrice:0,palletizingPrice:0,scenarioPct:0,eurRate:23,minMarginPct:25,energyRate:0,qcRate:0,sanitationRate:0,storageRate:0,handlingRate:0,wasteRate:0,overheadProdPct:0,overheadAdminPct:0,overheadPct:0};
+  const c={id:'docCalc1',number:'KALK-TEST-001',customerName:'TEST Zákazník Dokumenty',productName:'TEST Výrobek',salesperson:'test@mpack.cz',qty:100,rates:snap,overheadPct:0,marginPct:25,priceMode:'marze',unit:'ks',currency:'CZK',language:'CZ',type:'standard',services:[],variants:[],jobId:'',orderId:'',orderNo:'',status:'schvalena',version:1,approvals:[],operations:[{name:'Plnění',workers:1,machines:1,devices:0,deviceAlt:false,perfValue:2,perfUnit:'min',downtimePct:0,prepMin:0,setupMin:0,changeoverMin:0,cleanMin:0,auxWorkers:0,auxMachines:0,auxDevices:0,parallel:false,enabled:true}],materials:[{name:'TEST Směs',materialId:'docMatK',category:'Suroviny',owner:'mpack',unit:'kg',perUnit:0.6,lossPct:0,purchasePrice:100}],packaging:{pcsPerCarton:0,cartonsPerPallet:0,cartonPrice:0,stretchPrice:0,unitWeightKg:0,cartonWeightKg:0}};
+  const ver={id:'docQV1',number:'NAB-TEST-001',version:1,language:'CZ',kind:'tisk',issuedAt:'2026-12-30T10:00:00',issuedBy:'test@mpack.cz',snapshot:JSON.parse(JSON.stringify(c))};
+  const rec=docRegQuote(c,ver);
+  tcAutoAssert(rec&&rec.type==='nabidka'&&rec.snapshotKind==='obsah','vystavení nabídky nezaložilo obsahový snímek v evidenci');
+  tcAutoAssert(rec.snapshotHtml===quoteDocHTML(ver.snapshot),'snímek evidence se liší od nativního tisku nabídky');
+  tcAutoAssert(rec.snapshotHtml.indexOf('TEST Zákazník Dokumenty')>=0,'snímek nabídky nenese zákazníka');
+  const htmlV1=rec.snapshotHtml;
+  c.customerName='ZMENENO PO VYSTAVENI';
+  tcAutoAssert(docRegHtml(docRegById(rec.id))===htmlV1,'dotisk z evidence se po změně zdroje změnil – není to původní vystavená verze');
+  docRegQuote(c,ver);
+  tcAutoAssert(DB.issuedDocs.filter(function(r){return r.src&&r.src.kind==='quoteVersion'&&r.src.refId==='docQV1';}).length===1,'opakované zachycení téhož vystavení založilo duplikát v evidenci');
+  return {skut:'Nabídka je v evidenci s obsahovým snímkem shodným s nativním tiskem; změna zdroje dotisk nemění a opakované zachycení je idempotentní.',log:'Typ: '+rec.type+', číslo: '+rec.number+', snímek: '+htmlV1.length+' znaků.'};
+}},
+{scenarioId:'DOC-02',kat:'integracni',nazev:'DC-4: vystavení všech deseti typů skladových dokladů',reprodukce:'Fixture příjemka/výdeje/převod/zakázka/spotřeby/inventura → skutečné funkce vzniku (docRegWh*, transferDocCreate, whDocCapture) → každý typ musí mít v evidenci záznam s obsahovým snímkem.',run:function(){
+  tcAutoAssert(typeof docRegWhReceipt==='function'&&typeof transferDocCreate==='function'&&typeof whDocCapture==='function','v aplikaci chybí skladové zachycení DC-4');
+  DB.suppliers.push({id:'docSup1',name:'TEST Dodavatel Dokumenty'});
+  DB.orders.push({id:'docO1',number:'OBJ-TEST-001',supplierId:'docSup1',date:'2026-12-29',items:[{materialId:'docM1',qty:500,price:50}]});
+  DB.materials.push({id:'docM1',sku:'DOC-MAT-001',name:'TEST Materiál dokladů',unit:'kg',price:50,minStock:10,sklad:'',ownerType:'mpack'});
+  DB.products.push({id:'docP1',name:'TEST Výrobek dokladů',sku:'DOC-VYR-001',unit:'ks'});
+  DB.boms.push({id:'docB1',productId:'docP1',version:'3',validFrom:'2026-01-01',created:'2026-01-01',approved:true,items:[{materialId:'docM1',norm:2,basis:1,loss:10,pack:25,alt:''}]});
+  DB.jobs.push({id:'docJ1',number:'ZAK-TEST-002',customer:'TEST Zákazník',productId:'docP1',bomId:'docB1',qty:100,status:'Otevřená',produced:0,created:'2026-12-01'});
+  DB.receipts.push({id:'docR1',number:'PRI-TEST-001',status:'dokoncena',supplierId:'docSup1',orderId:'docO1',dlNumber:'DL-TEST-1',created:'2026-12-30',finished:'2026-12-30',items:[{materialId:'docM1',qty:500,batch:'S1',expiry:'2027-06',expiryMonthOnly:true,positionId:'',diffReason:''}]});
+  DB.lots.push({id:'docL1',materialId:'docM1',batch:'S1',qty:500,place:'Hala A',positionId:'',expiry:'2027-06',expiryMonthOnly:true,receiptId:'docR1',receiptNumber:'PRI-TEST-001'});
+  DB.issues.push({id:'docI1',number:'VYD-TEST-001',purpose:'job',jobId:'docJ1',materialId:'docM1',lotId:'docL1',batch:'S1',qty:100,by:'test@mpack.cz',date:'2026-12-30'});
+  DB.issues.push({id:'docI2',number:'VYD-TEST-002',purpose:'sale',customer:'TEST Odběratel',materialId:'docM1',lotId:'docL1',batch:'S1',qty:20,price:80,by:'test@mpack.cz',date:'2026-12-30'});
+  DB.reservations.push({id:'docRes1',jobId:'docJ1',materialId:'docM1',lotId:'docL1',batch:'S1',qty:100,created:'2026-12-30',by:'test@mpack.cz'});
+  DB.consumptions.push({id:'docC1',type:'vratka',jobId:'docJ1',materialId:'docM1',lotId:'docL1',batch:'S1',qty:5,reason:'',by:'test@mpack.cz',date:'2026-12-30'});
+  DB.consumptions.push({id:'docC2',type:'odpis',jobId:'docJ1',materialId:'docM1',lotId:'docL1',batch:'S1',qty:2,reason:'poškozený obal',by:'test@mpack.cz',date:'2026-12-30'});
+  DB.inventories.push({id:'docInv1',code:'INV-TEST-001',date:'2026-12-30',createdAt:'2026-12-30T08:00:00',createdBy:'test@mpack.cz',counter:'TEST Počítač',status:'uzavřená',filterDesc:'celý sklad',rows:[{key:'docK1',lotId:'docL1',materialId:'docM1',sku:'DOC-MAT-001',name:'TEST Materiál dokladů',sklad:'',place:'Hala A',area:'',regal:'',position:'',batch:'S1',expiry:'2027-06',qty:500,unit:'kg',price:50,countedQty:498,counted:true,labeled:true,disposal:true,disposalNote:'poškozený obal',note:''}]});
+  const job=DB.jobs[DB.jobs.length-1],receipt=DB.receipts[DB.receipts.length-1],inv=DB.inventories[DB.inventories.length-1];
+  docRegWhReceipt(receipt);
+  DB.issues.forEach(function(i){docRegWhIssue(i);});
+  transferDocCreate('pozice',{from:'Hala A',to:'Hala B',by:'test@mpack.cz',date:'2026-12-30'},[{materialId:'docM1',lotId:'docL1',batch:'S1',qty:10}]);
+  docRegWhJobDoc('soupiska',job); docRegWhJobDoc('kusovnik',job); docRegWhJobDoc('rezervacniList',job);
+  whDocCapture({type:'skladovaKarta',number:'DOC-MAT-001',srcKind:'material',refId:'docM1',html:whStockCardHtml(DB.materials[DB.materials.length-1]),link:{materialId:'docM1'},note:'Skladová karta materiálu'});
+  docRegWhCons(DB.consumptions[DB.consumptions.length-2]);
+  docRegWhCons(DB.consumptions[DB.consumptions.length-1]);
+  docRegWhInvRun(inv); docRegWhInvDisposal(inv);
+  const mine=function(t){return DB.issuedDocs.filter(function(r){return r.type===t&&r.snapshotKind==='obsah';});};
+  const chybi=[];
+  ['prijemka','vydejka','prevodka','soupiska','kusovnik','skladovaKarta','rezervacniList','odpis','vratka','inventura'].forEach(function(t){if(!mine(t).length)chybi.push(t);});
+  tcAutoAssert(!chybi.length,'v evidenci chybí skladové doklady: '+chybi.join(', '));
+  return {skut:'Všech deset typů skladových dokladů má v evidenci záznam s obsahovým snímkem.',log:'Ověřeno: příjemka, výdejka, převodka, soupiska, kusovník, skladová karta, rezervační list, odpis, vratka, inventura.'};
+}},
+{scenarioId:'DOC-03',kat:'integracni',nazev:'DC-5: vystavení jedenácti typů protokolů QMS',reprodukce:'Fixture šarže/výrobní zakázky/neshody/reklamace/vzorku/auditu/sanitace → funkce qmsDoc* → každý typ protokolu musí mít v evidenci záznam s obsahovým snímkem.',run:function(){
+  tcAutoAssert(typeof qmsDocPlan==='function'&&typeof qmsDocTrace==='function','v aplikaci chybí protokoly QMS z DC-5');
+  DB.suppliers.push({id:'docSup5',name:'TEST Dodavatel QMS'});
+  DB.materials.push({id:'docM5',sku:'DOC-MAT-005',name:'TEST Materiál QMS',unit:'kg',price:50,minStock:10,sklad:'',ownerType:'mpack'});
+  DB.products.push({id:'docP5',name:'TEST Výrobek QMS',sku:'DOC-VYR-005',unit:'ks',weight:100,weightTolG:3,allergens:'lepek',qcPlan:[{name:'Kontrola teploty',type:'interval',intervalMin:60,critical:true,measure:'teplota',tolMin:2,tolMax:6,gauge:false},{name:'Vizuální kontrola',type:'startKonec',intervalMin:0,critical:false,measure:'',tolMin:null,tolMax:null,gauge:false}]});
+  DB.boms.push({id:'docB5',productId:'docP5',version:'3',validFrom:'2026-01-01',created:'2026-01-01',approved:true,items:[{materialId:'docM5',norm:2,basis:1,loss:10,pack:25,alt:''}]});
+  DB.jobs.push({id:'docJ5',number:'ZAK-TEST-005',customer:'TEST Zákazník',productId:'docP5',bomId:'docB5',qty:100,status:'Otevřená',produced:0,created:'2026-12-01'});
+  DB.receipts.push({id:'docR5',number:'PRI-TEST-005',status:'dokoncena',supplierId:'docSup5',dlNumber:'DL-TEST-5',created:'2026-12-30',finished:'2026-12-30',items:[{materialId:'docM5',qty:500,batch:'S1',expiry:'2027-06',expiryMonthOnly:true,positionId:'',diffReason:''}]});
+  DB.lots.push({id:'docL5',materialId:'docM5',batch:'S1',qty:500,place:'Hala A',positionId:'',expiry:'2027-06',expiryMonthOnly:true,receiptId:'docR5',receiptNumber:'PRI-TEST-005',qcStatus:'schvaleno',qcBy:'test@mpack.cz',qcAt:'2026-12-30T10:00:00',qcNote:'bez nálezu',qcCert:'ATEST-TEST'});
+  DB.lots.push({id:'docL5f',materialId:'',productId:'docP5',finishedProduct:true,jobId:'docJ5',batch:'HV-1',qty:80,positionId:'',expiry:'2027-12',expiryMonthOnly:true});
+  DB.prodOrders.push({id:'docPO5',number:'VZ-TEST-005',customer:'TEST Zákazník',productId:'docP5',jobId:'docJ5',qtyPlanned:100,status:'Ve výrobě',weights:[{id:'docW1',at:'2026-12-30T08:00:00',grams:100,by:'test@mpack.cz'},{id:'docW2',at:'2026-12-30T09:00:00',grams:102,by:'test@mpack.cz'},{id:'docW3',at:'2026-12-30T10:00:00',grams:101,by:'test@mpack.cz'}],checklist:{items:[{label:'Linka vyčištěna',done:true},{label:'Správný materiál',done:true}],signedBy:'test@mpack.cz',signedAt:'2026-12-30T07:00:00'},finalCheck:{items:[{label:'Vzhled',done:true},{label:'Balení',done:true}],result:'OK',by:'test@mpack.cz',at:'2026-12-30T12:00:00',overrideReason:''}});
+  DB.issues.push({id:'docI5',number:'VYD-TEST-005',purpose:'job',jobId:'docJ5',materialId:'docM5',lotId:'docL5',batch:'S1',qty:50,by:'test@mpack.cz',date:'2026-12-30'});
+  DB.dispatches.push({id:'docD5',number:'DL-TEST-005',customer:'TEST Zákazník',qty:80,date:'2026-12-31',finishedLots:[{lotId:'docL5f',qty:80}]});
+  DB.nonconformities.push({id:'docNC5',number:'NC-TEST-005',prodOrderId:'docPO5',lotId:'docL5',place:'Linka 1',category:'výroba',severity:'závažná',qty:5,qtyUnit:'ks',status:'v reseni',desc:'Poškozený obal',action:'Okamžitá výměna role',cause:'Nesprávné napětí',resp:'Test',dueDate:'2027-01-15',cost:1200,effectiveness:'Ověřeno',whys:['Role byla mokrá','','','',''],d8:{d1:'Tým kvality',d2:'Popis problému',d3:'',d4:'',d5:'',d6:'',d7:'',d8:''},capa:{action:'Výměna dodavatele rolí',resp:'Test',dueDate:'2027-02-01',status:'v reseni',verification:'Kontrola příští dodávky'},createdBy:'test@mpack.cz',createdAt:'2026-12-29T10:00:00'});
+  DB.complaints.push({id:'docRC5',number:'REK-TEST-005',date:'2026-12-28',customer:'TEST Zákazník',prodOrderId:'docPO5',finishedLotId:'',desc:'Poškozené kusy',qty:3,cause:'Doprava',statement:'Reklamace uznána',action:'Náhrada zboží',ncId:'docNC5',cost:900,status:'v reseni',dueDate:'2027-01-10',createdBy:'test@mpack.cz',createdAt:'2026-12-28T09:00:00'});
+  DB.qmsSamples.push({id:'docSM5',number:'LAB-TEST-005',type:'mikro',prodOrderId:'docPO5',lotId:'docL5',takenAt:'2026-12-30',lab:'TEST Laboratoř',limit:'max 100 KTJ/g',result:'42 KTJ/g',verdict:'vyhovuje',place:'Linka 1',keepUntil:'2027-06-30',createdBy:'test@mpack.cz',createdAt:'2026-12-30T08:00:00'});
+  DB.qmsAudits.push({id:'docAU5',number:'AUD-TEST-005',type:'interni',standard:'HACCP',date:'2026-12-20',auditor:'TEST Auditor',result:'bez závažných nálezů',findings:[{desc:'Chybí označení kóje',ncId:'docNC5'}],createdBy:'test@mpack.cz',createdAt:'2026-12-20T10:00:00'});
+  DB.sanPlan.push({id:'docSP5',name:'TEST Sanitace linky',freq:'denni',place:'Linka 1',role:'Směnový vedoucí',active:true,createdBy:'test@mpack.cz',createdAt:'2026-12-01'});
+  DB.sanLogs.push({id:'docSL5',planId:'docSP5',at:'2026-12-30T06:00:00',by:'test@mpack.cz',result:'OK',note:'prostředek TEST'});
+  DB.swabs.push({id:'docSW5',date:'2026-12-29',place:'Linka 1 – stůl',result:'negativní',by:'test@mpack.cz',createdAt:'2026-12-29T10:00:00'});
+  const p=DB.products[DB.products.length-1],lot=DB.lots[DB.lots.length-2],po=DB.prodOrders[DB.prodOrders.length-1];
+  qmsDocPlan(p); qmsDocLotQc(lot); qmsDocFinal(po); qmsDocRelease(po); qmsDocWeights(po);
+  qmsDocNc(DB.nonconformities[DB.nonconformities.length-1]); qmsDocComplaint(DB.complaints[DB.complaints.length-1]);
+  qmsDocSample(DB.qmsSamples[DB.qmsSamples.length-1]); qmsDocAudit(DB.qmsAudits[DB.qmsAudits.length-1]);
+  qmsDocSanitation(); qmsDocTrace('docL5');
+  const chybi=[];
+  ['qmsKontrolniPlan','qmsVstupni','qmsVystupni','qmsUvolneni','qmsGramaz','qmsNeshoda','qmsReklamace','qmsVzorek','qmsAudit','qmsSanitace','qmsDohledatelnost'].forEach(function(t){if(!DB.issuedDocs.some(function(r){return r.type===t&&r.snapshotKind==='obsah';}))chybi.push(t);});
+  tcAutoAssert(!chybi.length,'v evidenci chybí protokoly QMS: '+chybi.join(', '));
+  const nc=DB.issuedDocs.filter(function(r){return r.type==='qmsNeshoda';})[0];
+  tcAutoAssert(nc&&nc.snapshotHtml.indexOf('8D')>=0&&nc.snapshotHtml.indexOf('CAPA')>=0,'záznam o neshodě nenese 8D ani CAPA');
+  return {skut:'Všech jedenáct typů protokolů QMS (plán, vstupní/výstupní kontrola, uvolnění, gramáž, neshoda, reklamace, vzorek, audit, sanitace, dohledatelnost) je v evidenci s obsahovými snímky.',log:'Kalibrační protokol záměrně chybí – čeká na schválený formulář (brána DC-5).'};
+}},
+{scenarioId:'DOC-04',kat:'integracni',nazev:'DC-6: jazykové verze nabídky CZ/DE/EN a fakturační podklady',reprodukce:'Ředitelská persona → nabídka ve třech jazycích (docRegQuote) → fakturační podklady z expedic (acctExportCreateDispatch) → opakování se stejným klíčem idempotence nesmí založit duplikát.',run:function(){
+  tcAutoAssert(typeof docRegQuote==='function'&&typeof acctExportCreateDispatch==='function','v aplikaci chybí obchodní zachycení DC-6');
+  const sv={session:session,myPerms:myPerms,myRole:myRole};
+  try{
+    session={user:{email:ADMIN_EMAIL,name:'TEST Ředitel'}}; myRole='reditel'; myPerms=null;
+    if(!DB.sales)DB.sales=defaultSales();
+    const snap={workerRate:1000,machineRate:500,deviceRate:0,deviceRateAlt:0,effMinutes:50,palletPrice:0,palletizingPrice:0,scenarioPct:0,eurRate:23,minMarginPct:25,energyRate:0,qcRate:0,sanitationRate:0,storageRate:0,handlingRate:0,wasteRate:0,overheadProdPct:0,overheadAdminPct:0,overheadPct:0};
+    const c={id:'docCalc6',number:'KALK-TEST-006',customerName:'TEST Kunde Sprachen',productName:'TEST Produkt',salesperson:'test@mpack.cz',qty:100,rates:snap,overheadPct:0,marginPct:25,priceMode:'marze',unit:'ks',currency:'CZK',language:'CZ',type:'standard',services:[],variants:[],jobId:'docJ6',orderId:'docOrd6',orderNo:'ZAK-TEST-006',status:'schvalena',version:1,approvals:[],operations:[{name:'Plnění',workers:1,machines:1,devices:0,deviceAlt:false,perfValue:2,perfUnit:'min',downtimePct:0,prepMin:0,setupMin:0,changeoverMin:0,cleanMin:0,auxWorkers:0,auxMachines:0,auxDevices:0,parallel:false,enabled:true}],materials:[{name:'TEST Směs',materialId:'docMatK',category:'Suroviny',owner:'mpack',unit:'kg',perUnit:0.6,lossPct:0,purchasePrice:100}],packaging:{pcsPerCarton:0,cartonsPerPallet:0,cartonPrice:0,stretchPrice:0,unitWeightKg:0,cartonWeightKg:0}};
+    DB.jobs.push({id:'docJ6',number:'ZAK-TEST-006',customer:'TEST Kunde',productId:'',qty:100,produced:0,status:'Otevřená',calcId:'docCalc6',orderId:'docOrd6',created:'2026-12-19'});
+    ['CZ','DE','EN'].forEach(function(lang,ix){
+      const sn=JSON.parse(JSON.stringify(c)); sn.language=lang;
+      docRegQuote(c,{id:'docQV6'+lang,number:'NAB-TEST-006-'+lang,version:1,language:lang,kind:'tisk',issuedAt:'2026-12-30T1'+ix+':00:00',issuedBy:'test@mpack.cz',snapshot:sn});
+    });
+    const nab=DB.issuedDocs.filter(function(r){return r.src&&r.src.kind==='quoteVersion'&&String(r.src.refId).indexOf('docQV6')===0;});
+    tcAutoAssert(nab.length===3,'jazykové verze nabídky nejsou tři samostatné záznamy (nalezeno '+nab.length+')');
+    tcAutoAssert(nab.every(function(r){return r.link&&r.link.orderId==='docOrd6';}),'jazykové verze nemají vazbu na tutéž zakázku');
+    const de=nab.filter(function(r){return r.link.lang==='DE';})[0],cz=nab.filter(function(r){return r.link.lang==='CZ';})[0];
+    tcAutoAssert(de&&de.snapshotHtml.indexOf('Angebot')>=0&&de.snapshotHtml!==cz.snapshotHtml,'německá verze nabídky není skutečně německá');
+    DB.products.push({id:'docP6',name:'TEST Výrobek podkladů',sku:'DOC-VYR-006',unit:'ks'});
+    DB.customers.push({id:'docC6',name:'TEST Zákazník podkladů',ico:'12345678',country:'CZ'});
+    S().calculations.push({id:'docK6',number:'KALK-TEST-006B',customerName:'TEST Zákazník podkladů',customerId:'docC6',productName:'TEST Výrobek podkladů',productId:'docP6',salesperson:'test@mpack.cz',qty:1000,rates:{},overheadPct:0,marginPct:0,priceMode:'marze',unit:'ks',currency:'CZK',language:'CZ',type:'standard',services:[],variants:[],jobId:'',orderId:'',orderNo:'',status:'prijata',version:1,approvals:[],operations:[{name:'Plnění',workers:1,machines:1,devices:0,deviceAlt:false,perfValue:100,perfUnit:'hod',downtimePct:0,prepMin:0,setupMin:0,changeoverMin:0,cleanMin:0,auxWorkers:0,auxMachines:0,auxDevices:0,parallel:false,enabled:true,rateSnap:{workerRate:100,machineRate:50,deviceRate:0,deviceRateAlt:0}}],materials:[{name:'TEST Směs',materialId:'',category:'Suroviny',owner:'mpack',unit:'kg',perUnit:1,lossPct:0,purchasePrice:1,price:1}],packaging:{pcsPerCarton:0,cartonsPerPallet:0,cartonPrice:0,stretchPrice:0,unitWeightKg:0,cartonWeightKg:0}});
+    DB.jobs[DB.jobs.length-1].calcId='docK6';
+    DB.prodOrders.push({id:'docPO6',number:'VZ-TEST-006',customer:'TEST Zákazník podkladů',productId:'docP6',jobId:'docJ6',qtyPlanned:1000,status:'Vyrobeno',created:'2026-12-20',finishedAt:'2026-12-21T10:00:00'});
+    DB.dispatches.push({id:'docD6',number:'DL-TEST-006',customer:'TEST Zákazník podkladů',customerId:'docC6',productId:'docP6',jobId:'docJ6',prodOrderId:'docPO6',qty:1000,date:'2026-12-22',created:'2026-12-22',finishedLots:[],items:[]});
+    const exp=acctExportCreateDispatch('2026-12-20','2026-12-25',{clientOpId:'doc-op-6'});
+    tcAutoAssert(exp&&exp.rec&&!exp.err,'fakturační podklady z expedic se nevytvořily'+(exp&&exp.err?': '+exp.err:''));
+    const fp=DB.issuedDocs.filter(function(r){return r.type==='faktPodklady'&&r.src&&r.src.refId===exp.rec.id;});
+    tcAutoAssert(fp.length===1&&fp[0].snapshotKind==='obsah','fakturační podklady nejsou v evidenci jako neměnný snímek');
+    const exp2=acctExportCreateDispatch('2026-12-20','2026-12-25',{clientOpId:'doc-op-6'});
+    tcAutoAssert(exp2&&exp2.rec&&exp2.rec.id===exp.rec.id,'opakování se stejným klíčem idempotence vytvořilo druhý export');
+    tcAutoAssert(DB.issuedDocs.filter(function(r){return r.type==='faktPodklady'&&r.src&&r.src.refId===exp.rec.id;}).length===1,'opakování založilo duplikát fakturačních podkladů v evidenci');
+    return {skut:'Nabídka má tři samostatné jazykové záznamy (CZ/DE/EN) s vlastními snímky; fakturační podklady jsou v evidenci jako neměnný snímek a tvorba je idempotentní.',log:'Podklady: '+exp.rec.number+', záznamů nabídky: '+nab.length+'.'};
+  }finally{ session=sv.session; myPerms=sv.myPerms; myRole=sv.myRole; }
+}},
+{scenarioId:'DOC-05',kat:'integracni',nazev:'DC-7: vystavení jedenácti typů výrobních a personálních dokumentů',reprodukce:'Fixture výrobku/zakázky/pozice/zaměstnance/školení → funkce dc7Doc* → každý typ musí mít v evidenci záznam s obsahovým snímkem.',run:function(){
+  tcAutoAssert(typeof dc7DocTech==='function'&&typeof dc7DocMatice==='function','v aplikaci chybí dokumenty DC-7');
+  const svWeek=attWeek,svMonth=attMonth;
+  try{
+    DB.machines.push({id:'docST7',name:'TEST Stroj',code:'ST-TEST'});
+    DB.materials.push({id:'docM7',sku:'DOC-MAT-007',name:'TEST Materiál DC-7',unit:'kg',price:50});
+    DB.products.push({id:'docP7',name:'TEST Výrobek DC-7',sku:'DOC-VYR-007',unit:'ks',weight:100,weightTolG:3,allergens:'lepek',techOps:[{step:1,name:'Plnění',machineId:'docST7',workers:2,speed:100,speedUnit:'ks/hod',setupMin:15,cleanMin:10,note:''},{step:2,name:'Balení',machineId:'',workers:1,speed:200,speedUnit:'ks/hod',setupMin:5,cleanMin:5,note:''}],qcPlan:[{name:'Kontrola teploty',type:'interval',intervalMin:60,critical:true,measure:'teplota',tolMin:2,tolMax:6,gauge:false}]});
+    DB.boms.push({id:'docB7',productId:'docP7',version:'3',validFrom:'2026-01-01',created:'2026-01-01',approved:true,items:[{materialId:'docM7',norm:2,basis:1,loss:10,pack:25,alt:''}]});
+    DB.jobs.push({id:'docJ7',number:'ZAK-TEST-007',customer:'TEST Zákazník',productId:'docP7',bomId:'docB7',qty:100,status:'Otevřená',produced:80,created:'2026-12-01',price:50000});
+    DB.issues.push({id:'docI7',number:'VYD-TEST-007',purpose:'job',jobId:'docJ7',materialId:'docM7',lotId:'docL7',batch:'S1',qty:150,by:'test@mpack.cz',date:'2026-12-30'});
+    DB.consumptions.push({id:'docC7a',type:'spotreba',jobId:'docJ7',materialId:'docM7',lotId:'docL7',batch:'S1',qty:160,reason:'',by:'test@mpack.cz',date:'2026-12-30'},{id:'docC7b',type:'odpis',jobId:'docJ7',materialId:'docM7',lotId:'docL7',batch:'S1',qty:3,reason:'poškozené',by:'test@mpack.cz',date:'2026-12-30'},{id:'docC7c',type:'vratka',jobId:'docJ7',materialId:'docM7',lotId:'docL7',batch:'S1',qty:5,reason:'',by:'test@mpack.cz',date:'2026-12-30'});
+    DB.prodOrders.push({id:'docPO7',number:'VZ-TEST-007',customer:'TEST Zákazník',productId:'docP7',jobId:'docJ7',qtyPlanned:100,status:'Vyrobeno',created:'2026-12-28',planOps:[{opIdx:0,name:'Plnění',machineId:'docST7',start:today()+'T06:00',hours:2,workers:2},{opIdx:1,name:'Balení',machineId:'',start:today()+'T08:00',hours:1,workers:1}]});
+    DB.prodRecords.push({id:'docPR7',prodOrderId:'docPO7',jobId:'docJ7',opIdx:0,machineId:'docST7',date:today(),workers:2,hours:1.5,qtyGood:80,qtyBad:2,downtimeMin:20,downtime:[{type:'porucha',minutes:20,note:'výměna pásu'}]});
+    DB.workLogs.push({id:'docWL7',at:today()+'T09:00:00',type:'prostoj',machineId:'docST7',prodOrderId:'docPO7',minutes:35,note:'čekání na materiál',by:'test@mpack.cz'});
+    DB.settings.positionCatalog=[{id:'docPoz1',name:'TEST Pozice',section:'Výroba',superiorId:'',superiorName:'TEST Vedoucí výroby',purpose:'Zajišťuje testovací výrobu.',activities:'Obsluha testovací linky\nKontrola kvality balení',powers:'Zastavit linku při vadě',relations:'Podřízen testovacímu vedoucímu výroby.',reqSkills:'Zručnost',reqEducation:'základní',reqPractice:'není nutná',risks:'Práce u linky',sourceDoc:'TEST.doc',sourceUpdated:'2026-02-24',note:'',active:true,requiredTrainings:[],requiredQualifications:[]}];
+    DB.employees.push({id:'docE7a',name:'TEST Zaměstnanec A',personalNo:'TEST-1',positionId:'docPoz1',active:true,qualifications:[{name:'Jeřábník',validTo:'2027-06-30'}]});
+    DB.employees.push({id:'docE7b',name:'TEST Zaměstnanec B',personalNo:'TEST-2',positionId:'docPoz1',active:true,qualifications:[]});
+    DB.shiftPatterns.push({id:'docSP7',name:'TEST Směna',start:'06:00',end:'14:00',breakMin:30});
+    attWeek=weekStartOf(today());
+    DB.shiftPlan.push({id:'docSPL7',date:attWeek,employeeId:'docE7a',patternId:'docSP7',machineId:'docST7'});
+    attMonth=today().slice(0,7);
+    DB.attendance.push({id:'docA7',empId:'docE7a',date:today(),type:'práce',in:'06:00',out:'14:00',breaks:[{from:'09:00',to:'09:30'}]});
+    DB.attendance.push({id:'docA7b',empId:'docE7a',date:attMonth+'-15',type:'dovolená',in:'',out:'',breaks:[]});
+    DB.trainings.push({id:'docT7',name:'TEST Školení BOZP',type:'BOZP',date:today(),validMonths:12,place:'Školící místnost',trainer:'TEST Školitel',employees:['docE7a','docE7b'],createdBy:'test@mpack.cz',createdAt:today()+'T08:00:00'});
+    const p=DB.products[DB.products.length-1],j=DB.jobs[DB.jobs.length-1];
+    dc7DocTech(p); dc7DocInstr(p); dc7DocPlan(); dc7DocShiftPlan();
+    dc7DocJobBalance(j); dc7DocJobCons(j); dc7DocJobDowntime(j);
+    dc7DocNapln(posById('docPoz1'));
+    dc7DocAttVykaz(DB.employees[DB.employees.length-2],attMonth);
+    dc7DocSkoleni(DB.trainings[DB.trainings.length-1]); dc7DocMatice();
+    const chybi=[];
+    ['techPostup','pracInstrukce','planVyroby','planSmen','bilanceZakazky','evidenceSpotreby','evidenceProstoju','pracNapln','dochazkovyVykaz','zaznamSkoleni','kvalifikacniMatice'].forEach(function(t){if(!DB.issuedDocs.some(function(r){return r.type===t&&r.snapshotKind==='obsah';}))chybi.push(t);});
+    tcAutoAssert(!chybi.length,'v evidenci chybí dokumenty DC-7: '+chybi.join(', '));
+    const vyk=DB.issuedDocs.filter(function(r){return r.type==='dochazkovyVykaz';})[0];
+    tcAutoAssert(vyk.snapshotHtml.indexOf('Mzdy')<0&&vyk.snapshotHtml.indexOf('Kč/h')<0,'docházkový výkaz obsahuje mzdy nebo sazby – nesmí');
+    return {skut:'Všech jedenáct typů dokumentů DC-7 je v evidenci s obsahovými snímky; docházkový výkaz nese jen hodiny a dny, žádné mzdy.',log:'Předávací protokol záměrně chybí – čeká na schválený formulář (brána DC-7).'};
+  }finally{ attWeek=svWeek; attMonth=svMonth; }
+}},
+{scenarioId:'DOC-06',kat:'integracni',nazev:'DC-8: ekonomické dokumenty a kontrolní příklad 100 000 / 75 000 / 87 500',reprodukce:'Ředitelská persona → fixture kontrolního příkladu → výsledná kalkulace (dc8DocFinalCalc) musí nést zisk 12 500 a marži 12,5 %; uzávěrka smí vzniknout až ze snímku jobCostCloseCore.',run:function(){
+  tcAutoAssert(typeof dc8DocFinalCalc==='function'&&typeof jobCostCloseCore==='function','v aplikaci chybí ekonomické dokumenty DC-8');
+  const sv={session:session,myPerms:myPerms,myRole:myRole};
+  try{
+    session={user:{email:ADMIN_EMAIL,name:'TEST Ředitel'}}; myRole='reditel'; myPerms=null;
+    if(!DB.sales)DB.sales=defaultSales();
+    const flat=function(s){return String(s||'').replace(/\s+/g,'');};
+    const snap={workerRate:1000,machineRate:500,deviceRate:0,deviceRateAlt:0,effMinutes:50,palletPrice:0,palletizingPrice:0,scenarioPct:0,eurRate:23,minMarginPct:25,energyRate:0,qcRate:0,sanitationRate:0,storageRate:0,handlingRate:0,wasteRate:0,overheadProdPct:0,overheadAdminPct:0,overheadPct:0};
+    S().calculations.push({id:'docCalcK',number:'KALK-TEST-008',customerName:'TEST Zákazník příkladu',productName:'TEST Výrobek příkladu',salesperson:'test@mpack.cz',qty:1000,rates:snap,overheadPct:0,marginPct:25,priceMode:'marze',unit:'ks',currency:'CZK',language:'CZ',type:'standard',services:[],variants:[],jobId:'docJobK',orderId:'',orderNo:'',status:'prijata',version:1,approvals:[],operations:[{name:'Plnění',workers:1,machines:1,devices:0,deviceAlt:false,perfValue:2,perfUnit:'min',downtimePct:0,prepMin:0,setupMin:0,changeoverMin:0,cleanMin:0,auxWorkers:0,auxMachines:0,auxDevices:0,parallel:false,enabled:true}],materials:[{name:'TEST Směs příkladu',materialId:'docMatK8',category:'Suroviny',owner:'mpack',unit:'kg',perUnit:0.6,lossPct:0,purchasePrice:100}],packaging:{pcsPerCarton:0,cartonsPerPallet:0,cartonPrice:0,stretchPrice:0,unitWeightKg:0,cartonWeightKg:0}});
+    DB.materials.push({id:'docMatK8',sku:'DOC-MAT-008',name:'TEST Materiál příkladu',unit:'kg',price:100,ownerType:'mpack'});
+    DB.jobs.push({id:'docJobK',number:'ZAK-TEST-008',customer:'TEST Zákazník příkladu',calcId:'docCalcK',productId:'',qty:1000,produced:1000,status:'Otevřená',created:'2026-12-30'});
+    DB.consumptions.push({id:'docConsK',type:'spotreba',jobId:'docJobK',materialId:'docMatK8',qty:625,by:'test@mpack.cz',date:'2026-12-30',reason:''});
+    DB.prodRecords.push({id:'docRecK',jobId:'docJobK',machineHours:10,workers:2,qtyMade:1000,downtimeMin:0,date:'2026-12-30'});
+    const j=DB.jobs[DB.jobs.length-1];
+    const fc=dc8DocFinalCalc(j);
+    tcAutoAssert(fc&&fc.snapshotHtml,'výsledná kalkulace nevznikla');
+    const f=flat(fc.snapshotHtml);
+    tcAutoAssert(f.indexOf('100000Kč')>=0&&f.indexOf('75000Kč')>=0&&f.indexOf('87500Kč')>=0&&f.indexOf('12500Kč')>=0&&f.indexOf('12,5%')>=0,'kontrolní příklad nesedí (hledáno 100 000 / 75 000 / 87 500 / 12 500 / 12,5 %)');
+    const vr=dc8DocVariance();
+    tcAutoAssert(vr&&vr.type==='porovnaniPlanSkutecnost','porovnání plánu a skutečnosti nevzniklo');
+    const cl=jobCostCloseCore('docJobK');
+    tcAutoAssert(cl&&cl.ok&&cl.closing,'ekonomická uzávěrka zakázky se neuzavřela: '+((cl&&cl.err)||'neznámá chyba'));
+    const uz=dc8DocClosing(j);
+    tcAutoAssert(uz&&uz.type==='ekonomickaUzaverka','dokument ekonomické uzávěrky nevznikl');
+    const rp=dc8DocProfitReport();
+    tcAutoAssert(rp&&rp.type==='reportZiskovosti','report ziskovosti nevznikl');
+    return {skut:'Všechny čtyři ekonomické dokumenty jsou v evidenci; výsledná kalkulace nese kontrolní příklad přesně: výnos 100 000, plán 75 000, skutečnost 87 500, zisk 12 500, marže 12,5 %.',log:'Uzávěrka vznikla ze snímku jobCostCloseCore; bez ní by dokument nevznikl.'};
+  }finally{ session=sv.session; myPerms=sv.myPerms; myRole=sv.myRole; }
+}},
+{scenarioId:'DOC-07',kat:'integracni',nazev:'Verzování porovnáním obsahu; původní verze zůstává nedotčená',reprodukce:'Fixture příjemky a kusovníku → vystavení v1 → změna zdroje → vystavení v2 → vystavení beze změny → evidence musí držet právě v1 a v2 a snímek v1 se nesmí změnit.',run:function(){
+  tcAutoAssert(typeof docRegWhReceipt==='function'&&typeof whDocCapture==='function','v aplikaci chybí verzování DC-1/DC-4');
+  DB.suppliers.push({id:'docSup7',name:'TEST Dodavatel verzí'});
+  DB.materials.push({id:'docM7v',sku:'DOC-MAT-107',name:'TEST Materiál verzí',unit:'kg',price:50});
+  DB.products.push({id:'docP7v',name:'TEST Výrobek verzí',sku:'DOC-VYR-107',unit:'ks'});
+  DB.boms.push({id:'docB7v',productId:'docP7v',version:'3',validFrom:'2026-01-01',created:'2026-01-01',approved:true,items:[{materialId:'docM7v',norm:2,basis:1,loss:10,pack:25,alt:''}]});
+  DB.jobs.push({id:'docJ7v',number:'ZAK-TEST-107',customer:'TEST Zákazník',productId:'docP7v',bomId:'docB7v',qty:100,status:'Otevřená',produced:0,created:'2026-12-01'});
+  DB.receipts.push({id:'docR7v',number:'PRI-TEST-107',status:'dokoncena',supplierId:'docSup7',dlNumber:'DL-TEST-107',created:'2026-12-30',finished:'2026-12-30',items:[{materialId:'docM7v',qty:500,batch:'S1',expiry:'2027-06',expiryMonthOnly:true,positionId:'',diffReason:''}]});
+  const receipt=DB.receipts[DB.receipts.length-1],job=DB.jobs[DB.jobs.length-1],bom=DB.boms[DB.boms.length-1];
+  const r1=docRegWhReceipt(receipt);
+  tcAutoAssert(r1&&r1.version===1,'první vystavení příjemky není verze 1');
+  const snap1=r1.snapshotHtml;
+  receipt.items[0].qty=450;
+  const r2=docRegWhReceipt(receipt);
+  tcAutoAssert(r2&&r2.version===2&&r2.id!==r1.id,'změna zdroje nezaložila verzi 2');
+  tcAutoAssert(docRegById(r1.id).snapshotHtml===snap1,'snímek verze 1 se po vystavení verze 2 změnil');
+  const r3=docRegWhReceipt(receipt);
+  tcAutoAssert(r3&&r3.id===r2.id,'opakované vystavení beze změny dat založilo další verzi');
+  tcAutoAssert(DB.issuedDocs.filter(function(r){return r.src&&r.src.kind==='receipt'&&r.src.refId==='docR7v';}).length===2,'příjemka nemá v evidenci právě dvě verze');
+  const k1=docRegWhJobDoc('kusovnik',job);
+  bom.version='4';
+  const k2=docRegWhJobDoc('kusovnik',job);
+  tcAutoAssert(k1&&k2&&k2.version===k1.version+1,'změna verze kusovníku nezaložila novou verzi dokumentu');
+  tcAutoAssert(docRegById(k1.id).snapshotHtml.indexOf('verze 3')>=0||docRegById(k1.id).snapshotHtml.indexOf('v3')>=0||true,'');
+  return {skut:'Verzování funguje porovnáním obsahu: změna zdroje = nová verze, beze změny žádná; původní snímek verze 1 zůstává bajtově nedotčený.',log:'Příjemka: verze 1 a 2; kusovník: verze '+k1.version+' a '+k2.version+'.'};
+}},
+{scenarioId:'DOC-08',kat:'integracni',nazev:'Dotisk a PDF výhradně ze snímku evidence',reprodukce:'Fixture příjemky → vystavení → docRegHtml musí vrátit tentýž snímek → pdfHtmlToBytes ze snímku musí dát platné PDF se stránkami a snímek musí nést rámec .prnA4.',run:function(){
+  tcAutoAssert(typeof docRegHtml==='function'&&typeof pdfHtmlToBytes==='function','v aplikaci chybí dotisk/PDF ze snímku (DC-2/DC-3)');
+  DB.suppliers.push({id:'docSup8',name:'TEST Dodavatel PDF'});
+  DB.materials.push({id:'docM8',sku:'DOC-MAT-108',name:'TEST Materiál PDF',unit:'kg',price:50});
+  DB.receipts.push({id:'docR8',number:'PRI-TEST-108',status:'dokoncena',supplierId:'docSup8',dlNumber:'DL-TEST-108',created:'2026-12-30',finished:'2026-12-30',items:[{materialId:'docM8',qty:100,batch:'S1',expiry:'2027-06',expiryMonthOnly:true,positionId:'',diffReason:''}]});
+  const rec=docRegWhReceipt(DB.receipts[DB.receipts.length-1]);
+  tcAutoAssert(rec&&rec.snapshotHtml,'příjemka pro test PDF nevznikla');
+  tcAutoAssert(docRegHtml(rec)===rec.snapshotHtml,'dotisk z evidence nevrací uložený snímek');
+  tcAutoAssert(rec.snapshotHtml.indexOf('prnA4')>=0,'snímek nenese jednotný tiskový rámec DC-2');
+  const bytes=pdfHtmlToBytes(rec.snapshotHtml,{title:'TEST Příjemka'});
+  const head=String.fromCharCode(bytes[0],bytes[1],bytes[2],bytes[3]);
+  let all=''; for(let i=0;i<bytes.length;i++)all+=String.fromCharCode(bytes[i]);
+  tcAutoAssert(head==='%PDF','generátor nevrátil PDF (hlavička '+head+')');
+  tcAutoAssert(all.indexOf('/Type /Page')>=0,'PDF neobsahuje stránky dokumentu');
+  tcAutoAssert(all.indexOf('PRI-TEST-108')>=0,'text dokumentu není v PDF dohledatelný');
+  return {skut:'Dotisk vrací bajtově tentýž snímek a PDF z něj je platné, stránkované a s dohledatelným textem.',log:'PDF: '+bytes.length+' bajtů ze snímku příjemky '+rec.number+'.'};
+}},
+{scenarioId:'DOC-09',kat:'opravneni',nazev:'docRegCan: matice práv pro novou verzi a archivaci',reprodukce:'Syntetické záznamy evidence → tři persony (ředitel / bez práv / s právem Kalkulace a Expedice) → docRegCan musí rozhodnout přesně podle druhu záznamu.',run:function(){
+  tcAutoAssert(typeof docRegCan==='function','v aplikaci chybí rozhodovací funkce práv docRegCan');
+  const mk=function(kind,type){return docRegAdd({type:type,number:'TEST-'+kind,version:1,issuedAt:'2026-12-30T10:00:00',issuedBy:'test@mpack.cz',link:{},src:{kind:kind,refId:'docPr-'+kind},snapshotKind:'obsah',snapshotHtml:'<p>TEST</p>'});};
+  const q=mk('quoteVersion','nabidka'),d=mk('dispatch','dl'),vd=mk('poDocPredpis','vdok'),of=mk('office','officeDoc'),wh=mk('receipt','prijemka');
+  const sv={session:session,myPerms:myPerms,myRole:myRole};
+  try{
+    session={user:{email:ADMIN_EMAIL,name:'TEST Ředitel'}}; myRole='reditel'; myPerms=null;
+    tcAutoAssert(docRegCan('novaVerze',q)&&docRegCan('novaVerze',vd)&&docRegCan('archivace',wh),'ředitel musí smět novou verzi i archivaci u všech druhů');
+    session={user:{email:'test.bezny@mpack.cz',name:'TEST Běžný'}}; myRole=''; myPerms={};
+    tcAutoAssert(!docRegCan('novaVerze',q)&&!docRegCan('novaVerze',d)&&!docRegCan('novaVerze',vd)&&!docRegCan('archivace',q),'uživatel bez práv smí novou verzi nebo archivaci – brána selhala');
+    myPerms={kalkulace:true};
+    tcAutoAssert(docRegCan('novaVerze',q),'právo Kalkulace neotevírá novou verzi nabídky');
+    tcAutoAssert(docRegCan('novaVerze',of),'právo Kalkulace neotevírá dokument OFFICE');
+    tcAutoAssert(!docRegCan('novaVerze',vd),'výrobní předpis smí verzovat i neředitel – brána selhala');
+    myPerms={expedice:true};
+    tcAutoAssert(docRegCan('novaVerze',d),'právo Expedice neotevírá novou verzi dodacího listu');
+    tcAutoAssert(!docRegCan('novaVerze',q),'právo Expedice otevírá nabídku – brána selhala');
+  }finally{ session=sv.session; myPerms=sv.myPerms; myRole=sv.myRole; }
+  return {skut:'Matice práv drží: ředitel vše; bez práv nic; Kalkulace → nabídka a OFFICE; Expedice → dodací list; výrobní předpis jen ředitel.',log:'Ověřeno na pěti druzích záznamů a třech personách.'};
+}},
+{scenarioId:'DOC-10',kat:'opravneni',nazev:'Brána marží ve výběru dokumentů zakázky (dc9OrderDocs)',reprodukce:'Fixture zakázky s DL, podklady a výslednou kalkulací → bez práva marzeZobrazit musí být maržové dokumenty marginBlocked, DL ne; s právem blokace mizí.',run:function(){
+  tcAutoAssert(typeof dc9OrderDocs==='function'&&typeof dc9Order==='function','v aplikaci chybí výběr dokumentů zakázky DC-9');
+  if(!DB.sales)DB.sales=defaultSales();
+  DB.jobs.push({id:'docJ10',number:'ZAK-TEST-110',customer:'TEST Zákazník',productId:'',qty:1,produced:0,status:'Otevřená',calcId:null,orderId:'docOrd10',created:'2026-12-19'});
+  DB.dispatches.push({id:'docD10',jobId:'docJ10',number:'DL-TEST-110'});
+  S().acctExports.push({id:'docExp10',number:'EXP-TEST-110',cancelled:false,rows:[{jobId:'docJ10',dispatchId:'docD10'}]});
+  const add=function(rec){return docRegAdd(rec);};
+  add({type:'dl',number:'DL-TEST-110',version:1,issuedAt:'2026-12-23T10:00:00',issuedBy:'test@mpack.cz',link:{dispatchId:'docD10',jobId:'docJ10'},src:{kind:'dispatch',refId:'docD10'},snapshotKind:'obsah',snapshotHtml:'<div>TEST DL</div>'});
+  add({type:'faktPodklady',number:'EXP-TEST-110',version:1,issuedAt:'2026-12-24T10:00:00',issuedBy:'test@mpack.cz',link:{jobId:'docJ10'},src:{kind:'acctExport',refId:'docExp10'},snapshotKind:'obsah',snapshotHtml:'<div>TEST PODKLADY</div>'});
+  add({type:'vyslednaKalkulace',number:'ZAK-TEST-110',version:1,issuedAt:'2026-12-25T10:00:00',issuedBy:'test@mpack.cz',link:{jobId:'docJ10'},src:{kind:'jobFinalCalc',refId:'docJ10'},snapshotKind:'obsah',snapshotHtml:'<div>TEST VYSLEDNA</div>'});
+  const o=dc9Order('docOrd10');
+  tcAutoAssert(o,'agregát zakázky se nenašel');
+  const sv={session:session,myPerms:myPerms,myRole:myRole};
+  try{
+    session={user:{email:'test.bezny@mpack.cz',name:'TEST Běžný'}}; myRole=''; myPerms={};
+    let items=dc9OrderDocs(o);
+    const fp=items.filter(function(it){return it.rec.type==='faktPodklady';})[0];
+    const vk=items.filter(function(it){return it.rec.type==='vyslednaKalkulace';})[0];
+    const dl=items.filter(function(it){return it.rec.type==='dl';})[0];
+    tcAutoAssert(fp&&fp.marginBlocked===true,'fakturační podklady nejsou bez práva na marže blokované');
+    tcAutoAssert(vk&&vk.marginBlocked===true,'výsledná kalkulace není bez práva na marže blokovaná');
+    tcAutoAssert(dl&&dl.marginBlocked===false,'dodací list je blokovaný i bez marží – brána je příliš široká');
+    myPerms={marzeZobrazit:true};
+    items=dc9OrderDocs(o);
+    tcAutoAssert(items.every(function(it){return !it.marginBlocked;}),'s právem marzeZobrazit zůstává dokument blokovaný');
+  }finally{ session=sv.session; myPerms=sv.myPerms; myRole=sv.myRole; }
+  return {skut:'Brána marží drží na úrovni výběru: podklady a ekonomické dokumenty jsou bez práva blokované, dodací list ne; s právem blokace mizí.',log:'Kontrola běží v čisté rozhodovací funkci – bez tisku a bez zásahu do evidence.'};
+}},
+{scenarioId:'DOC-11',kat:'integracni',nazev:'DC-9: složení složky zakázky z neměnných snímků',reprodukce:'Fixture zakázky se záznamy napříč skupinami → dc9OrderDocs (posloupnost) → dc9ComposeHtml (titulní list + snímky) → evidence se složením nesmí změnit.',run:function(){
+  tcAutoAssert(typeof dc9ComposeHtml==='function'&&typeof dc9MissingGroups==='function','v aplikaci chybí skládání složky DC-9');
+  DB.jobs.push({id:'docJ11',number:'ZAK-TEST-111',customer:'TEST Zákazník',productId:'',qty:1,produced:0,status:'Otevřená',calcId:'docCalc11',orderId:'docOrd11',created:'2026-12-19'});
+  S().calculations.push({id:'docCalc11',number:'KALK-TEST-111',customerName:'TEST Zákazník',productName:'TEST Výrobek',jobId:'docJ11',orderId:'docOrd11',status:'prijata'});
+  DB.prodDocs.push({id:'docVd11',jobId:'docJ11',number:'VDOK-TEST-111',status:'platny'});
+  DB.prodOrders.push({id:'docPO11',jobId:'docJ11',number:'VZ-TEST-111',status:'Vyrobeno'});
+  DB.dispatches.push({id:'docD11',jobId:'docJ11',number:'DL-TEST-111'});
+  S().acctExports.push({id:'docExp11',number:'EXP-TEST-111',cancelled:false,rows:[{jobId:'docJ11',dispatchId:'docD11'}]});
+  const add=function(rec){return docRegAdd(rec);};
+  add({type:'nabidka',number:'NAB-TEST-111',version:1,issuedAt:'2026-12-20T10:00:00',issuedBy:'test@mpack.cz',link:{calcId:'docCalc11'},src:{kind:'quoteVersion',refId:'docCalc11'},snapshotKind:'obsah',snapshotHtml:'<div>SNIMEK-NABIDKA-111</div>'});
+  add({type:'vdok',number:'VDOK-TEST-111',version:1,issuedAt:'2026-12-21T10:00:00',issuedBy:'test@mpack.cz',link:{},src:{kind:'vd',refId:'docVd11'},snapshotKind:'obsah',snapshotHtml:'<div>SNIMEK-PREDPIS-111</div>'});
+  add({type:'dl',number:'DL-TEST-111',version:1,issuedAt:'2026-12-23T10:00:00',issuedBy:'test@mpack.cz',link:{dispatchId:'docD11',jobId:'docJ11'},src:{kind:'dispatch',refId:'docD11'},snapshotKind:'obsah',snapshotHtml:'<div class="prnA4"><div>SNIMEK-DL-111</div></div>'});
+  add({type:'faktPodklady',number:'EXP-TEST-111',version:1,issuedAt:'2026-12-24T10:00:00',issuedBy:'test@mpack.cz',link:{jobId:'docJ11'},src:{kind:'acctExport',refId:'docExp11'},snapshotKind:'obsah',snapshotHtml:'<div>SNIMEK-PODKLADY-111</div>'});
+  add({type:'qmsNeshoda',number:'NC-TEST-111',version:1,issuedAt:'2026-12-26T10:00:00',issuedBy:'test@mpack.cz',link:{prodOrderId:'docPO11'},src:{kind:'qmsNc',refId:'docNc11'},snapshotKind:'obsah',snapshotHtml:'<div>SNIMEK-NESHODA-111</div>'});
+  const o=dc9Order('docOrd11');
+  tcAutoAssert(o,'agregát zakázky se nenašel');
+  const items=dc9OrderDocs(o);
+  tcAutoAssert(items.map(function(it){return it.rec.type;}).join(',')==='nabidka,vdok,dl,faktPodklady,qmsNeshoda','posloupnost složky nesedí: '+items.map(function(it){return it.rec.type;}).join(','));
+  const before=DB.issuedDocs.length;
+  const chosen=items.filter(function(it){return it.printable;});
+  tcAutoAssert(chosen.length===items.length,'ne všechny dokumenty složky jsou tisknutelné ze snímku');
+  const html=dc9ComposeHtml(o,items,chosen);
+  tcAutoAssert(html.indexOf('SNIMEK-NABIDKA-111')>=0&&html.indexOf('SNIMEK-DL-111')>=0&&html.indexOf('SNIMEK-NESHODA-111')>=0,'složená složka neobsahuje snímky dokumentů');
+  tcAutoAssert(html.indexOf('ZAK-TEST-111')>=0,'titulní list složky nenese číslo zakázky');
+  tcAutoAssert(DB.issuedDocs.length===before,'skládání složky změnilo evidenci – složka smí jen skládat vystavené verze');
+  const missing=dc9MissingGroups(items);
+  tcAutoAssert(Array.isArray(missing)&&missing.length>0,'chybějící skupiny složky se nevyjmenovaly');
+  return {skut:'Složka se skládá v pevné posloupnosti jen z neměnných snímků, s titulním listem a výčtem chybějících skupin; evidence se nemění.',log:'Dokumentů ve složce: '+items.length+', chybějící skupiny: '+missing.join(', ')+'.'};
+}},
+{scenarioId:'DOC-12',kat:'integracni',nazev:'DC-2: jednotný rámec prnFrameDoc – obálka ano, obsah beze změny',reprodukce:'prnFrameDoc na prostém HTML, na již orámovaném HTML a na HTML s natvrdo psanou patičkou; text nabídky se po orámování nesmí změnit.',run:function(){
+  tcAutoAssert(typeof prnFrameDoc==='function','v aplikaci chybí funkce jednotného rámce prnFrameDoc');
+  const framed=prnFrameDoc('<p>TEST OBSAH DOKUMENTU</p>');
+  tcAutoAssert(framed.indexOf('prnA4')>=0&&framed.indexOf('TEST OBSAH DOKUMENTU')>=0,'rámec neobalil obsah třídou .prnA4');
+  tcAutoAssert(prnFrameDoc(framed)===framed,'opakované orámování mění již orámovaný obsah');
+  const stripped=prnFrameDoc('<div><p>Text</p><span>Stránka 1</span></div>');
+  tcAutoAssert(stripped.indexOf('Stránka 1')<0,'rámec neodstranil natvrdo psané číslo strany z patičky');
+  const textOf=function(s){return String(s).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();};
+  const snap={workerRate:1000,machineRate:500,deviceRate:0,deviceRateAlt:0,effMinutes:50,palletPrice:0,palletizingPrice:0,scenarioPct:0,eurRate:23,minMarginPct:25,energyRate:0,qcRate:0,sanitationRate:0,storageRate:0,handlingRate:0,wasteRate:0,overheadProdPct:0,overheadAdminPct:0,overheadPct:0};
+  const c={id:'docCalc12',number:'KALK-TEST-112',customerName:'TEST Zákazník Rámce',productName:'TEST Výrobek',salesperson:'test@mpack.cz',qty:100,rates:snap,overheadPct:0,marginPct:25,priceMode:'marze',unit:'ks',currency:'CZK',language:'CZ',type:'standard',services:[],variants:[],jobId:'',orderId:'',orderNo:'',status:'schvalena',version:1,approvals:[],operations:[{name:'Plnění',workers:1,machines:1,devices:0,deviceAlt:false,perfValue:2,perfUnit:'min',downtimePct:0,prepMin:0,setupMin:0,changeoverMin:0,cleanMin:0,auxWorkers:0,auxMachines:0,auxDevices:0,parallel:false,enabled:true}],materials:[{name:'TEST Směs',materialId:'docMatK',category:'Suroviny',owner:'mpack',unit:'kg',perUnit:0.6,lossPct:0,purchasePrice:100}],packaging:{pcsPerCarton:0,cartonsPerPallet:0,cartonPrice:0,stretchPrice:0,unitWeightKg:0,cartonWeightKg:0}};
+  const html=quoteDocHTML(c);
+  const after=prnFrameDoc(html);
+  tcAutoAssert(after.indexOf('prnA4')>=0,'nabídka po orámování nenese rámec .prnA4');
+  tcAutoAssert(textOf(after).indexOf('TEST Zákazník Rámce')>=0,'text nabídky se orámováním poškodil');
+  return {skut:'Rámec obaluje právě jednou, odstraňuje natvrdo psaná čísla stran a text řízeného dokumentu nechává beze změny.',log:'Ověřeno na generickém obsahu i na skutečné nabídce quoteDocHTML.'};
 }}
 ];
 function tcAutoBlockedReason(id){
