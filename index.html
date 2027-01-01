@@ -20615,6 +20615,9 @@ function jsq(s){return String(s==null?'':s).replace(/\\/g,'\\\\').replace(/'/g,"
 function vPristupy(el){
   if(!isAdminUser()){el.innerHTML='<div class="empty">Tuto sekci vidí jen ředitel ('+esc(ADMIN_EMAIL)+').</div>';return;}
   el.innerHTML=`<h2>Přístupy do skladu</h2><div class="card"><p style="color:var(--mut)">Přístup schvalujete osobně vy jako ředitel. Neschválený uživatel neuvidí žádná data skladu – po přihlášení se mu jen automaticky založí žádost a čeká na vaše schválení.</p><div id="accBox"><p style="color:var(--mut)">Načítám seznam přístupů…</p></div></div>
+  <div class="card"><h3>🧭 Vazby účtů a zaměstnanců – nesoulady k rozhodnutí (ZD-8)</h3><div id="zd8LinksBox"><p style="color:var(--mut)">Načítám…</p></div></div>
+  <div class="card"><h3>🔐 Matice oprávnění schválených účtů (ZD-8)</h3><div id="zd8MatrixBox"><p style="color:var(--mut)">Načítám…</p></div></div>
+  <div class="card"><h3>📥 Pracovní přehled uživatelů (ZD-8)</h3><div id="zd8OverviewBox"><p style="color:var(--mut)">Načítám…</p></div></div>
   <div class="card"><h3>👥 Předvolby práv podle pozic (People 360°)</h3>
   <p style="color:var(--mut)">Každá z 13 pozic má svou výchozí sadu práv. V kartě schváleného uživatele ji použijete tlačítkem „Předvyplnit práva podle pozice zaměstnance" – podle pozice zaměstnance, na kterého je účet navázaný. Předvolby tu můžete upravit a uložit; změna se zapíše do Historie změn i bezpečnostního logu a <b>nemění už uložená práva konkrétních uživatelů</b>.</p>
   ${PEOPLE_POSITIONS.map(([key,lbl])=>{const p=positionPreset(key);return `<details style="margin-top:6px"><summary style="cursor:pointer;color:var(--acc);font-weight:600">${esc(lbl)}</summary><div style="margin-top:8px">${PERM_DEFS.map(([k,l])=>`<label style="display:inline-block;margin:2px 10px 2px 0;font-weight:400"><input type="checkbox" id="pp_${key}_${k}" ${p[k]?'checked':''} style="width:auto;min-height:0"> ${l}</label>`).join('')}<div style="margin-top:8px"><button class="btn small" onclick="positionPresetSave('${key}')">Uložit předvolbu „${esc(lbl)}"</button></div></div></details>`;}).join('')}
@@ -20688,7 +20691,7 @@ async function pristupyLoad(){
     <h3>Schválení uživatelé (${appr.length})</h3>
     ${appr.length?appr.map(([x,i])=>{const isDir=x.email===ADMIN_EMAIL;const perms=permsFor(x.email,x.role,x.perms);
       return `<div class="card" style="box-shadow:none;border:1px solid var(--line);margin-bottom:10px">
-      <div class="row" style="align-items:flex-end"><div><b>${esc(x.email)}</b>${isDir?' <span class="pill info">ředitel</span>':''}<br><span style="color:var(--mut);font-size:12px">schválil ${esc(x.approved_by||'—')}</span></div>
+      <div class="row" style="align-items:flex-end"><div><b>${esc(x.email)}</b>${isDir?' <span class="pill info">ředitel</span>':''}<br><span style="color:var(--mut);font-size:12px">schválil ${esc(x.approved_by||'—')}</span>${zd8LinkBadgeHtml(x)}${zd8SuggestionHtml(x,i)}</div>
       <div><label>Role (předvolba)</label>${accRoleSelect(i,x.role||'skladnik',isDir)}</div>
       <div><label>&nbsp;</label>${isDir?'<span style="color:var(--mut)">práva ředitele nelze snížit</span>':`<button class="btn small danger" onclick="pristupyRemove('${jsq(x.email)}',true,${i})">Odebrat přístup</button> <label style="font-weight:400;display:block;margin-top:4px"><input type="checkbox" id="acc_so_${i}" style="width:auto;min-height:0"> a odhlásit ze všech zařízení</label>`}</div></div>
       <details style="margin-top:8px"><summary style="cursor:pointer;color:var(--acc);font-weight:600">Jednotlivá práva uživatele</summary>
@@ -20700,7 +20703,7 @@ async function pristupyLoad(){
       <p style="color:var(--mut);font-size:12.5px;margin:6px 0 0">Bez práva „Vidět data všech obchodníků" uvidí uživatel v modulu Obchod jen případy, kalkulace a nabídky přiřazeného obchodníka (a záznamy, kde je autorem). Ředitel vidí vždy vše.</p>
       ${isDir?'<button class="btn small" style="margin-top:8px" onclick="pristupySavePermsIdx('+i+')">Uložit vazbu na zaměstnance</button>':'<button class="btn small" style="margin-top:8px" onclick="pristupySavePermsIdx('+i+')">Uložit práva</button>'}
       </details></div>`;}).join(''):'<p style="color:var(--mut)">Zatím žádný schválený uživatel.</p>'}`;
-  }catch(e){box.innerHTML='<p class="err">Seznam přístupů se nepodařilo načíst. Zkuste obnovit stránku.</p>';}
+  zd8PristupyExtras();}catch(e){box.innerHTML='<p class="err">Seznam přístupů se nepodařilo načíst. Zkuste obnovit stránku.</p>';}
 }
 function pristupyRoleFill(idx){ /* výběr role předvyplní checkboxy práv */
   const sel=document.getElementById('acc_role_'+idx);if(!sel)return;
@@ -20789,6 +20792,227 @@ async function pristupyRemove(email,wasApproved,idx){
   else if(signout==='unavailable')alert('Přístup byl odebrán. Odhlášení ze všech zařízení se ale nepodařilo – funkce admin-signout zatím není nasazená. Data uživateli okamžitě přestala téct (schválení v seznamu přístupů je pryč); relace na jeho zařízeních formálně doběhnou, ale žádná data už nezískají.');
   else if(signout==='failed')alert('Přístup byl odebrán. Odhlášení ze všech zařízení se nezdařilo (funkce admin-signout vrátila chybu). Data uživateli okamžitě přestala téct (schválení v seznamu přístupů je pryč).');
   pristupyLoad();
+}
+
+/* ============================================================
+   v65.75 – ZD-8 (ZERO DEFECT, část 10): uživatelé, oprávnění
+   a osobní pracovní pohledy – APLIKAČNÍ vrstva.
+   Co etapa přidává:
+   1) Přístupy: u každého schváleného účtu je viditelný stav vazby
+      na kartu zaměstnance (jméno + pozice, nebo výrazné „bez vazby",
+      případně „vazba na neexistující kartu"). Aplikace nabídne
+      shodu podle e-mailu jen jako NÁVRH – dosadí ji do formuláře,
+      ale vazbu zakládá a ukládá vždy ředitel tlačítkem v kartě
+      uživatele; nic se nepáruje automaticky. Přehled nesouladů
+      (účty bez vazby, aktivní zaměstnanci bez účtu, vazby na
+      neexistující karty, e-mail karty patřící jinému účtu) je jen
+      podklad k rozhodnutí ředitele.
+   2) Matice oprávnění: účinná práva (permsFor) všech schválených
+      účtů v jedné tabulce + zvýraznění rizikových kombinací
+      (schvalování vlastní práce, správa přístupů mimo účet
+      ředitele, mazání vlastních dokladů). Jen upozornění –
+      matice práva nemění; mění je ředitel v kartách uživatelů.
+   3) Osobní pracovní fronta v Moje práce: každý přihlášený
+      uživatel vidí na jednom místě SVÉ úkoly (úkoly k případům
+      vč. předávacích úkolů ORDER FLOW, úkoly role skladu, osobně
+      přiřazené nálezy DQC), položky čekající na JEHO rozhodnutí
+      (kalkulace, nadspotřeby a kusovníky, žádosti o dovolenou
+      a opravy docházky, dokumenty OFFICE u ředitele) a frontu
+      oprav DQC pro skupiny jeho role; po termínu a eskalace jsou
+      zvýrazněné jako blokace. Fronta se počítá výhradně
+      z identity přihlášeného (session, myPerms, myEmployeeId) –
+      cizí osobní pohled aplikace nenabízí. Ředitel má navíc
+      v Přístupech souhrnný přehled počtů všech uživatelů
+      (zd8OverviewHtml) – jen počty, ne cizí osobní obsah.
+   Co etapa NEMĚNÍ a co dál čeká na bránu ZD-2 / testovací
+   projekt: serverové a databázové vynucení práv na úrovni
+   jednotlivých operací a samostatné DB politiky na citlivé
+   sloupce (mzdy, marže). Dnes práva vynucuje aplikace (guardy)
+   a RLS is_approved() na úrovni tabulek – stejně jako dosud.
+   Schvalování přístupů osobně ředitelem a role jako předvolby
+   zůstávají beze změny.
+   ============================================================ */
+function zd8AccEmpId(x){return (x&&x.perms&&typeof x.perms.employeeId==='string')?x.perms.employeeId:'';}
+function zd8EmpMail(e){return String((e&&e.email)||'').trim().toLowerCase();}
+function zd8EmpUsable(e){return !!e&&((typeof empSelectable==='function')?empSelectable(e):e.active!==false);}
+function zd8EmailSuggestion(rows,acc){ /* návrh shody podle e-mailu: zaměstnanec se stejným e-mailem jako účet, dosud bez účtu; vrací zaměstnance, nebo null. Jen návrh – nic nezakládá. */
+  if(!acc||zd8AccEmpId(acc))return null;
+  const em=String(acc.email||'').trim().toLowerCase();if(!em)return null;
+  const e=(DB.employees||[]).find(x=>zd8EmpUsable(x)&&zd8EmpMail(x)===em);
+  if(!e)return null;
+  if(empLinkClash(rows,acc.email,e.id))return null;
+  return e;
+}
+function zd8LinkReport(rows){ /* nesoulady vazeb účet ↔ zaměstnanec – čistý výpočet z dat, jen podklad pro ředitele */
+  const appr=(rows||[]).filter(x=>x&&x.approved);
+  const linkedIds={};appr.forEach(x=>{const id=zd8AccEmpId(x);if(id)linkedIds[id]=x.email;});
+  const unlinked=[],broken=[],mismatch=[];
+  appr.forEach(x=>{
+    const id=zd8AccEmpId(x);
+    if(!id){unlinked.push(x.email);return;}
+    const e=empById(id);
+    if(!e){broken.push({email:x.email,empId:id});return;}
+    const em=zd8EmpMail(e);
+    if(em&&em!==String(x.email||'').trim().toLowerCase()){
+      const other=appr.find(y=>y&&y.email&&String(y.email).trim().toLowerCase()===em);
+      if(other&&other.email!==x.email)mismatch.push({email:x.email,empId:id,empName:e.name,empEmail:e.email,otherEmail:other.email});
+    }
+  });
+  const noAccount=(DB.employees||[]).filter(e=>zd8EmpUsable(e)&&!linkedIds[e.id]);
+  return {unlinked:unlinked,broken:broken,mismatch:mismatch,noAccount:noAccount};
+}
+function zd8RiskyCombos(perms,isDir){ /* rizikové kombinace účinných práv – jen upozornění, práva se nemění */
+  const p=perms||{};const out=[];
+  if(p.schvalovani&&p.kalkulace)out.push('schvaluje kalkulace a zároveň je může sám vytvářet a upravovat (schvalování vlastní práce)');
+  if(p.schvalovaniSkladu&&(p.vydej||p.spotreba))out.push('schvaluje ve skladu (nadspotřeba, kusovníky) a zároveň může sám vytvářet výdeje a spotřeby');
+  if(p.pristupy&&!isDir)out.push('má právo „Správa přístupů“ mimo účet ředitele');
+  if(p.mazani&&(p.prijem||p.vydej||p.expedice||p.zakazky||p.kalkulace))out.push('může mazat doklady a záznamy, které může sám vytvářet');
+  return out;
+}
+function zd8LinkBadgeHtml(x){ /* viditelný stav vazby v hlavičce karty účtu v Přístupech */
+  const id=zd8AccEmpId(x);
+  if(!id)return ' <span class="pill warn">⚠ bez vazby na zaměstnance</span>';
+  const e=empById(id);
+  if(!e)return ' <span class="pill bad">⚠ vazba na neexistující kartu zaměstnance</span>';
+  return ' <span class="pill ok">🧑‍🏭 '+esc(e.name)+'</span>'+(e.position?' <span style="color:var(--mut);font-size:12px">'+esc(e.position)+'</span>':'');
+}
+function zd8SuggestionHtml(x,idx){
+  const e=zd8EmailSuggestion(accRows,x);
+  if(!e)return '';
+  return `<div style="margin-top:4px;font-size:12.5px">💡 Návrh podle shody e-mailu: zaměstnanec <b>${esc(e.name)}</b>${e.position?' ('+esc(e.position)+')':''} má na kartě stejný e-mail. <button class="btn small sec" onclick="pristupyUseSuggestion(${idx},'${jsq(e.id)}')">Použít návrh do formuláře</button> <span style="color:var(--mut)">Vazbu založíte až uložením práv – návrh sám nic nemění.</span></div>`;
+}
+function pristupyUseSuggestion(idx,empId){ /* jen dosadí návrh do formuláře vazby; uložení je dál výhradně na řediteli („Uložit práva") */
+  const sel=document.getElementById('acc_emp_'+idx);
+  if(!sel){alert('Formulář vazby se nepodařilo najít – obnovte prosím Přístupy a zkuste to znovu.');return;}
+  sel.value=empId;
+  const det=sel.closest?sel.closest('details'):null;if(det)det.open=true;
+  if(sel.scrollIntoView)sel.scrollIntoView({block:'center'});
+  alert('Návrh byl dosazen do formuláře vazby na zaměstnance. Vazba vznikne až po kliknutí na „Uložit práva“ v kartě uživatele – zkontrolujte prosím i ostatní práva.');
+}
+function zd8LinksHtml(rows){
+  const rep=zd8LinkReport(rows);
+  const appr=(rows||[]).filter(x=>x&&x.approved);
+  let h='<p style="color:var(--mut);margin-top:0">Stav vazeb účtů na karty zaměstnanců. Nesoulady jsou <b>jen podklad k vašemu rozhodnutí</b> – aplikace nic sama nepáruje ani nemění; vazbu zakládáte v kartě uživatele níže (výběr zaměstnance + „Uložit práva“).</p>';
+  h+='<p style="margin:4px 0">Schválených účtů: <b>'+appr.length+'</b> · bez vazby: <b>'+rep.unlinked.length+'</b> · aktivních zaměstnanců bez účtu: <b>'+rep.noAccount.length+'</b></p>';
+  if(rep.unlinked.length)h+='<p style="margin:6px 0 2px"><b>⚠ Účty bez vazby na zaměstnance:</b> '+rep.unlinked.map(e=>esc(e)).join(', ')+'</p>';
+  if(rep.broken.length)h+='<p style="margin:6px 0 2px"><b>⛔ Vazba na neexistující kartu:</b> '+rep.broken.map(b=>esc(b.email)+' → '+esc(b.empId)).join(', ')+'</p>';
+  if(rep.mismatch.length)h+='<p style="margin:6px 0 2px"><b>⚠ E-mail na kartě zaměstnance patří jinému účtu:</b> '+rep.mismatch.map(m=>esc(m.email)+' je navázaný na zaměstnance '+esc(m.empName)+', jehož karta nese e-mail '+esc(m.empEmail)+' (účet '+esc(m.otherEmail)+')').join('; ')+'</p>';
+  if(rep.noAccount.length)h+='<p style="margin:6px 0 2px"><b>Zaměstnanci bez účtu:</b> '+rep.noAccount.map(e=>esc(e.name)).join(', ')+'</p>';
+  if(!rep.unlinked.length&&!rep.broken.length&&!rep.mismatch.length&&!rep.noAccount.length)h+='<p class="okmsg" style="margin:6px 0 0">✅ Žádné nesoulady – všechny schválené účty mají vazbu a všichni aktivní zaměstnanci mají účet.</p>';
+  return h;
+}
+function zd8MatrixHtml(rows){ /* matice účinných práv schválených účtů; řádky = práva, sloupce = uživatelé */
+  const appr=(rows||[]).filter(x=>x&&x.approved);
+  if(!appr.length)return '<p style="color:var(--mut)">Zatím žádný schválený uživatel.</p>';
+  const users=appr.map(x=>({email:x.email,isDir:x.email===ADMIN_EMAIL,perms:permsFor(x.email,x.role,x.perms),emp:empById(zd8AccEmpId(x))}));
+  let h='<p style="color:var(--mut);margin-top:0">Účinná práva schválených účtů (role jako předvolba + individuální úpravy – přesně tak, jak je počítá aplikace). Matice je <b>jen přehled a upozornění</b>: práva měníte v kartách uživatelů výše, matice sama nic nemění.</p>';
+  h+=table(['Právo'].concat(users.map(u=>esc(u.emp?u.emp.name:u.email))),PERM_DEFS.map(([k,l])=>'<tr><td>'+esc(l)+'</td>'+users.map(u=>'<td style="text-align:center">'+(u.perms[k]?'✔':'<span style="color:var(--mut)">—</span>')+'</td>').join('')+'</tr>').join(''));
+  const risks=users.map(u=>({u:u,r:zd8RiskyCombos(u.perms,u.isDir)})).filter(x=>x.r.length);
+  if(risks.length)h+='<p style="margin:8px 0 2px"><b>⚠ Rizikové kombinace práv (jen upozornění, práva se nemění):</b></p>'+risks.map(x=>'<div class="alert warn" style="margin-top:4px">⚠ <b>'+esc(x.u.emp?x.u.emp.name:x.u.email)+'</b>: '+x.r.map(esc).join('; ')+'</div>').join('');
+  else h+='<p class="okmsg" style="margin:8px 0 0">✅ Žádné rizikové kombinace práv nebyly nalezeny.</p>';
+  return h;
+}
+function zd8CanDecideForUser(deciderEmp,targetEmpId,isDir){ /* zrcadlí attCanDecideFor pro přehled cizích účtů; pro přihlášeného dál vynucuje jádro (attCanDecideFor) */
+  if(isDir)return true;
+  if(!deciderEmp)return false;
+  if(ATT_LEADER_KEYS.indexOf(empPositionKey(deciderEmp))<0)return false;
+  if(targetEmpId===deciderEmp.id)return false;
+  return attTeamIds(deciderEmp).indexOf(targetEmpId)>=0;
+}
+function zd8CaseTasksFor(emp,email){ /* otevřené úkoly k případům (CRM + předávací úkoly ORDER FLOW) patřící dané osobě – shoda jménem karty, nebo e-mailem účtu (vzor myCaseTasks, parametrizováno) */
+  const fn=emp?foldStr(emp.name||''):'';const fe=foldStr(email||'');
+  const list=(typeof S==='function'&&S()&&S().caseTasks)||[];
+  return list.filter(t=>{if(!t||t.done)return false;const r=foldStr(t.responsible||'');return !!r&&((fn&&r===fn)||(fe&&r===fe));});
+}
+function zd8UserCounts(x){ /* souhrnné počty práce čekající na daný schválený účet – jen počty pro ředitelský přehled, ne cizí osobní obsah */
+  const emp=empById(zd8AccEmpId(x));
+  const perms=permsFor(x.email,x.role,x.perms);
+  const isDir=x.email===ADMIN_EMAIL;
+  let approvals=(DB.leaveRequests||[]).filter(r=>r.status==='ceka'&&zd8CanDecideForUser(emp,r.empId,isDir)).length
+    +(DB.attFixRequests||[]).filter(r=>r.status==='ceka'&&zd8CanDecideForUser(emp,r.empId,isDir)).length;
+  if(perms.schvalovani)approvals+=((typeof S==='function'&&S()&&S().calculations)||[]).filter(c=>c.status==='ke_schvaleni'&&!c.storno).length;
+  if(perms.schvalovaniSkladu)approvals+=(DB.consumptions||[]).filter(c=>c.approvalStatus==='ceka').length+(DB.boms||[]).filter(b=>b.approved===false).length;
+  if(isDir)approvals+=officeDocs().filter(d=>d.active!==false&&!d.approved).length;
+  return {emp:emp,perms:perms,isDir:isDir,
+    tasks:zd8CaseTasksFor(emp,x.email).length,
+    dqAssigned:emp?(DB.dqFindings||[]).filter(f=>f.assigneeId===emp.id&&f.status!=='vyreseny').length:0,
+    ownPending:emp?(DB.leaveRequests||[]).filter(r=>r.empId===emp.id&&r.status==='ceka').length+(DB.attFixRequests||[]).filter(r=>r.empId===emp.id&&r.status==='ceka').length:0,
+    approvals:approvals,
+    risks:zd8RiskyCombos(perms,isDir).length};
+}
+function zd8OverviewHtml(rows){
+  const appr=(rows||[]).filter(x=>x&&x.approved);
+  if(!appr.length)return '<p style="color:var(--mut)">Zatím žádný schválený uživatel.</p>';
+  let h='<p style="color:var(--mut);margin-top:0">Kolik práce na každého uživatele čeká (z reálných dat). Osobní obsah vidí každý uživatel jen svůj v Moje práce – tady jsou pro vás jako ředitele jen souhrnné počty.</p>';
+  h+=table(['Uživatel','Zaměstnanec','Úkoly k případům','Nálezy DQC na mě','Moje žádosti čekají','Čeká na mé rozhodnutí','Rizikové kombinace'],appr.map(x=>{const c=zd8UserCounts(x);return '<tr><td>'+esc(x.email)+'</td><td>'+(c.emp?esc(c.emp.name):'<span class="pill warn">⚠ bez vazby</span>')+'</td><td class="num">'+c.tasks+'</td><td class="num">'+c.dqAssigned+'</td><td class="num">'+c.ownPending+'</td><td class="num">'+c.approvals+'</td><td>'+(c.risks?'<span class="pill warn">⚠ '+c.risks+'</span>':'0')+'</td></tr>';}).join(''));
+  return h;
+}
+function zd8PristupyExtras(){ /* vyplní tři ZD-8 karty v Přístupech po načtení seznamu účtů */
+  try{const lb=document.getElementById('zd8LinksBox');if(lb)lb.innerHTML=zd8LinksHtml(accRows);}catch(e){logErr('ZD-8 přehled vazeb',e);}
+  try{const mb=document.getElementById('zd8MatrixBox');if(mb)mb.innerHTML=zd8MatrixHtml(accRows);}catch(e){logErr('ZD-8 matice oprávnění',e);}
+  try{const ob=document.getElementById('zd8OverviewBox');if(ob)ob.innerHTML=zd8OverviewHtml(accRows);}catch(e){logErr('ZD-8 pracovní přehled uživatelů',e);}
+}
+function zd8DqRolesFor(perms,emp,roleKey,isDir){ /* skupiny fronty oprav DQC patřící mé roli; null = všechny (ředitel) */
+  if(isDir)return null;
+  const out={};
+  const pos=emp?(emp.position||''):'';
+  if(roleKey==='vedouci'||pos==='Vedoucí skladu'){out['Vedoucí skladu']=1;out['Skladník / vedoucí skladu']=1;}
+  if(roleKey==='skladnik')out['Skladník / vedoucí skladu']=1;
+  if(pos==='Účetní')out['Účetní']=1;
+  if(perms&&perms.kmenova)out['Správce kmenových dat']=1;
+  return Object.keys(out);
+}
+function zd8WorkQueue(ctx){ /* osobní pracovní fronta pro identitu ctx {email, empId, perms, isDir, roleKey, canDecide(empId)} – čistě z dat; cizí identitu sem aplikace nikdy neposílá */
+  const emp=ctx.empId?empById(ctx.empId):null;
+  const t=today();
+  const tasks=[],approvals=[],blocked=[];
+  zd8CaseTasksFor(emp,ctx.email).forEach(x=>{
+    const late=!!(x.due&&x.due<t);
+    tasks.push({text:x.title||'Úkol k případu',meta:x.due?'termín '+fmtDate(x.due):'',late:late,kind:'case'});
+    if(late)blocked.push({text:'Úkol po termínu: '+(x.title||''),meta:'termín '+fmtDate(x.due),kind:'case'});
+  });
+  if(emp){ /* úkoly role skladu se vážou na kartu zaměstnance – stejně jako dosavadní Moje práce */
+    computeTasks().filter(x=>x.role===ctx.roleKey).forEach(x=>{
+      tasks.push({text:x.text,meta:'úkol role '+(TASK_ROLE_LABELS[ctx.roleKey]||ctx.roleKey),late:!!x.esc,kind:'role'});
+      if(x.esc)blocked.push({text:x.text,meta:'eskalace pro moji roli',kind:'role'});
+    });
+  }
+  if(emp)(DB.dqFindings||[]).filter(f=>f.assigneeId===emp.id&&(f.status==='novy'||f.status==='v_reseni')).forEach(f=>{
+    tasks.push({text:'Nález kvality dat: '+(f.title||f.ruleId||''),meta:'DQC',late:!!(f.dueDate&&f.dueDate<t),kind:'dq'});
+  });
+  const P=ctx.perms||{};
+  if(P.schvalovani)((typeof S==='function'&&S()&&S().calculations)||[]).filter(c=>c.status==='ke_schvaleni'&&!c.storno).forEach(c=>approvals.push({text:'Kalkulace ke schválení: '+(c.number||''),meta:'Obchod',kind:'calc'}));
+  if(P.schvalovaniSkladu){
+    (DB.consumptions||[]).filter(c=>c.approvalStatus==='ceka').forEach(c=>approvals.push({text:'Nadspotřeba ke schválení: '+((jobById(c.jobId)||{}).number||'')+' – '+((mat(c.materialId)||{}).name||''),meta:'Sklad',kind:'cons'}));
+    (DB.boms||[]).filter(b=>b.approved===false).forEach(b=>approvals.push({text:'Kusovník ke schválení: '+(((DB.products||[]).find(p=>p.id===b.productId)||{}).name||'')+' verze '+(b.version||''),meta:'Sklad',kind:'bom'}));
+  }
+  if(ctx.canDecide){
+    (DB.leaveRequests||[]).filter(r=>r.status==='ceka'&&ctx.canDecide(r.empId)).forEach(r=>approvals.push({text:'Žádost o '+r.type+': '+empName(r.empId)+' '+fmtDate(r.from)+' – '+fmtDate(r.to),meta:'Docházka',kind:'leave'}));
+    (DB.attFixRequests||[]).filter(r=>r.status==='ceka'&&ctx.canDecide(r.empId)).forEach(r=>approvals.push({text:'Žádost o opravu docházky: '+empName(r.empId)+' '+fmtDate(r.date),meta:'Docházka',kind:'fix'}));
+  }
+  if(ctx.isDir)officeDocs().filter(d=>d.active!==false&&!d.approved).forEach(d=>approvals.push({text:'Dokument OFFICE ke schválení: '+d.name,meta:'OFFICE',kind:'doc'}));
+  let dqGroups=[];
+  if(P.kvalitaDat){
+    const roles=zd8DqRolesFor(P,emp,ctx.roleKey,ctx.isDir);
+    dqGroups=dqRepairQueue(dqOpenFindings()).filter(g=>roles===null||roles.indexOf(g.role)>=0);
+  }
+  return {emp:emp,tasks:tasks,approvals:approvals,blocked:blocked,dqGroups:dqGroups};
+}
+function zd8MyQueue(){ /* fronta přihlášeného uživatele – identita jen ze session a jeho přístupového záznamu */
+  const email=currentUserEmail();
+  return zd8WorkQueue({email:email,empId:myEmployeeId||'',perms:permsFor(email,myRole,myPerms),isDir:isDirectorUser(),roleKey:taskRoleOfCurrentUser(),canDecide:function(empId){return attCanDecideFor(empId);}});
+}
+function zd8QueueCardHtml(){
+  let q;try{q=zd8MyQueue();}catch(e){logErr('ZD-8 osobní fronta',e);return '';}
+  const row=x=>'<div style="border-bottom:1px solid var(--line);padding:5px 0">'+(x.late?'<span class="pill bad">po termínu</span> ':'')+esc(x.text)+(x.meta?' <span style="color:var(--mut)">· '+esc(x.meta)+'</span>':'')+'</div>';
+  let h='<div class="card"><h3 style="margin-top:0">📥 Moje fronta – úkoly, schválení a blokace (ZD-8)</h3>';
+  h+='<p style="color:var(--mut);margin:2px 0">Vše, co čeká na vás, na jednom místě. Fronta se počítá jen z vašeho účtu'+(q.emp?' a vaší karty zaměstnance ('+esc(q.emp.name)+')':'')+' – cizí osobní fronty aplikace nezobrazuje; ředitel vidí v Přístupech jen souhrnné počty všech uživatelů.</p>';
+  h+='<p style="margin:6px 0 2px"><b>Moje úkoly ('+q.tasks.length+')</b></p>'+(q.tasks.length?q.tasks.map(row).join(''):'<p style="color:var(--mut);margin:2px 0">Žádné otevřené úkoly.</p>');
+  h+='<p style="margin:10px 0 2px"><b>Čeká na moje rozhodnutí ('+q.approvals.length+')</b></p>'+(q.approvals.length?q.approvals.map(row).join(''):'<p style="color:var(--mut);margin:2px 0">Nic nečeká na vaše rozhodnutí.</p>');
+  if(q.dqGroups.length)h+='<p style="margin:10px 0 2px"><b>Fronta oprav kvality dat pro moji roli ('+q.dqGroups.length+' skupin)</b></p>'+q.dqGroups.map(g=>'<div style="border-bottom:1px solid var(--line);padding:5px 0">'+esc(g.ruleName)+' – '+g.count+' nálezů · priorita '+esc(g.priority.code)+' · odpovědná role '+esc(g.role)+'</div>').join('');
+  if(q.blocked.length)h+='<p style="margin:10px 0 2px"><b>⛔ Blokace a po termínu ('+q.blocked.length+')</b></p>'+q.blocked.map(row).join('');
+  h+='</div>';
+  return h;
 }
 
 /* ================= NASTAVENÍ ================= */
@@ -23690,7 +23914,7 @@ function renderMyWork(el){
     el.innerHTML=`<div style="max-width:640px;margin:40px auto"><div class="card" style="text-align:center;padding:28px">
     <div style="font-size:34px">🧑‍🏭</div><h2 style="margin:8px 0">Moje práce</h2>
     <p style="color:var(--mut)">Váš účet zatím není propojen s kartou zaměstnance – požádejte ředitele o propojení v Přístupech. Teprve po propojení tu uvidíte svou směnu, úkoly, docházku, dovolenou, kvalifikace a školení. Bez propojení se žádné osobní údaje nezobrazují.</p>
-    <div class="row" style="justify-content:center;margin-top:14px"><button class="btn sec" onclick="showHub()">Zpět na rozcestník</button></div></div></div>`;
+    <div class="row" style="justify-content:center;margin-top:14px"><button class="btn sec" onclick="showHub()">Zpět na rozcestník</button></div></div>${zd8QueueCardHtml()}</div>`;
     return;
   }
   const w=myWorkData();
@@ -23725,6 +23949,7 @@ function renderMyWork(el){
   <p style="color:var(--mut);margin:2px 0">Osobní centrum ukazuje jen vaše údaje. Oznámení a potvrzení přečtení přijdou až s modulem CONNECT.</p>
   <div class="row" style="align-items:center;margin-top:8px"><div>${empQrHtml(emp,92)}</div><div style="flex:2"><b>Můj osobní QR kód pro výrobní terminál</b><br><span style="color:var(--mut)">Na terminálu klepněte na „Naskenovat můj osobní QR kód" a kód namiřte na kameru – terminál vás podle něj pozná a dál zadáte svůj PIN jako dosud. Kód obsahuje jen identifikátor vaší karty zaměstnance, žádný tajný údaj.</span></div></div>
   <div class="row" style="margin-top:8px"><button class="btn sec" onclick="showHub()">Zpět na rozcestník</button></div></div>
+  ${zd8QueueCardHtml()}
   <div class="card"><h3 style="margin-top:0">🗓️ Moje směna a pracoviště</h3>${shiftHtml}${nextHtml}</div>
   <div class="card"><h3 style="margin-top:0">🕐 Moje docházka</h3>${attHtml}${monthHtml}${warnHtml}
   ${w.monthRecs.length?`<p style="margin:10px 0 2px"><b>Moje záznamy tento měsíc:</b></p>${mRecRows}<p style="color:var(--mut);margin:4px 0">Našli jste v záznamu chybu? Tlačítkem „Navrhnout opravu" se den předvyplní do formuláře žádosti o opravu níže – záznam se změní až po schválení.</p>`:'<p style="color:var(--mut);margin:4px 0">Tento měsíc zatím nemáte žádné záznamy docházky.</p>'}</div>
