@@ -1537,6 +1537,7 @@ main{background:transparent}
 <div id="offlineBar" style="display:none">📴 Offline režim – pracujete s daty z tohoto zařízení. Operace (příjem, výdej, spotřeba…) můžete dokončit; změny se ukládají jen v zařízení a po přihlášení se před odesláním do cloudu ověří proti aktuálním zásobám.</div>
 <div id="unsyncedBar" style="display:none">⚠️ <b>Změny se nepodařilo uložit do cloudu</b> – jsou uložené jen v tomto zařízení. Nic se samo nepřepíše: po obnovení spojení a přihlášení se vám nabídne jejich ověření a odeslání, případně rozhodnutí o konfliktu.</div>
 <div id="cacheWarnBar" style="display:none;background:#fbe3e3;color:#7a1f1f;padding:10px 14px;font-size:14px;text-align:center;border-bottom:1px solid #e0a8a8">⚠️ <b>Lokální kopie dat se do tohoto zařízení nevešla</b> – zařízení nemá dost místa pro uložení kopie dat aplikace. Pracujte prosím jen s připojením k internetu: bez připojení nemusí být offline režim dostupný a změny provedené offline by se nemusely uložit. Data v cloudu jsou v pořádku. Uvolněte prosím místo v zařízení, nebo kontaktujte správce.</div>
+<div id="cacheFrugalBar" style="display:none;background:#fdf3d8;color:#6b5310;padding:10px 14px;font-size:14px;text-align:center;border-bottom:1px solid #e3cf8f">ℹ️ <b>Šetrný režim místní kopie</b> – zařízení nemá dost místa pro úplnou kopii dat aplikace, proto se v tomto zařízení ukládá jen nezbytné minimum (bez starších záznamů auditu a obsahových snímků vydaných dokumentů). <b>Data v cloudu jsou úplná a ukládání do cloudu běží dál.</b> Offline režim v tomto zařízení nemusí být dostupný.</div>
 <div id="errBar" style="display:none;background:#fbe3e3;color:#7a1f1f;padding:10px 14px;font-size:14px;text-align:center;border-bottom:1px solid #e0a8a8"></div>
 <div id="noticeToast" style="display:none" role="status"></div>
 <datalist id="matDatalist"></datalist>
@@ -1813,31 +1814,47 @@ function loadCache(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.s
 const CACHE_META_KEY='mpack-sklad-cache-meta-v652';
 const LOCAL_FULL_LIMIT=2600000;
 const CACHE_TIER_B=['prospects','customers','rackMoves','auditArchive'];
-function cacheMetaWrite(slim,fullBytes,failed){try{localStorage.setItem(CACHE_META_KEY,JSON.stringify({slim:!!slim,failed:!!failed,at:new Date().toISOString(),fullBytes:fullBytes||0}));}catch(e){}}
+function cacheMetaWrite(slim,fullBytes,failed,frugal){try{localStorage.setItem(CACHE_META_KEY,JSON.stringify({slim:!!slim,failed:!!failed,frugal:!!frugal,at:new Date().toISOString(),fullBytes:fullBytes||0}));}catch(e){}}
 function cacheMetaRead(){try{const m=JSON.parse(localStorage.getItem(CACHE_META_KEY));return (m&&typeof m==='object')?m:null;}catch(e){return null;}}
 function cacheIsSlim(){const m=cacheMetaRead();return !!(m&&m.slim);}
 function slimCacheCopy(db){const c=Object.assign({},db);for(const k of CACHE_TIER_B)c[k]=[];return c;}
+const CACHE_TIER_C=['audit','issuedDocs']; /* v65.69: kolekce, které šetrný režim místní kopie redukuje (audit jen na nejnovější záznamy, issuedDocs bez obsahových snímků snapshotHtml) – při startu se z cloudu doplňují stejně jako CACHE_TIER_B (mergeTierB) */
+const CACHE_FRUGAL_AUDIT_KEEP=300;
+function cacheIsFrugal(){const m=cacheMetaRead();return !!(m&&m.frugal);}
+function frugalCacheCopy(db){const c=slimCacheCopy(db);if(Array.isArray(c.audit)&&c.audit.length>CACHE_FRUGAL_AUDIT_KEEP)c.audit=c.audit.slice(-CACHE_FRUGAL_AUDIT_KEEP);if(Array.isArray(c.issuedDocs))c.issuedDocs=c.issuedDocs.map(r=>(r&&r.snapshotKind==='obsah'&&r.snapshotHtml)?Object.assign({},r,{snapshotHtml:null}):r);return c;}
 function showCacheWarn(){const b=document.getElementById('cacheWarnBar');if(b)b.style.display='block';}
 function hideCacheWarn(){const b=document.getElementById('cacheWarnBar');if(b)b.style.display='none';}
+function showCacheFrugal(){const b=document.getElementById('cacheFrugalBar');if(b)b.style.display='block';} /* v65.69: poctivý pruh šetrného režimu místní kopie */
+function hideCacheFrugal(){const b=document.getElementById('cacheFrugalBar');if(b)b.style.display='none';}
 function persistLocal(){
   pinScrubState(); /* v65.17: pinHash se do žádné ukládané kopie stavu nedostane */
   let full;
   try{full=JSON.stringify(gdocsStripCopy(dqStripCopy(DB)));} /* v65.53 (část C): dqStripCopy před serializací vyprázdní dqFindings – do lokální kopie stavu se ukládá jen dqWork */catch(e){logErr('Serializace stavu pro lokální kopii',e);showCacheWarn();return false;} /* v65.25: gdocsStripCopy před serializací odstraní pracovní zámek docRv z dokumentů (vzor pinScrubState) */
   if(full.length<=LOCAL_FULL_LIMIT){
-    try{localStorage.setItem(KEY,full);cacheMetaWrite(false,full.length,false);hideCacheWarn();return true;}
+    try{localStorage.setItem(KEY,full);cacheMetaWrite(false,full.length,false);hideCacheWarn();hideCacheFrugal();return true;}
     catch(e){logErr('Lokální uložení stavu',e);} /* kvóta může být plná i pod limitem (sdílený origin) – pokračuje se zmenšenou kopií */
   }
   try{
     localStorage.setItem(KEY,JSON.stringify(gdocsStripCopy(dqStripCopy(slimCacheCopy(DB)))));
-    cacheMetaWrite(true,full.length,false);hideCacheWarn();return true;
+    cacheMetaWrite(true,full.length,false);hideCacheWarn();hideCacheFrugal();return true;
+  }catch(e){logErr('Lokální uložení zmenšené kopie stavu',e);}
+  /* v65.69 (OFFLINE GUARD): nevešla se ani zmenšená kopie (typicky telefon s malou
+     kvótou prohlížeče) – místo úplného selhání místní kopie se ukládá ŠETRNÁ kopie
+     (frugalCacheCopy: jen nezbytné minimum – provozní jádro celé, audit jen nejnovější
+     záznamy, vydané dokumenty bez obsahových snímků). Stav se poctivě ukáže pruhem
+     #cacheFrugalBar místo chybového pruhu; ukládání do cloudu tím není dotčeno
+     (cloudSave běží nezávisle na výsledku persistLocal). */
+  try{
+    localStorage.setItem(KEY,JSON.stringify(gdocsStripCopy(dqStripCopy(frugalCacheCopy(DB)))));
+    cacheMetaWrite(true,full.length,false,true);hideCacheWarn();showCacheFrugal();return true;
   }catch(e){
-    logErr('Lokální uložení zmenšené kopie stavu',e);
-    cacheMetaWrite(true,full.length,true);showCacheWarn();return false;
+    logErr('Lokální uložení šetrné kopie stavu',e);
+    cacheMetaWrite(true,full.length,true);hideCacheFrugal();showCacheWarn();return false;
   }
 }
 function mergeTierB(localDb,cloudDb){ /* doplní do (zmenšené) lokální kopie kolekce CACHE_TIER_B z cloudu; lokální záznamy, které v cloudu nejsou (vznikly offline), se přidají – nic se neztratí ani nepřepíše prázdnem */
   if(!localDb||!cloudDb)return localDb;
-  for(const k of CACHE_TIER_B){
+  for(const k of (cacheIsFrugal()?CACHE_TIER_B.concat(CACHE_TIER_C):CACHE_TIER_B)){ /* v65.69: šetrná kopie se při startu doplňuje i o redukované kolekce CACHE_TIER_C */
     const cloudArr=Array.isArray(cloudDb[k])?cloudDb[k]:[];
     const localArr=Array.isArray(localDb[k])?localDb[k]:[];
     if(!localArr.length){localDb[k]=cloudArr;continue;}
@@ -2172,7 +2189,8 @@ function enterOffline(){
   document.getElementById('offlineBar').style.display='block';
   document.getElementById('userBox').innerHTML='<span>Offline režim</span><button onclick="location.reload()">Přihlásit se</button>';
   setSync('offline');render();
-  if(cacheIsSlim())showNotice('ℹ️ Offline kopie v tomto zařízení je zmenšená (šetří místo v zařízení): chybí v ní firmy Sales Huntera, zákazníci, historie pohybů regálů a archiv auditu. Všechna tato data jsou uložená v cloudu a po přihlášení se načtou. Skladové operace (materiály, šarže, příjmy, výdeje) offline fungují jako obvykle.');
+  if(cacheIsFrugal())showNotice('ℹ️ Offline kopie v tomto zařízení je ŠETRNÁ (zařízení nemá dost místa): chybí v ní firmy Sales Huntera, zákazníci, historie pohybů regálů, archiv auditu, starší záznamy auditu a obsahové snímky vydaných dokumentů. Všechna tato data jsou uložená v cloudu a po přihlášení se načtou. Skladové operace (materiály, šarže, příjmy, výdeje) offline fungují jako obvykle.');
+  else if(cacheIsSlim())showNotice('ℹ️ Offline kopie v tomto zařízení je zmenšená (šetří místo v zařízení): chybí v ní firmy Sales Huntera, zákazníci, historie pohybů regálů a archiv auditu. Všechna tato data jsou uložená v cloudu a po přihlášení se načtou. Skladové operace (materiály, šarže, příjmy, výdeje) offline fungují jako obvykle.');
 }
 async function seedCustomers(){
   if(custSeedTried)return false;custSeedTried=true;
@@ -13340,6 +13358,188 @@ async function reloadFromCloud(){
   }catch(e){setSync('error');}
   render();
 }
+/* ================= v65.69: OFFLINE GUARD – bezpečné odeslání offline změn =================
+   Incident 1. 1. 2027 12:05: odeslání offline změn ze zařízení (cloudový
+   prohlížeč, snímek z 04:19) nahradilo celý cloudový stav starším snímkem
+   zařízení a z cloudu tím zmizel dopolední import Huntera (dávka
+   DÁVKA-2027-008, 52 firem; adresář 406 → 354). Příčina: větev „send"
+   v bootu skládala DB přímo z lokálního snímku a ukládala ho celodokumentovým
+   CAS zápisem – slučovací mechanismus (v65.24/v65.47) se vůbec nezapojil,
+   protože revize snímku formálně seděla a CAS prošel.
+   Nová sémantika odeslání (jediná cesta, kterou „send" smí proběhnout):
+   výsledek se skládá SLOUČENÍM lokálního snímku s AKTUÁLNÍM cloudovým
+   stavem (ogMergeSend) – nikdy jeho náhradou:
+   (1) záznam, který existuje jen v cloudu, odeslání vždy přežije (unie
+       podle identifikátoru záznamu; cloudová podoba se nikdy nepřepíše
+       prázdnem ani starší kopií);
+   (2) záznam, který existuje jen v zařízení (vznikl offline), se přidá;
+   (3) záznam v obou stavech se shodným obsahem projde beze změny;
+   (4) záznam v obou stavech s ROZDÍLNÝM obsahem se sloučením NEPŘENÁŠÍ
+       ani nepřepisuje – zapíše se do výkazu (differing) a po uložení
+       sloučeného stavu se jeho podoba ze zařízení vrátí do lokálního
+       stavu a rozhoduje o ní konfliktní dialog (u ředitele i přepis
+       s povinným důvodem jako dosud);
+   (5) část stavu, která není záznamovou kolekcí (nastavení, číselníky,
+       podstromy modulů), se přenese jen při bajtové shodě s cloudem;
+       liší-li se, zůstává v cloudu cloudová verze a lokální podoba se
+       drží k rozhodnutí stejně jako (4) (heldKeys);
+   (6) kolekce, kterou bezpečně sloučit nejde (záznam bez identifikátoru),
+       se blokuje celá (blocked) – v cloudu zůstává cloudová verze a důvod
+       se poctivě ukáže ve výkazu i v dialogu;
+   (7) čítače číselných řad (seq, sales.seq) se slučují po listech
+       pravidlem maxima (monotónní; žádný doklad se nepřečísluje zpět);
+   (8) fyzické odebrání záznamu ze zařízení se odesláním NIKDY nešíří –
+       záznam v cloudu zůstává; zrušení záznamu je možné jen jako
+       storno/deaktivace (úprava záznamu, bod 4), stejně jako dosud.
+   Slučované kolekce = MERGE_COLLECTIONS (sdílený seznam záznamového
+   sloučení) + prospectBatches (záznamy dávek Huntera; import je
+   append-only vznik dávky + nových firem v prospects). Audit a archiv
+   auditu se slučují jako jedna append-only unie podle id (vzor
+   mergeAuditPair; záznam bez id se podle téhož vzoru nepřenáší, záznam
+   se stejným id a jiným obsahem je rozdílný záznam dle bodu 4).
+   Kotva bootu (divfixBootDecision) se nemění: snímek z cizí revize dál
+   nikdy nejde ani do tohoto sloučení – rozhoduje konfliktní dialog. */
+const OG_COLLECTIONS=MERGE_COLLECTIONS.concat(['prospectBatches']);
+function ogKeyOf(coll,r){const kf=MERGE_COLL_KEYFN[coll];if(kf)return kf(r);return mergeRecId(r);}
+function ogRecLabel(r){
+  if(!r||typeof r!=='object')return '';
+  const v=r.number||r.name||r.title||r.code||r.sku||r.id||'';
+  return String(v).slice(0,60);
+}
+function ogRepColl(rep,where,r){
+  if(r.added.length){rep.addedPer[where]=(rep.addedPer[where]||0)+r.added.length;rep.addedTotal+=r.added.length;}
+  if(r.cloudOnly.length){rep.cloudOnlyPer[where]=(rep.cloudOnlyPer[where]||0)+r.cloudOnly.length;rep.cloudOnlyTotal+=r.cloudOnly.length;}
+  r.differing.forEach(d=>rep.differing.push(d));
+}
+function ogUnionCollection(L,S,coll){
+  const res={arr:null,added:[],cloudOnly:[],differing:[],fatal:null};
+  const la=Array.isArray(L)?L:[],sa=Array.isArray(S)?S:[];
+  for(const r of la)if(ogKeyOf(coll,r)===null){res.fatal='lokální záznam bez identifikátoru';return res;}
+  for(const r of sa)if(ogKeyOf(coll,r)===null){res.fatal='serverový záznam bez identifikátoru';return res;}
+  const sMap=new Map();sa.forEach(r=>sMap.set(ogKeyOf(coll,r),r));
+  const out=sa.slice();const lKeys=new Set();
+  for(const r of la){
+    const id=ogKeyOf(coll,r);lKeys.add(id);
+    const s=sMap.get(id);
+    if(s===undefined){out.push(r);res.added.push(id);continue;} /* (2) záznam jen v zařízení – přidat */
+    if(!mergeEq(r,s))res.differing.push({where:coll,id:id,label:ogRecLabel(r)}); /* (4) rozdílný obsah – nepřenášet, držet k rozhodnutí */
+  }
+  sa.forEach(r=>{const id=ogKeyOf(coll,r);if(!lKeys.has(id))res.cloudOnly.push(id);}); /* (1) záznamy jen v cloudu – přežijí všechny */
+  res.arr=out;
+  return res;
+}
+function ogUnionAudit(L,S){
+  const uni=x=>{const m=new Map();(x||[]).forEach(r=>{const id=mergeRecId(r);if(id!==null&&!m.has(id))m.set(id,r);});return m;};
+  const sU=uni([].concat(Array.isArray(S.audit)?S.audit:[],Array.isArray(S.auditArchive)?S.auditArchive:[]));
+  const res={audit:(Array.isArray(S.audit)?S.audit:[]).slice(),auditArchive:(Array.isArray(S.auditArchive)?S.auditArchive:[]).slice(),added:0,differing:[]};
+  const scan=(arr,target)=>{(Array.isArray(arr)?arr:[]).forEach(r=>{
+    const id=mergeRecId(r);if(id===null)return; /* záznam bez id se nepřenáší (vzor mergeAuditPair) */
+    const s=sU.get(id);
+    if(s===undefined){target.push(r);res.added++;return;}
+    if(!mergeEq(r,s))res.differing.push({where:'audit',id:id,label:ogRecLabel(r)});
+  });};
+  scan(L.audit,res.audit);scan(L.auditArchive,res.auditArchive);
+  return res;
+}
+function ogCounterUnion(l,s){
+  if(typeof l==='number'&&typeof s==='number')return {val:Math.max(l,s),conflict:false};
+  const isObj=x=>x&&typeof x==='object'&&!Array.isArray(x);
+  if(isObj(l)&&isObj(s)){
+    const out={};let conflict=false;
+    const keys=new Set([].concat(Object.keys(l),Object.keys(s)));
+    for(const k of keys){
+      if(l[k]===undefined){out[k]=s[k];continue;}
+      if(s[k]===undefined){out[k]=l[k];continue;}
+      const r=ogCounterUnion(l[k],s[k]);out[k]=r.val;if(r.conflict)conflict=true;
+    }
+    return {val:out,conflict:conflict};
+  }
+  if(mergeEq(l,s))return {val:s,conflict:false};
+  return {val:s,conflict:true};
+}
+function ogMergeSales(L,S,rep){
+  const isObj=x=>x&&typeof x==='object'&&!Array.isArray(x);
+  if(!isObj(L)||!isObj(S)){if(mergeEq(L,S))return S;rep.heldKeys.push('sales');return S;}
+  const out={};
+  const keys=new Set([].concat(Object.keys(L),Object.keys(S)));
+  for(const k of keys){
+    const where='sales.'+k;
+    if(k==='seq'){const r=ogCounterUnion(L[k],S[k]);if(r.conflict)rep.heldKeys.push(where);out[k]=r.val;continue;}
+    if(MERGE_SALES_COLLECTIONS.indexOf(k)>=0){
+      const r=ogUnionCollection(L[k],S[k],where);
+      if(r.fatal){rep.blocked.push({where:where,why:r.fatal});out[k]=Array.isArray(S[k])?S[k]:[];continue;}
+      out[k]=r.arr;ogRepColl(rep,where,r);continue;
+    }
+    if(L[k]===undefined){if(S[k]!==undefined)out[k]=S[k];continue;}
+    if(mergeEq(L[k],S[k])){out[k]=S[k];continue;}
+    rep.heldKeys.push(where);if(S[k]!==undefined)out[k]=S[k];
+  }
+  return out;
+}
+function ogMergeSend(localDb,cloudDb){
+  const rep={state:null,addedPer:{},addedTotal:0,cloudOnlyPer:{},cloudOnlyTotal:0,differing:[],heldKeys:[],blocked:[],hasHeld:false};
+  const L=(localDb&&typeof localDb==='object')?localDb:{};
+  const S=(cloudDb&&typeof cloudDb==='object')?cloudDb:{};
+  const out=mergeClone(S)||{};
+  const keys=new Set([].concat(Object.keys(L),Object.keys(S)));
+  for(const k of keys){
+    if(MERGE_SKIP_ROOT.indexOf(k)>=0){if(S[k]!==undefined)out[k]=S[k];continue;}
+    if(k==='audit'||k==='auditArchive')continue; /* společně jako unie níže */
+    if(k==='seq'){const r=ogCounterUnion(L[k],S[k]);if(r.conflict)rep.heldKeys.push('seq');out[k]=r.val;continue;}
+    if(k==='sales'){out[k]=ogMergeSales(L[k],S[k],rep);continue;}
+    if(OG_COLLECTIONS.indexOf(k)>=0){
+      const r=ogUnionCollection(L[k],S[k],k);
+      if(r.fatal){rep.blocked.push({where:k,why:r.fatal});out[k]=Array.isArray(S[k])?S[k]:[];continue;}
+      out[k]=r.arr;ogRepColl(rep,k,r);continue;
+    }
+    if(L[k]===undefined){if(S[k]!==undefined)out[k]=S[k];continue;}
+    if(mergeEq(L[k],S[k])){out[k]=S[k];continue;}
+    rep.heldKeys.push(k);if(S[k]!==undefined)out[k]=S[k];else delete out[k]; /* (5) neslučitelná část – v cloudu zůstává cloudová verze, lokální se drží k rozhodnutí */
+  }
+  const au=ogUnionAudit(L,S);
+  out.audit=au.audit;out.auditArchive=au.auditArchive;
+  if(au.added){rep.addedPer['audit']=au.added;rep.addedTotal+=au.added;}
+  au.differing.forEach(d=>rep.differing.push(d));
+  rep.state=out;
+  rep.hasHeld=!!(rep.differing.length||rep.heldKeys.length||rep.blocked.length);
+  return rep;
+}
+function ogSummaryHtml(rep){
+  if(!rep)return '';
+  const parts=[];
+  parts.push('Odeslání proběhne <b>sloučením</b> s aktuálním stavem cloudu (Offline Guard): záznamy, které mezitím vznikly jen v cloudu, <b>zůstanou zachovány</b> – odeslání už cloud nepřepíše stavem z tohoto zařízení.');
+  if(rep.addedTotal)parts.push('Z tohoto zařízení se přidá <b>'+rep.addedTotal+' nových záznamů</b>'+(Object.keys(rep.addedPer).length?' ('+Object.keys(rep.addedPer).map(k=>esc(k)+' +'+rep.addedPer[k]).join(', ')+')':'')+'.');
+  if(rep.cloudOnlyTotal)parts.push('Jen v cloudu mezitím existuje <b>'+rep.cloudOnlyTotal+' záznamů</b> – všechny zůstanou nedotčené.');
+  if(rep.hasHeld){
+    const items=[];
+    (rep.differing||[]).slice(0,8).forEach(d=>items.push(esc(d.where)+(d.label?' – '+esc(d.label):'')));
+    (rep.heldKeys||[]).slice(0,8).forEach(k=>items.push(esc(k)+' (celá část stavu)'));
+    (rep.blocked||[]).forEach(b=>items.push(esc(b.where)+' – '+esc(b.why)));
+    parts.push('<b>Část změn se bezpečně sloučit nedá</b> a odesláním se <b>nepřenese ani nepřepíše</b>: '+items.join('; ')+'. Tyto změny zůstanou v tomto zařízení a aplikace je po odeslání nabídne k rozhodnutí (u ředitele i k přepisu s povinným důvodem).');
+  }
+  return parts.join('<br>');
+}
+/* Vrátí držené rozdílné změny (výkaz ogMergeSend) zpět do lokálního stavu
+   poté, co se sloučený stav potvrdil v cloudu (vzor mergeApplyHeld).
+   Lokální stav pak nese přesně ty změny, o kterých rozhoduje konfliktní
+   dialog; pendingConflict mezitím blokuje každé další uložení, takže se
+   nikdy tiše nepřepíšou ani neodešlou. */
+function ogApplyHeld(rep,localDb){
+  if(!rep||!localDb)return;
+  try{
+    (rep.heldKeys||[]).forEach(w=>{const v=mergeGetPath(localDb,w);if(v!==undefined)mergeSetPath(DB,w,mergeClone(v));});
+    (rep.differing||[]).forEach(d=>{
+      const lc=mergeGetPath(localDb,d.where);if(!Array.isArray(lc))return;
+      const rec=lc.find(r=>ogKeyOf(d.where,r)===d.id);if(!rec)return;
+      let coll=mergeGetPath(DB,d.where);
+      if(!Array.isArray(coll)){coll=[];mergeSetPath(DB,d.where,coll);}
+      const ix=coll.findIndex(r=>ogKeyOf(d.where,r)===d.id);
+      if(ix>=0)coll[ix]=mergeClone(rec);else coll.push(mergeClone(rec));
+    });
+    localDirty=true;persistLocal();
+  }catch(e){logErr('Offline Guard – vrácení rozdílných záznamů do lokálního stavu',e);}
+}
+
 /* --- v65.9: rozhodnutí o offline změnách při startu vlastním dialogem ---
    Nativní confirm() in-app prohlížeče samy ruší (vrátí false okamžitě) a ve
    větvi bez konfliktů to dřív znamenalo tiché ZAHODZENÍ offline změn
@@ -13355,7 +13555,7 @@ function bootOfflineDecide(v){
   try{const d=document.getElementById('dlg');if(d&&d.open)d.close();}catch(_){}
   if(r)r(v);
 }
-function bootOfflineAsk(kind,offWhen,conflicts,warnings){
+function bootOfflineAsk(kind,offWhen,conflicts,warnings,ogSummary){
   return new Promise(function(resolve){
     try{
       const d=document.getElementById('dlg');
@@ -13378,7 +13578,8 @@ function bootOfflineAsk(kind,offWhen,conflicts,warnings){
           +'<h3 style="margin-top:0">Offline změny k odeslání</h3>'
           +'<p>V zařízení jsou změny provedené OFFLINE (<b>'+when+'</b>). Prošly ověřením proti aktuálním zásobám v cloudu (výdeje sedí).</p>'
           +(warnings&&warnings.length?'<p>Upozornění:<br>'+warnings.map(function(w){return esc(w);}).join('<br>')+'</p>':'')
-          +'<p>Odesláním se cloudový stav nahradí stavem z tohoto zařízení. Bez vašeho výslovného rozhodnutí se změny <b>nikdy nezahodí</b>: volba „Zůstat offline" je zachová a nabídne znovu při příštím přihlášení.</p>'
+          +'<p>Odesláním se změny z tohoto zařízení <b>sloučí</b> s aktuálním stavem cloudu (Offline Guard) – cloudový stav se už nenahrazuje stavem z tohoto zařízení. Bez vašeho výslovného rozhodnutí se změny <b>nikdy nezahodí</b>: volba „Zůstat offline" je zachová a nabídne znovu při příštím přihlášení.</p>'
+          +(ogSummary?'<p>'+ogSummary+'</p>':'')
           +'<div class="row" style="margin-top:10px">'
           +'<button class="btn" onclick="bootOfflineDecide(\'send\')">Odeslat offline změny do cloudu</button>'
           +'<button class="btn sec" onclick="bootOfflineDecide(\'offline\')">Zůstat offline – změny zachovat</button>'
@@ -13462,14 +13663,39 @@ async function boot(){
           enterOffline();return;
         }
       }else{
-        const decS=await bootOfflineAsk('send',offWhen,conflicts,warnings);
+        /* v65.69 (OFFLINE GUARD): odeslání offline změn už NIKDY nenahrazuje
+           cloudový stav celým snímkem zařízení (incident 1. 1. 2027 12:05 –
+           odesláním snímku z 04:19 zmizel z cloudu dopolední import Huntera).
+           Výsledek se skládá sloučením ogMergeSend nad aktuálním cloudovým
+           stavem: záznamy jen v cloudu přežijí, nové záznamy zařízení se
+           přidají, rozdílné záznamy a neslučitelné části se NEPŘENESOU –
+           zůstanou v zařízení a po uložení sloučeného stavu o nich rozhodne
+           konfliktní dialog (ředitel i přepis s povinným důvodem). */
+        let localSend=Object.assign(emptyDB(),localOff);
+        if(cacheIsSlim())mergeTierB(localSend,row.data); /* zmenšená/šetrná kopie: chybějící a redukované kolekce se před sloučením doplní z cloudu, jinak by vypadaly jako rozdílné nebo prázdné */
+        const og=ogMergeSend(localSend,row.data);
+        const decS=await bootOfflineAsk('send',offWhen,conflicts,warnings,ogSummaryHtml(og));
         if(decS==='send'){
-          DB=Object.assign(emptyDB(),localOff);if(cacheIsSlim())mergeTierB(DB,row.data);fixSettings();mergeSetBase(row.data);lastUpdatedAt=row.updated_at; /* v65.24: základ pro sloučení = serverový stav revize, ze které offline snímek vychází (revizní kotva výše prošla); v65.2: u zmenšené lokální kopie se před odesláním offline změn kolekce CACHE_TIER_B doplní z cloudu (mergeTierB), jinak by je odeslání přepsalo prázdnem */
-          clearOfflineDirty();
+          DB=Object.assign(emptyDB(),og.state);fixSettings();mergeSetBase(row.data);lastUpdatedAt=row.updated_at;lastUpdatedBy=row.updated_by||'';
           persistLocal();
           document.getElementById('userBox').innerHTML=`<span>${esc(session.user&&session.user.email||'')}</span><button onclick="doLogout()">Odhlásit</button>`;
           setSync('saved');showHub();raynetMasterLoad();
-          cloudSave();
+          await cloudSave();
+          if(!pendingConflict&&!localDirty&&og.hasHeld){
+            /* sloučený stav je potvrzený v cloudu; rozdílné změny se vracejí
+               do lokálního stavu a rozhoduje o nich konfliktní dialog –
+               samy se nikdy nepřepíšou ani nezahodí */
+            const srvState=mergeClone(DB);
+            ogApplyHeld(og,localSend);
+            pendingConflict={serverRev:stateRevOf(DB),serverBy:row.updated_by||'',serverAt:row.updated_at||'',serverData:srvState,partialConflicts:og.differing.map(d=>({where:d.where,id:d.id,why:'verze z tohoto zařízení se liší od verze v cloudu – sloučením se nepřepsala'})).concat(og.heldKeys.map(k=>({where:k,why:'část stavu se bezpečně sloučit nedá – v cloudu zůstala cloudová verze'}))).concat(og.blocked.map(b=>({where:b.where,why:b.why})))};
+            markUnsynced();
+            showConflictDialog();
+          }else if(!pendingConflict&&!localDirty){
+            clearOfflineDirty();
+          }
+          /* když uložení sloučeného stavu selhalo (síť) nebo narazilo na
+             konflikt verzí, DB dál nese sloučený stav, příznak offline změn
+             zůstává a rozhodnutí se nabídne znovu – nic se nezahodilo */
           startRevWatch(); /* v31 */
           return;
         }else if(decS==='discard'){
