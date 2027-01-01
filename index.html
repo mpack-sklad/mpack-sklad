@@ -113,6 +113,33 @@ dialog::backdrop{background:rgba(16,20,28,.5)}
 @page mpA4L{size:A4 landscape;margin:12mm 12mm 14mm 12mm;@bottom-center{content:"Strana " counter(page) " z " counter(pages);font-family:Arial,Helvetica,sans-serif;font-size:8pt;color:#666}}
 @page mpA3{size:A3 portrait;margin:14mm 12mm 15mm 12mm;@bottom-center{content:"Strana " counter(page) " z " counter(pages);font-family:Arial,Helvetica,sans-serif;font-size:8pt;color:#666}}
 .prnA4{page:mpA4}.prnA4L{page:mpA4L}.prnA3{page:mpA3}
+/* v65.68 (DC-11): formáty etiket pro štítkovače – pojmenované stránky bez číslování stran (etiketa není dokument) a rozměry etiket 100 × 50 / 100 × 150 mm; arch A4 drží více etiket vedle sebe. Dosavadní QR etikety (.lbl) se nemění. */
+@page mpLblA4{size:A4 portrait;margin:10mm}
+@page mpLbl100x50{size:100mm 50mm;margin:0}
+@page mpLbl100x150{size:100mm 150mm;margin:0}
+.prnLblA4{page:mpLblA4}.prnLbl100x50{page:mpLbl100x50}.prnLbl100x150{page:mpLbl100x150}
+.lblSheet11{display:flex;flex-wrap:wrap;gap:6mm;color:#000;background:#fff}
+.lblSheet11.roll{display:block}
+.lbl11{border:1.5px solid #000;border-radius:4px;padding:3mm;width:88mm;color:#000;background:#fff;page-break-inside:avoid;box-sizing:border-box;text-align:left}
+.lblSheet11.roll .lbl11{margin:0 auto;page-break-after:always}
+.prnLbl100x50 .lbl11{width:100mm;height:50mm;border:none;border-radius:0}
+.prnLbl100x150 .lbl11{width:100mm;height:150mm;border:none;border-radius:0}
+.lbl11Top{display:flex;gap:3mm;align-items:flex-start}
+.lbl11Main{flex:1;min-width:0}
+.lbl11Name{font-weight:700;font-size:13pt;line-height:1.15}
+.lbl11.big .lbl11Name{font-size:17pt}
+.lbl11Code{font-family:monospace;font-size:10.5pt;margin-top:1mm;word-break:break-all}
+.lbl11Sub{font-size:9.5pt;color:#222;margin-top:.6mm}
+.lbl11.big .lbl11Sub{font-size:11pt}
+.lbl11Qr svg{width:20mm;height:20mm;display:block}
+.prnLbl100x50 .lbl11Qr svg{width:17mm;height:17mm}
+.lbl11.big .lbl11Qr svg{width:30mm;height:30mm}
+.lbl11Bc{margin-top:2mm}
+.lbl11Bc svg{width:100%;height:11mm;display:block}
+.prnLbl100x50 .lbl11Bc svg{height:9mm}
+.lbl11.big .lbl11Bc svg{height:16mm}
+.lbl11Payload{font-family:monospace;font-size:9pt;text-align:center;margin-top:1mm;word-break:break-all}
+.lbl11Err{color:#b3261e;font-size:9pt;margin:1mm 0}
 @media print{#printArea thead{display:table-header-group}#printArea tfoot{display:table-footer-group}#printArea table{break-inside:auto}#printArea tr{break-inside:avoid}
 /* ===== Desktop: levý postranní panel s logem a navigací (v14 – přepracováno) =====
    Sloupec 270 px: hlavička má logo NAD nadpisem (dřív bylo logo vedle nadpisu
@@ -14268,6 +14295,7 @@ function resolveScanType(value,db){
     if(mm){const lot=parts[2]?db.lots.find(l=>l.materialId===mm.id&&l.batch===parts[2]&&l.qty>0)||db.lots.find(l=>l.materialId===mm.id&&l.batch===parts[2]):null;
       return {type:lot?'lot':'material',value:v,material:mm,lot:lot||null,batch:parts[2]||'',receiptNumber:parts[3]||''};}
     return {type:'unknown',value:v};}
+  if((m=v.match(/^PAL:(.+)$/i))){const seg=m[1].trim();const dd=db.dispatches.find(x=>x.number===seg)||db.dispatches.find(x=>seg.indexOf(x.number+'/')===0);return dd?{type:'dispatch',value:v,dispatch:dd,pallet:seg.indexOf(dd.number+'/')===0?seg.slice(dd.number.length+1):''}:{type:'unknown',value:v};}
   const pp=db.positions.find(x=>x.code===v);if(pp)return {type:'position',value:v,position:pp};
   const mm=db.materials.find(x=>x.sku===v||(x.ean&&x.ean===v));if(mm)return {type:'material',value:v,material:mm};
   const lot=db.lots.find(l=>l.batch&&l.batch===v);if(lot)return {type:'lot',value:v,lot:lot,material:db.materials.find(x=>x.id===lot.materialId)||null};
@@ -15549,7 +15577,7 @@ function vMaterialy(el){
   <div style="flex:2"><label>Hledat (název, skladové číslo, EAN – i bez diakritiky)</label><input id="mat_q" value="${esc(matQ)}" oninput="liveQ(this,v=>{matQ=v})" placeholder="např. folie, 69900066…"></div>
   <div><label>Fyzické místo zásob</label><select onchange="matPlaceFilter=this.value;render()"><option value="">Všechna místa</option><option value="__none" ${matPlaceFilter==='__none'?'selected':''}>Bez určeného místa</option>${placesList().map(p=>`<option value="${esc(p)}" ${matPlaceFilter===p?'selected':''}>${esc(p)}</option>`).join('')}</select></div>
   <div><label>&nbsp;</label><span style="white-space:nowrap"><button class="btn sec" onclick="exportMatDlg('excel')">⬇️ Export do Excelu</button> <button class="btn sec" onclick="exportMatDlg('pdf')">🖨 Export do PDF / tisk</button></span></div></div>
-  ${DB.materials.length?table(['Název','Skl. číslo','Sklad / Obor','EAN','Jedn.','Vlastník','Fyzicky','Skladem','Min.','Cena',''],matViewList().slice(0,listLimit('materialy')).map(m=>`<tr><td>${esc(m.name)}</td><td>${esc(m.sku)}</td><td>${m.sklad||m.obor?esc(whLabel(m.sklad)+(m.obor?' / '+m.obor:'')):'—'}</td><td>${esc(m.ean||'')}</td><td>${esc(m.unit)}</td><td>${m.ownerType==='zakaznik'?'Zákazník: '+esc(m.ownerName||''):esc('M-Pack')}</td><td>${esc(matPlacesLabel(m))}</td><td>${fmt(stockRaw(m.id))}</td><td>${fmt(m.minStock)}</td><td>${fmt(m.price)} Kč${m.salePrice>0?'<br><span style="color:var(--mut)">prod. '+fmt(m.salePrice)+' Kč</span>':''}</td><td class="acts" style="white-space:nowrap">${actsBtnHtml()}<button class="btn small sec" onclick="matLocationsOpen('${m.id}')">📍 Kde leží</button> <button class="btn small sec" onclick="printMaterialLabel('${m.id}')">🏷 Štítek</button> <button class="btn small sec" onclick="printStockCard('${m.id}')">🗂 Skladová karta</button> <button class="btn small sec" onclick="editMaterial('${m.id}')">Upravit</button> <button class="btn small sec" onclick="transferOwnerOpen('material','${m.id}')">🔀 Vlastník</button> <button class="btn small danger" onclick="delItem('materials','${m.id}','materiál')">Smazat</button></td></tr>`).join('')):''}
+  ${DB.materials.length?table(['Název','Skl. číslo','Sklad / Obor','EAN','Jedn.','Vlastník','Fyzicky','Skladem','Min.','Cena',''],matViewList().slice(0,listLimit('materialy')).map(m=>`<tr><td>${esc(m.name)}</td><td>${esc(m.sku)}</td><td>${m.sklad||m.obor?esc(whLabel(m.sklad)+(m.obor?' / '+m.obor:'')):'—'}</td><td>${esc(m.ean||'')}</td><td>${esc(m.unit)}</td><td>${m.ownerType==='zakaznik'?'Zákazník: '+esc(m.ownerName||''):esc('M-Pack')}</td><td>${esc(matPlacesLabel(m))}</td><td>${fmt(stockRaw(m.id))}</td><td>${fmt(m.minStock)}</td><td>${fmt(m.price)} Kč${m.salePrice>0?'<br><span style="color:var(--mut)">prod. '+fmt(m.salePrice)+' Kč</span>':''}</td><td class="acts" style="white-space:nowrap">${actsBtnHtml()}<button class="btn small sec" onclick="matLocationsOpen('${m.id}')">📍 Kde leží</button> <button class="btn small sec" onclick="printMaterialLabel('${m.id}')">🏷 Štítek</button> <button class="btn small sec" onclick="dc11Dlg('material','${m.id}')">🏷 Štítky s kódem</button> <button class="btn small sec" onclick="printStockCard('${m.id}')">🗂 Skladová karta</button> <button class="btn small sec" onclick="editMaterial('${m.id}')">Upravit</button> <button class="btn small sec" onclick="transferOwnerOpen('material','${m.id}')">🔀 Vlastník</button> <button class="btn small danger" onclick="delItem('materials','${m.id}','materiál')">Smazat</button></td></tr>`).join('')):''}
   ${pageMoreHtml('materialy',matViewList().length)}
   ${DB.materials.length===0?'<div class="empty">Zatím žádný materiál. Založte první materiál formulářem výše, nebo nahrajte seznam materiálů z Excelu.</div>':''}</div>`;
 }
@@ -16785,8 +16813,8 @@ function vPozice(el){
   <div class="row"><div><label>Kód pozice * (např. A-05-03)</label><input id="p_code" required></div><div><label>Zóna / ulička</label><input id="p_zone"></div><div><label>Fyzické místo (kde pozice doopravdy je)</label><select id="p_place"><option value="">— neurčeno —</option>${placesList().map(pl=>`<option value="${esc(pl)}">${esc(pl)}</option>`).join('')}</select></div><div><label>Kapacita (ks palet / jednotek)</label><input id="p_cap" type="number" step="any" value="0"></div></div>
   <div class="err" id="p_err"></div><button class="btn">Uložit pozici</button></form></div>
   <div class="card"><h3>Seznam (${pozList.length}${pozQf?' z '+DB.positions.length:''})</h3>
-  ${DB.positions.length?'<div class="row" style="margin-bottom:10px"><div style="flex:2"><label>Hledat (kód pozice nebo zóna)</label><input id="poz_q" value="'+esc(pozQ)+'" oninput="liveQ(this,v=>{pozQ=v})" placeholder="např. A-05…"></div><div><label>&nbsp;</label><button class="btn sec" onclick="printAllPositionLabels()">🖨 Tisk štítků všech pozic</button></div></div>':''}
-  ${pozList.length?table(['Kód','Zóna','Fyzické místo','Kapacita','Obsazeno (položek)',''],pozList.map(p=>{const occ=DB.lots.filter(l=>l.positionId===p.id&&l.qty>0).length;return `<tr${posActive(p)?'':' style="opacity:.55"'}><td><button class="btn small sec" onclick="pozContentOpen('${p.id}')">📍 ${esc(p.code)}</button>${posActive(p)?'':' <span style="color:var(--mut)">(deaktivovaná)</span>'}${p.rackId?' <span style="color:var(--mut)" title="Propojeno s regálovou pozicí (sjednocení v65.8)">🔗 regál</span>':''}</td><td>${esc(p.zone||'')}</td><td>${esc(p.place||'neurčeno')}</td><td>${fmt(p.capacity)}</td><td>${occ}</td><td class="acts" style="white-space:nowrap">${actsBtnHtml()}<button class="btn small sec" onclick="printPositionLabel('${p.id}')">🏷 Štítek</button> <button class="btn small sec" onclick="editPosition('${p.id}')">Upravit</button> ${posActive(p)?`<button class="btn small danger" onclick="togglePositionActive('${p.id}')">Deaktivovat</button>`:`<button class="btn small sec" onclick="togglePositionActive('${p.id}')">Znovu aktivovat</button>`}</td></tr>`;}).join('')):'<div class="empty">'+(pozQf?'Žádná pozice neodpovídá hledání.':'Zatím žádná pozice. Příklad kódu: A-05-03 (ulička–regál–úroveň).')+'</div>'}</div>`;
+  ${DB.positions.length?'<div class="row" style="margin-bottom:10px"><div style="flex:2"><label>Hledat (kód pozice nebo zóna)</label><input id="poz_q" value="'+esc(pozQ)+'" oninput="liveQ(this,v=>{pozQ=v})" placeholder="např. A-05…"></div><div><label>&nbsp;</label><button class="btn sec" onclick="printAllPositionLabels()">🖨 Tisk štítků všech pozic</button> <button class="btn sec" onclick="dc11DlgPositions()">🏷 Štítky s kódem – formát…</button></div></div>':''}
+  ${pozList.length?table(['Kód','Zóna','Fyzické místo','Kapacita','Obsazeno (položek)',''],pozList.map(p=>{const occ=DB.lots.filter(l=>l.positionId===p.id&&l.qty>0).length;return `<tr${posActive(p)?'':' style="opacity:.55"'}><td><button class="btn small sec" onclick="pozContentOpen('${p.id}')">📍 ${esc(p.code)}</button>${posActive(p)?'':' <span style="color:var(--mut)">(deaktivovaná)</span>'}${p.rackId?' <span style="color:var(--mut)" title="Propojeno s regálovou pozicí (sjednocení v65.8)">🔗 regál</span>':''}</td><td>${esc(p.zone||'')}</td><td>${esc(p.place||'neurčeno')}</td><td>${fmt(p.capacity)}</td><td>${occ}</td><td class="acts" style="white-space:nowrap">${actsBtnHtml()}<button class="btn small sec" onclick="printPositionLabel('${p.id}')">🏷 Štítek</button> <button class="btn small sec" onclick="dc11Dlg('position','${p.id}')">🏷 Štítky s kódem</button> <button class="btn small sec" onclick="editPosition('${p.id}')">Upravit</button> ${posActive(p)?`<button class="btn small danger" onclick="togglePositionActive('${p.id}')">Deaktivovat</button>`:`<button class="btn small sec" onclick="togglePositionActive('${p.id}')">Znovu aktivovat</button>`}</td></tr>`;}).join('')):'<div class="empty">'+(pozQf?'Žádná pozice neodpovídá hledání.':'Zatím žádná pozice. Příklad kódu: A-05-03 (ulička–regál–úroveň).')+'</div>'}</div>`;
 }
 function editPosition(id){const p=DB.positions.find(x=>x.id===id);if(!p)return;document.getElementById('p_id').value=p.id;document.getElementById('p_code').value=p.code;document.getElementById('p_zone').value=p.zone||'';document.getElementById('p_place').value=p.place||'';document.getElementById('p_cap').value=p.capacity||0;window.scrollTo(0,0);}
 function savePosition(e){if(gwh1On())return gwh1SavePosition(e);e.preventDefault();if(!guardPozice())return false;const code=document.getElementById('p_code').value.trim();const id=document.getElementById('p_id').value; /* v65.52 (krok G – oblast 1): relační cesta karty pozice – viz blok KROK G – OBLAST 1 */
@@ -16834,7 +16862,7 @@ function vZasoby(el){
   ${stockLowOnly?'<div><label>&nbsp;</label><span class="pill bad">jen položky pod minimem</span> <button class="btn small sec" onclick="stockLowOnly=false;render()">Zrušit filtr ✕</button></div>':''}</div>
   ${(stockWhFilter||stockOwnerFilter||stockPlaceFilter)?`<p style="color:var(--mut)">Aktivní filtr: ${esc(stockFilterDesc())} · zobrazeno ${rows.length} šarží.</p>`:''}
   ${rows.length?table(['Materiál','Skl. číslo','Šarže','Expirace','Fyzické umístění','Množství','Hodnota','Vlastník',''],rows.slice(0,listLimit('zasobySarze')).map(l=>{const m=mat(l.materialId);if(!m)return '';const expCls=l.expiry&&l.expiry<today()?'bad':(l.expiry&&l.expiry<=new Date(Date.now()+30*864e5).toISOString().slice(0,10)?'warn':'ok');const pr=lotUnitPrice(l);
-    return `<tr><td>${esc(m.name)}</td><td>${esc(m.sku)}</td><td>${esc(l.batch||'—')}${lotBlocked(l)?`<br><span class="pill bad">⛔ BLOKOVÁNO</span> <span style="color:var(--mut)">${esc(l.blockReason||'')}</span>`:''}${lotExpired(l)?'<br><span class="pill bad">PROŠLÁ EXPIRACE – nedostupná</span>':''}<br>${lotQcPillHtml(l)}${l.qcNote?'<br><span style="color:var(--mut);font-size:12px">kontrola: '+esc(l.qcNote)+'</span>':''}</td><td>${l.expiry?`<span class="pill ${expCls}">${expLabel(l)}</span>`:'—'}</td><td>${esc(lotPlaceLabel(l))}</td><td class="num">${fmt(l.qty)} ${esc(m.unit)}</td><td class="num">${pr>0?fmt(l.qty*pr)+' Kč':'<span style="color:var(--mut)">bez ceny</span>'}</td><td>${m.ownerType==='zakaznik'?esc(m.ownerName||'Zákazník'):'M-Pack'}</td><td class="acts" style="white-space:nowrap">${actsBtnHtml()}<button class="btn small sec" onclick="printLotLabel('${l.id}')">🏷 Štítek šarže</button> <button class="btn small sec" onclick="transferLotOpen('${l.id}')">🔀 Převést</button> ${lotBlocked(l)?`<button class="btn small" onclick="lotBlockOpen('${l.id}')">🔓 Odblokovat</button>`:`<button class="btn small danger" onclick="lotBlockOpen('${l.id}')">⛔ Zablokovat</button>`} ${isDirectorUser()?`<button class="btn small sec" onclick="qcLotDlg('${l.id}')">✅ Kontrola kvality</button>`:''} ${lotQcStatus(l)!=='ceka'?`<button class="btn small sec" onclick="qmsPrintLotQc('${l.id}')">🖨 Protokol vstupní kontroly</button>`:''}</td></tr>`;}).join('')):'<div class="empty">Žádné zásoby neodpovídají filtru (nebo je sklad prázdný – zásoba vznikne dokončeným příjmem materiálu).</div>'}
+    return `<tr><td>${esc(m.name)}</td><td>${esc(m.sku)}</td><td>${esc(l.batch||'—')}${lotBlocked(l)?`<br><span class="pill bad">⛔ BLOKOVÁNO</span> <span style="color:var(--mut)">${esc(l.blockReason||'')}</span>`:''}${lotExpired(l)?'<br><span class="pill bad">PROŠLÁ EXPIRACE – nedostupná</span>':''}<br>${lotQcPillHtml(l)}${l.qcNote?'<br><span style="color:var(--mut);font-size:12px">kontrola: '+esc(l.qcNote)+'</span>':''}</td><td>${l.expiry?`<span class="pill ${expCls}">${expLabel(l)}</span>`:'—'}</td><td>${esc(lotPlaceLabel(l))}</td><td class="num">${fmt(l.qty)} ${esc(m.unit)}</td><td class="num">${pr>0?fmt(l.qty*pr)+' Kč':'<span style="color:var(--mut)">bez ceny</span>'}</td><td>${m.ownerType==='zakaznik'?esc(m.ownerName||'Zákazník'):'M-Pack'}</td><td class="acts" style="white-space:nowrap">${actsBtnHtml()}<button class="btn small sec" onclick="printLotLabel('${l.id}')">🏷 Štítek šarže</button> <button class="btn small sec" onclick="dc11Dlg('lot','${l.id}')">🏷 Štítky s kódem</button> <button class="btn small sec" onclick="transferLotOpen('${l.id}')">🔀 Převést</button> ${lotBlocked(l)?`<button class="btn small" onclick="lotBlockOpen('${l.id}')">🔓 Odblokovat</button>`:`<button class="btn small danger" onclick="lotBlockOpen('${l.id}')">⛔ Zablokovat</button>`} ${isDirectorUser()?`<button class="btn small sec" onclick="qcLotDlg('${l.id}')">✅ Kontrola kvality</button>`:''} ${lotQcStatus(l)!=='ceka'?`<button class="btn small sec" onclick="qmsPrintLotQc('${l.id}')">🖨 Protokol vstupní kontroly</button>`:''}</td></tr>`;}).join('')):'<div class="empty">Žádné zásoby neodpovídají filtru (nebo je sklad prázdný – zásoba vznikne dokončeným příjmem materiálu).</div>'}
   ${pageMoreHtml('zasobySarze',rows.length)}
   </div>
   <div class="card"><h3>Souhrn po materiálech</h3>
@@ -18120,7 +18148,7 @@ function vPrijem(el){
     <p style="color:var(--mut)">Povinné kroky nelze přeskočit – tlačítko Další pustí jen po splnění kroku. Rozpracovaný příjem zůstává uložený v zařízení i offline.</p></div>`;
   }
   const done=DB.receipts.filter(r=>r.status==='dokoncena');
-  h+=`<div class="card"><h3>Dokončené příjemky (${done.length})</h3>${done.length?table(['Číslo','Dodavatel','Objednávka','Položek','Datum','Dodací list','Akce'],[...done].reverse().map(r=>`<tr><td>${esc(r.number)}${auditLineHtml(r.id)}</td><td>${esc(supName(r.supplierId))}</td><td>${esc((DB.orders.find(o=>o.id===r.orderId)||{}).number||'—')}</td><td>${r.items.length}</td><td>${esc(fmtDate(r.finished||''))}</td><td>${dlCellHtml(r)}</td><td class="acts" style="white-space:nowrap">${actsBtnHtml()}<button class="btn small sec" onclick="editReceiptDone('${r.id}')">Upravit</button> <button class="btn small sec" onclick="printReceiptDoc('${r.id}')">🖨 Doklad</button> <button class="btn small sec" onclick="printLabelsForReceipt('${r.id}')">🏷 Dotisk etiket</button> <button class="btn small danger" onclick="deleteReceipt('${r.id}')">Stornovat</button></td></tr>`).join('')):'<p style="color:var(--mut)">Zatím žádná dokončená příjemka.</p>'}</div>`;
+  h+=`<div class="card"><h3>Dokončené příjemky (${done.length})</h3>${done.length?table(['Číslo','Dodavatel','Objednávka','Položek','Datum','Dodací list','Akce'],[...done].reverse().map(r=>`<tr><td>${esc(r.number)}${auditLineHtml(r.id)}</td><td>${esc(supName(r.supplierId))}</td><td>${esc((DB.orders.find(o=>o.id===r.orderId)||{}).number||'—')}</td><td>${r.items.length}</td><td>${esc(fmtDate(r.finished||''))}</td><td>${dlCellHtml(r)}</td><td class="acts" style="white-space:nowrap">${actsBtnHtml()}<button class="btn small sec" onclick="editReceiptDone('${r.id}')">Upravit</button> <button class="btn small sec" onclick="printReceiptDoc('${r.id}')">🖨 Doklad</button> <button class="btn small sec" onclick="printLabelsForReceipt('${r.id}')">🏷 Dotisk etiket</button> <button class="btn small sec" onclick="dc11Dlg('receipt','${r.id}')">🏷 Štítky s kódem</button> <button class="btn small danger" onclick="deleteReceipt('${r.id}')">Stornovat</button></td></tr>`).join('')):'<p style="color:var(--mut)">Zatím žádná dokončená příjemka.</p>'}</div>`;
   el.innerHTML=h;
 }
 function receiptStepHtml(r){
@@ -18469,6 +18497,112 @@ function printMaterialLabel(id){const m=mat(id);if(!m)return;
 function printLotLabel(lotId){const l=DB.lots.find(x=>x.id===lotId);if(!l)return;const m=mat(l.materialId);
   printLabelsSheet([labelHTML(m?m.name:'','SAR:'+l.id,'Šarže '+(l.batch||'—'),'Množství '+fmt(l.qty)+' '+(m?m.unit:'')+' · Exp.: '+expLabel(l)+' · Pozice: '+posName(l.positionId)+' · QR: SAR:'+l.id)]);}
 
+/* ================= v65.68 (DC-11): ETIKETY A ČÁROVÉ KÓDY =================
+   Poslední etapa DOCUMENT & PRINT CENTER 360°: vedle dosavadních QR etiket
+   (labelHTML – beze změny) přibývají etikety s čárovým kódem Code 128
+   generovaným přímo v aplikaci (žádné externí služby) a formáty pro
+   štítkovače. Obsah kódu je vždy tentýž řetězec, který už dnes nese QR
+   etiketa (MAT:<sku> / POZ:<kód> / SAR:<id šarže> /
+   MPACK|<sku>|<šarže>|<číslo dokladu>), takže skener aplikace
+   (resolveScanType) přečte čárový kód stejně jako QR. Nově přibývají
+   paletové etikety z expedic (PAL:<číslo DL>[/<pořadí palety>]) – resolver
+   je umí najít a skenovací karta ukáže expedici. Formáty: arch A4 (více
+   etiket), role 100 × 50 mm a 100 × 150 mm (každá etiketa vlastní list,
+   pojmenované stránky @page mpLbl* v CSS). Kódy se odvozují jen
+   z existujících identifikátorů aplikace – žádné nové číslování.
+   Řízené šablony dokumentů se nemění; žádná změna produkční DB.
+   Hardwarové ověření na skutečném štítkovači v hale = ruční scénář
+   DOC-15 v Test Centeru. */
+const C128W=['212222','222122','222221','121223','121322','131222','122213','122312','132212','221213','221312','231212','112232','122132','122231','113222','123122','123221','223211','221132','221231','213212','223112','312131','311222','321122','321221','312212','322112','322211','212123','212321','232121','111323','131123','131321','112313','132113','132311','211313','231113','231311','112133','112331','132131','113123','113321','133121','313121','211331','231131','213113','213311','213131','311123','311321','331121','312113','312311','332111','314111','221411','431111','111224','111422','121124','121421','141122','141221','112214','112412','122114','122411','142112','142211','241211','221114','413111','241112','134111','111242','121142','121241','114212','124112','124211','411212','421112','421211','212141','214121','412121','111143','111341','131141','114113','114311','411113','411311','113141','114131','311141','411131','211412','211214','211232','233111']; /* šířky čar/mezer Code 128 pro hodnoty 0..106 (106 = Stop, dokresluje se koncová čára 2 moduly); tabulka dle ISO/IEC 15417 */
+function c128Codes(text){ /* text -> hodnoty symbolů Code 128 vč. startu, kontrolního součtu a stopu; automatická volba sad B/C (delší číselné úseky se kódují úsporně do C) */
+  const s=String(text==null?'':text);
+  if(!s)throw new Error('Prázdný obsah kódu');
+  for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);if(c<32||c>126)throw new Error('Znak mimo sadu Code 128 B: „'+s[i]+'“');}
+  const run=p=>{let n=0;while(p+n<s.length&&s[p+n]>='0'&&s[p+n]<='9')n++;return n;};
+  const codes=[];let set;
+  if(run(0)>=4||(run(0)===s.length&&s.length>=2&&s.length%2===0)){set='C';codes.push(105);}
+  else{set='B';codes.push(104);}
+  let i=0;
+  while(i<s.length){
+    if(set==='B'){
+      const L=run(i);
+      if(L>=4){if(L%2===1){codes.push(s.charCodeAt(i)-32);i++;}codes.push(99);set='C';continue;}
+      codes.push(s.charCodeAt(i)-32);i++;
+    }else{
+      if(i+1<s.length&&s[i]>='0'&&s[i]<='9'&&s[i+1]>='0'&&s[i+1]<='9'){codes.push(parseInt(s.substr(i,2),10));i+=2;}
+      else{codes.push(100);set='B';}
+    }
+  }
+  let sum=codes[0];for(let k=1;k<codes.length;k++)sum+=codes[k]*k;
+  codes.push(sum%103);codes.push(106);
+  return codes;
+}
+function c128SVG(text){ /* SVG čárového kódu Code 128 (klidová zóna 10 modulů na každé straně; výšku řídí CSS třída .lbl11Bc) */
+  const codes=c128Codes(text);
+  const pat=codes.map(v=>v===106?'2331112':C128W[v]);
+  let w=20;pat.forEach(p=>{for(const ch of p)w+=+ch;});
+  let x=10,d='';
+  pat.forEach(p=>{let bar=true;for(const ch of p){const n=+ch;if(bar)d+='M'+x+' 0h'+n+'v10h-'+n+'z';x+=n;bar=!bar;}});
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+w+' 10" preserveAspectRatio="none" role="img" aria-label="Čárový kód Code 128"><rect width="'+w+'" height="10" fill="#fff"/><path d="'+d+'" fill="#000"/></svg>';
+}
+function dc11Qr(payload){try{return qrSVG(payload);}catch(e){return '';}}
+function dc11Barcode(payload){try{return c128SVG(payload);}catch(e){return '';}}
+function dc11LabelHTML(L){ /* jedna etiketa DC-11: název, kód, doplňující řádky, QR + čárový kód se stejným obsahem a čitelný text kódu */
+  const qr=dc11Qr(L.payload),bc=dc11Barcode(L.payload);
+  return `<div class="lbl11${L.big?' big':''}"><div class="lbl11Top"><div class="lbl11Main"><div class="lbl11Name">${esc(L.title||'')}</div>${L.code?`<div class="lbl11Code">${esc(L.code)}</div>`:''}${(L.lines||[]).map(x=>`<div class="lbl11Sub">${esc(x)}</div>`).join('')}</div>${qr?`<div class="lbl11Qr">${qr}</div>`:''}</div>${bc?`<div class="lbl11Bc">${bc}</div>`:'<p class="lbl11Err">Čárový kód nelze vytvořit (kód obsahuje nepodporované znaky) – použijte QR kód.</p>'}<div class="lbl11Payload">${esc(L.payload)}</div></div>`;
+}
+function dc11MatPayload(m){return m.sku?('MAT:'+m.sku):(m.ean?String(m.ean):('MAT:'+m.id));}
+function dc11LabelsMaterial(id){const m=mat(id);if(!m)return[];
+  return [{title:m.name,code:m.sku||'',lines:['Skladem '+fmt(stockRaw(m.id))+' '+(m.unit||'')+(m.ean?' · EAN '+m.ean:'')],payload:dc11MatPayload(m)}];}
+function dc11LabelsLot(id){const l=DB.lots.find(x=>x.id===id);if(!l)return[];const m=mat(l.materialId);
+  return [{title:(l.finishedProduct?'Hotový výrobek · ':'')+(m?m.name:''),code:'Šarže '+(l.batch||'—'),lines:[fmt(l.qty)+' '+(m?m.unit:''),'Exp.: '+expLabel(l),'Pozice: '+posName(l.positionId)],payload:'SAR:'+l.id}];}
+function dc11LabelsPosition(id){const p=DB.positions.find(x=>x.id===id);if(!p)return[];
+  return [{title:'Pozice '+p.code,code:p.code,lines:[(p.zone||'')+(p.place?' · '+p.place:'')],payload:'POZ:'+p.code}];}
+function dc11LabelsAllPositions(){return activePositions().map(p=>dc11LabelsPosition(p.id)[0]).filter(Boolean);}
+function dc11LabelsReceipt(id){const r=DB.receipts.find(x=>x.id===id);if(!r)return[];
+  return r.items.map(it=>{const m=mat(it.materialId);const payload=`MPACK|${m?m.sku:''}|${it.batch||''}|${r.number}`;
+    return {title:m?m.name:'',code:payload,lines:['Šarže: '+(it.batch||'—')+' · Exp.: '+expLabelVal(it.expiry,it.expiryMonthOnly),fmt(it.qty)+' '+(m?m.unit:'')+' · Pozice: '+posName(it.positionId)],payload:payload};});}
+function dc11LabelsIssue(id){const i=DB.issues.find(x=>x.id===id);if(!i)return[];const m=mat(i.materialId);
+  const payload=`MPACK|${m?m.sku:''}|${i.batch||''}|${i.number}`;
+  return [{title:m?m.name:'',code:i.number,lines:['Šarže: '+(i.batch||'—'),fmt(i.qty)+' '+(m?m.unit:'')+' · Pozice: '+posName(i.positionId)+' · '+fmtDate(i.date)],payload:payload}];}
+function dc11LabelsPallet(id){const d=DB.dispatches.find(x=>x.id===id);if(!d)return[];
+  const n=(+d.pallets>0)?Math.floor(+d.pallets):1;const out=[];
+  const batches=(d.finishedLots||[]).length?(d.finishedLots||[]).map(x=>x.batch||'—').join(', '):(d.batch||'—');
+  for(let k=1;k<=n;k++){out.push({big:true,title:d.customer||'',code:d.number,lines:[prodName(d.productId),'Šarže: '+batches,'Paleta '+k+' z '+n+' · celkem '+fmt(d.qty)+' ks'+(n>1&&(+d.qty)%n===0?' · na paletě '+fmt((+d.qty)/n)+' ks':''),((+d.cartons>0)?'Kartony: '+fmt(d.cartons)+' · ':'')+(d.carrier?'Přepravce: '+d.carrier+' · ':'')+fmtDate(d.date||'')],payload:'PAL:'+d.number+(n>1?'/'+k:'')});}
+  return out;}
+function dc11Build(kind,id){
+  switch(kind){
+    case 'material':return dc11LabelsMaterial(id);
+    case 'lot':return dc11LabelsLot(id);
+    case 'position':return dc11LabelsPosition(id);
+    case 'positions':return dc11LabelsAllPositions();
+    case 'receipt':return dc11LabelsReceipt(id);
+    case 'issue':return dc11LabelsIssue(id);
+    case 'pallet':return dc11LabelsPallet(id);
+  }
+  return [];}
+const DC11_FORMATS=[['a4','Arch A4 – více etiket'],['100x50','Štítkovač 100 × 50 mm'],['100x150','Štítkovač 100 × 150 mm']];
+function dc11Dlg(kind,id){ /* volba formátu etikety; obsah etiket se sestaví ze skutečných dat v okamžiku otevření i tisku */
+  const labels=dc11Build(kind,id);
+  if(!labels.length){alert('Není co tisknout.');return;}
+  const pal=kind==='pallet';
+  openDlg(`<h3>🏷 Štítky a čárové kódy</h3>
+  <p style="color:var(--mut)">K tisku: <b>${labels.length}</b> ${labels.length===1?'etiketa':(labels.length>=2&&labels.length<=4)?'etikety':'etiket'}. Každá etiketa nese název, kód a šarži a vedle QR kódu i čárový kód Code 128 se stejným obsahem – skener aplikace přečte oba stejně. Zvolte formát:</p>
+  <div class="row">${DC11_FORMATS.map(f=>`<button class="btn ${pal&&f[0]==='100x150'?'':'sec'}" onclick="dc11Print('${kind}','${id||''}','${f[0]}')">${f[1]}</button>`).join('')}</div>
+  <p style="color:var(--mut)">Formáty 100 × 50 a 100 × 150 mm tisknou každou etiketu na vlastní list (role štítkovače). Skutečný tisk na hale ověřuje ruční scénář DOC-15 v Test Centeru.</p>`);
+}
+function dc11DlgPositions(){dc11Dlg('positions','');} /* samostatný vstup pro tlačítko v záhlaví Pozic (je v řetězci s jednoduchými uvozovkami, proto bez argumentů v HTML) */
+function dc11Print(kind,id,fmt){
+  const d=document.getElementById('dlg');if(d&&d.open)d.close();
+  dc11PrintLabels(dc11Build(kind,id),fmt);
+}
+function dc11PrintLabels(labels,fmt){
+  if(!labels||!labels.length){alert('Není co tisknout.');return;}
+  const cls=fmt==='100x50'?'prnLbl100x50':fmt==='100x150'?'prnLbl100x150':'prnLblA4';
+  document.getElementById('printArea').innerHTML=`<div class="${cls} lblSheet11${fmt==='a4'?'':' roll'}">${labels.map(l=>dc11LabelHTML(l)).join('')}</div>`;
+  window.print();
+}
+
 /* ================= SKENER KÓDŮ (kamera + ruční zadání) ================= */
 let stockFilter=null;
 let scanTargetId=null,scanStream=null,scanDetector=null,scanRunning=false;
@@ -18573,6 +18707,12 @@ function showScanCard(res){ /* okamžitá detailní karta naskenované věci –
     <p>Materiál: <b>${esc(m?m.name:'?')}</b> (${esc(m?m.sku:'')})</p>
     <p>Množství na šarži: <b>${fmt(l.qty)} ${esc(m?m.unit:'')}</b> · pozice <b>${esc(posName(l.positionId))}</b> · expirace ${esc(expLabel(l))}${l.receiptNumber?' · příjemka '+esc(l.receiptNumber):''}</p>
     <div class="row">${m?`<button class="btn" onclick="scanCardIssue('${m.id}')">📤 Výdej</button><button class="btn sec" onclick="printLotLabel('${l.id}')">🏷 Štítek šarže</button>`:''}<button class="btn sec" onclick="scanCardStock({materialId:'${l.materialId}',batch:'${jsq(l.batch||'')}'})">Zobrazit v zásobách</button></div>`;
+  }else if(res.type==='dispatch'){
+    const d=res.dispatch;
+    h=`<h3 style="margin-top:0">🚚 Paleta · ${esc(d.number)}</h3>
+    <p>Zákazník: <b>${esc(d.customer||'')}</b> · výrobek <b>${esc(prodName(d.productId))}</b></p>
+    <p>Množství: <b>${fmt(d.qty)} ks</b> · šarže ${esc((d.finishedLots||[]).length?(d.finishedLots||[]).map(x=>x.batch||'—').join(', '):(d.batch||'—'))}${res.pallet?' · paleta č. '+esc(res.pallet):''} · ${esc(fmtDate(d.date||''))}</p>
+    <div class="row"><button class="btn sec" onclick="dc11Dlg('pallet','${d.id}')">🏷 Paletové etikety</button> <button class="btn sec" onclick="printDispatch('${d.id}')">🖨 Tisk DL</button></div>`;
   }
   body.innerHTML=h;
   card.classList.add('on');
@@ -18608,7 +18748,7 @@ function vVydej(el){
   <div class="err" id="i_err"></div><button class="btn" onclick="issueSaveAll()">Vydat materiál</button> <button class="btn sec" onclick="issueAddRow()">➕ Přidat další položku</button>
   <p style="color:var(--mut)">Další položky se vydají se stejným účelem, cílem i údaji Vydal/Převzal – stačí u každé vybrat materiál, šarži a množství. Uloží se všechny najednou tlačítkem „Vydat materiál".</p></div>
   <div class="card"><h3>Historie výdejů (${DB.issues.length})</h3>
-  ${DB.issues.length?table(['Doklad','Účel','Materiál','Šarže','Fyzicky (místo · regál · pozice)','Množství','Datum','Akce'],[...DB.issues].reverse().map(i=>`<tr><td>${esc(i.number)}${auditLineHtml(i.id)}</td><td>${i.purpose==='sale'?`<span class="pill ok">Prodej</span> ${esc(i.saleBuyer||'')}<br><span style="color:var(--mut)">${fmt(i.qty)} × ${fmt(i.salePrice)} ${esc(i.saleCurrency||'CZK')} = <b>${fmt(saleIssueTotal(i))} ${esc(i.saleCurrency||'CZK')}</b> (podklad pro fakturaci)</span>`:esc(issuePurposeLabel(i))}${i.note?`<br><span style="color:var(--mut)">${esc(i.note)}</span>`:''}</td><td>${esc((mat(i.materialId)||{}).name||'')}</td><td>${esc(i.batch||'—')}</td><td>${esc(lotPlaceLabel({place:i.place||'',positionId:i.positionId}))}</td><td>${fmt(i.qty)}</td><td>${esc(fmtDate(i.date))}</td><td class="acts" style="white-space:nowrap">${actsBtnHtml()}${i.purpose==='sale'?`<button class="btn small sec" onclick="printSaleIssue('${i.id}')">🖨 Prodejní doklad</button> `:`<button class="btn small sec" onclick="printIssueDoc('${i.id}')">🖨 Doklad</button> `}<button class="btn small sec" onclick="editIssue('${i.id}')">Upravit</button> <button class="btn small danger" onclick="deleteIssue('${i.id}')">Stornovat</button></td></tr>`).join('')):'<div class="empty">Zatím žádné výdeje.</div>'}</div>`;
+  ${DB.issues.length?table(['Doklad','Účel','Materiál','Šarže','Fyzicky (místo · regál · pozice)','Množství','Datum','Akce'],[...DB.issues].reverse().map(i=>`<tr><td>${esc(i.number)}${auditLineHtml(i.id)}</td><td>${i.purpose==='sale'?`<span class="pill ok">Prodej</span> ${esc(i.saleBuyer||'')}<br><span style="color:var(--mut)">${fmt(i.qty)} × ${fmt(i.salePrice)} ${esc(i.saleCurrency||'CZK')} = <b>${fmt(saleIssueTotal(i))} ${esc(i.saleCurrency||'CZK')}</b> (podklad pro fakturaci)</span>`:esc(issuePurposeLabel(i))}${i.note?`<br><span style="color:var(--mut)">${esc(i.note)}</span>`:''}</td><td>${esc((mat(i.materialId)||{}).name||'')}</td><td>${esc(i.batch||'—')}</td><td>${esc(lotPlaceLabel({place:i.place||'',positionId:i.positionId}))}</td><td>${fmt(i.qty)}</td><td>${esc(fmtDate(i.date))}</td><td class="acts" style="white-space:nowrap">${actsBtnHtml()}${i.purpose==='sale'?`<button class="btn small sec" onclick="printSaleIssue('${i.id}')">🖨 Prodejní doklad</button> `:`<button class="btn small sec" onclick="printIssueDoc('${i.id}')">🖨 Doklad</button> <button class="btn small sec" onclick="dc11Dlg('issue','${i.id}')">🏷 Štítky</button> `}<button class="btn small sec" onclick="editIssue('${i.id}')">Upravit</button> <button class="btn small danger" onclick="deleteIssue('${i.id}')">Stornovat</button></td></tr>`).join('')):'<div class="empty">Zatím žádné výdeje.</div>'}</div>`;
   issueSetMaterial(DB.materials.length?DB.materials[0].id:'');issueRowsRender();issueChecklistUpdate();
 }
 function issueChecklistUpdate(){ /* v23 (audit A12/bod 30): průvodce výdejem jako živý kontrolní seznam přímo ve formuláři – žádné kroky navíc, jen průběžná kontrola splnění */
@@ -18975,7 +19115,7 @@ function vExpedice(el){
   <div class="err" id="x_err"></div><button class="btn" onclick="dispatchSave()">Připravit dodací list →</button>
   <p style="color:var(--mut)">Dodací list se otevře v editoru – před vystavením a tiskem v něm můžete upravit datum, kontaktní osobu, údaje odběratele, poznámku i jednotlivé položky.</p></div>
   <div class="card"><h3>Expedice (${DB.dispatches.length})</h3>
-  ${DB.dispatches.length?table(['Dodací list','Zakázka','Výrobní zakázka','Zákazník','Výrobek','Šarže','Ks','Datum',''],[...DB.dispatches].reverse().map(d=>{const poD=prodOrderForJob(d.jobId);const sarze=(d.finishedLots||[]).length?(d.finishedLots||[]).map(x=>esc(x.batch||'—')+' ('+fmt(x.qty)+' ks)').join(', '):esc(d.batch||'—');return `<tr><td>${esc(d.number)}${d.clerkName?`<br><span style="color:var(--mut);font-size:12px">expedoval ${esc(d.clerkName)}</span>`:''}${d.updated_by?`<br><span style="color:var(--mut);font-size:12px">upravil ${esc(d.updated_by)}${d.updated_at?' · '+esc(fmtDateTime(d.updated_at)):''}</span>`:''}</td><td>${esc((jobById(d.jobId)||{}).number||'')}</td><td>${poD?esc(poD.number):'—'}</td><td>${esc(d.customer)}</td><td>${esc(prodName(d.productId))}</td><td>${sarze}</td><td>${fmt(d.qty)}</td><td>${esc(fmtDate(d.dl?d.dl.date:d.date))}</td><td style="white-space:nowrap"><button class="btn small sec" onclick="editDispatch('${d.id}')">Upravit DL</button> <button class="btn small sec" onclick="printDispatch('${d.id}')">Tisk DL</button> <button class="btn small sec" onclick="dispatchMailto('${d.id}')">✉ E-mail zákazníkovi</button> <button class="btn small danger" onclick="deleteDispatch('${d.id}')">Smazat</button></td></tr>`;}).join('')):'<div class="empty">Zatím žádná expedice. Dodací list se připraví sám z expedovaných údajů.</div>'}</div>`;
+  ${DB.dispatches.length?table(['Dodací list','Zakázka','Výrobní zakázka','Zákazník','Výrobek','Šarže','Ks','Datum',''],[...DB.dispatches].reverse().map(d=>{const poD=prodOrderForJob(d.jobId);const sarze=(d.finishedLots||[]).length?(d.finishedLots||[]).map(x=>esc(x.batch||'—')+' ('+fmt(x.qty)+' ks)').join(', '):esc(d.batch||'—');return `<tr><td>${esc(d.number)}${d.clerkName?`<br><span style="color:var(--mut);font-size:12px">expedoval ${esc(d.clerkName)}</span>`:''}${d.updated_by?`<br><span style="color:var(--mut);font-size:12px">upravil ${esc(d.updated_by)}${d.updated_at?' · '+esc(fmtDateTime(d.updated_at)):''}</span>`:''}</td><td>${esc((jobById(d.jobId)||{}).number||'')}</td><td>${poD?esc(poD.number):'—'}</td><td>${esc(d.customer)}</td><td>${esc(prodName(d.productId))}</td><td>${sarze}</td><td>${fmt(d.qty)}</td><td>${esc(fmtDate(d.dl?d.dl.date:d.date))}</td><td style="white-space:nowrap"><button class="btn small sec" onclick="editDispatch('${d.id}')">Upravit DL</button> <button class="btn small sec" onclick="printDispatch('${d.id}')">Tisk DL</button> <button class="btn small sec" onclick="dc11Dlg('pallet','${d.id}')">🏷 Paletové etikety</button> <button class="btn small sec" onclick="dispatchMailto('${d.id}')">✉ E-mail zákazníkovi</button> <button class="btn small danger" onclick="deleteDispatch('${d.id}')">Smazat</button></td></tr>`;}).join('')):'<div class="empty">Zatím žádná expedice. Dodací list se připraví sám z expedovaných údajů.</div>'}</div>`;
 }
 /* ---------- Hotové výrobky jako skladové šarže (v23, audit A7/body 36–37) ----------
    Vyrobené množství už není jen číslo u zakázky: naskladněním vznikne skutečná šarže
