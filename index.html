@@ -7925,6 +7925,54 @@ function gwh4HealErrors(){
     return n;
   }catch(_){return 0;}
 }
+/* v65.70: hojení evidence chyb zrcadlení po úspěšném relačním načtení
+   registru dokumentů a oblastí 5 a 6 (vzor gwh4HealErrors z v65.54,
+   která týmž způsobem zahojila oblast 4 po záznamu employees).
+   Chyby načtení (dwFetchAll) evidují coll jako název tabulky, chyby
+   syncu jako klíč kolekce – hojí se obě podoby, záznam se nikdy
+   nemaže, jen se označí jako zahojený (historie v přehledu zdraví
+   dvojího zápisu zůstává). Bez těchto háčků zůstal po přechodné
+   chybě načtení (výpadek a limity Supabase Free 31. 12.–1. 1.,
+   přerušené spojení iPhonu) otevřený záznam 'documents' /
+   'test_scenarios' v DB.dwErrors natrvalo a indikátor dál hlásil
+   „zrcadlení selhalo", ačkoli relační načítání už běželo správně:
+   v relačním režimu kroku G totiž DW5/DW6 dokumenty ani Test
+   Center nedorovnávají (skipped='krokG'), boot reconcile oblastí
+   5/6 je jednorázový a dwMarkHealed nevolá a jedinou zbývající
+   cestou hojení byl dwSyncAll po uložení v téže relaci, jehož
+   účinek se do cloudu propsal až dalším úspěšným uložením. */
+function gdocsHealErrors(){
+  try{
+    if(typeof dwMarkHealed!=='function')return 0;
+    return dwMarkHealed('documents')||0;
+  }catch(_){return 0;}
+}
+function gwh5HealErrors(){
+  try{
+    if(typeof dwMarkHealed!=='function')return 0;
+    let n=0;
+    for(const coll of Object.keys(GWH5_COLLS)){
+      n+=dwMarkHealed(coll)||0;
+      const t=(typeof DW5_COLL!=='undefined'&&DW5_COLL[coll])?DW5_COLL[coll].table:'';
+      if(t&&t!==coll)n+=dwMarkHealed(t)||0;
+    }
+    return n;
+  }catch(_){return 0;}
+}
+function gwh6HealErrors(){
+  try{
+    if(typeof dwMarkHealed!=='function')return 0;
+    let n=0;
+    for(const coll of Object.keys(GWH6_TABLE)){
+      n+=dwMarkHealed(coll)||0;
+      const t=GWH6_TABLE[coll];
+      if(t&&t!==coll)n+=dwMarkHealed(t)||0;
+    }
+    n+=dwMarkHealed('auditLog')||0;
+    n+=dwMarkHealed('audit_log')||0;
+    return n;
+  }catch(_){return 0;}
+}
 /* Hlídka cizích změn (vzor gdocsWatchTick/gwh1WatchTick): otisk
    klíč:row_version ze všech tabulek oblasti 4 se porovná s gwh4Rv;
    cizí změna se přenačte bez reloadu celého stavu – ale jen když
@@ -10643,6 +10691,7 @@ async function gwh5LoadAll(opts){
     }
   }
   gwh5Fingerprint=gwh5FingerprintOf();
+  if(!gwh5LoadReport.errors.length&&typeof gwh5HealErrors==='function')gwh5HealErrors(); /* v65.70: celá oblast 5 se právě úspěšně načetla – její otevřené chyby načtení v evidenci dwErrors se hojí */
   return counts;
 }
 /* Hlídka cizích změn (vzor gdocsWatchTick): otisk legacy_id:
@@ -12338,6 +12387,7 @@ async function gwh6LoadAll(){
   const counts=await gwh6LoadTcDispatch();
   counts.audit=await gwh6LoadAudit();
   gwh6Fingerprint=await gwh6FingerprintCompute();
+  if(typeof gwh6HealErrors==='function')gwh6HealErrors(); /* v65.70: celá oblast 6 se právě úspěšně načetla – její otevřené chyby načtení v evidenci dwErrors se hojí */
   return counts;
 }
 /* ---------- hlídka / boot / rollback / přepínač ---------- */
@@ -12361,7 +12411,7 @@ async function gwh6WatchTick(){
   try{
     await gwh6Flush();
     const fp=await gwh6FingerprintCompute();
-    if(fp===gwh6Fingerprint){gwh6RemoteNewer=false;return;}
+    if(fp===gwh6Fingerprint){gwh6RemoteNewer=false;if(typeof gwh6HealErrors==='function')gwh6HealErrors();return;} /* v65.70: otisk sedí = tabulky oblasti 6 se právě úspěšně načetly */
     const busy=(typeof localDirty!=='undefined'&&localDirty)||(typeof userBusy==='function'&&userBusy());
     if(busy){gwh6RemoteNewer=true;return;}
     /* nastavení hlídka NIKDY sama nepřebírá – jen přenačte TC,
@@ -29641,6 +29691,7 @@ async function gdocsLoadRegistry(){
   const ids={};recs.forEach(r=>{ids[r.id]=1;});
   const pending=docsReg().filter(d=>d&&d.docRv==null&&!ids[d.id]);
   DB.documents=recs.concat(pending);
+  if(typeof gdocsHealErrors==='function')gdocsHealErrors(); /* v65.70: registr se právě úspěšně načetl z tabulek – jeho otevřené chyby načtení v evidenci dwErrors se hojí */
   return DB.documents;
 }
 async function gdocsReloadOne(id){
@@ -29872,7 +29923,7 @@ async function gdocsWatchTick(){
     await gdocsSweepPending();
     const rows=await dwFetchAll('documents','legacy_id,row_version');
     const fp=rows.map(r=>String(r.legacy_id)+':'+(r.row_version||0)).sort().join('|');
-    if(fp===gdocsFingerprint){gdocsRemoteNewer=false;return;}
+    if(fp===gdocsFingerprint){gdocsRemoteNewer=false;if(typeof gdocsHealErrors==='function')gdocsHealErrors();return;} /* v65.70: otisk sedí = tabulky dokumentů se právě úspěšně načetly */
     const busy=(typeof localDirty!=='undefined'&&localDirty)||(typeof userBusy==='function'&&userBusy());
     if(busy){gdocsRemoteNewer=true;return;}
     await gdocsLoadRegistry();
@@ -33936,6 +33987,7 @@ function akvImportCommit(text,opts){
   if(pv.error)return {error:pv.error};
   if(!pv.newRows.length)return {error:'Dávka neobsahuje žádnou novou firmu (duplicity '+pv.dups.length+', opt-out '+pv.optouts.length+', neplatné '+pv.invalid.length+'). Nic se nezapsalo.'};
   DB.seq.prospectBatch++;
+  while(DB.prospectBatches.some(b=>b&&b.number===('DÁVKA-'+new Date().getFullYear()+'-'+String(DB.seq.prospectBatch).padStart(3,'0'))))DB.seq.prospectBatch++; /* v65.70: číslo dávky se nesmí opakovat – evidence dávek (v relačním režimu tabulka prospect_batches) může nést záznam dávky, jejíž přírůstek čítače se po výpadku ukládání do JSON stavu nepropsal (duplicitní DÁVKA-2027-008 z 1. 1. 2027); čítač se posune na první volné číslo */
   const batch={id:uid(),number:'DÁVKA-'+new Date().getFullYear()+'-'+String(DB.seq.prospectBatch).padStart(3,'0'),date:today(),count:pv.newRows.length,skippedDup:pv.dups.length,skippedOptout:pv.optouts.length,skippedInvalid:pv.invalid.length,source:opts.source||'',createdAt:new Date().toISOString(),createdBy:currentUserEmail()};
   DB.prospectBatches.push(batch);
   batch.qc=h360QcOfRows(pv.newRows); /* v65.32: protokol kontroly kvality příjmu dávky (stáří zdrojů, úplnost povinných polí) */
