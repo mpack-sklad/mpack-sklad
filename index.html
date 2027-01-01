@@ -17405,11 +17405,128 @@ function dqRunEngine(){
   return {total:problems.length,created:created,reopened:reopened,closed:closed};
 }
 function dqOpenFindings(){return dqList().filter(f=>f.status==='novy'||f.status==='v_reseni'||f.status==='vyjimka');}
+/* ================= v65.72: ZD-6 – klasifikace nálezů DQC a řízená fronta oprav =================
+   Zadání: ZERO DEFECT část 7 + audit-zero-defect-mapa (část 7) + plán ZD-6.
+   Zásady:
+   - Klasifikace je ODVOZENÁ pravidly z dat nálezu a z karty entity při každém
+     volání dqClassify – nikam se natvrdo nezapisuje (ani do dqWork, ani do
+     nálezu), takže se po každé změně dat sama přepočítá. Počty nálezů ani
+     20 pravidel motoru se nemění; mění se jen jejich třídění a fronta oprav.
+   - Žádné hodnoty se nevymýšlejí ani nedopočítávají: chybějící cena, expirace,
+     šarže či vlastník se klasifikací nikdy nedoplní.
+   - Chybějící cena se NIKDY neoznačí za účetní chybu M-Pack jen proto, že
+     karta nemá prokázaného vlastníka: zákaznický materiál = oprávněná
+     výjimka (K1); vlastník neověřený (karty mají vlastníka vedeného jednotně
+     jako M-Pack z hromadného importu, údaj není ke kartě ověřený) nebo
+     chybějící = nelze rozhodnout (K2), dokud vlastníka nepotvrdí člověk. */
+const DQ_CLASS_LABEL={chyba:'Skutečná chyba',chybejici:'Chybějící informace',vyjimka:'Oprávněná výjimka',nerozhodnutelne:'Nelze rozhodnout'};
+const DQ_CLASS_RULES=[
+ {id:'K1',text:'Oprávněná výjimka – zákaznický materiál bez nákupní ceny: cena cizího materiálu není účetní údaj M-Pack, její absence není chyba.'},
+ {id:'K2',text:'Nelze rozhodnout – chybějící cena u karty bez ověřeného vlastníka: karty mají vlastníka vedeného jednotně z hromadného importu, takže bez potvrzení vlastníka člověkem nelze určit, zda jde o účetní chybu M-Pack, nebo o zákaznický materiál.'},
+ {id:'K3',text:'Skutečná chyba – hodnota v datech je nesprávná, nebo v rozporu s číselníkem (záporná cena či zásoba, neplatná či prošlá expirace, odkaz na pozici či sklad mimo číselník, neznámá měrná jednotka).'},
+ {id:'K4',text:'Chybějící informace – povinný údaj není vyplněný (expirace, číslo šarže, EAN, pozice, vlastník, měrná jednotka, vazba na příjemku nebo na kartu). Hodnoty se nikdy nedopočítávají ani nevymýšlejí.'},
+ {id:'K5',text:'Nelze rozhodnout – strojové pravidlo samo o chybě nerozhoduje (možná duplicita karet, nerozdělená garance z importu, pravidlo bez klasifikačního pravidla); rozhodne člověk.'},
+ {id:'KV',text:'Oprávněná výjimka – nález má stav „Přijatá výjimka“ s povinným odůvodněním od člověka.'}
+];
+/* Klasifikace jednoho nálezu: vrací třídu (cls), id klasifikačního pravidla
+   (rule) a čitelné zdůvodnění (reason). Čistá funkce nad nálezem a DB –
+   nic nezapisuje. */
+function dqClassify(f){
+  if(f&&f.status==='vyjimka')return {cls:'vyjimka',rule:'KV',reason:'Výjimku vědomě přijal člověk s odůvodněním: '+(f.exceptionReason||'(odůvodnění je v historii nálezu)')+'. Nález se nepočítá jako chyba k opravě.'};
+  const rid=f?f.ruleId:'';
+  const m=(f&&f.entityType==='material'&&typeof mat==='function')?mat(String(f.entityId).split('+')[0]):null;
+  switch(rid){
+    case 'cena-chybi-zakaznik':
+      return {cls:'vyjimka',rule:'K1',reason:'Zákaznický materiál bez nákupní ceny – cena cizího materiálu není účetní údaj M-Pack, její absence není chyba.'};
+    case 'cena-chybi':{
+      if(m&&m.ownerType==='zakaznik')return {cls:'vyjimka',rule:'K1',reason:'Karta je vedená jako zákaznický materiál – chybějící nákupní cena není účetní chyba M-Pack.'};
+      if(m&&m.ownerType==='mpack')return {cls:'nerozhodnutelne',rule:'K2',reason:'Nelze rozhodnout bez ověřeného údaje o vlastníkovi: karta má vlastníka vedeného jednotně jako M-Pack z hromadného importu a údaj není ke kartě ověřený. Dokud vlastníka karty nepotvrdí člověk, nelze určit, zda chybějící cena je účetní chyba M-Pack, nebo jde o zákaznický materiál.'};
+      return {cls:'nerozhodnutelne',rule:'K2',reason:'Nelze rozhodnout: karta nemá jednoznačný údaj o vlastníkovi, takže nelze určit, zda chybějící nákupní cena je účetní chyba M-Pack, nebo jde o zákaznický materiál.'};
+    }
+    case 'cena-zaporna':return {cls:'chyba',rule:'K3',reason:'Záporná nákupní cena je nesprávná hodnota v datech.'};
+    case 'expirace-neplatna':return {cls:'chyba',rule:'K3',reason:'Uložená expirace není platné datum (poškozený formát nebo nesmyslný rok, např. 1293) – hodnota v datech je chybná.'};
+    case 'expirace-prosla':return {cls:'chyba',rule:'K3',reason:'Na šarži s prošlou expirací leží zásoba – skutečný provozní nesoulad, ne chybějící údaj.'};
+    case 'zasoba-zaporna':return {cls:'chyba',rule:'K3',reason:'Záporná zásoba je nesprávný stav dat.'};
+    case 'pozice-neplatna':return {cls:'chyba',rule:'K3',reason:'Šarže odkazuje na pozici mimo číselník, nebo na deaktivovanou pozici – nesoulad dat s číselníkem.'};
+    case 'sklad-neznamy':return {cls:'chyba',rule:'K3',reason:'Karta odkazuje na logický sklad mimo číselník skladů – nesoulad dat s číselníkem.'};
+    case 'regal-pozice-neznama':return {cls:'chyba',rule:'K3',reason:'Regálová evidence uvádí pozici mimo číselník pozic – nesoulad dat s číselníkem.'};
+    case 'jednotka-neplatna':{
+      if(m&&!String(m.unit||'').trim())return {cls:'chybejici',rule:'K4',reason:'Měrná jednotka na kartě materiálu chybí.'};
+      if(!m)return {cls:'nerozhodnutelne',rule:'K5',reason:'Karta materiálu k nálezu se nenašla – nelze ověřit, zda měrná jednotka chybí, nebo je zadaná chybně.'};
+      return {cls:'chyba',rule:'K3',reason:'Měrná jednotka „'+m.unit+'“ není v číselníku známých jednotek – nesprávná hodnota v datech.'};
+    }
+    case 'expirace-chybi':return {cls:'chybejici',rule:'K4',reason:'Expirace šarže není vyplněná, ačkoli ji materiál sleduje – chybí povinný údaj.'};
+    case 'sarze-chybi':return {cls:'chybejici',rule:'K4',reason:'Číslo šarže není vyplněné, ačkoli ho materiál sleduje – chybí povinný údaj.'};
+    case 'sarze-bez-prijemky':return {cls:'chybejici',rule:'K4',reason:'Chybí vazba zásoby na příjemku – původ zásoby není evidován.'};
+    case 'pozice-chybi':return {cls:'chybejici',rule:'K4',reason:'Zásoba nemá přiřazenou fyzickou skladovou pozici – údaj chybí.'};
+    case 'ean-chybi':return {cls:'chybejici',rule:'K4',reason:'EAN materiálu není vyplněný – chybí údaj pro dohledatelnost a skenování.'};
+    case 'minstock-chybi':return {cls:'chybejici',rule:'K4',reason:'Minimální zásoba není nastavená – chybí údaj pro hlídání docházející zásoby.'};
+    case 'vlastnik-chybi':return {cls:'chybejici',rule:'K4',reason:'Chybí jednoznačný údaj o vlastníkovi karty (typ vlastníka, nebo název zákazníka).'};
+    case 'regal-bez-karty':return {cls:'chybejici',rule:'K4',reason:'Chybí vazba regálového záznamu na kartu materiálu – volný text žádné kartě neodpovídá.'};
+    case 'duplicita-materialu':return {cls:'nerozhodnutelne',rule:'K5',reason:'Shoda znaků karet duplicitu sama neprokazuje – sloučení, nebo ponechání karet rozhodne člověk.'};
+    case 'garance-nerozdelena':return {cls:'nerozhodnutelne',rule:'K5',reason:'Hodnotu garance z importu nelze strojově rozdělit na šarži a expiraci – rozdělení rozhodne člověk.'};
+    default:return {cls:'nerozhodnutelne',rule:'K5',reason:'Pro toto pravidlo není stanoveno klasifikační pravidlo – klasifikaci určí člověk.'};
+  }
+}
+/* Počty nálezů podle klasifikačních tříd; součet tříd se vždy rovná počtu
+   předaných nálezů (žádný nález se klasifikací neztratí ani nepřibude). */
+function dqClassCounts(list){
+  const out={chyba:0,chybejici:0,vyjimka:0,nerozhodnutelne:0,total:0};
+  (list||[]).forEach(f=>{const c=dqClassify(f);out[c.cls]=(out[c.cls]||0)+1;out.total++;});
+  return out;
+}
+/* Odpovědná role úkolu oprav podle typu nálezu (konkrétní osobu přiřazuje
+   vedení v detailu nálezu – role se odvozuje, osoba se nevymýšlí). */
+function dqRoleFor(ruleId){
+  switch(ruleId){
+    case 'cena-chybi': case 'cena-zaporna': case 'cena-chybi-zakaznik': return 'Účetní';
+    case 'vlastnik-chybi': return 'Vedení společnosti';
+    case 'duplicita-materialu': case 'jednotka-neplatna': case 'sklad-neznamy': case 'garance-nerozdelena': case 'minstock-chybi': case 'ean-chybi': return 'Správce kmenových dat';
+    case 'zasoba-zaporna': return 'Vedoucí skladu';
+    default: return 'Skladník / vedoucí skladu';
+  }
+}
+/* Priorita úkolu oprav: odvozená ze závažnosti nálezů a jejich klasifikace
+   (skutečná chyba váží víc než chybějící údaj; nerozhodnutelné je mezi). */
+function dqQueuePriority(cls,sev){
+  const sw={kriticka:3,vysoka:2,stredni:1,nizka:0}[sev]||0;
+  const cw={chyba:2,nerozhodnutelne:1,chybejici:1,vyjimka:0}[cls]||0;
+  const score=sw+cw;
+  if(score>=5)return {code:'P1',label:'vysoká',score:score};
+  if(score>=3)return {code:'P2',label:'střední',score:score};
+  return {code:'P3',label:'nízká',score:score};
+}
+/* Řízená fronta oprav: otevřené nálezy seskupené do úkolů podle pravidla
+   a klasifikace. Oprávněné výjimky úkoly nejsou (jen se evidují v přehledu
+   klasifikace). Termín úkolu = nejbližší termín z jeho nálezů; když žádný
+   nález termín nemá, zůstává termín prázdný – nevymýšlí se. Stav úkolu se
+   odvozuje ze stavů jeho nálezů. Čistá funkce – nic nezapisuje. */
+function dqRepairQueue(list){
+  const groups={};const order=[];
+  (list||[]).forEach(f=>{
+    const c=dqClassify(f);
+    if(c.cls==='vyjimka')return;
+    const key=f.ruleId+'|'+c.cls;
+    let g=groups[key];
+    if(!g){g={key:key,ruleId:f.ruleId,ruleName:dqRule(f.ruleId).name,cls:c.cls,clsRule:c.rule,reason:c.reason,count:0,severity:f.severity,role:dqRoleFor(f.ruleId),dueDate:'',overdue:0,inWork:0,fresh:0,assignees:0};groups[key]=g;order.push(g);}
+    g.count++;
+    if(f.status==='v_reseni')g.inWork++;else g.fresh++;
+    if(f.assigneeId)g.assignees++;
+    if(f.dueDate&&(!g.dueDate||f.dueDate<g.dueDate))g.dueDate=f.dueDate;
+    if(f.dueDate&&f.dueDate<today()&&f.status!=='vyreseny')g.overdue++;
+  });
+  order.forEach(g=>{
+    g.priority=dqQueuePriority(g.cls,g.severity);
+    g.status=g.inWork===0?'nová':(g.fresh===0?'v řešení':'částečně v řešení');
+  });
+  order.sort((a,b)=>(b.priority.score-a.priority.score)||(b.count-a.count));
+  return order;
+}
 /* Agregace množství VŽDY jen v rámci jedné měrné jednotky – klíče výsledku jsou
    jednotky; součet napříč jednotkami v DQC nikde nevzniká. */
 function dqQtyByUnit(list){const out={};(list||[]).forEach(f=>{if(f.qty==null||!f.unit)return;out[f.unit]=(out[f.unit]||0)+f.qty;});return out;}
 function dqQtyText(list){const q=dqQtyByUnit(list);const ks=Object.keys(q);if(!ks.length)return '';return ks.map(u=>fmt(q[u])+' '+esc(u)).join(' · ');}
-let dqF={rule:'',status:'',assignee:''};
+let dqF={rule:'',status:'',assignee:'',cls:''}; /* ZD-6: filtr podle odvozené klasifikace */
 function dqSevPill(s){const c=s==='kriticka'?'bad':(s==='vysoka'?'warn':'');return '<span class="pill '+c+'">'+DQ_SEV_LABEL[s]+'</span>';}
 function vDataQuality(el){
   if(!can('kvalitaDat')){el.innerHTML='<div class="empty">Data Quality Center vidí jen uživatelé s právem „Kvalita dat" (ředitel, vedení skladu a skladníci s přiděleným právem). Práva nastavuje ředitel v sekci Přístupy.</div>';return;}
@@ -17418,23 +17535,35 @@ function vDataQuality(el){
   const open=dqOpenFindings();
   const bySev={kriticka:0,vysoka:0,stredni:0,nizka:0};open.forEach(f=>{bySev[f.severity]=(bySev[f.severity]||0)+1;});
   const filtered=open.concat(all.filter(f=>f.status==='vyreseny')).filter(f=>
-    (!dqF.rule||f.ruleId===dqF.rule)&&(!dqF.status||f.status===dqF.status)&&(!dqF.assignee||(dqF.assignee==='__none'?!f.assigneeId:f.assigneeId===dqF.assignee)));
+    (!dqF.rule||f.ruleId===dqF.rule)&&(!dqF.status||f.status===dqF.status)&&(!dqF.assignee||(dqF.assignee==='__none'?!f.assigneeId:f.assigneeId===dqF.assignee))&&(!dqF.cls||dqClassify(f).cls===dqF.cls));
   const shown=filtered.slice(0,300);
   const overdue=open.filter(f=>f.dueDate&&f.dueDate<today()&&f.status!=='vyreseny');
+  const dqClsC=dqClassCounts(open); /* ZD-6: počty otevřených nálezů podle odvozené klasifikace */
+  const dqQueue=dqRepairQueue(open); /* ZD-6: řízená fronta oprav (skupinové úkoly; výjimky úkoly nejsou) */
   el.innerHTML=`<h2>🧭 Data Quality Center</h2>
   <div class="card"><p style="margin-top:0">Centrum datové kvality automaticky hlídá kmenová data a zásoby skladu podle pevných pravidel (žádné odhady). <b>Nic samo nemění</b> – každý problém je nález se závažností, odpovědnou osobou, termínem a historií; oprava probíhá řízeným přechodem do běžné editace záznamu s povinným důvodem. Chybějící cena u <b>zákaznického</b> materiálu není účetní chyba M-Pack. Množství se nikdy nesčítají napříč jednotkami.</p>
   <div class="row" style="align-items:center"><span>Poslední kontrola: <b>${DB.settings.dqLastRunAt?esc(fmtDateTime(DB.settings.dqLastRunAt)):'—'}</b>${DB.settings.dqLastRunBy?' · spustil '+esc(auditAuthorLabel({user:DB.settings.dqLastRunBy})):''}</span><span><button class="btn" onclick="dqRunUi()">🔄 Spustit kontrolu</button> <button class="btn sec" onclick="dqExportCsv()">⬇️ Export nálezů (CSV)</button></span></div>
   <div class="row" style="margin-top:10px">${['kriticka','vysoka','stredni','nizka'].map(s=>`<div style="text-align:center"><div style="font-size:22px;font-weight:700">${bySev[s]||0}</div><div>${DQ_SEV_LABEL[s]}</div></div>`).join('')}<div style="text-align:center"><div style="font-size:22px;font-weight:700">${open.length}</div><div>otevřených nálezů</div></div><div style="text-align:center"><div style="font-size:22px;font-weight:700">${overdue.length}</div><div>po termínu</div></div></div>
   ${typeof dqFirstRun!=='undefined'?'<p class="okmsg">První kontrola dokončena: nalezeno '+dqFirstRun.total+' aktivních problémů.</p>':''}
   </div>
+  <div class="card"><h3>Klasifikace nálezů – chyba, chybějící údaj, nebo výjimka (ZD-6)</h3>
+  <p style="margin-top:0">Klasifikace se <b>odvozuje pravidly z dat každého nálezu</b> při každém zobrazení i běhu kontroly – nikam se natvrdo nezapisuje a žádná hodnota (cena, expirace, šarže, vlastník) se jí nedopočítává ani nevymýšlí. Součet tříd se vždy rovná počtu otevřených nálezů (${open.length}).</p>
+  <div class="row" style="margin-top:6px">${['chyba','chybejici','vyjimka','nerozhodnutelne'].map(k=>`<div style="text-align:center"><div style="font-size:22px;font-weight:700">${dqClsC[k]||0}</div><div>${DQ_CLASS_LABEL[k]}</div></div>`).join('')}</div>
+  <p style="color:var(--mut);font-size:12px;margin-bottom:0">${DQ_CLASS_RULES.map(r=>'<b>'+r.id+'</b> '+esc(r.text)).join('<br>')}</p>
+  </div>
   <div class="card"><h3>Nálezy podle pravidel (otevřené)</h3>
   ${table(['Pravidlo','Závažnost','Nálezů','Dotčené množství (jen v rámci jednotky)'],DQ_RULES.map(r=>{const fs=open.filter(f=>f.ruleId===r.id);if(!fs.length)return '';return `<tr><td><b>${esc(r.name)}</b><br><span style="color:var(--mut);font-size:12px">${esc(r.desc)}</span></td><td>${dqSevPill(r.sev)}${r.acc?' <span class="pill bad">účetní</span>':''}</td><td class="num">${fs.length}</td><td>${dqQtyText(fs)||'—'}</td></tr>`;}).join(''))}
+  </div>
+  <div class="card"><h3>Řízená fronta oprav (ZD-6)</h3>
+  <p style="margin-top:0">Otevřené nálezy seskupené do úkolů oprav podle pravidla a klasifikace. <b>Priorita</b> se odvozuje ze závažnosti a klasifikace, <b>odpovědnost</b> je role podle typu nálezu (konkrétní osobu přiřazuje vedení v detailu nálezu), <b>termín</b> úkolu je nejbližší termín z jeho nálezů – nezadaný termín se nevymýšlí. Oprávněné výjimky (${dqClsC.vyjimka||0}) úkoly oprav nejsou, jen se evidují v klasifikaci výše.</p>
+  ${dqQueue.length?table(['Úkol opravy','Klasifikace','Nálezů','Priorita','Odpovědná role','Stav','Termín'],dqQueue.map(g=>`<tr><td><b>${esc(g.ruleName)}</b></td><td>${esc(DQ_CLASS_LABEL[g.cls])} <span style="color:var(--mut);font-size:12px">(${esc(g.clsRule)})</span></td><td class="num">${g.count}</td><td>${esc(g.priority.code)} – ${esc(g.priority.label)}</td><td>${esc(g.role)}</td><td>${esc(g.status)}${g.overdue?' · <span class="pill bad">'+g.overdue+' po termínu</span>':''}</td><td>${g.dueDate?esc(fmtDate(g.dueDate)):'— nezadán'}</td></tr>`).join('')):'<div class="empty">Fronta oprav je prázdná – žádné otevřené nálezy k opravě.</div>'}
   </div>
   <div class="card"><h3>Seznam nálezů (${filtered.length}${filtered.length>shown.length?' · zobrazeno prvních '+shown.length:''})</h3>
   <div class="row" style="margin-bottom:8px"><div><label>Pravidlo</label><select onchange="dqF.rule=this.value;render()"><option value="">Všechna pravidla</option>${DQ_RULES.map(r=>`<option value="${r.id}" ${dqF.rule===r.id?'selected':''}>${esc(r.name)}</option>`).join('')}</select></div>
   <div><label>Stav</label><select onchange="dqF.status=this.value;render()"><option value="">Otevřené + vyřešené</option>${Object.keys(DQ_STATUS_LABEL).map(s=>`<option value="${s}" ${dqF.status===s?'selected':''}>${DQ_STATUS_LABEL[s]}</option>`).join('')}</select></div>
+  <div><label>Klasifikace (ZD-6)</label><select onchange="dqF.cls=this.value;render()"><option value="">Všechny třídy</option>${Object.keys(DQ_CLASS_LABEL).map(k=>`<option value="${k}" ${dqF.cls===k?'selected':''}>${DQ_CLASS_LABEL[k]}</option>`).join('')}</select></div>
   <div><label>Odpovědná osoba</label><select onchange="dqF.assignee=this.value;render()"><option value="">Všichni</option><option value="__none" ${dqF.assignee==='__none'?'selected':''}>— nepřiřazeno —</option>${empPickList().map(e=>`<option value="${esc(e.id)}" ${dqF.assignee===e.id?'selected':''}>${esc(e.name)}</option>`).join('')}</select></div></div>
-  ${shown.length?table(['Závažnost','Nález','Stav','Odpovědná osoba','Termín',''],shown.map(f=>{const late=f.dueDate&&f.dueDate<today()&&f.status!=='vyreseny';return `<tr><td>${dqSevPill(f.severity)}</td><td><b>${esc(f.title)}</b><br><span style="color:var(--mut);font-size:12px">${esc(f.detail)}</span></td><td>${esc(DQ_STATUS_LABEL[f.status]||f.status)}${f.status==='vyjimka'&&f.exceptionReason?'<br><span style="color:var(--mut);font-size:12px">výjimka: '+esc(f.exceptionReason)+'</span>':''}</td><td>${f.assigneeName?esc(f.assigneeName):'<span style="color:var(--mut)">nepřiřazeno</span>'}</td><td>${f.dueDate?esc(fmtDate(f.dueDate)):'—'}${late?' <span class="pill bad">po termínu</span>':''}</td><td class="acts" style="white-space:nowrap"><button class="btn small sec" onclick="dqDetail('${f.id}')">Detail / řešit</button> <button class="btn small" onclick="dqRepairDlg('${f.id}')">Řízená oprava →</button></td></tr>`;}).join('')):'<div class="empty">Žádné nálezy neodpovídají filtru.</div>'}
+  ${shown.length?table(['Závažnost','Nález','Stav','Odpovědná osoba','Termín',''],shown.map(f=>{const late=f.dueDate&&f.dueDate<today()&&f.status!=='vyreseny';const fc=dqClassify(f);return `<tr><td>${dqSevPill(f.severity)}</td><td><b>${esc(f.title)}</b><br><span style="color:var(--mut);font-size:12px">${esc(f.detail)}</span></td><td>${esc(DQ_STATUS_LABEL[f.status]||f.status)}${f.status==='vyjimka'&&f.exceptionReason?'<br><span style="color:var(--mut);font-size:12px">výjimka: '+esc(f.exceptionReason)+'</span>':''}<br><span style="font-size:12px">klasifikace: ${esc(DQ_CLASS_LABEL[fc.cls])} (${esc(fc.rule)})</span></td><td>${f.assigneeName?esc(f.assigneeName):'<span style="color:var(--mut)">nepřiřazeno</span>'}</td><td>${f.dueDate?esc(fmtDate(f.dueDate)):'—'}${late?' <span class="pill bad">po termínu</span>':''}</td><td class="acts" style="white-space:nowrap"><button class="btn small sec" onclick="dqDetail('${f.id}')">Detail / řešit</button> <button class="btn small" onclick="dqRepairDlg('${f.id}')">Řízená oprava →</button></td></tr>`;}).join('')):'<div class="empty">Žádné nálezy neodpovídají filtru.</div>'}
   </div>`;
 }
 function dqRunUi(){if(!guard('kvalitaDat'))return;const r=dqRunEngine();alert('Kontrola datové kvality dokončena.\nAktivních problémů: '+r.total+'\nNové nálezy: '+r.created+' · znovu otevřené: '+r.reopened+' · automaticky uzavřené: '+r.closed+'\nZásob ani karet se kontrola nedotkla.');render();}
@@ -17442,11 +17571,13 @@ function dqById(id){return dqList().find(f=>f.id===id);}
 function dqDetail(id){
   const f=dqById(id);if(!f)return;
   const rule=dqRule(f.ruleId);
+  const fc=dqClassify(f); /* ZD-6: odvozená klasifikace nálezu */
   const emps=empPickList();
   const cur=f.assigneeId&&!emps.some(e=>e.id===f.assigneeId)?[{id:f.assigneeId,name:f.assigneeName+' (už se nenabízí)'}]:[];
   openDlg(`<h3>${esc(f.title)}</h3>
   <p>${dqSevPill(f.severity)} <span class="pill">${esc(DQ_STATUS_LABEL[f.status]||f.status)}</span></p>
   <p><b>Pravidlo:</b> ${esc(rule.name)}<br><span style="color:var(--mut)">${esc(rule.desc)}</span></p>
+  <p><b>Klasifikace (ZD-6):</b> ${esc(DQ_CLASS_LABEL[fc.cls])} <span style="color:var(--mut)">(klasifikační pravidlo ${esc(fc.rule)})</span><br><span style="color:var(--mut)">${esc(fc.reason)}</span></p>
   <p><b>Detail:</b> ${esc(f.detail)}</p>
   ${f.qty!=null&&f.unit?'<p><b>Dotčené množství:</b> '+fmt(f.qty)+' '+esc(f.unit)+'</p>':''}
   <div class="row"><div><label>Odpovědná osoba</label><select id="dq_a"><option value="">— nepřiřazeno —</option>${cur.concat(emps).map(e=>`<option value="${esc(e.id)}" ${f.assigneeId===e.id?'selected':''}>${esc(e.name)}</option>`).join('')}</select></div>
@@ -17528,9 +17659,9 @@ function dqExportCsv(){
   const open=dqOpenFindings();
   const rows=open.concat(dqList().filter(f=>f.status==='vyreseny')).filter(f=>
     (!dqF.rule||f.ruleId===dqF.rule)&&(!dqF.status||f.status===dqF.status)&&(!dqF.assignee||(dqF.assignee==='__none'?!f.assigneeId:f.assigneeId===dqF.assignee)));
-  const head=['Pravidlo','Závažnost','Stav','Entita','Název','Detail','Množství','Jednotka','Odpovědná osoba','Termín','Vytvořeno','Poslední kontrola'];
+  const head=['Pravidlo','Závažnost','Stav','Klasifikace','Klasifikační pravidlo','Entita','Název','Detail','Množství','Jednotka','Odpovědná osoba','Termín','Vytvořeno','Poslední kontrola'];
   const cell=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
-  const lines=[head.join(';')].concat(rows.map(f=>[dqRule(f.ruleId).name,DQ_SEV_LABEL[f.severity],DQ_STATUS_LABEL[f.status]||f.status,f.entityType,f.title,f.detail,f.qty==null?'':String(f.qty).replace('.',','),f.unit||'',f.assigneeName||'',f.dueDate||'',f.createdAt||'',f.lastSeenAt||''].map(cell).join(';')));
+  const lines=[head.join(';')].concat(rows.map(f=>[dqRule(f.ruleId).name,DQ_SEV_LABEL[f.severity],DQ_STATUS_LABEL[f.status]||f.status,DQ_CLASS_LABEL[dqClassify(f).cls],dqClassify(f).rule,f.entityType,f.title,f.detail,f.qty==null?'':String(f.qty).replace('.',','),f.unit||'',f.assigneeName||'',f.dueDate||'',f.createdAt||'',f.lastSeenAt||''].map(cell).join(';')));
   const blob=new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='data-quality-nalezy.csv';document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>{try{URL.revokeObjectURL(a.href);}catch(e){logErr('Uvolnění URL stahování',e);}},2000);
@@ -25496,6 +25627,19 @@ function ofReevaluate(orderId){ /* R4: přehodnocení toku po mutaci – navazuj
   }
   return {state:st,notes:notes};
 }
+/* ---------- ZD-5: tvrdá uzávěrková brána toku zakázky ----------
+   Krok 14 (Ekonomické vyhodnocení) dokládá jen uzávěrka nad ÚPLNÝM
+   výsledkem výsledné kalkulace, nebo uzávěrka, kterou ředitel výslovně
+   povolil obejitím s povinným důvodem (záznam uzávěrky nese override).
+   Předběžná uzávěrka bez obejití krok 14 nedokončuje – a přes
+   ofIsClosed tedy ani krok 15 (uzavření zakázky). Historické uzávěrky
+   se nemění; jen se z nich neodvozuje dokončení toku. */
+function ofClosingCounts(c){
+  if(!c||c.cancelled)return false;
+  const complete=c.result?(c.result.complete===true):(c.complete===true);
+  if(complete)return true;
+  return !!(c.override&&String(c.override.reason||'').trim());
+}
 function ofEvidence(o){
   const ev={};const job=o.jobs[0]||null;const calc=ofMainCalc(o);const act=ofActivePOs(o); /* ZD-1 R1: evidence fází se odvozuje jen z aktivních (nestornovaných) výrobních příkazů */
   ev[1]=!!(o.inquiries.length||o.ownCases.length||o.calcs.length||o.jobs.length);
@@ -25511,7 +25655,7 @@ function ofEvidence(o){
   ev[11]=act.some(p=>ofFcValid(p)||PO_STATUSES.indexOf(p.status)>=7); /* ZD-1 R1+R3: kvalita jen z platné, nenahrazené výstupní kontroly aktivního příkazu */
   ev[12]=!!(o.dispatches.length||act.some(p=>p.status==='Expedice'));
   ev[13]=!!o.exports.length;
-  ev[14]=o.closings.some(c=>!c.cancelled);
+  ev[14]=o.closings.some(c=>ofClosingCounts(c)); /* ZD-5: krok 14 dokládá jen úplná uzávěrka, nebo uzávěrka povolená ředitelským obejitím s povinným důvodem */
   return ev;
 }
 function ofFrontier(ev){let F=0;OF_STEPS.forEach(s=>{if(ev[s[0]])F=Math.max(F,s[0]);});return F;}
@@ -25523,7 +25667,7 @@ function ofBlockers(o,ev){
   if(ofActivePOs(o).length&&ev[6]&&!ev[8])out.push({level:'warn',text:'Chybí platné potvrzení skladu k výrobnímu příkazu (soupiska, šarže, množství).'});
   ofCaseRefs(o).forEach(ref=>{const f=(typeof feasGet==='function')?feasGet(ref):null;if(f&&f.status==='ceka')out.push({level:'warn',text:'Technická proveditelnost čeká na posouzení technologa.'});});
   if(calc&&calc.status==='zamítnuta')out.push({level:'warn',text:'Kalkulace byla zamítnuta – tok zakázky je zastavený.'});
-  o.closings.filter(c=>!c.cancelled).forEach(c=>{if(c.result&&c.result.complete===false)out.push({level:'warn',text:'Výsledná kalkulace je neúplná (předběžná) – chybí: '+((c.result.missing||[]).join(', ')||'část podkladů')+'.'});});
+  o.closings.filter(c=>!c.cancelled).forEach(c=>{if(c.result&&c.result.complete===false&&!ofClosingCounts(c))out.push({level:'bad',text:'Výsledná kalkulace je neúplná (předběžná) – chybí: '+((c.result.missing||[]).join(', ')||'část podkladů')+'. Ekonomickou uzávěrku nelze dokončit, dokud chybějící údaje nebudou doplněny; uzavření s předběžným výsledkem smí povolit jen ředitel s povinným důvodem (obejití se zapisuje do auditu).'});}); /* ZD-5: předběžná uzávěrka bez ředitelského obejití je tvrdá blokace toku (kroky 14–15), ne jen varování */
   o.prodDocs.filter(d=>d.status!=='stornovano').forEach(d=>{if(typeof vdHandoverState==='function'){const hs=vdHandoverState(d);if(hs.stale)out.push({level:'bad',text:'Výrobní předpis '+(d.number||'')+': po řízeném předání se změnil (předána verze '+hs.handover.docVersion+', dokument je ve verzi '+d.docVersion+') – je nutné opětovné předání výrobě (OF-7).'});else if(!hs.handover)out.push({level:'warn',text:'Výrobní předpis '+(d.number||'')+' zatím není řízeně předán výrobě – chybí schválení obchodu/technologa/kvality nebo samotné předání (OF-7).'});}});
   if(job&&typeof of9Gate==='function'){try{const g9=of9Gate(job.id);g9.blockers.filter(b=>['finalcheck','qctask-late','qctask-critical','qctask-nok','qsk-late','qsk-nok','dlreg','closing','noactivepo','nomade'].indexOf(b.code)>=0) /* ZD-1 R2: i fail-closed blokace brány (žádný aktivní příkaz / nic vyrobeno) jsou tvrdé blokace karty zakázky */.forEach(b=>out.push({level:'bad',text:'Expedice (OF-9): '+b.text}));if(g9.overrideUsed)out.push({level:'warn',text:'Expedice (OF-9): povinné kontroly nejsou splněné, ale ředitel povolil obejití s důvodem: '+g9.override.reason});}catch(_){}}
   return out;
@@ -27681,7 +27825,7 @@ function of9Gate(jobId,nowMs){
     else if(t.status==='splneno'&&t.nok&&!t.kkBy)add('qsk-nok','Kontrola QSK-041 '+(t.number||'')+' ('+(t.docNumber||'')+', interval '+(t.slot||'')+') má nález NOK a kontrolor kvality ji zatím nepřezkoušel.');
   });
   (DB.jobClosings||[]).filter(c=>c&&c.jobId===jobId&&!c.cancelled).forEach(c=>{
-    if(c.result&&c.result.complete===false)add('closing','Ekonomická uzávěrka zakázky je neúplná (předběžná) – chybí: '+(((c.result.missing||[]).join(', '))||'část podkladů')+'. Uzávěrkové podklady nejsou kompletní.');
+    if(c.result&&c.result.complete===false&&!(c.override&&String(c.override.reason||'').trim()))add('closing','Ekonomická uzávěrka zakázky je neúplná (předběžná) – chybí: '+(((c.result.missing||[]).join(', '))||'část podkladů')+'. Uzávěrkové podklady nejsou kompletní.'); /* ZD-5: uzávěrka povolená ředitelským obejitím s důvodem tuto blokaci nezakládá – důvod obejití je zapsán v auditu uzávěrky */
   });
   (DB.dispatches||[]).filter(d=>d&&d.jobId===jobId).forEach(d=>{
     const reg=(DB.issuedDocs||[]).some(r=>r&&r.src&&r.src.kind==='dispatch'&&r.src.refId===d.id);
@@ -30424,7 +30568,7 @@ function jobActualCompute(calc,job,db,ratesOverride){
       return {name:m.name||(card?card.name:''),unit:m.unit||'ks',planned:planned,issued:issued,actual:actual,owner:custMat?'zakaznik':'mpack',
         devPct:planned>0?cr2((actual-planned)/planned*100):(actual>0?100:0),
         planCost:custMat?0:cr2(planned*unitPrice),planEvidenced:cr2(planned*unitPrice),
-        actualCost:custMat?0:cr2(actual*unitPrice),actualEvidenced:cr2(actual*unitPrice)};
+        actualCost:custMat?0:cr2(actual*unitPrice),actualEvidenced:cr2(actual*unitPrice),noPrice:(actual>0&&!(unitPrice>0))}; /* ZD-5: spotřebováno bez známé ceny – ve výstupech se ukazuje „chybí údaj", ne 0 Kč */
     });
   }else{
     const byMat={};
@@ -30436,7 +30580,7 @@ function jobActualCompute(calc,job,db,ratesOverride){
       const custMat=!!card&&card.ownerType==='zakaznik'; /* v65.45: vlastník z karty materiálu (ownerType) – zákaznický materiál není náklad M-Pack, jeho hodnota se jen eviduje */
       return {name:card?card.name:(r.materialId||'materiál'),unit:card?(card.unit||'ks'):'ks',planned:null,owner:custMat?'zakaznik':'mpack',
         issued:cr3(iss.filter(x=>x.materialId===r.materialId).reduce((s,x)=>s+(+x.qty||0),0)),actual:r.actual,
-        devPct:null,planCost:null,planEvidenced:null,actualCost:custMat?0:cr2(r.actual*unitPrice),actualEvidenced:cr2(r.actual*unitPrice)};
+        devPct:null,planCost:null,planEvidenced:null,actualCost:custMat?0:cr2(r.actual*unitPrice),actualEvidenced:cr2(r.actual*unitPrice),noPrice:(r.actual>0&&!(unitPrice>0))}; /* ZD-5: spotřebováno bez známé ceny – „chybí údaj", ne 0 Kč */
     });
   }
   const actualMatCost=cr2(matRows.reduce((s,r)=>s+(+r.actualCost||0),0));
@@ -30463,7 +30607,7 @@ function jobActualCompute(calc,job,db,ratesOverride){
   const machineActual=hoursTracked?cr2(actualMachineHours*machineRate):null;
   const packActual=calc?calcPackCompute(calc.packaging,actualQty,rates).cost:null;
   let energyActual=null;
-  if(plan)energyActual=f2?(calc.energyMode==='pausal'?plan.energyCost:(hoursTracked?cr2(actualMachineHours*(+rates.energyRate||0)):null)):0;
+  if(plan)energyActual=f2?(calc.energyMode==='pausal'?plan.energyCost:(hoursTracked?cr2(actualMachineHours*(+rates.energyRate||0)):null)):(plan.energyCost>0?null:0); /* ZD-5: u jádra v1 se skutečná energie samostatně neeviduje – plánovaná energie je chybějící údaj (null + missing níže), ne tichá 0 Kč */
   const components=[];
   const comp=(key,label,planV,actualV,note)=>{components.push({key:key,label:label,
     plan:planV==null?null:cr2(+planV||0),actual:actualV==null?null:cr2(+actualV||0),
@@ -30476,11 +30620,11 @@ function jobActualCompute(calc,job,db,ratesOverride){
   comp('baleni','Balení a paletizace (ze skutečného množství)',plan?plan.packCost:null,packActual);
   comp('sluzby','Služby a doprava',plan?plan.svcCost:null,null,'skutečné náklady služeb a dopravy se neevidují');
   comp('energie','Energie',plan?plan.energyCost:null,energyActual);
-  comp('qc','Kontrola kvality',plan?plan.qcCost:null,f2?null:(plan?0:null),'skutečné časy kontroly kvality se neevidují');
-  comp('sanitace','Sanitace',plan?plan.sanCost:null,f2?null:(plan?0:null),'skutečné časy sanitace se neevidují');
-  comp('skladovani','Skladování',plan?plan.storageCost:null,f2?null:(plan?0:null),'skutečná doba skladování se neeviduje');
-  comp('manipulace','Manipulace',plan?plan.handlingCost:null,f2?null:(plan?0:null),'skutečná manipulace se samostatně neeviduje');
-  comp('odpad','Likvidace odpadu',plan?plan.wasteCost:null,f2?null:(plan?0:null),'skutečné množství odpadu k likvidaci se neeviduje');
+  comp('qc','Kontrola kvality',plan?plan.qcCost:null,null,'skutečné časy kontroly kvality se neevidují'); /* ZD-5: neevidovaná složka = chybějící údaj (null) pro všechny verze jádra, ne tichá 0 Kč u jádra v1 */
+  comp('sanitace','Sanitace',plan?plan.sanCost:null,null,'skutečné časy sanitace se neevidují'); /* ZD-5: neevidovaná složka = chybějící údaj (null) pro všechny verze jádra, ne tichá 0 Kč u jádra v1 */
+  comp('skladovani','Skladování',plan?plan.storageCost:null,null,'skutečná doba skladování se neeviduje'); /* ZD-5: neevidovaná složka = chybějící údaj (null) pro všechny verze jádra, ne tichá 0 Kč u jádra v1 */
+  comp('manipulace','Manipulace',plan?plan.handlingCost:null,null,'skutečná manipulace se samostatně neeviduje'); /* ZD-5: neevidovaná složka = chybějící údaj (null) pro všechny verze jádra, ne tichá 0 Kč u jádra v1 */
+  comp('odpad','Likvidace odpadu',plan?plan.wasteCost:null,null,'skutečné množství odpadu k likvidaci se neeviduje'); /* ZD-5: neevidovaná složka = chybějící údaj (null) pro všechny verze jádra, ne tichá 0 Kč u jádra v1 */
   const directKeys=['material','prace','stroje','pristroje','baleni','sluzby','energie','qc','sanitace','skladovani','manipulace','odpad'];
   const actualDirect=cr2(components.filter(x=>directKeys.indexOf(x.key)>=0&&x.actual!=null).reduce((s,x)=>s+x.actual,0));
   let actualOverhead=null,overheadPctUsed=null;
@@ -30492,7 +30636,12 @@ function jobActualCompute(calc,job,db,ratesOverride){
   comp('administrativa','Administrativa (paušál)',plan?plan.adminCost:null,f2?plan.adminCost:(plan?0:null));
   const adminRow=components.find(x=>x.key==='administrativa');
   const adminActual=adminRow?adminRow.actual:null;
-  const actualTotal=cr2(actualDirect+(actualOverhead||0)+(adminActual||0));
+  /* ZD-5: náklady reklamací a přepracování mají v aplikaci zdroj – reklamace zákazníků (DB.complaints) navázané na výrobní příkazy této zakázky nesou finanční dopad (cost). Patří do výsledné kalkulace; do základu režie (přímé výrobní náklady) se nezapočítávají. Bez reklamací je příspěvek 0 a čísla se nemění. */
+  const poIds={};pos.forEach(p=>{poIds[p.id]=1;});
+  const jobComplaints=(db.complaints||[]).filter(c=>c&&c.prodOrderId&&poIds[c.prodOrderId]);
+  const complaintCost=cr2(jobComplaints.reduce((s,c)=>s+(+c.cost||0),0));
+  comp('reklamace','Reklamace a přepracování (finanční dopad reklamací zakázky)',null,complaintCost);
+  const actualTotal=cr2(actualDirect+(actualOverhead||0)+(adminActual||0)+complaintCost);
   /* ocenění zmetků vstupními náklady – informativní, je už součástí skutečných nákladů výše */
   const unitInputCost=(actualQty+actualScrapQty)>0?cr3(actualDirect/(actualQty+actualScrapQty)):0;
   const scrapCostActual=cr2(actualScrapQty*unitInputCost);
@@ -30501,10 +30650,11 @@ function jobActualCompute(calc,job,db,ratesOverride){
   if(matNoPrice>0)missing.push(matNoPrice+' materiálových položek bylo spotřebováno bez známé ceny (cena chybí na kartě materiálu i v kalkulaci) – jejich skutečný náklad je započten jako 0 Kč');
   if(plan&&plan.svcCost>0)missing.push('skutečné náklady služeb a dopravy se v aplikaci neevidují – plánované služby nejsou ve skutečných nákladech započteny');
   if(plan&&plan.deviceCost>0)missing.push('skutečné hodiny přístrojů se neevidují – plánovaný náklad přístrojů není ve skutečných nákladech započten');
-  if(f2&&(plan.qcCost>0||plan.sanCost>0))missing.push('skutečné časy kontroly kvality a sanitace se neevidují – jejich plánovaný náklad není ve skutečných nákladech započten');
-  if(f2&&plan.storageCost>0)missing.push('skutečná doba skladování hotové výroby se neeviduje – plánované skladování není ve skutečných nákladech započteno');
-  if(f2&&plan.handlingCost>0)missing.push('skutečná manipulace se samostatně neeviduje – plánovaná manipulace není ve skutečných nákladech započtena');
-  if(f2&&plan.wasteCost>0)missing.push('skutečné množství odpadu k likvidaci se neeviduje – plánovaná likvidace odpadu není ve skutečných nákladech započtena');
+  if(!f2&&plan&&plan.energyCost>0)missing.push('skutečné náklady energie se u této kalkulace samostatně neevidují – plánovaná energie není ve skutečných nákladech započtena');
+  if(plan&&(plan.qcCost>0||plan.sanCost>0))missing.push('skutečné časy kontroly kvality a sanitace se neevidují – jejich plánovaný náklad není ve skutečných nákladech započten'); /* ZD-5: bez podmínky verze jádra – i u kalkulace v1 je chybějící údaj neúplnost, ne 0 Kč */
+  if(plan&&plan.storageCost>0)missing.push('skutečná doba skladování hotové výroby se neeviduje – plánované skladování není ve skutečných nákladech započteno');
+  if(plan&&plan.handlingCost>0)missing.push('skutečná manipulace se samostatně neeviduje – plánovaná manipulace není ve skutečných nákladech započtena');
+  if(plan&&plan.wasteCost>0)missing.push('skutečné množství odpadu k likvidaci se neeviduje – plánovaná likvidace odpadu není ve skutečných nákladech započtena');
   if(f2&&(+calc.scrapPct||0)>0&&!pos.length)missing.push('zmetky hotových výrobků se u této zakázky neevidují (žádný výrobní příkaz z terminálu) – evidovaná zmetkovitost je 0 ks, skutečná může být jiná');
   if(!calc)missing.push(ratesSource==='aktualni_sada'?'zakázka nemá navázanou kalkulaci – chybí plán, režie a prodejní cena; práce a stroje jsou oceněné aktuální sadou sazeb, ne snapshotem zakázky':'zakázka nemá navázanou kalkulaci a nejsou dostupné sazby – skutečný náklad práce a strojů nelze ocenit');
   const overLimit=components.filter(x=>x.devPct!=null&&Math.abs(x.devPct)>JOB_VAR_LIMIT_PCT).map(x=>x.key);
@@ -30521,7 +30671,7 @@ function jobActualCompute(calc,job,db,ratesOverride){
     downtimeHours:downtimeHours,downtimeCost:downtimeCost,
     components:components,matRows:matRows,issuedTotal:issuedTotal,consumedTotal:consumedTotal,
     actualMatCost:actualMatCost,actualMatEvidenced:actualMatEvidenced,planMatEvidenced:planMatEvidenced,actualDirect:actualDirect,actualOverhead:actualOverhead,overheadPctUsed:overheadPctUsed,
-    actualTotal:actualTotal,planTotal:plan?plan.totalCosts:null,totalDevPct:(plan&&plan.totalCosts>0)?cr2((actualTotal-plan.totalCosts)/plan.totalCosts*100):null,
+    actualTotal:actualTotal,complaintCost:complaintCost,complaintsCount:jobComplaints.length,planTotal:plan?plan.totalCosts:null,totalDevPct:(plan&&plan.totalCosts>0)?cr2((actualTotal-plan.totalCosts)/plan.totalCosts*100):null,
     actualPrice:actualPrice,actualProfit:actualProfit,actualMargin:actualMargin,planMargin:plan?plan.realMargin:null,
     overLimit:overLimit};
 }
@@ -30554,7 +30704,7 @@ function jobClosingHistoryHtml(db,jobId,showJob){
       +'<td>'+esc(authorLabel(rec.closedBy))+'<br><span style="color:var(--mut);font-size:12px">'+esc(fmtDateTime(rec.closedAt))+'</span></td>'
       +'<td class="num"><b>'+(res.actualTotal!=null?fmt(res.actualTotal)+' Kč':'—')+'</b></td>'
       +'<td class="num">'+(res.actualMargin!=null?fmt(res.actualMargin)+' %':'—')+'</td>'
-      +'<td>'+(rec.complete?'<span class="pill ok">úplný</span>':'<span class="pill warn">NEÚPLNÝ · PŘEDBĚŽNÁ</span>')+'</td>'
+      +'<td>'+(rec.complete?'<span class="pill ok">úplný</span>':'<span class="pill warn">NEÚPLNÝ · PŘEDBĚŽNÁ</span>')+(rec.override?'<br><span style="color:var(--mut);font-size:12px">uzavřeno obejitím ředitele ('+esc(authorLabel(rec.override.by))+' · '+esc(fmtDateTime(rec.override.at))+') – důvod: '+esc(rec.override.reason||'')+'</span>':'')+'</td>' /* ZD-5: obejitá uzávěrka nese viditelnou poznámku o obejití */
       +'<td>'+stav+'</td></tr>';
   }).join('');
   return table(showJob?['Zakázka','Uzavřel(a)','Skutečné náklady','Skutečná marže','Úplnost','Stav']:['Uzavřel(a)','Skutečné náklady','Skutečná marže','Úplnost','Stav'],rows);
@@ -30572,7 +30722,7 @@ function jobActualCurrentRates(db){
 /* Uzavření skutečných nákladů zakázky. Jádro vrací {err}/{ok} (vzor attCloseMonth):
    uzavírá jen ředitel, výsledek se uloží jako snímek (konečné číslo) a zapíše
    do Historie změn. Uložení stavu (save) provádí volající UI vrstva. */
-function jobCostCloseCore(jobId,clientOpId){ /* v65.51 (OF-12): volitelný klíč idempotence */
+function jobCostCloseCore(jobId,clientOpId,overrideReason){ /* v65.51 (OF-12): volitelný klíč idempotence; ZD-5: třetí parametr = důvod ředitelského obejití tvrdé uzávěrkové brány */
   if(!Array.isArray(DB.jobClosings))DB.jobClosings=[];
   if(!isDirectorUser()){secLog('guard_denied',{module:'Finance',detail:{action:'jobCostClose',jobId:String(jobId||'')}});return {err:'Ekonomickou uzávěrku nákladů zakázky provádí jen ředitel (stejně jako uzávěrky docházky a schvalování sazeb). Požádejte ředitele o uzavření nákladů.'};}
   const j=jobById(jobId);if(!j)return {err:'Zakázka nebyla nalezena – obnovte obrazovku a zkuste to znovu.'};
@@ -30582,12 +30732,15 @@ function jobCostCloseCore(jobId,clientOpId){ /* v65.51 (OF-12): volitelný klí�
   const calc=j.calcId?calcById(j.calcId):null;
   const res=jobActualCompute(calc,j,DB,calc?null:jobActualCurrentRates(DB));
   /* v65.45 (ORDER FLOW 360° bod 17): definitivní ekonomická uzávěrka je možná jen nad ÚPLNÝM výsledkem – neúplná (předběžná) výsledná kalkulace se odmítne s konkrétním výčtem chybějících podkladů */
-  if(!res.complete)return {err:'Zakázku '+j.number+' nelze definitivně uzavřít – výsledná kalkulace je NEÚPLNÁ (předběžná). Chybějící podklady: '+res.missing.join('; ')+'. Doplňte chybějící záznamy a uzávěrku zopakujte.'};
+  /* ZD-5: tvrdá brána – neúplný výsledek se odmítne s výčtem chybějících údajů; jedinou výjimkou je ředitelské obejití s povinným důvodem (uzávěrka pak nese override záznam a výsledek dál příznak NEÚPLNÝ · PŘEDBĚŽNÁ, obejití je v auditu) */
+  const ovrReason=(overrideReason==null?'':String(overrideReason)).trim();
+  if(!res.complete&&!ovrReason)return {err:'Zakázku '+j.number+' nelze definitivně uzavřít – výsledná kalkulace je NEÚPLNÁ (předběžná). Chybějící podklady: '+res.missing.join('; ')+'. Doplňte chybějící záznamy a uzávěrku zopakujte.',incomplete:true,missing:res.missing.slice()};
+  const ovrRec=!res.complete?{by:currentUserEmail(),at:new Date().toISOString(),reason:ovrReason,missing:res.missing.slice()}:null;
   const rec={id:uid(),jobId:j.id,jobNumber:j.number||'',orderId:j.orderId||'',orderNo:j.orderNo||j.number||'',clientOpId:opKey,calcId:calc?calc.id:null,calcNumber:calc?(calc.number||''):null, /* v65.51 (OF-2 + OF-12): uzávěrka nese centrální zakázku i klíč idempotence */
-    closedBy:currentUserEmail(),closedAt:new Date().toISOString(),complete:res.complete,missing:res.missing.slice(),result:res,cancelled:null};
+    closedBy:currentUserEmail(),closedAt:new Date().toISOString(),complete:res.complete,missing:res.missing.slice(),result:res,cancelled:null,override:ovrRec}; /* ZD-5: override = null u úplné uzávěrky, jinak záznam ředitelského obejití */
   DB.jobClosings.push(rec);
   clientOpRegister(opKey,'uzaverka-nakladu','jobClosing',rec.id); /* v65.51 (OF-12): best-effort serverová evidence idempotence */
-  auditLog('Finance','uzavřel','Uzávěrka nákladů '+rec.jobNumber,'Ekonomická uzávěrka zakázky '+rec.jobNumber+': skutečné celkové náklady '+fmt(res.actualTotal)+' Kč'+(res.actualMargin!=null?', skutečná marže '+fmt(res.actualMargin)+' % (plán '+fmt(res.planMargin)+' %)':'')+(res.complete?'. Výsledek je úplný.':'. Výsledek je NEÚPLNÝ – chybí: '+res.missing.join('; ')),rec.id);
+  auditLog('Finance','uzavřel','Uzávěrka nákladů '+rec.jobNumber,'Ekonomická uzávěrka zakázky '+rec.jobNumber+': skutečné celkové náklady '+fmt(res.actualTotal)+' Kč'+(res.actualMargin!=null?', skutečná marže '+fmt(res.actualMargin)+' % (plán '+fmt(res.planMargin)+' %)':'')+(res.complete?'. Výsledek je úplný.':'. Výsledek je NEÚPLNÝ – chybí: '+res.missing.join('; ')+'. Uzavřeno OBEJITÍM ředitele s důvodem: '+ovrReason),rec.id);
   return {ok:true,closing:rec};
 }
 /* Storno ekonomické uzávěrky – jen ředitel a jen s povinným důvodem. Záznam
@@ -30649,7 +30802,7 @@ function jobActualSectionHtml(c,job,f3,byJob){
   const res=closing?closing.result:f3;
   const devCell=v=>v==null?'—':(Math.abs(v)>JOB_VAR_LIMIT_PCT?' <span class="pill bad">odchylka '+fmt(v)+' %</span>':' <span style="color:var(--mut)">('+fmt(v)+' %)</span>');
   const compRows=res.components.filter(x=>(x.plan!=null&&x.plan>0)||(x.actual!=null&&x.actual>0)||(x.actual==null&&x.plan!=null&&x.plan>0))
-    .map(x=>'<tr><td>'+esc(x.label)+(x.actual==null&&x.note?'<br><span style="color:var(--mut);font-size:12px">'+esc(x.note)+'</span>':'')+'</td><td class="num">'+(x.plan!=null?fmt(x.plan)+' Kč':'—')+'</td><td class="num">'+(x.actual!=null?fmt(x.actual)+' Kč':'<span class="pill warn">neeviduje se</span>')+'</td><td>'+devCell(x.devPct)+'</td></tr>').join('');
+    .map(x=>'<tr><td>'+esc(x.label)+(x.actual==null&&x.note?'<br><span style="color:var(--mut);font-size:12px">'+esc(x.note)+'</span>':'')+'</td><td class="num">'+(x.plan!=null?fmt(x.plan)+' Kč':'—')+'</td><td class="num">'+(x.actual!=null?fmt(x.actual)+' Kč':'<span class="pill warn">chybí údaj</span>')+'</td><td>'+devCell(x.devPct)+'</td></tr>').join('');
   const dir=isDirectorUser();
   const histHtml=jobClosingHistoryHtml(DB,job.id,false);
   const closeCall=byJob?("jobCostCloseGoJ('"+job.id+"')"):("jobCostCloseGo('"+c.id+"')");
@@ -30679,7 +30832,14 @@ function jobCostCloseGo(calcId){
   const c=calcById(calcId);if(!c||!c.jobId)return;
   const j=jobById(c.jobId);if(!j)return;
   if(!confirm('Uzavřít náklady zakázky '+j.number+'?\n\nUzávěrka uloží současné skutečné náklady jako konečný snímek. Pozdější výrobní záznamy ani spotřeby už uzavřený výsledek nezmění; změna je možná jen stornem uzávěrky s uvedením důvodu (provede ředitel).'))return;
-  const r=jobCostCloseCore(j.id,opUuid()); /* v65.51 (OF-12) */
+  const opKey=opUuid(); /* v65.51 (OF-12) */
+  let r=jobCostCloseCore(j.id,opKey);
+  if(r.err&&r.incomplete){ /* ZD-5: tvrdá brána – ředitel smí uzavřít i s předběžným výsledkem, jen s povinným důvodem, který se zapíše do auditu (vzor of9OverrideGo po ZD-1) */
+    const reason=prompt('Výsledná kalkulace zakázky '+j.number+' je NEÚPLNÁ (předběžná).\n\nChybí: '+(r.missing||[]).join('; ')+'\n\nJako ředitel můžete uzávěrku výjimečně povolit i s předběžným výsledkem. Výsledek zůstane označený NEÚPLNÝ · PŘEDBĚŽNÁ a obejití se zapíše do auditu.\n\nDůvod obejití (povinný):');
+    if(reason==null)return;
+    if(!String(reason).trim()){alert('Důvod obejití je povinný – bez důvodu nelze neúplnou uzávěrku povolit.');return;}
+    r=jobCostCloseCore(j.id,opKey,String(reason).trim());
+  }
   if(r.err){alert(r.err);return;}
   save();planActualDlg(calcId);
 }
@@ -30722,7 +30882,14 @@ function jobActualDlg(jobId){
 function jobCostCloseGoJ(jobId){
   const j=jobById(jobId);if(!j)return;
   if(!confirm('Uzavřít náklady zakázky '+j.number+'?\n\nUzávěrka uloží současné skutečné náklady jako konečný snímek. Pozdější výrobní záznamy ani spotřeby už uzavřený výsledek nezmění; změna je možná jen stornem uzávěrky s uvedením důvodu (provede ředitel).'))return;
-  const r=jobCostCloseCore(j.id,opUuid()); /* v65.51 (OF-12) */
+  const opKey=opUuid(); /* v65.51 (OF-12) */
+  let r=jobCostCloseCore(j.id,opKey);
+  if(r.err&&r.incomplete){ /* ZD-5: tvrdá brána – ředitel smí uzavřít i s předběžným výsledkem, jen s povinným důvodem, který se zapíše do auditu (vzor of9OverrideGo po ZD-1) */
+    const reason=prompt('Výsledná kalkulace zakázky '+j.number+' je NEÚPLNÁ (předběžná).\n\nChybí: '+(r.missing||[]).join('; ')+'\n\nJako ředitel můžete uzávěrku výjimečně povolit i s předběžným výsledkem. Výsledek zůstane označený NEÚPLNÝ · PŘEDBĚŽNÁ a obejití se zapíše do auditu.\n\nDůvod obejití (povinný):');
+    if(reason==null)return;
+    if(!String(reason).trim()){alert('Důvod obejití je povinný – bez důvodu nelze neúplnou uzávěrku povolit.');return;}
+    r=jobCostCloseCore(j.id,opKey,String(reason).trim());
+  }
   if(r.err){alert(r.err);return;}
   save();jobActualDlg(jobId);
 }
@@ -37921,7 +38088,7 @@ function dc8FinalCalcDocHtml(j,res,closing,calc){
   if(res.actualMatEvidenced>0)totRows.push('<tr><td>Zákaznický materiál – spotřebovaná hodnota (jen evidence, mimo náklady M-Pack)</td><td style="text-align:right">'+fmt(res.actualMatEvidenced)+' Kč'+(res.planMatEvidenced!=null?' (plán '+fmt(res.planMatEvidenced)+' Kč)':'')+'</td></tr>');
   body+=printTableHtml(['Ukazatel','Hodnota'],totRows.join(''));
   body+=qmsDocSection('Materiál – plán, výdeje a skutečná spotřeba');
-  body+=(res.matRows&&res.matRows.length?printTableHtml(['Materiál','Plán','Vydáno','Skutečná spotřeba','Odchylka','Plán náklad','Skutečný náklad'],res.matRows.map(m=>'<tr><td>'+esc(m.name||'')+(m.unit?' ('+esc(m.unit)+')':'')+(m.owner==='zakaznik'?'<br><span style="font-size:11.5px">materiál zákazníka – hodnota se jen eviduje, není nákladem M-Pack</span>':'')+'</td><td style="text-align:right">'+(m.planned!=null?fmt(m.planned):'—')+'</td><td style="text-align:right">'+fmt(m.issued||0)+'</td><td style="text-align:right">'+fmt(m.actual||0)+'</td><td style="text-align:right">'+(m.devPct!=null?fmt(m.devPct)+' %':'—')+'</td><td style="text-align:right">'+(m.planCost!=null?fmt(m.planCost)+' Kč':'—')+'</td><td style="text-align:right">'+(m.actualCost!=null?fmt(m.actualCost)+' Kč':'—')+'</td></tr>').join('')):'<p style="font-size:13px">Zakázka nemá žádné materiálové řádky.</p>');
+  body+=(res.matRows&&res.matRows.length?printTableHtml(['Materiál','Plán','Vydáno','Skutečná spotřeba','Odchylka','Plán náklad','Skutečný náklad'],res.matRows.map(m=>'<tr><td>'+esc(m.name||'')+(m.unit?' ('+esc(m.unit)+')':'')+(m.owner==='zakaznik'?'<br><span style="font-size:11.5px">materiál zákazníka – hodnota se jen eviduje, není nákladem M-Pack</span>':'')+'</td><td style="text-align:right">'+(m.planned!=null?fmt(m.planned):'—')+'</td><td style="text-align:right">'+fmt(m.issued||0)+'</td><td style="text-align:right">'+fmt(m.actual||0)+'</td><td style="text-align:right">'+(m.devPct!=null?fmt(m.devPct)+' %':'—')+'</td><td style="text-align:right">'+(m.planCost!=null?fmt(m.planCost)+' Kč':'—')+'</td><td style="text-align:right">'+(m.noPrice?'chybí údaj':(m.actualCost!=null?fmt(m.actualCost)+' Kč':'—'))+'</td></tr>').join('')):'<p style="font-size:13px">Zakázka nemá žádné materiálové řádky.</p>');
   body+='<p style="font-size:12.5px">Sazby ocenění: '+(res.ratesSource==='snapshot'?'snapshot navázané kalkulace':(res.ratesSource==='aktualni_sada'?'aktuální sada sazeb (zakázka nemá kalkulaci)':'nejsou dostupné'))+'. Režie se počítá ze skutečných přímých nákladů stejným procentem jako plán'+(res.overheadPctUsed!=null?' ('+fmt(res.overheadPctUsed)+' %)':'')+'.</p>';
   return whDocShell('Výsledná kalkulace zakázky '+j.number,body,'',
     whSignPair('Výslednou kalkulaci sestavil (jméno, podpis)','Ředitel (jméno, podpis)'));
