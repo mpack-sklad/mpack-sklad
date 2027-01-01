@@ -25241,7 +25241,7 @@ function ofCardTabHtml(d,tab){
   if(tab==='dokumenty'){
     const ids=new Set();o.inquiries.forEach(x=>ids.add(x.id));o.ownCases.forEach(x=>ids.add(x.id));o.calcs.forEach(x=>ids.add(x.id));o.jobs.forEach(x=>ids.add(x.id));o.prodOrders.forEach(x=>ids.add(x.id));o.prodDocs.forEach(x=>ids.add(x.id));o.dispatches.forEach(x=>ids.add(x.id));o.closings.forEach(x=>ids.add(x.id));o.exports.forEach(x=>ids.add(x.id));
     const nums=new Set();o.jobs.forEach(x=>nums.add(x.number));o.prodOrders.forEach(x=>nums.add(x.number));o.dispatches.forEach(x=>nums.add(x.number));o.calcs.forEach(x=>nums.add(x.number));
-    const docs=(DB.issuedDocs||[]).filter(x=>x.src&&ids.has(x.src.refId)||nums.has(x.number)||(x.link&&x.link.calcId&&ids.has(x.link.calcId))||(x.link&&x.link.jobId&&ids.has(x.link.jobId)&&x.src&&['receipt','issue','transfer','consumption','jobDoc','inventoryRun','inventoryDisposal','jobBalance','jobCons','jobDowntime'].includes(x.src.kind))||(x.link&&x.link.prodOrderId&&ids.has(x.link.prodOrderId)&&x.src&&['qmsNc','qmsComplaint','qmsSample'].includes(x.src.kind))); /* v65.60 (DC-4) + v65.61 (DC-5) + v65.62 (DC-6): doklady zakázky z evidence vč. protokolů QMS a nabídek přes vazbu na kalkulaci zakázky */
+    const docs=(DB.issuedDocs||[]).filter(x=>x.src&&ids.has(x.src.refId)||nums.has(x.number)||(x.link&&x.link.calcId&&ids.has(x.link.calcId))||(x.link&&x.link.jobId&&ids.has(x.link.jobId)&&x.src&&['receipt','issue','transfer','consumption','jobDoc','inventoryRun','inventoryDisposal','jobBalance','jobCons','jobDowntime','jobFinalCalc','jobClosingDoc'].includes(x.src.kind))||(x.link&&x.link.prodOrderId&&ids.has(x.link.prodOrderId)&&x.src&&['qmsNc','qmsComplaint','qmsSample'].includes(x.src.kind))); /* v65.60 (DC-4) + v65.61 (DC-5) + v65.62 (DC-6): doklady zakázky z evidence vč. protokolů QMS a nabídek přes vazbu na kalkulaci zakázky */
     let s='<h3>Dokumenty zakázky (registr vydaných dokumentů)</h3>';
     s+=(docs.length?table(['Typ','Číslo','Verze','Vydáno','Stav'],docs.map(x=>'<tr><td>'+esc(x.type||'')+'</td><td><b>'+esc(x.number||'')+'</b></td><td>'+esc(x.version||'')+'</td><td>'+esc(fmtDateTime(x.issuedAt||''))+' '+esc(x.issuedBy||'')+'</td><td>'+esc(x.status||'')+'</td></tr>').join('')):'<p style="color:var(--mut)">V registru vydaných dokumentů (DC-1) zatím k zakázce nic není.</p>');
     if(o.prodDocs.length)s+='<h3>Výrobní předpisy</h3>'+table(['Číslo','Formulář','Stav'],o.prodDocs.map(x=>'<tr><td><b>'+esc(x.number||'')+'</b></td><td>'+esc(x.formCode||'')+'</td><td>'+esc(x.status||'')+'</td></tr>').join(''));
@@ -26727,6 +26727,7 @@ function vSFinance(el){
   <span><label>Zákazník</label><select onchange="finDashSetCustomer(this.value)"><option value="">všichni zákazníci</option>${custNames.map(n=>`<option value="${esc(n)}" ${finDash.customer===n?'selected':''}>${esc(n)}</option>`).join('')}</select></span>
   <span style="color:var(--mut)">${perNote}</span></div>
   <p style="color:var(--mut);margin-bottom:0">Filtr období se vztahuje na plán (datum vytvoření kalkulace), vystavené nabídky (datum vystavení), uzávěrky (datum uzavření) a podklady k fakturaci (datum výdeje). Blok „Aktuální stav" ukazuje vždy dnešní stav bez ohledu na období. Filtr zákazníka se vztahuje na kalkulace, nabídky, uzávěrky a čekající nabídky.</p></div>`;
+  h+=dc8ProfitBtnHtml(); /* v65.65 (DC-8): report ziskovosti jako doklad evidence DC-1 */
   if(!salesRateCurrent().approved)h+=`<div class="alert warn">⚠️ Aktuální sada sazeb <b>není schválená vedením</b> – plánované ceny a marže níže jsou pracovní čísla, ne ostrý cenový základ. Schválení provede ředitel v sekci Sazby a pravidla.</div>`;
   if(!d.anyData){
     h+=`<div class="card" style="text-align:center;padding:28px"><div style="font-size:34px">💹</div><h3 style="margin:8px 0">Zatím žádná finanční data</h3><p style="color:var(--mut)">V aplikaci zatím není žádná kalkulace, ekonomická uzávěrka zakázky ani prodejní výdej, ze kterých by šel dashboard sestavit. Jakmile obchod založí první kalkulace a výroba uzavře první zakázky, objeví se tu hodnota nabídek, plánovaná marže a po uzávěrkách i skutečné náklady a skutečná marže. Do té doby dashboard poctivě neukazuje žádná čísla – nuly by nebyly výsledky.</p><div class="row" style="justify-content:center"><button class="btn" onclick="sgo('kalkulace')">🧮 Kalkulace</button><button class="btn sec" onclick="sgo('suzaverky')">🔒 Uzávěrky a odchylky</button></div></div>`;
@@ -30176,6 +30177,7 @@ function jobActualSectionHtml(c,job,f3,byJob){
     +(res.actualMatEvidenced>0?('<br>Zákaznický materiál: skutečně spotřebovaná hodnota '+fmt(res.actualMatEvidenced)+' Kč se eviduje zvlášť a do nákladů M-Pack se nepočítá'+(res.planMatEvidenced!=null?' (plánovaná evidovaná hodnota '+fmt(res.planMatEvidenced)+' Kč)':'')+'.'):'')
     +'<br>Sazby ocenění: '+(res.ratesSource==='snapshot'?'snapshot navázané kalkulace':(res.ratesSource==='aktualni_sada'?'aktuální sada sazeb (zakázka nemá kalkulaci)':'nejsou dostupné'))+'. Režie se počítá ze skutečných přímých nákladů stejným procentem jako plán ('+(res.overheadPctUsed!=null?fmt(res.overheadPctUsed)+' %':'bez kalkulace se nepočítá')+').</p>'
     +closingHtml
+    +dc8JobDocButtonsHtml(job.id) /* v65.65 (DC-8): ekonomické dokumenty zakázky do evidence DC-1; přehledové porovnání plánu a skutečnosti se vystavuje v pohledu Uzávěrky a odchylky */
     +(histHtml?'<h5>Historie uzávěrek a storen</h5>'+histHtml:'');
 }
 function jobCostCloseGo(calcId){
@@ -30252,6 +30254,7 @@ function vSUzaverky(el){
   const devCell=v=>v==null?'—':(Math.abs(v)>o.limitPct?'<span class="pill bad">'+fmt(v)+' %</span>':'<span style="color:var(--mut)">'+fmt(v)+' %</span>');
   el.innerHTML='<h2>🔒 Uzávěrky a odchylky zakázek</h2>'
     +'<div class="card"><p style="color:var(--mut)">Skutečné náklady zakázek z FINANCE 360° F3: plán z kalkulací proti skutečnosti ze skladu a výroby, oceněné sazbami snapshotů kalkulací. Uzavřené zakázky nesou konečný snímek ekonomické uzávěrky (uzavírá a stornuje jen ředitel), rozpracované živý výpočet. <b>Zakázky bez navázané kalkulace</b> jsou v přehledu také – jejich skutečné náklady se oceňují aktuální sadou sazeb, bez plánu a marže, a jsou tak v tabulce výslovně označené. <b>Neúplný výsledek</b> znamená, že část skutečných zdrojů v aplikaci chybí – chybějící údaje se nikdy nedopočítávají odhadem a neúplné zakázky se v souhrnech neprezentují jako konečné. Odchylky nad '+o.limitPct+' % jsou zvýrazněné. Tento přehled je datovým podkladem pro FINANCE DASHBOARD (etapa F5) – ředitelský souhrn najdete v pohledu 💹 Finance dashboard.</p>'
+    +dc8VarianceBtnHtml() /* v65.65 (DC-8): tištěné porovnání plánu a skutečnosti do evidence DC-1 */
     +'<div class="row"><div class="stat"><b>'+o.rows.length+'</b><span>zakázek v přehledu (s kalkulací, uzávěrkou nebo skutečnými záznamy)</span></div><div class="stat"><b>'+o.closedCount+'</b><span>ekonomicky uzavřených</span></div><div class="stat"><b>'+o.incompleteCount+'</b><span>s neúplným výsledkem</span></div><div class="stat"><b>'+o.overLimitCount+'</b><span>s nadlimitní odchylkou</span></div></div></div>'
     +(o.rows.length?'<div class="card">'+table(['Zakázka','Zákazník','Stav','Celkové náklady plán / skutečnost','Odchylka celkem','Materiál','Práce','Skutečná marže','Úplnost',''],
       o.rows.map(r=>'<tr><td><b>'+esc(r.jobNumber)+'</b>'+(r.calcNumber?'<br><span style="color:var(--mut);font-size:12px">kalkulace '+esc(r.calcNumber)+'</span>':(r.hasCalc?'':'<br><span style="color:var(--mut);font-size:12px">bez navázané kalkulace – oceněno aktuální sadou, bez plánu a marže</span>'))+'</td>'
@@ -35896,7 +35899,7 @@ async function ofcViewPath(path){ /* otevření konkrétní (i starší) verze s
    uzavření zakázky (odkaz na archivní snímek). Žádná třetí cesta nevzniká
    a obsah ani struktura formuláře se v žádné z cest nemění. */
 function docRegEnsure(){if(!Array.isArray(DB.issuedDocs))DB.issuedDocs=[];return DB.issuedDocs;}
-const DOC_REG_TYPE_LABELS={nabidka:'Cenová nabídka',dl:'Dodací list',predpis:'Výrobní předpis DOK-008 (u zakázky)',vdok:'Výrobní předpis DOK-008',archivDoc:'Výrobní dokumentace zakázky (archiv)',office:'Dokument OFFICE',prijemka:'Příjemka',vydejka:'Výdejka',prevodka:'Převodní doklad',soupiska:'Materiálová soupiska',kusovnik:'Kusovník',skladovaKarta:'Skladová karta',rezervacniList:'Rezervační list',odpis:'Protokol o odpisu materiálu',vratka:'Doklad o vrácení materiálu',inventura:'Inventurní soupiska',qmsVstupni:'Protokol o vstupní kontrole',qmsVystupni:'Protokol o výstupní kontrole',qmsUvolneni:'Protokol o uvolnění výroby',qmsGramaz:'Protokol o měření gramáže',qmsNeshoda:'Záznam o neshodě',qmsReklamace:'Reklamační protokol',qmsSanitace:'Sanitační plán a záznam o provedení',qmsVzorek:'Záznam o vzorkování',qmsAudit:'Auditní protokol',qmsDohledatelnost:'Protokol dohledatelnosti šarží',qmsKontrolniPlan:'Kontrolní plán výrobku',faktPodklady:'Fakturační podklady',techPostup:'Technologický postup',pracInstrukce:'Pracovní instrukce',planVyroby:'Plán výroby',planSmen:'Plán směn',bilanceZakazky:'Přehled bilance zakázky',evidenceSpotreby:'Evidence spotřeby zakázky',evidenceProstoju:'Evidence prostojů zakázky',pracNapln:'Pracovní náplň',dochazkovyVykaz:'Docházkový výkaz',zaznamSkoleni:'Záznam o školení',kvalifikacniMatice:'Kvalifikační matice',jiny:'Dokument'};
+const DOC_REG_TYPE_LABELS={nabidka:'Cenová nabídka',dl:'Dodací list',predpis:'Výrobní předpis DOK-008 (u zakázky)',vdok:'Výrobní předpis DOK-008',archivDoc:'Výrobní dokumentace zakázky (archiv)',office:'Dokument OFFICE',prijemka:'Příjemka',vydejka:'Výdejka',prevodka:'Převodní doklad',soupiska:'Materiálová soupiska',kusovnik:'Kusovník',skladovaKarta:'Skladová karta',rezervacniList:'Rezervační list',odpis:'Protokol o odpisu materiálu',vratka:'Doklad o vrácení materiálu',inventura:'Inventurní soupiska',qmsVstupni:'Protokol o vstupní kontrole',qmsVystupni:'Protokol o výstupní kontrole',qmsUvolneni:'Protokol o uvolnění výroby',qmsGramaz:'Protokol o měření gramáže',qmsNeshoda:'Záznam o neshodě',qmsReklamace:'Reklamační protokol',qmsSanitace:'Sanitační plán a záznam o provedení',qmsVzorek:'Záznam o vzorkování',qmsAudit:'Auditní protokol',qmsDohledatelnost:'Protokol dohledatelnosti šarží',qmsKontrolniPlan:'Kontrolní plán výrobku',faktPodklady:'Fakturační podklady',techPostup:'Technologický postup',pracInstrukce:'Pracovní instrukce',planVyroby:'Plán výroby',planSmen:'Plán směn',bilanceZakazky:'Přehled bilance zakázky',evidenceSpotreby:'Evidence spotřeby zakázky',evidenceProstoju:'Evidence prostojů zakázky',pracNapln:'Pracovní náplň',dochazkovyVykaz:'Docházkový výkaz',zaznamSkoleni:'Záznam o školení',kvalifikacniMatice:'Kvalifikační matice',vyslednaKalkulace:'Výsledná kalkulace zakázky',porovnaniPlanSkutecnost:'Porovnání plánu a skutečnosti',ekonomickaUzaverka:'Ekonomická uzávěrka zakázky',reportZiskovosti:'Report ziskovosti',jiny:'Dokument'};
 function docRegKey(rec){return rec.src.kind+'|'+rec.src.refId+'|'+(rec.src.sub==null?'':rec.src.sub)+'|v'+rec.version;}
 /* Zápis vystavení do evidence. Idempotentní: totéž vystavení (zdroj + verze)
    se nezapíše dvakrát – opakované volání vrátí existující záznam. */
@@ -36036,6 +36039,10 @@ function docRegOpenSource(rec){
   if(rec.src.kind==='jobBalance'||rec.src.kind==='jobCons'||rec.src.kind==='jobDowntime'){go('zakazky');return;} /* v65.64 (DC-7) */
   if(rec.src.kind==='positionDesc'||rec.src.kind==='qualMatrix'){dashGoVyroba('pzamestnanci');return;} /* v65.64 (DC-7) */
   if(rec.src.kind==='trainingRecord'){openTrainingCenter(rec.src.refId);return;} /* v65.64 (DC-7) */
+  if(rec.src.kind==='jobFinalCalc'){jobActualDlg(rec.src.refId);return;} /* v65.65 (DC-8): zdroj = dialog skutečných nákladů a uzávěrky zakázky */
+  if(rec.src.kind==='jobClosingDoc'){if(rec.link&&rec.link.jobId)jobActualDlg(rec.link.jobId);return;} /* v65.65 (DC-8) */
+  if(rec.src.kind==='varianceOverview'){if(currentModule!=='obchod')currentModule='obchod';sgo('suzaverky');return;} /* v65.65 (DC-8) */
+  if(rec.src.kind==='profitReport'){finDashOpenFinance();return;} /* v65.65 (DC-8) */
 }
 function docRegHistoryDlg(id){
   const rec=docRegById(id);if(!rec)return;
@@ -37335,6 +37342,253 @@ function dc7PrintMatice(){
   const rec=dc7DocMatice();
   if(!rec){alert('Kvalifikační matice potřebuje aspoň jednoho zaměstnance a jedno zařízení.');return;}
   docRegPrintRec(rec.id,false);
+}
+/* ================= v65.65 (DC-8) – EKONOMICKÉ DOKUMENTY =================
+   DOCUMENT & PRINT CENTER 360°, etapa DC-8: ekonomické dokumenty a přehledy
+   dostávají jednotný dokumentový cyklus nad evidencí DC-1 – vystavení zapíše
+   neměnný obsahový snímek do centrální evidence (DB.issuedDocs), náhled /
+   dotisk / PDF jdou vždy ze snímku původně vystavené verze
+   (docRegPrintRec / DC-3), změna zdrojových dat zakládá novou verzi
+   a původní zůstává nedotčená (sdílený mechanismus DC-4 whDocCapture –
+   porovnání obsahu, žádná duplicita při opakovaném tisku beze změny dat).
+   Žádný paralelní systém nevzniká: generátory jen ČTOU existující finanční
+   jádra – jobActualCompute (výsledná kalkulace F3), jobVarianceOverview
+   (odchylky plánu a skutečnosti), snímky ekonomických uzávěrek
+   (DB.jobClosings) a financeDashboardCompute (FINANCE DASHBOARD F5) –
+   a tisk dál používá rámec DC-2 (whDocShell / .prnA4).
+   CITLIVÁ DATA: všechny dokumenty etapy nesou náklady a marže – vystavení
+   i tisk z pohledu hlídá právo marzeZobrazit (vzor F3/F7: brána přímo ve
+   vstupních funkcích dc8Print*, bez práva se nic nevystaví ani nezapíše
+   do evidence). FINANCE DASHBOARD je navíc dál jen pro ředitele.
+   ÚČETNÍ EXPORT SE NEMĚNÍ (brána F7 – mapování polí nebylo s účetní
+   dohodnuto); fakturační podklady jsou v evidenci už z DC-6 a etapa se
+   jich nedotýká. Výpočetní jádra (calcCompute, jobActualCompute,
+   jobVarianceOverview, financeDashboardCompute) se nemění ani o bajt.
+   Pokrytí dle auditu DC-0 (kap. 2.6 Ekonomika a vedení):
+   - #56 výsledná kalkulace zakázky (tištěný dokument nad F3 – složky,
+     materiál, výsledek; zdroj = snímek aktivní uzávěrky, jinak živý
+     výpočet výslovně označený jako předběžný),
+   - #57 porovnání plánu a skutečnosti (tištěný přehled odchylek zakázek
+     nad jobVarianceOverview – tentýž podklad, z něhož čerpá pohled
+     Uzávěrky a odchylky i FINANCE DASHBOARD),
+   - #58 dokument ekonomické uzávěrky zakázky (ze snímku uzávěrky F3 –
+     konečné číslo z okamžiku uzavření vč. uzavíratele a úplnosti),
+   - #60 report ziskovosti (tištěný výstup FINANCE DASHBOARDU F5 za
+     zvolené období a zákazníka – plán z kalkulací, skutečnost jen ze
+     snímků uzávěrek, neúplné odděleně, ziskovost podle zákazníků a kójí).
+   Manažerský report (#61) a fakturační podklady (#59) už dokumentový
+   výstup mají (etapy v36 / F7 + DC-6) a DC-8 je nemění. */
+
+/* ---------- společná brána a zdroj výsledku zakázky ---------- */
+function dc8Gate(){
+  if(can('marzeZobrazit'))return true;
+  alert('Ekonomické dokumenty obsahují náklady a marže – vystaví je jen uživatel s právem „Marže a ziskovost – zobrazit". Práva nastavuje ředitel v Přístupech.');
+  return false;
+}
+function dc8ResultFor(j){
+  const calc=j&&j.calcId?calcById(j.calcId):null;
+  const closing=j?jobCostClosingActive(DB,j.id):null;
+  const res=closing?closing.result:jobActualCompute(calc,j,DB,calc?null:jobActualCurrentRates(DB));
+  return {calc:calc,closing:closing,res:res};
+}
+function dc8CompRows(res){
+  return (res.components||[]).filter(x=>(x.plan!=null&&x.plan>0)||(x.actual!=null&&x.actual>0)||(x.actual==null&&x.plan!=null&&x.plan>0))
+    .map(x=>'<tr><td>'+esc(x.label)+(x.actual==null&&x.note?'<br><span style="font-size:11.5px">'+esc(x.note)+'</span>':'')+'</td><td style="text-align:right">'+(x.plan!=null?fmt(x.plan)+' Kč':'—')+'</td><td style="text-align:right">'+(x.actual!=null?fmt(x.actual)+' Kč':'neeviduje se')+'</td><td style="text-align:right">'+(x.devPct!=null?fmt(x.devPct)+' %':'—')+'</td></tr>').join('');
+}
+/* ---------- #56 Výsledná kalkulace zakázky ---------- */
+function dc8FinalCalcDocHtml(j,res,closing,calc){
+  let body=qmsKvTable([
+    ['Zakázka','<b>'+esc(j.number)+'</b>'],
+    ['Zákazník',esc(j.customer||'—')],
+    ['Výrobek',esc(prodName(j.productId))],
+    ['Kalkulace',calc?esc(calc.number||calc.id):'bez navázané kalkulace'],
+    ['Zdroj čísel dokumentu',closing?('konečný snímek ekonomické uzávěrky – uzavřel(a) '+esc(authorLabel(closing.closedBy))+', '+esc(fmtDateTime(closing.closedAt))):'živý výpočet ze skutečných záznamů zakázky – ekonomická uzávěrka zatím není, čísla se s další výrobou mění; dotisk z evidence odpovídá této vystavené verzi'],
+    ['Úplnost výsledku',res.complete?'úplný':'<b>NEÚPLNÝ – výsledná kalkulace je PŘEDBĚŽNÁ</b>']
+  ]);
+  if(!res.complete)body+='<p style="font-size:12.5px"><b>Chybějící podklady:</b> '+(res.missing||[]).map(esc).join('; ')+'. Chybějící údaje se nikdy nedopočítávají odhadem – skutečné náklady jsou součtem jen započtených složek a definitivní ekonomickou uzávěrku nad předběžným výsledkem nelze provést.</p>';
+  body+=qmsDocSection('Nákladové složky – plán proti skutečnosti');
+  body+=printTableHtml(['Složka','Plán','Skutečnost','Odchylka'],dc8CompRows(res)
+    +'<tr><td><b>Celkové náklady</b></td><td style="text-align:right"><b>'+(res.planTotal!=null?fmt(res.planTotal)+' Kč':'—')+'</b></td><td style="text-align:right"><b>'+fmt(res.actualTotal)+' Kč</b></td><td style="text-align:right">'+(res.totalDevPct!=null?fmt(res.totalDevPct)+' %':'—')+'</td></tr>');
+  body+=qmsDocSection('Výsledek zakázky');
+  const totRows=[
+    '<tr><td>Výnos (prodejní cena)</td><td style="text-align:right">'+(res.actualPrice!=null?fmt(res.actualPrice)+' Kč':'— (bez kalkulace není prodejní cena)')+'</td></tr>',
+    '<tr><td>Plánovaný zisk</td><td style="text-align:right">'+(res.actualPrice!=null&&res.planTotal!=null?fmt(res.actualPrice-res.planTotal)+' Kč':'—')+'</td></tr>',
+    '<tr><td>Skutečný zisk</td><td style="text-align:right">'+(res.actualProfit!=null?'<b>'+fmt(res.actualProfit)+' Kč</b>':'—')+'</td></tr>',
+    '<tr><td>Plánovaná marže</td><td style="text-align:right">'+(res.planMargin!=null?fmt(res.planMargin)+' %':'—')+'</td></tr>',
+    '<tr><td>Skutečná marže</td><td style="text-align:right">'+(res.actualMargin!=null?'<b>'+fmt(res.actualMargin)+' %</b>':'—')+'</td></tr>',
+    '<tr><td>Množství – plán / vyrobeno</td><td style="text-align:right">'+fmt(res.planQty||0)+' ks / '+fmt(res.actualQty||0)+' ks</td></tr>',
+    '<tr><td>Zmetky hotových výrobků – plán / skutečnost</td><td style="text-align:right">'+(res.planScrapQty!=null?fmt(res.planScrapQty)+' ks':'—')+' / '+fmt(res.actualScrapQty||0)+' ks (ocenění vstupními náklady '+fmt(res.scrapCostActual||0)+' Kč – už součást skutečných nákladů)</td></tr>',
+    '<tr><td>Hodiny práce – plán / skutečnost</td><td style="text-align:right">'+(res.planManHours!=null?fmt(res.planManHours)+' h':'—')+' / '+fmt(res.actualManHours||0)+' h</td></tr>',
+    '<tr><td>Strojní hodiny – plán / skutečnost</td><td style="text-align:right">'+(res.planMachineHours!=null?fmt(res.planMachineHours)+' h':'—')+' / '+fmt(res.actualMachineHours||0)+' h</td></tr>'
+  ];
+  if(res.downtimeHours>0)totRows.push('<tr><td>Prostoje</td><td style="text-align:right">'+fmt(res.downtimeHours)+' h · ocenění '+fmt(res.downtimeCost||0)+' Kč (informativní – čas prostojů je součástí evidovaného času stroje)</td></tr>');
+  if(res.actualMatEvidenced>0)totRows.push('<tr><td>Zákaznický materiál – spotřebovaná hodnota (jen evidence, mimo náklady M-Pack)</td><td style="text-align:right">'+fmt(res.actualMatEvidenced)+' Kč'+(res.planMatEvidenced!=null?' (plán '+fmt(res.planMatEvidenced)+' Kč)':'')+'</td></tr>');
+  body+=printTableHtml(['Ukazatel','Hodnota'],totRows.join(''));
+  body+=qmsDocSection('Materiál – plán, výdeje a skutečná spotřeba');
+  body+=(res.matRows&&res.matRows.length?printTableHtml(['Materiál','Plán','Vydáno','Skutečná spotřeba','Odchylka','Plán náklad','Skutečný náklad'],res.matRows.map(m=>'<tr><td>'+esc(m.name||'')+(m.unit?' ('+esc(m.unit)+')':'')+(m.owner==='zakaznik'?'<br><span style="font-size:11.5px">materiál zákazníka – hodnota se jen eviduje, není nákladem M-Pack</span>':'')+'</td><td style="text-align:right">'+(m.planned!=null?fmt(m.planned):'—')+'</td><td style="text-align:right">'+fmt(m.issued||0)+'</td><td style="text-align:right">'+fmt(m.actual||0)+'</td><td style="text-align:right">'+(m.devPct!=null?fmt(m.devPct)+' %':'—')+'</td><td style="text-align:right">'+(m.planCost!=null?fmt(m.planCost)+' Kč':'—')+'</td><td style="text-align:right">'+(m.actualCost!=null?fmt(m.actualCost)+' Kč':'—')+'</td></tr>').join('')):'<p style="font-size:13px">Zakázka nemá žádné materiálové řádky.</p>');
+  body+='<p style="font-size:12.5px">Sazby ocenění: '+(res.ratesSource==='snapshot'?'snapshot navázané kalkulace':(res.ratesSource==='aktualni_sada'?'aktuální sada sazeb (zakázka nemá kalkulaci)':'nejsou dostupné'))+'. Režie se počítá ze skutečných přímých nákladů stejným procentem jako plán'+(res.overheadPctUsed!=null?' ('+fmt(res.overheadPctUsed)+' %)':'')+'.</p>';
+  return whDocShell('Výsledná kalkulace zakázky '+j.number,body,'',
+    whSignPair('Výslednou kalkulaci sestavil (jméno, podpis)','Ředitel (jméno, podpis)'));
+}
+function dc8DocFinalCalc(j){
+  if(!j)return null;
+  const d=dc8ResultFor(j);if(!d.res)return null;
+  const hasActual=(DB.prodRecords||[]).some(x=>x.jobId===j.id)||(DB.consumptions||[]).some(x=>x.jobId===j.id&&x.type!=='vratka')||(+j.produced||0)>0;
+  if(!d.calc&&!d.closing&&!hasActual)return null;
+  return whDocCapture({type:'vyslednaKalkulace',number:j.number,srcKind:'jobFinalCalc',refId:j.id,
+    html:dc8FinalCalcDocHtml(j,d.res,d.closing,d.calc),link:{jobId:j.id,jobNumber:j.number,calcId:d.calc?d.calc.id:'',orderId:j.orderId||''},
+    note:'Výsledná kalkulace zakázky – '+(d.closing?'ze snímku ekonomické uzávěrky (konečné číslo)':'živý výpočet ze skutečných záznamů')+'; nákladové složky, materiál a výsledek (zisk a marže) k okamžiku vystavení.'});
+}
+function dc8PrintFinalCalc(jobId){
+  if(!dc8Gate())return;
+  const j=jobById(jobId);if(!j)return;
+  const rec=dc8DocFinalCalc(j);
+  if(!rec){alert('Zakázka zatím nemá kalkulaci, ekonomickou uzávěrku ani žádné skutečné záznamy – výsledná kalkulace vznikne až z prvních dat.');return;}
+  docRegPrintRec(rec.id,false);
+}
+/* ---------- #57 Porovnání plánu a skutečnosti – přehled zakázek ---------- */
+function dc8VarianceDocHtml(o){
+  const rows=o.rows.map(r=>'<tr><td><b>'+esc(r.jobNumber)+'</b>'+(r.calcNumber?'<br><span style="font-size:11.5px">kalkulace '+esc(r.calcNumber)+'</span>':(r.hasCalc?'':'<br><span style="font-size:11.5px">bez kalkulace – oceněno aktuální sadou, bez plánu a marže</span>'))+'</td><td>'+esc(r.customer)+'</td><td>'+(r.closed?'🔒 uzavřeno':'rozpracovaná')+'</td><td style="text-align:right">'+(r.planTotal!=null?fmt(r.planTotal)+' Kč':'—')+'</td><td style="text-align:right">'+fmt(r.actualTotal)+' Kč</td><td style="text-align:right">'+(r.totalDevPct!=null?fmt(r.totalDevPct)+' %':'—')+'</td><td style="text-align:right">'+(r.matDevPct!=null?fmt(r.matDevPct)+' %':'—')+'</td><td style="text-align:right">'+(r.laborDevPct!=null?fmt(r.laborDevPct)+' %':'—')+'</td><td style="text-align:right">'+(r.planMargin!=null?fmt(r.planMargin)+' %':'—')+'</td><td style="text-align:right">'+(r.actualMargin!=null?fmt(r.actualMargin)+' %':'—')+'</td><td>'+(r.complete?'úplné':'NEÚPLNÉ')+'</td></tr>').join('');
+  return whDocShell('Porovnání plánu a skutečnosti – přehled zakázek',
+    '<p style="font-size:12.5px">Přehled všech zakázek s kalkulací, ekonomickou uzávěrkou nebo skutečnými záznamy: plán z kalkulací proti skutečnosti ze skladu a výroby, oceněné sazbami snapshotů kalkulací. Uzavřené zakázky nesou konečný snímek uzávěrky, rozpracované živý výpočet. Neúplný výsledek znamená, že část skutečných zdrojů v aplikaci chybí – chybějící údaje se nikdy nedopočítávají odhadem. Práh zvýraznění odchylek v pohledu Uzávěrky a odchylky: '+fmt(o.limitPct)+' %.</p>'
+    +printTableHtml(['Zakázka','Zákazník','Stav','Plán nákladů','Skutečné náklady','Odchylka celkem','Materiál','Práce','Marže plán','Marže skutečnost','Úplnost'],rows),
+    '<p style="font-size:13px">Zakázek v přehledu: <b>'+fmt(o.rows.length)+'</b> · ekonomicky uzavřených: <b>'+fmt(o.closedCount)+'</b> · rozpracovaných: <b>'+fmt(o.openCount)+'</b> · s neúplným výsledkem: <b>'+fmt(o.incompleteCount)+'</b> · s nadlimitní odchylkou: <b>'+fmt(o.overLimitCount)+'</b>.</p>',
+    whSignPair('Přehled sestavil (jméno, podpis)','Ředitel (jméno, podpis)'));
+}
+function dc8DocVariance(){
+  const o=jobVarianceOverview(DB);
+  if(!o.rows.length)return null;
+  return whDocCapture({type:'porovnaniPlanSkutecnost',number:'ODCHYLKY-'+new Date().getFullYear(),srcKind:'varianceOverview',refId:'prehled',
+    html:dc8VarianceDocHtml(o),link:{},
+    note:'Porovnání plánu a skutečnosti – snímek přehledu odchylek zakázek (jobVarianceOverview) k okamžiku vystavení.'});
+}
+function dc8PrintVariance(){
+  if(!dc8Gate())return;
+  const rec=dc8DocVariance();
+  if(!rec){alert('Zatím není žádná zakázka s kalkulací, uzávěrkou ani skutečnými záznamy – porovnání vznikne až z prvních dat.');return;}
+  docRegPrintRec(rec.id,false);
+}
+/* ---------- #58 Ekonomická uzávěrka zakázky ---------- */
+function dc8ClosingDocHtml(j,cl){
+  const res=cl.result||{};
+  let body=qmsKvTable([
+    ['Zakázka','<b>'+esc(j.number)+'</b>'],
+    ['Zákazník',esc(j.customer||'—')],
+    ['Výrobek',esc(prodName(j.productId))],
+    ['Kalkulace',cl.calcNumber?esc(cl.calcNumber):'bez navázané kalkulace'],
+    ['Uzavřel(a)','<b>'+esc(authorLabel(cl.closedBy))+'</b>'],
+    ['Datum a čas uzavření',esc(fmtDateTime(cl.closedAt))],
+    ['Úplnost výsledku',cl.complete?'úplný':'<b>NEÚPLNÝ</b>']
+  ]);
+  if(!cl.complete&&(cl.missing||[]).length)body+='<p style="font-size:12.5px"><b>Chybějící podklady v okamžiku uzavření:</b> '+cl.missing.map(esc).join('; ')+'.</p>';
+  body+=qmsDocSection('Konečné číslo uzávěrky (snímek z okamžiku uzavření)');
+  body+=printTableHtml(['Ukazatel','Hodnota'],[
+    '<tr><td>Výnos (prodejní cena)</td><td style="text-align:right">'+(res.actualPrice!=null?fmt(res.actualPrice)+' Kč':'—')+'</td></tr>',
+    '<tr><td>Plánované náklady</td><td style="text-align:right">'+(res.planTotal!=null?fmt(res.planTotal)+' Kč':'—')+'</td></tr>',
+    '<tr><td>Skutečné náklady celkem</td><td style="text-align:right"><b>'+(res.actualTotal!=null?fmt(res.actualTotal)+' Kč':'—')+'</b></td></tr>',
+    '<tr><td>Odchylka celkových nákladů</td><td style="text-align:right">'+(res.totalDevPct!=null?fmt(res.totalDevPct)+' %':'—')+'</td></tr>',
+    '<tr><td>Skutečný zisk</td><td style="text-align:right">'+(res.actualProfit!=null?'<b>'+fmt(res.actualProfit)+' Kč</b>':'—')+'</td></tr>',
+    '<tr><td>Plánovaná marže</td><td style="text-align:right">'+(res.planMargin!=null?fmt(res.planMargin)+' %':'—')+'</td></tr>',
+    '<tr><td>Skutečná marže</td><td style="text-align:right">'+(res.actualMargin!=null?'<b>'+fmt(res.actualMargin)+' %</b>':'—')+'</td></tr>',
+    '<tr><td>Množství – plán / vyrobeno</td><td style="text-align:right">'+fmt(res.planQty||0)+' ks / '+fmt(res.actualQty||0)+' ks</td></tr>'
+  ].join(''));
+  body+=qmsDocSection('Nákladové složky snímku');
+  body+=printTableHtml(['Složka','Plán','Skutečnost','Odchylka'],dc8CompRows(res));
+  body+='<p style="font-size:12.5px">Dokument je vystaven ze snímku ekonomické uzávěrky uloženého v okamžiku uzavření – pozdější výrobní záznamy ani spotřeby ho nemění. Storno uzávěrky (jen ředitel, vždy s povinným důvodem) tento dokument z evidence neruší; záznam uzávěrky i dokumentu zůstává v historii.</p>';
+  return whDocShell('Ekonomická uzávěrka zakázky '+j.number,body,'',
+    whSignPair('Uzavřel(a) ředitel (jméno, podpis)','Převzal(a) účetní (jméno, podpis)'),String(cl.closedAt||'').slice(0,10));
+}
+function dc8DocClosing(j){
+  if(!j)return null;
+  const cl=jobCostClosingActive(DB,j.id);
+  if(!cl)return null;
+  return whDocCapture({type:'ekonomickaUzaverka',number:j.number,srcKind:'jobClosingDoc',refId:cl.id,
+    html:dc8ClosingDocHtml(j,cl),link:{jobId:j.id,jobNumber:j.number,closingId:cl.id,calcId:cl.calcId||'',orderId:j.orderId||''},
+    note:'Ekonomická uzávěrka zakázky – dokument ze snímku uzávěrky F3 (uzavřel(a) '+authorLabel(cl.closedBy)+', '+fmtDateTime(cl.closedAt)+').'});
+}
+function dc8PrintClosing(jobId){
+  if(!dc8Gate())return;
+  const j=jobById(jobId);if(!j)return;
+  const rec=dc8DocClosing(j);
+  if(!rec){alert('Zakázka zatím nemá aktivní ekonomickou uzávěrku – dokument uzávěrky vznikne až po uzavření nákladů zakázky ředitelem.');return;}
+  docRegPrintRec(rec.id,false);
+}
+/* ---------- #60 Report ziskovosti (FINANCE DASHBOARD F5) ---------- */
+function dc8ProfitDocHtml(range,cust){
+  const d=financeDashboardCompute(DB,{from:range.from,to:range.to,todayStr:today(),customer:cust||''});
+  if(!d.anyData)return null;
+  const a=d.actuals,p=d.plan;
+  const curLines=o=>{const ks=Object.keys(o||{}).sort();return ks.length?ks.map(c=>fmt(o[c])+(c==='EUR'?' €':' Kč')).join(' · '):'—';};
+  let body='<p style="font-size:12.5px">Report ziskovosti za období <b>'+esc(fmtDate(range.from))+' – '+esc(fmtDate(range.to))+'</b>'+(cust?' · zákazník: <b>'+esc(cust)+'</b>':'')+'. Plán z kalkulací a evidence verzí nabídek, skutečnost výhradně ze snímků ekonomických uzávěrek zakázek (FINANCE 360° F3/F5). <b>Report není účetní výkaz</b> – hodnota nabídek není účetní obrat a pohledávky ani závazky bez ověřeného účetního zdroje neobsahuje. Neúplné uzávěrky se sčítají odděleně od úplných a do marže se nemíchají.</p>';
+  body+=qmsDocSection('Plán – kalkulace vytvořené v období');
+  body+=printTableHtml(['Ukazatel','Hodnota'],[
+    '<tr><td>Počet kalkulací v období</td><td style="text-align:right">'+fmt(p.count)+'</td></tr>',
+    '<tr><td>Hodnota schválených nabídek (v měnách kalkulací)</td><td style="text-align:right">'+curLines(p.approvedValueByCur)+'</td></tr>',
+    '<tr><td>Hodnota přijatých nabídek (v měnách kalkulací)</td><td style="text-align:right">'+curLines(p.acceptedValueByCur)+'</td></tr>',
+    '<tr><td>Plánovaná cena (interní přepočet CZK)</td><td style="text-align:right">'+fmt(p.priceCZK)+' Kč</td></tr>',
+    '<tr><td>Plánované náklady</td><td style="text-align:right">'+fmt(p.costCZK)+' Kč</td></tr>',
+    '<tr><td>Plánovaný zisk</td><td style="text-align:right">'+fmt(p.profitCZK)+' Kč</td></tr>',
+    '<tr><td>Plánovaná marže</td><td style="text-align:right">'+(p.marginPct!=null?fmt(p.marginPct)+' %':'—')+'</td></tr>',
+    '<tr><td>Vystavených verzí nabídek v období</td><td style="text-align:right">'+fmt(d.quotes.count)+' ('+curLines(d.quotes.byCur)+')</td></tr>',
+    '<tr><td>Podklady k fakturaci z prodejních výdejů (nejsou faktury)</td><td style="text-align:right">'+fmt(d.invoicing.count)+' dokladů ('+curLines(d.invoicing.byCur)+')</td></tr>'
+  ].join(''));
+  body+=qmsDocSection('Skutečnost – ekonomické uzávěrky uzavřené v období');
+  if(!a.count){
+    body+='<p style="font-size:13px">Za zvolené období nebyla uzavřena žádná ekonomická uzávěrka zakázky – skutečné náklady ani skutečnou marži zatím nelze vykázat. Teprve snímek uzávěrky je konečné číslo skutečnosti.</p>';
+  }else{
+    body+=printTableHtml(['Ukazatel','Hodnota'],[
+      '<tr><td>Uzavřených zakázek</td><td style="text-align:right">'+fmt(a.count)+' (úplných '+fmt(a.completeCount)+' · neúplných '+fmt(a.incompleteCount)+')</td></tr>',
+      '<tr><td>Skutečné náklady ÚPLNÝCH uzávěrek</td><td style="text-align:right"><b>'+fmt(a.actualTotalComplete)+' Kč</b></td></tr>',
+      '<tr><td>Skutečné náklady NEÚPLNÝCH uzávěrek (jen započtené složky)</td><td style="text-align:right">'+(a.incompleteCount?fmt(a.actualTotalIncomplete)+' Kč':'—')+'</td></tr>',
+      '<tr><td>Výnos uzavřených zakázek (skutečnost)</td><td style="text-align:right">'+fmt(a.priceSum)+' Kč</td></tr>',
+      '<tr><td>Skutečný zisk</td><td style="text-align:right"><b>'+fmt(a.profitSum)+' Kč</b></td></tr>',
+      '<tr><td>Skutečná marže</td><td style="text-align:right">'+(a.marginPct!=null?'<b>'+fmt(a.marginPct)+' %</b>':'—')+'</td></tr>',
+      '<tr><td>Oceněné prostoje (informativní, už součást nákladů)</td><td style="text-align:right">'+(a.downtimeCount?fmt(a.downtimeCost)+' Kč':'—')+'</td></tr>',
+      '<tr><td>Ocenění zmetků vstupními náklady (informativní)</td><td style="text-align:right">'+(a.scrapCount?fmt(a.scrapCost)+' Kč':'—')+'</td></tr>'
+    ].join(''));
+    const aggRows=list=>list.map(r=>'<tr><td>'+esc(r.name)+'</td><td style="text-align:right">'+fmt(r.count)+'</td><td style="text-align:right">'+fmt(r.costs)+' Kč</td><td style="text-align:right">'+(r.price!=null?fmt(r.price)+' Kč':'—')+'</td><td style="text-align:right">'+(r.profit!=null?fmt(r.profit)+' Kč':'—')+'</td><td style="text-align:right">'+(r.marginPct!=null?fmt(r.marginPct)+' %':'—')+'</td></tr>').join('');
+    body+=qmsDocSection('Ziskovost podle zákazníků (skutečnost)');
+    body+=printTableHtml(['Zákazník','Uzávěrek','Skutečné náklady','Cena','Zisk','Marže'],aggRows(a.byCustomer));
+    body+=qmsDocSection('Ziskovost podle výrobních kójí (skutečnost)');
+    body+=printTableHtml(['Koje','Uzávěrek','Skutečné náklady','Cena','Zisk','Marže'],aggRows(a.byKoje));
+    if(a.lossJobs.length){
+      body+=qmsDocSection('Ztrátové zakázky (skutečný zisk pod nulou)');
+      body+=printTableHtml(['Zakázka','Zákazník','Skutečné náklady','Skutečný zisk','Skutečná marže','Úplnost'],a.lossJobs.map(x=>'<tr><td><b>'+esc(x.jobNumber)+'</b></td><td>'+esc(x.customer||'—')+'</td><td style="text-align:right">'+fmt(x.actualTotal)+' Kč</td><td style="text-align:right">'+fmt(x.profit)+' Kč</td><td style="text-align:right">'+(x.margin!=null?fmt(x.margin)+' %':'—')+'</td><td>'+(x.complete?'úplná':'NEÚPLNÁ')+'</td></tr>').join(''));
+    }
+    if(a.deviations.length){
+      body+=qmsDocSection('Největší odchylky skutečnosti proti plánu');
+      body+=printTableHtml(['Zakázka','Zákazník','Odchylka celkových nákladů','Úplnost'],a.deviations.map(x=>'<tr><td><b>'+esc(x.jobNumber)+'</b></td><td>'+esc(x.customer||'—')+'</td><td style="text-align:right">'+fmt(x.devPct)+' %</td><td>'+(x.complete?'úplná':'NEÚPLNÁ')+'</td></tr>').join(''));
+    }
+  }
+  return whDocShell('Report ziskovosti '+fmtDate(range.from)+' – '+fmtDate(range.to),body,'',
+    whSignPair('Report sestavil (jméno, podpis)','Ředitel (jméno, podpis)'),range.to);
+}
+function dc8DocProfitReport(){
+  const range=finDashRange();
+  const cust=finDash.customer||'';
+  const html=dc8ProfitDocHtml(range,cust);
+  if(html==null)return null;
+  return whDocCapture({type:'reportZiskovosti',number:'ZISK-'+range.from+'_'+range.to,srcKind:'profitReport',refId:range.from+'_'+range.to,sub:cust,
+    html:html,link:{from:range.from,to:range.to,customer:cust},
+    note:'Report ziskovosti – snímek FINANCE DASHBOARDU (F5) za období '+fmtDate(range.from)+' – '+fmtDate(range.to)+(cust?', zákazník '+cust:'')+'; plán z kalkulací, skutečnost ze snímků uzávěrek F3.'});
+}
+function dc8PrintProfitReport(){
+  if(!dc8Gate())return;
+  const rec=dc8DocProfitReport();
+  if(!rec){alert('Zatím nejsou žádná finanční data (žádná kalkulace, uzávěrka ani prodejní výdej) – report ziskovosti vznikne až z prvních dat.');return;}
+  docRegPrintRec(rec.id,false);
+}
+/* ---------- tlačítka dokumentů DC-8 v existujících pohledech ----------
+   Pohledy jen volají tyto pomocné funkce (jednořádkové napojení beze změny
+   jejich vlastního HTML) – vlastní podoba tlačítek žije tady v bloku etapy. */
+function dc8JobDocButtonsHtml(jobId){
+  return '<p style="margin-top:10px"><button class="btn sec" onclick="dc8PrintFinalCalc(\''+jobId+'\')">🖨 Výsledná kalkulace (doklad DC-1)</button> <button class="btn sec" onclick="dc8PrintClosing(\''+jobId+'\')">🖨 Ekonomická uzávěrka (doklad DC-1)</button></p>';
+}
+function dc8VarianceBtnHtml(){
+  return '<p><button class="btn sec" onclick="dc8PrintVariance()">🖨 Porovnání plánu a skutečnosti – přehled zakázek (doklad DC-1)</button></p>';
+}
+function dc8ProfitBtnHtml(){
+  return '<div class="card"><button class="btn sec" onclick="dc8PrintProfitReport()">🖨 Report ziskovosti za zvolené období (doklad DC-1)</button> <span style="color:var(--mut)">Vystaví report ziskovosti za období a zákazníka zvolené výše do evidence dokumentů DC-1 – náhled, dotisk i PDF pak jdou ze snímku vystavené verze.</span></div>';
 }
 /* ---------- označení pracovní verze (zadání bod 6) ---------- */
 const DOC_DRAFT_TEXT='PRACOVNÍ VERZE – neschváleno';
