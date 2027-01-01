@@ -18134,6 +18134,7 @@ function bomSave(pid){if(!guard('kmenova'))return;const items=bomRead(pid);if(!i
   const rec={id:uid(),productId:pid,version:document.getElementById('bv_'+pid).value.trim()||('v'+(DB.boms.filter(b=>b.productId===pid).length+1)),validFrom:document.getElementById('bvf_'+pid).value,created:today(),items,approved:can('schvalovaniSkladu')};
   DB.boms.push(rec);
   auditLog('Kusovníky','vytvořil',prodName(pid)+' – verze '+rec.version,'Nová verze kusovníku výrobku '+prodName(pid)+': '+items.length+' položek, platnost od '+(rec.validFrom||'—')+(rec.approved?' (schválená rovnou autorem s právem schvalování).':' (NESCHVÁLENÁ – čeká na schválení v sekci Kusovníky).'),rec.id);
+  (DB.jobs||[]).filter(j=>j.productId===pid).forEach(j=>{if(typeof ofReevaluate==='function')ofReevaluate(j.id);}); /* ZD-1 R4: nová verze kusovníku přehodnotí toky zakázek daného výrobku */
   save();render();}
 function bomApprove(bomId){
   if(!guard('schvalovaniSkladu'))return;
@@ -18341,6 +18342,7 @@ function saveJobEdit(id){
   if(!data.customer){document.getElementById('ej_err').textContent='Vyplňte zákazníka.';return;}
   const old=Object.assign({},j);Object.assign(j,data);
   auditLog('Zakázky','upravil',j.number,'Úprava zakázky: '+diffSummary(old,j,['customer','qty','planDate','produced','koje'],['zákazník','počet výrobků','termín výroby','vyrobeno ks','koje']),id);
+  if((old.qty!==data.qty||old.produced!==data.produced)&&typeof ofReevaluate==='function')ofReevaluate(j.id); /* ZD-1 R4: změna množství / vyrobených kusů přehodnotí tok zakázky */
   save();document.getElementById('dlg').close();render();
 }
 function deleteJob(id){
@@ -21655,6 +21657,7 @@ function whConfirmCreate(poId){
   });
   po.whConfirm={status:'platne',by:currentUserEmail(),at:new Date().toISOString(),bomId:cov.bom?cov.bom.id:'',bomVersion:cov.bom?cov.bom.version:'',snapshot:{pct:cov.pct,needTotal:cov.needTotal,lines:snapLines}};
   auditLog('Sklad','upravil',po.number,'POTVRZENÍ SKLADU pro výrobu: '+prodUserName(currentUserEmail())+' potvrdil(a): „Materiál na zakázku je kompletní a vychystaný" (kusovník verze '+(po.whConfirm.bomVersion||'—')+', připravenost 100 % dle soupisky). Materiál byl potvrzením rezervován pro zakázku '+(j?j.number:'')+'.',po.id);
+  if(typeof ofReevaluate==='function')ofReevaluate(po.jobId); /* ZD-1 R4: nové (obnovené) potvrzení skladu přehodnotí tok zakázky */
   save();return {ok:true};
 }
 function whConfirmGo(poId){const r=whConfirmCreate(poId);if(r.err){alert(r.err);return;}render();}
@@ -21670,6 +21673,7 @@ function whConfirmCancel(poId,reason){
   auditLog('Sklad','upravil',po.number,'ZRUŠENÍ POTVRZENÍ SKLADU: potvrzení zrušil(a) '+prodUserName(currentUserEmail())+'. Důvod: '+po.whConfirm.cancelReason+' Rezervace z potvrzení uvolněny ('+freed+' položek). Zakázka bez nového potvrzení skladu nesmí do výroby.',po.id);
   save();
   poWhSync(po); /* zrušené potvrzení u schválené zakázky ji vrátí zpět na Naplánovaná */
+  if(typeof ofReevaluate==='function')ofReevaluate(po.jobId); /* ZD-1 R4: zrušení potvrzení skladu přehodnotí tok zakázky */
   return {ok:true};
 }
 function whConfirmCancelDlg(poId){
@@ -21862,6 +21866,7 @@ function prodOrderStorno(poId,reason){
   const freed=before-DB.reservations.length;
   auditLog('Výroba','stornoval',po.number,'STORNO výrobní zakázky '+po.number+': předchozí stav „'+prev+'", důvod: '+po.storno.reason+'.'+(info.hasConsumption||info.hasMade?' POZOR – zakázka má zapsanou skutečnost: '+poStornoWarnText(info)+'. Spotřeba ani vyrobené kusy se stornem neruší a zůstávají v evidenci.':'')+' Rezervace zakázky skladu uvolněny ('+freed+' položek). Zakázka zůstává v evidenci a historii – nic se nemazalo.',po.id);
   gwh3Commit(__gwh3);save();
+  if(typeof ofReevaluate==='function')ofReevaluate(po.jobId); /* ZD-1 R4: storno příkazu přehodnotí tok zakázky (výstupní kontrola příkazu se označí jako nahrazená dle R3) */
   return {ok:true,freed:freed,warnings:(info.hasConsumption||info.hasMade)?poStornoWarnText(info):''};
 }
 function prodOrderStornoDlg(poId){
@@ -25427,8 +25432,72 @@ function ofOrderIndex(){
 function ofMainCalc(o){const live=(o.calcs||[]).filter(c=>!c.storno);if(!live.length)return null;const job=o.jobs[0];if(job&&job.calcId){const c=live.find(x=>x.id===job.calcId);if(c)return c;}return live.slice().sort((a,b)=>String(b.updatedAt||b.createdAt||'').localeCompare(String(a.updatedAt||a.createdAt||'')))[0];}
 function ofCaseRefs(o){return o.inquiries.map(q=>'inq:'+q.id).concat(o.ownCases.map(c=>'own:'+c.id));}
 /* Evidence kroků: pro každý krok 1–14 říká, zda ho podřízené záznamy dokládají. */
+/* ---------- v65.71 (ZD-1) jednotný stavový automat zakázky ----------
+   Jediný odvozovací bod stavu zakázky je ofOrderState(orderId);
+   ofEvidence / ofBlockers / of9Gate / of13EvalOrder i karta zakázky
+   čtou jen z něj (karta a hodnocení přes ofSummary). Tvrdá pravidla:
+   R1 – stornované a zrušené entity nikdy netvoří evidenci toku
+        (historie zůstává čitelná, ale bez vlivu na stav);
+   R2 – brány jsou fail-closed: prázdná množina kontrolovaných entit
+        znamená blokaci, nikdy průchod;
+   R3 – schválení platí jen po dobu životního cyklu entity: storno
+        příkazu označí jeho výstupní kontrolu jako nahrazenou
+        (supersededBy='storno'), záznam zůstává v historii;
+   R4 – každá mutace (storno příkazu/kalkulace/předpisu, změna
+        množství zakázky, změna kusovníku, zrušení/obnovení potvrzení
+        skladu) volá ofReevaluate(orderId);
+   R5 – fáze Výroba a Expedice mají množstevní podmínky: vyrobené
+        množství > 0 jen ze skutečných záznamů aktivních příkazů;
+   R6 – hodnocení bez podkladů je „nehodnotitelné" (skóre se
+        neuděluje), ne odečet od 100;
+   R7 – vystavené dokumenty automat nemění ani nemaže – mění jen
+        odvozené stavy a schválení. */
+function ofActivePOs(o){return ((o&&o.prodOrders)||[]).filter(p=>p&&!p.storno);}
+function ofFcValid(p){ /* R3: výstupní kontrola platí pro evidenci jen u aktivního (nestornovaného) příkazu a dokud nebyla nahrazena */
+  if(!p||p.storno)return false;
+  const fc=p.finalCheck;
+  if(!fc||fc.supersededBy)return false;
+  return !!((fc.result==='OK')||(fc.result==='NOK'&&!!String(fc.overrideReason||'').trim()));
+}
+function ofMadeQty(o){ /* R5: vyrobené množství jen ze skutečných výrobních záznamů aktivních příkazů; bez záznamů pole „vyrobeno" zakázky, má-li zakázka aktivní příkaz */
+  const job=(o&&o.jobs&&o.jobs[0])||null;if(!job)return 0;
+  const act=ofActivePOs(o);if(!act.length)return 0;
+  const ids={};act.forEach(p=>{ids[p.id]=1;});
+  let sum=0,found=false;
+  (DB.prodRecords||[]).forEach(r=>{if(!r)return;const linked=r.prodOrderId?!!ids[r.prodOrderId]:(r.jobId===job.id);if(linked){sum+=(+r.qtyMade||0)+(+r.qtyGood||0);found=true;}});
+  return found?sum:(+job.produced||0);
+}
+function ofResolveOrder(ref){ /* záznam toku podle orderId / klíče toku / id zakázky skladu / id výrobního příkazu / id kalkulace; objekt projde beze změny */
+  if(!ref)return null;
+  if(typeof ref==='object')return ref;
+  const key=String(ref);
+  return ofOrderIndex().find(x=>x.key===key||x.orderId===key||x.jobs.some(j=>j.id===key)||x.prodOrders.some(p=>p.id===key)||x.calcs.some(c=>c.id===key))||null;
+}
+function ofOrderState(orderId){ /* jediný odvozovací bod stavu zakázky: evidence 14 fází, blokace, hranice toku, aktivní příkazy, vyrobené množství, příznak „vše stornováno" */
+  const o=ofResolveOrder(orderId);if(!o)return null;
+  const ev=ofEvidence(o);const blockers=ofBlockers(o,ev);const F=ofFrontier(ev);
+  const act=ofActivePOs(o);
+  return {o:o,key:o.key,orderId:o.orderId||'',orderNo:o.orderNo||'',job:o.jobs[0]||null,calc:ofMainCalc(o),ev:ev,blockers:blockers,F:F,nextStep:F+1,closed:ofIsClosed(o,ev),activePOs:act,madeQty:ofMadeQty(o),allPOsStorno:(o.prodOrders||[]).length>0&&act.length===0};
+}
+function ofReevaluate(orderId){ /* R4: přehodnocení toku po mutaci – navazující schválení se zneplatní dle R3, pozbytí potvrzení skladu se promítne (poWhSync jako jedno z pravidel automatu) a výsledek se zapíše do auditu */
+  const o=ofResolveOrder(orderId);if(!o)return null;
+  const notes=[];
+  (o.prodOrders||[]).forEach(p=>{
+    if(p&&p.storno&&p.finalCheck&&p.finalCheck.result&&!p.finalCheck.supersededBy){
+      p.finalCheck.supersededBy='storno';p.finalCheck.supersededAt=new Date().toISOString();p.finalCheck.supersededReason=String((p.storno&&p.storno.reason)||'');
+      notes.push('Výstupní kontrola výrobního příkazu '+(p.number||'')+' byla stornem příkazu nahrazena – pro evidenci toku už neplatí, záznam zůstává v historii.');
+    }
+  });
+  ofActivePOs(o).forEach(p=>{if(typeof poWhSync==='function'&&poWhSync(p))notes.push('Výrobní příkaz '+(p.number||'')+': potvrzení skladu pozbylo platnosti, příkaz byl vrácen do stavu Naplánovaná.');});
+  const st=ofOrderState(o);
+  if(notes.length){
+    try{auditLog('Obchod – Tok zakázky','přehodnocení',o.orderNo||o.key,'Přehodnocení toku zakázky '+(o.orderNo||o.key)+' po změně: '+notes.join(' ')+' Hranice toku po přehodnocení: krok '+st.F+'/14.',o.key);}catch(_){}
+    if(typeof save==='function')save();
+  }
+  return {state:st,notes:notes};
+}
 function ofEvidence(o){
-  const ev={};const job=o.jobs[0]||null;const calc=ofMainCalc(o);
+  const ev={};const job=o.jobs[0]||null;const calc=ofMainCalc(o);const act=ofActivePOs(o); /* ZD-1 R1: evidence fází se odvozuje jen z aktivních (nestornovaných) výrobních příkazů */
   ev[1]=!!(o.inquiries.length||o.ownCases.length||o.calcs.length||o.jobs.length);
   ev[2]=ofCaseRefs(o).some(ref=>{const f=(typeof feasGet==='function')?feasGet(ref):null;return !!(f&&f.status==='schvaleno');});
   ev[3]=!!calc;
@@ -25436,11 +25505,11 @@ function ofEvidence(o){
   ev[5]=!!(job||(calc&&['prijata','zakazka'].indexOf(calc.status)>=0));
   ev[6]=!!(job&&(job.bomId||(DB.reservations||[]).some(r=>r.jobId===job.id)));
   ev[7]=!!(job&&o.prodDocs.some(d=>d.status!=='stornovano'));
-  ev[8]=o.prodOrders.some(p=>p.whConfirm&&p.whConfirm.status==='platne');
-  ev[9]=o.prodOrders.some(p=>PO_STATUSES.indexOf(p.status)>=3||(p.assignments&&p.assignments.length>0));
-  ev[10]=o.prodOrders.some(p=>PO_STATUSES.indexOf(p.status)>=5)||!!(job&&((DB.prodRecords||[]).some(r=>r.jobId===job.id)||(DB.workLogs||[]).some(w=>w.jobId===job.id||(w.poId&&o.prodOrders.some(p=>p.id===w.poId)))));
-  ev[11]=o.prodOrders.some(p=>{const fc=p.finalCheck;return !!((fc&&fc.result==='OK')||(fc&&fc.result==='NOK'&&fc.overrideReason)||PO_STATUSES.indexOf(p.status)>=7);});
-  ev[12]=!!(o.dispatches.length||o.prodOrders.some(p=>p.status==='Expedice'));
+  ev[8]=act.some(p=>p.whConfirm&&p.whConfirm.status==='platne');
+  ev[9]=act.some(p=>PO_STATUSES.indexOf(p.status)>=3||(p.assignments&&p.assignments.length>0));
+  ev[10]=act.some(p=>PO_STATUSES.indexOf(p.status)>=5)||ofMadeQty(o)>0; /* ZD-1 R5: výroba jen ze skutečných záznamů aktivních příkazů (záznam stornovaného příkazu evidenci netvoří) */
+  ev[11]=act.some(p=>ofFcValid(p)||PO_STATUSES.indexOf(p.status)>=7); /* ZD-1 R1+R3: kvalita jen z platné, nenahrazené výstupní kontroly aktivního příkazu */
+  ev[12]=!!(o.dispatches.length||act.some(p=>p.status==='Expedice'));
   ev[13]=!!o.exports.length;
   ev[14]=o.closings.some(c=>!c.cancelled);
   return ev;
@@ -25449,14 +25518,14 @@ function ofFrontier(ev){let F=0;OF_STEPS.forEach(s=>{if(ev[s[0]])F=Math.max(F,s[
 function ofIsClosed(o,ev){const job=o.jobs[0];return !!(job&&job.status==='Uzavřená'&&ev[14]);}
 function ofBlockers(o,ev){
   const out=[];const job=o.jobs[0]||null;const calc=ofMainCalc(o);
-  o.prodOrders.forEach(p=>{if(p.qcBlock)out.push({level:'bad',text:'Výrobní příkaz '+(p.number||'')+': blokace kvality – '+p.qcBlock});});
+  ofActivePOs(o).forEach(p=>{if(p.qcBlock)out.push({level:'bad',text:'Výrobní příkaz '+(p.number||'')+': blokace kvality – '+p.qcBlock});}); /* ZD-1 R1: blokace kvality stornovaného příkazu je historie, ne aktivní blokace */
   if(job&&ev[6]){try{const s=soupiska(job);(s.lines||[]).filter(l=>!l.ok).forEach(l=>{const m=mat(l.materialId);out.push({level:'bad',text:'Chybí materiál: '+(m?m.name+' ('+m.sku+')':l.materialId)+' – potřeba '+fmt(l.need)+', dostupné '+fmt(l.avail!=null?l.avail:0)+', chybí '+fmt(l.missing||0)+'.'});});if(s.max!=null&&(+job.qty||0)>s.max)out.push({level:'warn',text:'Ze zásob lze vyrobit jen '+fmt(s.max)+' ks z '+fmt(job.qty)+' ks zakázky.'});}catch(_){}}
-  if(o.prodOrders.length&&ev[6]&&!ev[8])out.push({level:'warn',text:'Chybí platné potvrzení skladu k výrobnímu příkazu (soupiska, šarže, množství).'});
+  if(ofActivePOs(o).length&&ev[6]&&!ev[8])out.push({level:'warn',text:'Chybí platné potvrzení skladu k výrobnímu příkazu (soupiska, šarže, množství).'});
   ofCaseRefs(o).forEach(ref=>{const f=(typeof feasGet==='function')?feasGet(ref):null;if(f&&f.status==='ceka')out.push({level:'warn',text:'Technická proveditelnost čeká na posouzení technologa.'});});
   if(calc&&calc.status==='zamítnuta')out.push({level:'warn',text:'Kalkulace byla zamítnuta – tok zakázky je zastavený.'});
   o.closings.filter(c=>!c.cancelled).forEach(c=>{if(c.result&&c.result.complete===false)out.push({level:'warn',text:'Výsledná kalkulace je neúplná (předběžná) – chybí: '+((c.result.missing||[]).join(', ')||'část podkladů')+'.'});});
   o.prodDocs.filter(d=>d.status!=='stornovano').forEach(d=>{if(typeof vdHandoverState==='function'){const hs=vdHandoverState(d);if(hs.stale)out.push({level:'bad',text:'Výrobní předpis '+(d.number||'')+': po řízeném předání se změnil (předána verze '+hs.handover.docVersion+', dokument je ve verzi '+d.docVersion+') – je nutné opětovné předání výrobě (OF-7).'});else if(!hs.handover)out.push({level:'warn',text:'Výrobní předpis '+(d.number||'')+' zatím není řízeně předán výrobě – chybí schválení obchodu/technologa/kvality nebo samotné předání (OF-7).'});}});
-  if(job&&typeof of9Gate==='function'){try{const g9=of9Gate(job.id);g9.blockers.filter(b=>['finalcheck','qctask-late','qctask-critical','qctask-nok','qsk-late','qsk-nok','dlreg','closing'].indexOf(b.code)>=0).forEach(b=>out.push({level:'bad',text:'Expedice (OF-9): '+b.text}));if(g9.overrideUsed)out.push({level:'warn',text:'Expedice (OF-9): povinné kontroly nejsou splněné, ale ředitel povolil obejití s důvodem: '+g9.override.reason});}catch(_){}}
+  if(job&&typeof of9Gate==='function'){try{const g9=of9Gate(job.id);g9.blockers.filter(b=>['finalcheck','qctask-late','qctask-critical','qctask-nok','qsk-late','qsk-nok','dlreg','closing','noactivepo','nomade'].indexOf(b.code)>=0) /* ZD-1 R2: i fail-closed blokace brány (žádný aktivní příkaz / nic vyrobeno) jsou tvrdé blokace karty zakázky */.forEach(b=>out.push({level:'bad',text:'Expedice (OF-9): '+b.text}));if(g9.overrideUsed)out.push({level:'warn',text:'Expedice (OF-9): povinné kontroly nejsou splněné, ale ředitel povolil obejití s důvodem: '+g9.override.reason});}catch(_){}}
   return out;
 }
 function ofOrderDue(o){const job=o.jobs[0];if(job)return (typeof jobTerm==='function'?jobTerm(job):'')||job.planDate||'';const po=o.prodOrders[0];if(po&&po.dueDate)return po.dueDate;const calc=ofMainCalc(o);if(calc&&calc.termDate)return calc.termDate;const q=o.inquiries[0];if(q&&q.termDate)return q.termDate;const oc=o.ownCases[0];if(oc&&oc.expectedClose)return oc.expectedClose;return '';}
@@ -25509,7 +25578,7 @@ const OF_CARD_TABS=[['prehled','Přehled'],['zakaznik','Zákazník'],['komunikac
 function orderCardOpen(key){ofCardOrderId=key;ofCardTab='prehled';enterModule('obchod');sview='szakazka';render();}
 function ofCardSetTab(t){ofCardTab=t;render();}
 function ofCardPick(key){if(key)orderCardOpen(key);}
-function ofSummary(o){const ev=ofEvidence(o);return {ev:ev,F:ofFrontier(ev),calc:ofMainCalc(o),job:o.jobs[0]||null,closed:ofIsClosed(o,ev),blockers:ofBlockers(o,ev)};}
+function ofSummary(o){const st=ofOrderState(o);return {ev:st.ev,F:st.F,calc:st.calc,job:st.job,closed:st.closed,blockers:st.blockers};} /* ZD-1: souhrn zakázky se odvozuje z jednotného stavového automatu ofOrderState – žádná druhá logika */
 function ofCardData(key){
   const o=ofOrderIndex().find(x=>(x.orderId||x.key)===key||x.key===key);if(!o)return null;
   const sm=ofSummary(o);let actuals=null;
@@ -26249,6 +26318,7 @@ function calcStorno(id){
   if(!String(reason).trim()){alert('Důvod storna je povinný – bez důvodu nelze kalkulaci stornovat.');return;}
   c.storno={at:new Date().toISOString(),by:currentUserEmail(),reason:String(reason).trim()};
   auditLog('Obchod – Kalkulace','stornoval',c.number,'Storno kalkulace '+c.number+' (verze '+(c.version||1)+', stav '+calcStateLabel(c.status)+', zákazník '+c.customerName+'). Důvod storna: '+c.storno.reason+'. Záznam zůstává v evidenci.',id);
+  if(typeof ofReevaluate==='function')ofReevaluate(c.orderId||c.jobId||c.id); /* ZD-1 R4: storno kalkulace přehodnotí tok zakázky */
   save();render();
 }
 /* v65.46: založení nové verze ze seznamu/editoru – jediná povolená cesta
@@ -27584,6 +27654,8 @@ function of9Gate(jobId,nowMs){
   const now=(nowMs==null?Date.now():nowMs);
   const add=(code,text)=>{out.blockers.push({code:code,text:text});};
   const pos=(DB.prodOrders||[]).filter(p=>p&&p.jobId===jobId&&!p.storno);
+  if(!pos.length)add('noactivepo','Zakázka nemá žádný aktivní výrobní příkaz – buď ještě nebyl založen, nebo jsou všechny výrobní příkazy stornované. Expedovat není co, expedice je zablokovaná.'); /* ZD-1 R2: fail-closed – prázdná množina kontrol není splnění kontrol */
+  else if(ofMadeQty({jobs:[j],prodOrders:pos})<=0)add('nomade','K zakázce není evidováno žádné vyrobené množství (vyrobeno 0 ks) – expedovat není co. Výroba musí nejdřív vykázat vyrobené kusy.'); /* ZD-1 R5: množstevní podmínka expedice */
   pos.forEach(p=>{
     if(p.qcBlock)add('qcblock','Výrobní příkaz '+(p.number||'')+': blokace kvality – '+((typeof p.qcBlock==='string')?p.qcBlock:(p.qcBlock.reason||'bez uvedeného důvodu'))+'.');
     const fc=p.finalCheck||null;
@@ -27891,6 +27963,11 @@ function of13EvalOrder(o){
     out.closed=!!sm.closed;out.step=sm.F||0;out.stepLabel=(typeof ofStepLabel==='function'&&sm.F)?ofStepLabel(sm.F):'';
     out.due=ofOrderDue(o)||'';
     if(!calc&&!job){out.note='Zakázka zatím nemá kalkulaci ani zakázku skladu – hodnotit není z čeho.';return out;}
+    const act=of13ActualsOf(o,calc,job);
+    /* ZD-1 R6: hodnotitelnost – bez podkladů se skóre neuděluje (nehodnotitelné), ne odečítá od 100 */
+    if((o.prodOrders||[]).length>0&&ofActivePOs(o).length===0){out.note='Nehodnotitelné – všechny výrobní příkazy zakázky jsou stornované, takže zakázka nemá žádnou skutečnou výrobu, ze které by šla hodnotit.';out.reasons.push({points:0,text:'Výroba zakázky je stornovaná – hodnocení se neuděluje.'});return out;}
+    if(!act.res&&ofMadeQty(o)<=0&&job&&typeof jobIsTest==='function'&&jobIsTest(job)){out.note='Nehodnotitelné – testovací zakázka bez skutečných záznamů se do hodnocení provozních zakázek nepočítá.';return out;}
+    if(!act.res&&ofMadeQty(o)<=0&&job&&sm.F>=10){out.note='Nehodnotitelné – zakázka postoupila do kroku '+sm.F+'/14 (výroba/kvalita), ale nemá žádné skutečné záznamy (spotřeby, výrobní záznamy ani vyrobené množství), ze kterých by šla hodnotit.';return out;}
     let score=100;
     const R=(points,text)=>{out.reasons.push({points:points,text:text});score-=points;};
     /* blokace z karty zakázky (OF-3 vč. brány OF-9) */
@@ -27901,8 +27978,8 @@ function of13EvalOrder(o){
       const days=Math.max(1,Math.round((new Date(today())-new Date(out.due))/86400000));
       R(Math.min(20,5+days),'Termín '+fmtDate(out.due)+' uplynul před '+days+' dny a zakázka není uzavřená (je ve kroku '+out.step+'/14'+(out.stepLabel?' – '+out.stepLabel:'')+').');
     }
-    /* skutečnost: uzávěrka F3 má přednost, jinak živý výpočet */
-    const act=of13ActualsOf(o,calc,job);const res=act.res;
+    /* skutečnost: uzávěrka F3 má přednost, jinak živý výpočet; act se počítá jednou výše (rozhodnutí o hodnotitelnosti, ZD-1 R6) */
+    const res=act.res;
     if(res){
       out.planMargin=res.planMargin!=null?res.planMargin:null;
       out.actualMargin=res.actualMargin!=null?res.actualMargin:null;
@@ -43433,6 +43510,7 @@ function vdDocStorno(id,reason){
   doc.status='stornovano';doc.stornoReason=r;doc.stornoBy=currentUserEmail();doc.stornoAt=new Date().toISOString();
   (DB.vdQcTasks||[]).filter(t=>t.docId===id&&t.status==='ceka').forEach(t=>{t.status='stornovano';t.stornoReason='Dokument '+doc.number+' byl stornován: '+r;});
   auditLog('Výrobní dokumenty','stornoval',doc.number,'STORNO výrobního dokumentu: '+r+' Dokument i jeho záznamy zůstávají v evidenci; otevřené QC úkoly dokumentu byly stornovány.',doc.id);
+  if(doc.jobId&&typeof ofReevaluate==='function')ofReevaluate(doc.jobId); /* ZD-1 R4: storno výrobního předpisu přehodnotí tok zakázky */
   save();return {ok:true,doc:doc};
 }
 /* ---------- souhrny ze záznamů (automaticky, bez ručních vzorců) ---------- */
