@@ -25238,7 +25238,7 @@ function ofCardTabHtml(d,tab){
   if(tab==='dokumenty'){
     const ids=new Set();o.inquiries.forEach(x=>ids.add(x.id));o.ownCases.forEach(x=>ids.add(x.id));o.calcs.forEach(x=>ids.add(x.id));o.jobs.forEach(x=>ids.add(x.id));o.prodOrders.forEach(x=>ids.add(x.id));o.prodDocs.forEach(x=>ids.add(x.id));o.dispatches.forEach(x=>ids.add(x.id));o.closings.forEach(x=>ids.add(x.id));o.exports.forEach(x=>ids.add(x.id));
     const nums=new Set();o.jobs.forEach(x=>nums.add(x.number));o.prodOrders.forEach(x=>nums.add(x.number));o.dispatches.forEach(x=>nums.add(x.number));o.calcs.forEach(x=>nums.add(x.number));
-    const docs=(DB.issuedDocs||[]).filter(x=>x.src&&ids.has(x.src.refId)||nums.has(x.number)||(x.link&&x.link.jobId&&ids.has(x.link.jobId)&&x.src&&['receipt','issue','transfer','consumption','jobDoc','inventoryRun','inventoryDisposal'].includes(x.src.kind))||(x.link&&x.link.prodOrderId&&ids.has(x.link.prodOrderId)&&x.src&&['qmsNc','qmsComplaint','qmsSample'].includes(x.src.kind))); /* v65.60 (DC-4) + v65.61 (DC-5): doklady zakázky z evidence vč. protokolů QMS k výrobní zakázce */
+    const docs=(DB.issuedDocs||[]).filter(x=>x.src&&ids.has(x.src.refId)||nums.has(x.number)||(x.link&&x.link.calcId&&ids.has(x.link.calcId))||(x.link&&x.link.jobId&&ids.has(x.link.jobId)&&x.src&&['receipt','issue','transfer','consumption','jobDoc','inventoryRun','inventoryDisposal'].includes(x.src.kind))||(x.link&&x.link.prodOrderId&&ids.has(x.link.prodOrderId)&&x.src&&['qmsNc','qmsComplaint','qmsSample'].includes(x.src.kind))); /* v65.60 (DC-4) + v65.61 (DC-5) + v65.62 (DC-6): doklady zakázky z evidence vč. protokolů QMS a nabídek přes vazbu na kalkulaci zakázky */
     let s='<h3>Dokumenty zakázky (registr vydaných dokumentů)</h3>';
     s+=(docs.length?table(['Typ','Číslo','Verze','Vydáno','Stav'],docs.map(x=>'<tr><td>'+esc(x.type||'')+'</td><td><b>'+esc(x.number||'')+'</b></td><td>'+esc(x.version||'')+'</td><td>'+esc(fmtDateTime(x.issuedAt||''))+' '+esc(x.issuedBy||'')+'</td><td>'+esc(x.status||'')+'</td></tr>').join('')):'<p style="color:var(--mut)">V registru vydaných dokumentů (DC-1) zatím k zakázce nic není.</p>');
     if(o.prodDocs.length)s+='<h3>Výrobní předpisy</h3>'+table(['Číslo','Formulář','Stav'],o.prodDocs.map(x=>'<tr><td><b>'+esc(x.number||'')+'</b></td><td>'+esc(x.formCode||'')+'</td><td>'+esc(x.status||'')+'</td></tr>').join(''));
@@ -27327,6 +27327,7 @@ function acctExportCreateDispatch(from,to,opts){
   if(!Array.isArray(sales.acctExports))sales.acctExports=[];
   sales.acctExports.push(rec);
   clientOpRegister(opKey,'ucetni-export-zakazky','acctExportDispatch',rec.id);
+  try{docRegAcctExport(rec);}catch(e){} /* v65.62 (DC-6): fakturační podklady ze zakázek do centrální evidence dokumentů DC-1 */
   auditLog('Obchod – Účetnictví','vytvořil',rec.number,'Vytvořen export podkladů k fakturaci ze zakázek (expedice) '+rec.number+' za období '+fmtDate(f)+' – '+fmtDate(t)+': '+rec.count+' dodacích listů, součty '+Object.keys(rec.totalsByCur).map(c=>fmt(rec.totalsByCur[c])+' '+c).join(', ')+', kontrolní součet '+rec.checksum+(rec.repeated?'. OPAKOVANÝ export – duplicity výslovně potvrzené uživatelem (dříve exportováno v: '+dupNums.join(', ')+').':'.')+' Cena řádků je schválená cena přijatých kalkulací zakázek. Podklady nejsou faktury; nic nebylo nikam automaticky odesláno.',rec.id);
   return {ok:true,rec:rec};
 }
@@ -27780,7 +27781,8 @@ function acctExportCreate(from,to,opts){
     repeated:!!dup.has,repeatOf:dup.repeatOf,duplicateExports:dupNums,cancelled:null,clientOpId:opKey}; /* v65.51 (OF-12) */
   if(!Array.isArray(sales.acctExports))sales.acctExports=[];
   sales.acctExports.push(rec);
-  clientOpRegister(opKey,'ucetni-export','acctExport',rec.id); /* v65.51 (OF-12): best-effort serverová evidence idempotence */
+  clientOpRegister(opKey,'ucetni-export','acctExport',rec.id);
+  try{docRegAcctExport(rec);}catch(e){} /* v65.62 (DC-6): fakturační podklady do centrální evidence dokumentů DC-1 */ /* v65.51 (OF-12): best-effort serverová evidence idempotence */
   auditLog('Obchod – Účetnictví','vytvořil',rec.number,'Vytvořen export podkladů k fakturaci '+rec.number+' za období '+fmtDate(f)+' – '+fmtDate(t)+': '+rec.count+' dokladů, součty '+Object.keys(rec.totalsByCur).map(c=>fmt(rec.totalsByCur[c])+' '+c).join(', ')+', kontrolní součet '+rec.checksum+(rec.repeated?'. OPAKOVANÝ export – duplicity výslovně potvrzené uživatelem (dříve exportováno v: '+dupNums.join(', ')+').':'.')+' Podklady nejsou faktury; nic nebylo nikam automaticky odesláno.',rec.id);
   return {ok:true,rec:rec};
 }
@@ -35869,7 +35871,7 @@ async function ofcViewPath(path){ /* otevření konkrétní (i starší) verze s
    uzavření zakázky (odkaz na archivní snímek). Žádná třetí cesta nevzniká
    a obsah ani struktura formuláře se v žádné z cest nemění. */
 function docRegEnsure(){if(!Array.isArray(DB.issuedDocs))DB.issuedDocs=[];return DB.issuedDocs;}
-const DOC_REG_TYPE_LABELS={nabidka:'Cenová nabídka',dl:'Dodací list',predpis:'Výrobní předpis DOK-008 (u zakázky)',vdok:'Výrobní předpis DOK-008',archivDoc:'Výrobní dokumentace zakázky (archiv)',office:'Dokument OFFICE',prijemka:'Příjemka',vydejka:'Výdejka',prevodka:'Převodní doklad',soupiska:'Materiálová soupiska',kusovnik:'Kusovník',skladovaKarta:'Skladová karta',rezervacniList:'Rezervační list',odpis:'Protokol o odpisu materiálu',vratka:'Doklad o vrácení materiálu',inventura:'Inventurní soupiska',qmsVstupni:'Protokol o vstupní kontrole',qmsVystupni:'Protokol o výstupní kontrole',qmsUvolneni:'Protokol o uvolnění výroby',qmsGramaz:'Protokol o měření gramáže',qmsNeshoda:'Záznam o neshodě',qmsReklamace:'Reklamační protokol',qmsSanitace:'Sanitační plán a záznam o provedení',qmsVzorek:'Záznam o vzorkování',qmsAudit:'Auditní protokol',qmsDohledatelnost:'Protokol dohledatelnosti šarží',qmsKontrolniPlan:'Kontrolní plán výrobku',jiny:'Dokument'};
+const DOC_REG_TYPE_LABELS={nabidka:'Cenová nabídka',dl:'Dodací list',predpis:'Výrobní předpis DOK-008 (u zakázky)',vdok:'Výrobní předpis DOK-008',archivDoc:'Výrobní dokumentace zakázky (archiv)',office:'Dokument OFFICE',prijemka:'Příjemka',vydejka:'Výdejka',prevodka:'Převodní doklad',soupiska:'Materiálová soupiska',kusovnik:'Kusovník',skladovaKarta:'Skladová karta',rezervacniList:'Rezervační list',odpis:'Protokol o odpisu materiálu',vratka:'Doklad o vrácení materiálu',inventura:'Inventurní soupiska',qmsVstupni:'Protokol o vstupní kontrole',qmsVystupni:'Protokol o výstupní kontrole',qmsUvolneni:'Protokol o uvolnění výroby',qmsGramaz:'Protokol o měření gramáže',qmsNeshoda:'Záznam o neshodě',qmsReklamace:'Reklamační protokol',qmsSanitace:'Sanitační plán a záznam o provedení',qmsVzorek:'Záznam o vzorkování',qmsAudit:'Auditní protokol',qmsDohledatelnost:'Protokol dohledatelnosti šarží',qmsKontrolniPlan:'Kontrolní plán výrobku',faktPodklady:'Fakturační podklady',jiny:'Dokument'};
 function docRegKey(rec){return rec.src.kind+'|'+rec.src.refId+'|'+(rec.src.sub==null?'':rec.src.sub)+'|v'+rec.version;}
 /* Zápis vystavení do evidence. Idempotentní: totéž vystavení (zdroj + verze)
    se nezapíše dvakrát – opakované volání vrátí existující záznam. */
@@ -36002,6 +36004,7 @@ function docRegOpenSource(rec){
   if(rec.src.kind==='qmsTrace'){dashGoVyroba('pdohled');return;} /* v65.61 (DC-5) */
   if(rec.src.kind==='qmsPlan'){dashGoVyroba('pvyrobky');return;} /* v65.61 (DC-5) */
   if(rec.src.kind&&rec.src.kind.indexOf('qms')===0){dashGoVyroba('pkvalita');return;} /* v65.61 (DC-5) */
+  if(rec.src.kind==='acctExport'){sgo('sucto');return;} /* v65.62 (DC-6): zdrojový modul fakturačních podkladů = Podklady pro účetnictví */
 }
 function docRegHistoryDlg(id){
   const rec=docRegById(id);if(!rec)return;
@@ -36009,7 +36012,7 @@ function docRegHistoryDlg(id){
   const vs=docRegEnsure().filter(r=>docRegGroupKey(r)===g).slice().sort((a,b)=>(b.version-a.version)||String(b.issuedAt).localeCompare(String(a.issuedAt)));
   openDlg('<h3>🕘 Historie verzí – '+esc((DOC_REG_TYPE_LABELS[rec.type]||'Dokument')+' '+esc(rec.number))+'</h3>'
     +'<p style="color:var(--mut)">Všechna vystavení tohoto dokumentu evidovaná v centrální evidenci. Každá verze je neměnná a jde znovu zobrazit i vytisknout přesně tak, jak byla vystavena.</p>'
-    +table(['Verze','Vystaveno','Vystavil','Snímek','Stav','Akce'],vs.map(v=>'<tr><td><b>v'+v.version+'</b>'+(v.id===rec.id?' (tato)':'')+'</td><td>'+esc(fmtDateTime(v.issuedAt))+'</td><td>'+esc(authorLabel(v.issuedBy))+'</td><td>'+docRegSnapBadge(v)+'</td><td>'+(v.archived?'🗄 archivováno':'vystaveno')+'</td><td>'+docActionsHtml(v)+'</td></tr>').join('')),true);
+    +table(['Verze','Vystaveno','Vystavil','Snímek','Stav','Akce'],vs.map(v=>'<tr><td><b>v'+v.version+'</b>'+(v.id===rec.id?' (tato)':'')+(v.link&&v.link.lang?'<br><span style="color:var(--mut);font-size:12px">jazyk '+esc(v.link.lang)+'</span>':'')+'</td><td>'+esc(fmtDateTime(v.issuedAt))+'</td><td>'+esc(authorLabel(v.issuedBy))+'</td><td>'+docRegSnapBadge(v)+'</td><td>'+(v.archived?'🗄 archivováno':'vystaveno')+'</td><td>'+docActionsHtml(v)+'</td></tr>').join('')),true);
 }
 function docRegNewVersion(id){
   const rec=docRegById(id);if(!rec)return;
@@ -36019,6 +36022,7 @@ function docRegNewVersion(id){
   if(rec.src.kind==='vd'){vdOpenDoc(rec.src.refId);return;}
   if(rec.src.kind==='poDocPredpis'){poDocPredpisNewVersionGo(rec.src.refId);return;}
   if(rec.src.kind==='office'){ofcDetail(rec.src.refId);return;}
+  if(rec.src.kind==='acctExport'){sgo('sucto');return;} /* v65.62 (DC-6): nový (opakovaný) export se zakládá v Podkladech pro účetnictví */
   alert('Nová verze se zakládá ve zdrojovém modulu dokumentu.');
 }
 function docRegArchiveToggle(id){
@@ -36030,16 +36034,16 @@ function docRegArchiveToggle(id){
   save();render();
 }
 /* ---------- zachycení vystavení ze zdrojových modulů (jen obálka) ---------- */
-function docRegQuote(c,ver){
+function docRegQuote(c,ver){ /* v65.62 (DC-6): vazba záznamu nabídky nese i jazyk verze a centrální identifikaci zakázky – jazykové verze nabídek jsou samostatné vydané dokumenty téže zakázky */
   if(!c||!ver)return null;
   let html=null;try{html=quoteDocHTML(ver.snapshot||c);}catch(e){html=null;}
   const job=c.jobId?(DB.jobs||[]).find(j=>j.id===c.jobId):null;
   return docRegAdd({type:'nabidka',number:ver.number||quoteNumberOf(c),version:ver.version,
     issuedAt:ver.issuedAt||new Date().toISOString(),issuedBy:ver.issuedBy||'',
-    link:{calcId:c.id,calcNumber:c.number||'',jobId:c.jobId||'',jobNumber:job?job.number:''},
+    link:{calcId:c.id,calcNumber:c.number||'',jobId:c.jobId||'',jobNumber:job?job.number:'',orderId:c.orderId?String(c.orderId):'',orderNo:c.orderNo||'',lang:ver.language||''},
     src:{kind:'quoteVersion',refId:ver.id},
     snapshotKind:html!=null?'obsah':'zadny',snapshotHtml:html,
-    note:ver.preliminary?'Předběžná nabídka':'Výstup: '+(ver.kind||'tisk')});
+    note:(ver.preliminary?'Předběžná nabídka · ':'Výstup: '+(ver.kind||'tisk')+' · ')+'Jazyk: '+(ver.language||'CZ')});
 }
 function docRegDl(rec,html){
   if(!rec)return null;
@@ -36815,6 +36819,61 @@ function qmsPrintPlan(productId){
   const rec=qmsDocPlan(p);
   if(!rec){alert('Výrobek nemá vyplněný kontrolní plán průběžných kontrol – dokument vznikne až z vyplněného plánu v technologii.');return;}
   docRegPrintRec(rec.id,false);
+}
+/* ================= v65.62 (DC-6) – OBCHODNÍ A EXPEDIČNÍ DOKLADY =================
+   DOCUMENT & PRINT CENTER 360°, etapa DC-6: existující obchodní a expediční
+   doklady zákazníků mají sjednocený dokumentový cyklus nad evidencí DC-1 –
+   vydaná verze je neměnný obsahový snímek v centrální evidenci, náhled,
+   dotisk i PDF jdou vždy ze snímku a doklad je dohledatelný z Evidence
+   dokumentů, z karty zakázky (OF-3) i ze zdrojového modulu obchodu.
+   Pokrytí etapy (audit DC-0, obchodní doklady a expedice):
+   - Fakturační podklady (F7 z prodejních výdejů i OF-10 z expedic zakázek)
+     se při vytvoření exportu nově zapisují do evidence DC-1 (typ
+     faktPodklady) s obsahovým snímkem přesně v té podobě, v jaké se tisknou
+     (acctExportDocHtml skládá tentýž obsah jako acctExportPrint, jen do
+     rámce snímku whDocShell). Samotný export se NEMĚNÍ: pole
+     ACCT_EXPORT_FIELDS, kontrolní součet, kontrola duplicit napříč oběma
+     zdroji, storno s důvodem i soubor ke stažení zůstávají přesně jako
+     dosud – DC-6 jen přidává evidenci vydané podoby. Storno exportu záznam
+     evidence zpětně nepřepisuje (vydaná verze je historický fakt, stejně
+     jako u dokladů DC-4/DC-5). Skutečný účetní export dál váže na F7
+     (mapování polí neschválené účetnictvím) – DC-6 ho nemění.
+   - Nabídky CZ/DE/EN: každé vystavení včetně jazykové verze je samostatný
+     záznam evidence (klíč evidence = verze nabídky); DC-6 do vazby záznamu
+     doplňuje jazyk verze a centrální orderId/orderNo zakázky a jazyk
+     ukazuje v poznámce záznamu i v historii verzí, takže jazykové verze
+     téže zakázky jdou v evidenci rozlišit a dohledat. Karta zakázky nově
+     v záložce Dokumenty nachází nabídky přes vazbu na kalkulaci. Šablona
+     nabídky (quoteDocHTML, QUOTE_I18N) se nemění ani o bajt.
+   - Dodací listy: dokumentový cyklus DC-1 mají už z v65.49 a v65.57 (obě
+     cesty vystavení – editor DL i expedice ze šarží HOT) a karta zakázky
+     je nachází přes vazbu na expedici; DC-6 je nemění. Šablona dodacího
+     listu (dlDocHTML) zůstává řízená a bajtově beze změny.
+   NOVÉ zákaznické doklady v balíčku NEJSOU – potvrzení objednávky
+   zákazníkovi, zakázkový list, balicí list, expediční příkaz, potvrzení
+   expedice / protokol o předání zboží, přepravní podklady, souhrn
+   obchodního případu a samostatná technická specifikace jsou bránou pro
+   ředitele (návrh nových řízených šablon), viz protokol etapy DC-6.
+   Žádná změna produkční DB. Záznamy evidence se nikdy nemažou. */
+function acctExportDocHtml(rec){
+  const subHtml=`<p style="font-size:12.5px"><b>${rec.kind==='podklady-fakturace-zakazky'?'Podklady k fakturaci z expedice zakázek (dodací listy)':'Podklady k fakturaci z prodejních výdejů'}</b> – tento dokument <b>není faktura ani daňový doklad</b>. Fakturu vystaví účetnictví mimo aplikaci; aplikace nic nikam automaticky neposílá.<br>Období: <b>${esc(fmtDate(rec.from))} – ${esc(fmtDate(rec.to))}</b> · Počet dokladů: <b>${rec.count}</b> · Vytvořil(a): ${esc(rec.createdByName||rec.createdBy||'')} · Kdy: ${esc(fmtDateTime(rec.createdAt))} · Kontrolní součet: <b>${esc(rec.checksum)}</b>${rec.repeated?'<br><b>OPAKOVANÝ export</b> – obsahuje doklady už dříve exportované ('+esc((rec.duplicateExports||[]).join(', '))+').':''}${rec.cancelled?'<br><b>STORNOVÁNO</b> '+esc(fmtDateTime(rec.cancelled.at))+' – důvod: '+esc(rec.cancelled.reason):''}</p>`;
+  const tableHtml=printTableHtml(['Doklad','Datum','Kupující','Materiál','Množství','Cena za jedn.','Měna','Celkem'],(rec.rows||[]).map(r=>`<tr><td>${esc(r.number)}</td><td>${esc(fmtDate(r.date))}</td><td>${esc(r.buyer)}</td><td>${esc(r.materialName)}${r.sku?' ('+esc(r.sku)+')':''}</td><td style="text-align:right">${fmt(r.qty)} ${esc(r.unit)}</td><td style="text-align:right">${fmt(r.unitPrice)}</td><td>${esc(r.currency)}</td><td style="text-align:right"><b>${fmt(r.total)}</b></td></tr>`).join(''));
+  const signHtml=`<p style="font-size:13px"><b>Celkem k fakturaci (součty zvlášť po měnách): ${esc(acctExportTotalsText(rec))}</b></p><p style="font-size:12px">Odsouhlasení s účetnictvím: porovnejte počet dokladů (${rec.count}), součty po měnách a kontrolní součet ${esc(rec.checksum)} s předaným souborem. Při nesrovnalosti soubor do účetnictví neimportujte a řešte s ředitelem. Sazbu DPH aplikace u prodejních výdejů neeviduje – doplní ji účetnictví.</p>`;
+  return whDocShell('Podklady pro účetnictví '+rec.number,subHtml,tableHtml,signHtml,(rec.createdAt||'').slice(0,10));
+}
+function docRegAcctExport(rec){
+  if(!rec||!rec.id)return null;
+  const rows=rec.rows||[];
+  const oIds=[...new Set(rows.map(r=>r&&r.orderId).filter(Boolean).map(String))];
+  const jIds=[...new Set(rows.map(r=>r&&r.jobId).filter(Boolean).map(String))];
+  const job=jIds.length===1?(DB.jobs||[]).find(j=>j.id===jIds[0]):null;
+  const row0=oIds.length===1?rows.find(r=>r&&String(r.orderId)===oIds[0]):null;
+  return docRegAdd({type:'faktPodklady',number:rec.number||'',version:1,
+    issuedAt:rec.createdAt||new Date().toISOString(),issuedBy:rec.createdBy||'',
+    link:{acctExportId:rec.id,jobId:job?job.id:'',jobNumber:job?job.number:'',orderId:oIds.length===1?oIds[0]:'',orderNo:row0?(row0.jobOrderNo||''):''},
+    src:{kind:'acctExport',refId:rec.id},
+    snapshotKind:'obsah',snapshotHtml:acctExportDocHtml(rec),
+    note:(rec.kind==='podklady-fakturace-zakazky'?'Podklady k fakturaci z expedice zakázek (OF-10)':'Podklady k fakturaci z prodejních výdejů')+' · '+(rec.count!=null?rec.count:rows.length)+' dokladů · období '+fmtDate(rec.from)+' – '+fmtDate(rec.to)+' · kontrolní součet '+(rec.checksum||'')+(rec.repeated?' · OPAKOVANÝ export':'')+'. Podklad není faktura.'});
 }
 /* ---------- označení pracovní verze (zadání bod 6) ---------- */
 const DOC_DRAFT_TEXT='PRACOVNÍ VERZE – neschváleno';
