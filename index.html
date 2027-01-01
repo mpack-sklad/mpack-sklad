@@ -17954,6 +17954,7 @@ function vZakazky(el){
       }
     }else if(tab==='bilance'){
       body=balanceHtml(j)+jobTraceHtml(j); /* v23: bilance + dohledatelnost hotového výrobku */
+      body+='<div class="row" style="margin-top:10px"><button class="btn small sec" onclick="dc7PrintJobBalance(\''+j.id+'\')">🖨 Bilance zakázky (doklad DC-1)</button> <button class="btn small sec" onclick="dc7PrintJobCons(\''+j.id+'\')">🖨 Evidence spotřeby</button> <button class="btn small sec" onclick="dc7PrintJobDowntime(\''+j.id+'\')">🖨 Evidence prostojů</button></div>'; /* v65.64 (DC-7): doklady bilance / spotřeby / prostojů do evidence DC-1 */
     }else if(tab==='poznamky'){
       body=jobCaseSectionHtml(j)||'<p style="color:var(--mut)">Zakázka není navázaná na obchodní případ – poznámky a dokumenty případu se tu objeví po převzetí případu z Raynetu, nebo po založení zakázky z kalkulace případu.</p>';
     }else if(tab==='osa'){
@@ -22475,6 +22476,7 @@ function vProdGantt(el){
     (side.cast.length?`<div class="gtGrpT">🧩 Částečně naplánované (${side.cast.length})</div>`+side.cast.map(po=>ganttCardHtml(po,'')).join(''):'')+
     (side.nenaplanovane.length?`<div class="gtGrpT">🗓 Nenaplánované (${side.nenaplanovane.length})</div>`+side.nenaplanovane.map(po=>ganttCardHtml(po,'')).join(''):'');
   el.innerHTML=`<h2>🗓 Plánovací nástěnka výroby</h2>
+  <p><button class="btn sec" onclick="dc7PrintPlan()">🖨 Tisk plánu výroby (zobrazené období)</button></p> <!-- v65.64 (DC-7) -->
   <p style="color:var(--mut)">Interaktivní plán výroby (Gantt): řádky jsou stroje v kójích, bloky jsou naplánované operace výrobních zakázek. ${canEdit?'Blok přesunete <b>tažením myší</b> (i na jiný stroj), délku měníte <b>tažením pravé hrany</b>; zakázku z levého panelu přetáhněte na plochu, nebo ji naplánujte tlačítkem. Každý přesun projde kontrolou kolizí, odstávek, návazností, kapacity kóje a alergenových sanitací – neplatný přesun se zamítne s důvodem a návrhem náhradního termínu.':'Plán mění jen uživatelé s právem „Výroba – upravovat plán“. Dvojklik na blok otevře kartu zakázky.'} <b>Naplánování není uvolnění do výroby</b> – dál platí tvrdá brána skladu (v28).</p>
   ${planProposalPanelHtml()}
   <div class="gtWrap">
@@ -22828,7 +22830,7 @@ function vProdVyrobky(el){
   prodEnsure();
   el.innerHTML=`<h2>Výrobky a technologie</h2>
   <p style="color:var(--mut)">Výrobky se zakládají ve skladu (Kusovníky); tady se k nim doplňuje technologický postup (operace, stroje, normy, kontrolní body) a alergenový profil. Kusovník ze skladu určuje materiálovou bilanci výrobních zakázek.</p>
-  <div class="card">${DB.products.length?table(['Výrobek','Varianta','Gramáž','Alergeny','Operací','Kontrolní plán','Kusovník',''],DB.products.map(p=>{const bom=activeBom(p.id);return `<tr><td><b>${esc(p.name)}</b>${p.active===false?' <span class="pill bad">NEAKTIVNÍ</span>':''}${p.sku?'<br><span style="color:var(--mut);font-size:12px">'+esc(p.sku)+'</span>':''}</td><td>${esc(p.variant||'—')}</td><td class="num">${p.weight?fmt(p.weight)+' g':'—'}</td><td>${esc(p.allergens||'—')}</td><td class="num">${(p.techOps||[]).length}</td><td class="num">${(p.qcPlan||[]).length}</td><td>${bom?'<span class="pill ok">má kusovník</span>':'<span class="pill bad">chybí doplnit</span>'}</td><td><button class="btn small sec" onclick="techDlg('${p.id}')">Technologie…</button> ${(p.qcPlan||[]).length?`<button class="btn small sec" onclick="qmsPrintPlan('${p.id}')">🖨 Kontrolní plán</button>`:''}</td></tr>`;}).join('')):'<p style="color:var(--mut)">Zatím žádné výrobky – založte je ve skladu v sekci Kusovníky.</p>'}</div>`;
+  <div class="card">${DB.products.length?table(['Výrobek','Varianta','Gramáž','Alergeny','Operací','Kontrolní plán','Kusovník',''],DB.products.map(p=>{const bom=activeBom(p.id);return `<tr><td><b>${esc(p.name)}</b>${p.active===false?' <span class="pill bad">NEAKTIVNÍ</span>':''}${p.sku?'<br><span style="color:var(--mut);font-size:12px">'+esc(p.sku)+'</span>':''}</td><td>${esc(p.variant||'—')}</td><td class="num">${p.weight?fmt(p.weight)+' g':'—'}</td><td>${esc(p.allergens||'—')}</td><td class="num">${(p.techOps||[]).length}</td><td class="num">${(p.qcPlan||[]).length}</td><td>${bom?'<span class="pill ok">má kusovník</span>':'<span class="pill bad">chybí doplnit</span>'}</td><td><button class="btn small sec" onclick="techDlg('${p.id}')">Technologie…</button> ${(p.qcPlan||[]).length?`<button class="btn small sec" onclick="qmsPrintPlan('${p.id}')">🖨 Kontrolní plán</button>`:''} ${(p.techOps||[]).length?`<button class="btn small sec" onclick="dc7PrintTech('${p.id}')">🖨 Technologický postup</button> <button class="btn small sec" onclick="dc7PrintInstr('${p.id}')">🖨 Pracovní instrukce</button>`:''}</td></tr>`;}).join('')):'<p style="color:var(--mut)">Zatím žádné výrobky – založte je ve skladu v sekci Kusovníky.</p>'}</div>`;
 }
 /* ---------- přehled výroby (dashboard ředitele + Command Center + kvalita) ---------- */
 function vProdPrehled(el){
@@ -23510,6 +23512,7 @@ function vProdZamestnanci(el){
   <div><label>Školení a platnosti – jeden řádek na školení ve tvaru: Název školení | RRRR-MM-DD (platnost do)</label><textarea id="em_train" rows="4" placeholder="BOZP | 2027-05-31&#10;Hygiena potravin | 2026-11-30"></textarea></div>
   <br><button class="btn">Uložit zaměstnance</button>${empEditId?' <button type="button" class="btn sec" onclick="empEditId=\'\';render()">Zrušit úpravu</button>':''}</form></div>`:'<div class="card"><p style="color:var(--mut)">Zaměstnance zakládají a upravují jen uživatelé s právem „Výroba – upravovat plán“.</p></div>'}
   <div class="card"><h3>🎓 Kvalifikační matice (zaměstnanci × stroje a přístroje)</h3>
+  <p><button class="btn sec" onclick="dc7PrintMatice()">🖨 Tisk kvalifikační matice</button></p> <!-- v65.64 (DC-7) -->
   <p style="color:var(--mut)">Úrovně: proškolen / v zácviku / bez oprávnění. Při přidělení zaměstnance ke stroji u výrobní zakázky systém varuje a bez plného oprávnění pustí přidělení jen s povinným důvodem.</p>
   ${DB.employees.length&&devices.length?`<div style="overflow:auto">${table(['Zaměstnanec'].concat(devices.map(d=>esc(d.name))),DB.employees.map(e=>`<tr><td><b>${esc(e.name)}</b></td>${devices.map(d=>{const lv=qualOf(e,d.id);return `<td><select ${canEdit?'':'disabled'} onchange="qualSet('${e.id}','${d.id}',this.value)" style="min-height:0"><option value="bez" ${lv==='bez'?'selected':''}>bez oprávnění</option><option value="zacvik" ${lv==='zacvik'?'selected':''}>v zácviku</option><option value="proskolen" ${lv==='proskolen'?'selected':''}>proškolen</option></select></td>`;}).join('')}</tr>`).join(''))}</div>`:'<p style="color:var(--mut)">Matice potřebuje aspoň jednoho zaměstnance a jedno zařízení (stroj/přístroj).</p>'}</div>`;
   if(empEditId){const e=empById(empEditId);if(e){const sv=(id,v)=>{const x=document.getElementById(id);if(x)x.value=(v==null?'':v);};
@@ -23694,7 +23697,7 @@ function posDetail(id){
   <h4>Aktuální zaměstnanci (${holders.length})</h4>
   ${holders.length?holders.map(e=>`<p>👤 ${esc(e.name)}${empTerminated(e)?' (ukončený PP)':empActive(e)?'':' (deaktivovaný)'}</p>`).join(''):'<p style="color:var(--mut)">Pozici teď nemá přiřazenou žádný zaměstnanec.</p>'}
   <h4>Historie obsazení</h4>
-  ${hist.length?hist.map(hline).join(''):'<p style="color:var(--mut)">Zatím žádné záznamy historie.</p>'}`,true);
+  ${hist.length?hist.map(hline).join(''):'<p style="color:var(--mut)">Zatím žádné záznamy historie.</p>'}<div class="row" style="margin-top:12px"><button class="btn" onclick="dc7PrintNapln('${p.id}')">🖨 Pracovní náplň k podpisu</button></div>`,true);
 }
 function empHistDlg(empId){
   const e=empById(empId);if(!e)return;
@@ -25238,7 +25241,7 @@ function ofCardTabHtml(d,tab){
   if(tab==='dokumenty'){
     const ids=new Set();o.inquiries.forEach(x=>ids.add(x.id));o.ownCases.forEach(x=>ids.add(x.id));o.calcs.forEach(x=>ids.add(x.id));o.jobs.forEach(x=>ids.add(x.id));o.prodOrders.forEach(x=>ids.add(x.id));o.prodDocs.forEach(x=>ids.add(x.id));o.dispatches.forEach(x=>ids.add(x.id));o.closings.forEach(x=>ids.add(x.id));o.exports.forEach(x=>ids.add(x.id));
     const nums=new Set();o.jobs.forEach(x=>nums.add(x.number));o.prodOrders.forEach(x=>nums.add(x.number));o.dispatches.forEach(x=>nums.add(x.number));o.calcs.forEach(x=>nums.add(x.number));
-    const docs=(DB.issuedDocs||[]).filter(x=>x.src&&ids.has(x.src.refId)||nums.has(x.number)||(x.link&&x.link.calcId&&ids.has(x.link.calcId))||(x.link&&x.link.jobId&&ids.has(x.link.jobId)&&x.src&&['receipt','issue','transfer','consumption','jobDoc','inventoryRun','inventoryDisposal'].includes(x.src.kind))||(x.link&&x.link.prodOrderId&&ids.has(x.link.prodOrderId)&&x.src&&['qmsNc','qmsComplaint','qmsSample'].includes(x.src.kind))); /* v65.60 (DC-4) + v65.61 (DC-5) + v65.62 (DC-6): doklady zakázky z evidence vč. protokolů QMS a nabídek přes vazbu na kalkulaci zakázky */
+    const docs=(DB.issuedDocs||[]).filter(x=>x.src&&ids.has(x.src.refId)||nums.has(x.number)||(x.link&&x.link.calcId&&ids.has(x.link.calcId))||(x.link&&x.link.jobId&&ids.has(x.link.jobId)&&x.src&&['receipt','issue','transfer','consumption','jobDoc','inventoryRun','inventoryDisposal','jobBalance','jobCons','jobDowntime'].includes(x.src.kind))||(x.link&&x.link.prodOrderId&&ids.has(x.link.prodOrderId)&&x.src&&['qmsNc','qmsComplaint','qmsSample'].includes(x.src.kind))); /* v65.60 (DC-4) + v65.61 (DC-5) + v65.62 (DC-6): doklady zakázky z evidence vč. protokolů QMS a nabídek přes vazbu na kalkulaci zakázky */
     let s='<h3>Dokumenty zakázky (registr vydaných dokumentů)</h3>';
     s+=(docs.length?table(['Typ','Číslo','Verze','Vydáno','Stav'],docs.map(x=>'<tr><td>'+esc(x.type||'')+'</td><td><b>'+esc(x.number||'')+'</b></td><td>'+esc(x.version||'')+'</td><td>'+esc(fmtDateTime(x.issuedAt||''))+' '+esc(x.issuedBy||'')+'</td><td>'+esc(x.status||'')+'</td></tr>').join('')):'<p style="color:var(--mut)">V registru vydaných dokumentů (DC-1) zatím k zakázce nic není.</p>');
     if(o.prodDocs.length)s+='<h3>Výrobní předpisy</h3>'+table(['Číslo','Formulář','Stav'],o.prodDocs.map(x=>'<tr><td><b>'+esc(x.number||'')+'</b></td><td>'+esc(x.formCode||'')+'</td><td>'+esc(x.status||'')+'</td></tr>').join(''));
@@ -32760,7 +32763,7 @@ function vProdDochazka(el){
   const warnAll=warnCfg.active?attWarningsAll(wmFrom,wmTo):[];
   /* --- měsíční souhrn --- */
   const monthRows=DB.employees.map(e=>{const s=attMonthSummary(e.id,attMonth);if(!s.records)return '';const other=Object.keys(s.days).filter(k=>k!=='dovolená'&&k!=='nemoc').reduce((a,k)=>a+s.days[k],0);
-    return `<tr><td><b>${esc(e.name)}</b></td><td class="num">${attH(s.workedMin)}</td><td class="num">${attH(s.overtimeMin)}</td><td class="num">${attH(s.nightMin)}</td><td class="num">${attH(s.weekendMin)}</td><td class="num">${s.days['dovolená']||0}</td><td class="num">${s.days['nemoc']||0}</td><td class="num">${other}</td><td class="num">${s.incomplete?'<span class="pill warn">'+s.incomplete+' neuzavřených</span>':'—'}</td></tr>`;}).filter(Boolean).join('');
+    return `<tr><td><b>${esc(e.name)}</b></td><td class="num">${attH(s.workedMin)}</td><td class="num">${attH(s.overtimeMin)}</td><td class="num">${attH(s.nightMin)}</td><td class="num">${attH(s.weekendMin)}</td><td class="num">${s.days['dovolená']||0}</td><td class="num">${s.days['nemoc']||0}</td><td class="num">${other}</td><td class="num">${s.incomplete?'<span class="pill warn">'+s.incomplete+' neuzavřených</span>':'—'}</td><td><button class="btn small sec" onclick="dc7PrintAttVykaz('${e.id}')">🖨 Výkaz</button></td></tr>`;}).filter(Boolean).join('');
   const editRec=attEditEmp?attRecord(attEditEmp,attEditDate):null;
   el.innerHTML=`<h2>Docházka a směny</h2>
   <p style="color:var(--mut)">Etapa 04 PEOPLE: docházkové záznamy, plánování směn, dovolené a absence, měsíční uzávěrky a podklady pro mzdy. Jen reálná data – nárok dovolené je ruční údaj na kartě zaměstnance, aplikace nic nedohaduje. Hodiny zaměstnanců jsou citlivé: každá změna se zapisuje do historie změn a úprava uzavřeného dne i měsíce vyžaduje důvod. Export pro mzdy obsahuje <b>jen hodiny a dny</b> – žádné sazby ani náklady.</p>
@@ -32784,6 +32787,7 @@ function vProdDochazka(el){
   <div class="row" style="margin-top:8px"><button class="btn" onclick="attSaveGo()">Uložit záznam</button>${attEditEmp?'<button class="btn sec" onclick="attEditEmp=\'\';attEditDate=\'\';render()">Zrušit úpravu</button>':''}</div>
   <p style="color:var(--mut)">U absence (typ dne jiný než „práce") se časy nevyplňují. Noční směna se zapíše příchodem večer a odchodem ráno (např. 22:00–06:00) – aplikace ji pozná a spočítá přes půlnoc.</p></div>`:''}
   <div class="card"><h3>📅 Plán směn – týden od ${esc(fmtDate(attWeek))} <span style="color:var(--mut);font-size:13px">(${esc(isoWeekLabel(attWeek))})</span></h3>
+  <p><button class="btn sec" onclick="dc7PrintShiftPlan()">🖨 Tisk plánu směn (tento týden)</button></p> <!-- v65.64 (DC-7) -->
   <div class="row"><div><label>Týden od (pondělí)</label><input type="date" value="${esc(attWeek)}" onchange="attWeek=weekStartOf(this.value);render()"></div>
   <div><label>&nbsp;</label><br><button class="btn small sec" onclick="attWeek=weekStartOf(today());render()">Tento týden</button> <button class="btn small sec" onclick="attWeek=gAddDaysStr(attWeek,7);render()">Další týden →</button></div>
   ${canEdit?'<div><label>&nbsp;</label><br><button class="btn sec" onclick="attCopyWeekGo()">📋 Zkopírovat tento týden na další</button></div>':''}</div>
@@ -32823,7 +32827,7 @@ function vProdDochazka(el){
   <div><label>Stav měsíce</label><br>${closedMonth?'<span class="pill bad">🔒 uzavřeno</span> <span style="color:var(--mut)">'+esc(prodUserName(closedMonth.closedBy))+' · '+esc(fmtDateTime(closedMonth.closedAt))+'</span>':'<span class="pill info">otevřený</span>'}</div>
   ${canEdit&&!closedMonth?'<div><label>&nbsp;</label><br><button class="btn" onclick="attCloseMonthGo()">🔒 Uzavřít měsíc</button></div>':''}
   <div><label>&nbsp;</label><br><button class="btn sec" onclick="attPayrollCsvGo()">⬇ Stáhnout CSV podkladů pro mzdy</button></div></div>
-  ${monthRows?table(['Zaměstnanec','Odpracováno','Přesčasy','Noční','Víkend','Dovolená (dny)','Nemoc (dny)','Ostatní absence (dny)','Neuzavřené'],monthRows):'<p style="color:var(--mut)">Za tento měsíc zatím žádné záznamy docházky.</p>'}
+  ${monthRows?table(['Zaměstnanec','Odpracováno','Přesčasy','Noční','Víkend','Dovolená (dny)','Nemoc (dny)','Ostatní absence (dny)','Neuzavřené',''],monthRows):'<p style="color:var(--mut)">Za tento měsíc zatím žádné záznamy docházky.</p>'}
   <p style="color:var(--mut)">Po uzavření měsíce jdou jeho záznamy měnit jen s uvedeným důvodem (tvrdé pravidlo – důvod se zapisuje do historie změn). CSV obsahuje jeden řádek na zaměstnance a jen hodiny a dny; <b>hodinové sazby a náklady se do podkladů nikdy nedostanou</b>.</p></div>`;
   if(attPatEditId){const p=shiftPatternById(attPatEditId);if(p){const sv=(id,v)=>{const x=document.getElementById(id);if(x)x.value=(v==null?'':v);};sv('pf_name',p.name);sv('pf_from',p.from);sv('pf_to',p.to);sv('pf_break',p.breakMin);}}
 }
@@ -35892,7 +35896,7 @@ async function ofcViewPath(path){ /* otevření konkrétní (i starší) verze s
    uzavření zakázky (odkaz na archivní snímek). Žádná třetí cesta nevzniká
    a obsah ani struktura formuláře se v žádné z cest nemění. */
 function docRegEnsure(){if(!Array.isArray(DB.issuedDocs))DB.issuedDocs=[];return DB.issuedDocs;}
-const DOC_REG_TYPE_LABELS={nabidka:'Cenová nabídka',dl:'Dodací list',predpis:'Výrobní předpis DOK-008 (u zakázky)',vdok:'Výrobní předpis DOK-008',archivDoc:'Výrobní dokumentace zakázky (archiv)',office:'Dokument OFFICE',prijemka:'Příjemka',vydejka:'Výdejka',prevodka:'Převodní doklad',soupiska:'Materiálová soupiska',kusovnik:'Kusovník',skladovaKarta:'Skladová karta',rezervacniList:'Rezervační list',odpis:'Protokol o odpisu materiálu',vratka:'Doklad o vrácení materiálu',inventura:'Inventurní soupiska',qmsVstupni:'Protokol o vstupní kontrole',qmsVystupni:'Protokol o výstupní kontrole',qmsUvolneni:'Protokol o uvolnění výroby',qmsGramaz:'Protokol o měření gramáže',qmsNeshoda:'Záznam o neshodě',qmsReklamace:'Reklamační protokol',qmsSanitace:'Sanitační plán a záznam o provedení',qmsVzorek:'Záznam o vzorkování',qmsAudit:'Auditní protokol',qmsDohledatelnost:'Protokol dohledatelnosti šarží',qmsKontrolniPlan:'Kontrolní plán výrobku',faktPodklady:'Fakturační podklady',jiny:'Dokument'};
+const DOC_REG_TYPE_LABELS={nabidka:'Cenová nabídka',dl:'Dodací list',predpis:'Výrobní předpis DOK-008 (u zakázky)',vdok:'Výrobní předpis DOK-008',archivDoc:'Výrobní dokumentace zakázky (archiv)',office:'Dokument OFFICE',prijemka:'Příjemka',vydejka:'Výdejka',prevodka:'Převodní doklad',soupiska:'Materiálová soupiska',kusovnik:'Kusovník',skladovaKarta:'Skladová karta',rezervacniList:'Rezervační list',odpis:'Protokol o odpisu materiálu',vratka:'Doklad o vrácení materiálu',inventura:'Inventurní soupiska',qmsVstupni:'Protokol o vstupní kontrole',qmsVystupni:'Protokol o výstupní kontrole',qmsUvolneni:'Protokol o uvolnění výroby',qmsGramaz:'Protokol o měření gramáže',qmsNeshoda:'Záznam o neshodě',qmsReklamace:'Reklamační protokol',qmsSanitace:'Sanitační plán a záznam o provedení',qmsVzorek:'Záznam o vzorkování',qmsAudit:'Auditní protokol',qmsDohledatelnost:'Protokol dohledatelnosti šarží',qmsKontrolniPlan:'Kontrolní plán výrobku',faktPodklady:'Fakturační podklady',techPostup:'Technologický postup',pracInstrukce:'Pracovní instrukce',planVyroby:'Plán výroby',planSmen:'Plán směn',bilanceZakazky:'Přehled bilance zakázky',evidenceSpotreby:'Evidence spotřeby zakázky',evidenceProstoju:'Evidence prostojů zakázky',pracNapln:'Pracovní náplň',dochazkovyVykaz:'Docházkový výkaz',zaznamSkoleni:'Záznam o školení',kvalifikacniMatice:'Kvalifikační matice',jiny:'Dokument'};
 function docRegKey(rec){return rec.src.kind+'|'+rec.src.refId+'|'+(rec.src.sub==null?'':rec.src.sub)+'|v'+rec.version;}
 /* Zápis vystavení do evidence. Idempotentní: totéž vystavení (zdroj + verze)
    se nezapíše dvakrát – opakované volání vrátí existující záznam. */
@@ -36026,6 +36030,12 @@ function docRegOpenSource(rec){
   if(rec.src.kind==='qmsPlan'){dashGoVyroba('pvyrobky');return;} /* v65.61 (DC-5) */
   if(rec.src.kind&&rec.src.kind.indexOf('qms')===0){dashGoVyroba('pkvalita');return;} /* v65.61 (DC-5) */
   if(rec.src.kind==='acctExport'){sgo('sucto');return;} /* v65.62 (DC-6): zdrojový modul fakturačních podkladů = Podklady pro účetnictví */
+  if(rec.src.kind==='techPostup'||rec.src.kind==='pracInstrukce'){dashGoVyroba('pvyrobky');return;} /* v65.64 (DC-7) */
+  if(rec.src.kind==='planVyroby'){dashGoVyroba('pgantt');return;} /* v65.64 (DC-7) */
+  if(rec.src.kind==='planSmen'||rec.src.kind==='attStatement'){dashGoVyroba('pdochazka');return;} /* v65.64 (DC-7) */
+  if(rec.src.kind==='jobBalance'||rec.src.kind==='jobCons'||rec.src.kind==='jobDowntime'){go('zakazky');return;} /* v65.64 (DC-7) */
+  if(rec.src.kind==='positionDesc'||rec.src.kind==='qualMatrix'){dashGoVyroba('pzamestnanci');return;} /* v65.64 (DC-7) */
+  if(rec.src.kind==='trainingRecord'){openTrainingCenter(rec.src.refId);return;} /* v65.64 (DC-7) */
 }
 function docRegHistoryDlg(id){
   const rec=docRegById(id);if(!rec)return;
@@ -36895,6 +36905,436 @@ function docRegAcctExport(rec){
     src:{kind:'acctExport',refId:rec.id},
     snapshotKind:'obsah',snapshotHtml:acctExportDocHtml(rec),
     note:(rec.kind==='podklady-fakturace-zakazky'?'Podklady k fakturaci z expedice zakázek (OF-10)':'Podklady k fakturaci z prodejních výdejů')+' · '+(rec.count!=null?rec.count:rows.length)+' dokladů · období '+fmtDate(rec.from)+' – '+fmtDate(rec.to)+' · kontrolní součet '+(rec.checksum||'')+(rec.repeated?' · OPAKOVANÝ export':'')+'. Podklad není faktura.'});
+}
+/* ================= v65.64 (DC-7) – VÝROBNÍ A PERSONÁLNÍ DOKUMENTY =================
+   DOCUMENT & PRINT CENTER 360°, etapa DC-7: výrobní přehledy a personální
+   doklady dostávají jednotný dokumentový cyklus nad evidencí DC-1 –
+   vystavení zapíše neměnný obsahový snímek do centrální evidence
+   (DB.issuedDocs), náhled / dotisk / PDF jdou vždy ze snímku původně
+   vystavené verze (docRegPrintRec / DC-3), změna zdrojových dat zakládá
+   novou verzi a původní zůstává nedotčená (sdílený mechanismus DC-4
+   whDocCapture – porovnání obsahu, žádná duplicita při opakovaném tisku
+   beze změny dat). Žádný paralelní systém nevzniká: generátory jen ČTOU
+   existující data (technologie výrobků, plán výroby z planOps, plán směn,
+   bilance a spotřeba zakázek, záznamy prostojů, katalog pozic, docházka,
+   školicí centrum, kvalifikační matice) a tisk dál používá rámec DC-2
+   (whDocShell / .prnA4).
+   ŘÍZENÉ PODKLADY SE NEMĚNÍ: pracovní náplň jen reprodukuje obsah katalogu
+   pozic (firemní dokument dle auditu kap. 4.2 bod 6) – obsah, struktura
+   ani pole katalogu se nemění, dokument přidává jen podpisové řádky pro
+   seznámení zaměstnance. DOK-008 / QSK-041 se etapa nedotýká (hlavní cesta
+   předpisu zůstává poDoc/vd z DC-1/DC-5). Účetní export a jeho mapování
+   se nemění (brána F7) – docházkový výkaz nese jen hodiny a dny, stejně
+   jako podklady pro mzdy; žádné sazby ani náklady zaměstnanců.
+   Pokrytí dle auditu DC-0:
+   - výroba: #23 technologický postup (z techOps výrobku), #25 pracovní
+     instrukce (operace + jejich kontrolní body/pokyny z technologie),
+     #26 tisk plánu výroby (bloky planOps za zobrazené období nástěnky),
+     #27 tisk plánu směn (týdenní mřížka plánu), #33/#14 tištěný přehled
+     bilance zakázky, #30 evidence spotřeby zakázky, #29 evidence
+     prostojů zakázky (výrobní záznamy + činnosti zaměstnanců),
+   - personální: #62 pracovní náplň k podpisu (reprodukce katalogu pozic),
+     #63 docházkový výkaz zaměstnance za měsíc, #65 záznam o školení
+     (obsah + plnění přiřazených zaměstnanců ze školicího centra),
+     #66 tisk kvalifikační matice.
+   MIMO BALÍČEK – brána pro ředitele: #67 předávací protokol. V aplikaci
+   pro něj neexistují žádná data (0 výskytů v auditu) – protokol o předání
+   pozice/vybavení při nástupu, změně pozice nebo odchodu by vyžadoval
+   nový personální formulář (předávané položky, stav, podpisy předávající /
+   přebírající / personalista) a jeho schválení ředitelem; bez formuláře
+   by dokument vznikal z prázdna. Popis brány je v protokolu etapy. */
+
+/* ---------- #23 Technologický postup ---------- */
+function dc7TechDocHtml(p){
+  const ops=p.techOps||[];
+  const bom=activeBom(p.id);
+  const rows=ops.map((o,i)=>'<tr><td style="text-align:right">'+(i+1)+'</td><td><b>'+esc(o.name||'')+'</b></td><td>'+esc(o.machineId?((machineById(o.machineId)||{}).name||'—'):'—')+'</td><td>'+esc(o.altMachineId?((machineById(o.altMachineId)||{}).name||'—'):'—')+'</td><td style="text-align:right">'+(o.normPerf?fmt(o.normPerf)+' ks/h':'—')+'</td><td style="text-align:right">'+(o.workers?fmt(o.workers):'—')+'</td><td>'+esc(o.checkpoints||'—')+'</td></tr>').join('');
+  return whDocShell('Technologický postup – '+p.name,
+    qmsKvTable([
+      ['Výrobek','<b>'+esc(p.name)+'</b>'+(p.sku?' ('+esc(p.sku)+')':'')],
+      ['Varianta',esc(p.variant||'—')],
+      ['Gramáž',p.weight?fmt(p.weight)+' g':'—'],
+      ['Tolerance gramáže',p.weightTolG?'±'+fmt(p.weightTolG)+' g':'—'],
+      ['Trvanlivost',p.shelfLifeDays?fmt(p.shelfLifeDays)+' dní':'—'],
+      ['Alergeny',esc(p.allergens||'—')],
+      ['Počet operací',fmt(ops.length)],
+      ['Kusovník',bom?('verze '+esc(bom.version||'—')+(bom.validFrom?', platnost od '+esc(bom.validFrom):'')):'výrobek nemá aktivní kusovník'],
+      ['Kontrolní plán',fmt((p.qcPlan||[]).length)+' kontrolních bodů (samostatný dokument Kontrolní plán výrobku – etapa DC-5)']
+    ])
+    +qmsDocSection('Operace technologického postupu')
+    +(ops.length?printTableHtml(['#','Operace','Stroj','Alternativní stroj','Norma','Obsluha (os.)','Kontrolní body operace'],rows):'<p style="font-size:13px">Technologie výrobku zatím nemá žádné operace.</p>'),
+    '',
+    whSignPair('Technolog (jméno, podpis)','Vedoucí výroby (jméno, podpis)'));
+}
+function dc7DocTech(p){
+  if(!p||!(p.techOps||[]).length)return null;
+  return whDocCapture({type:'techPostup',number:p.sku||p.name,srcKind:'techPostup',refId:p.id,
+    html:dc7TechDocHtml(p),link:{productId:p.id},
+    note:'Technologický postup výrobku – dokumentový výstup z technologie vedené u výrobku (operace, stroje, normy, kontrolní body).'});
+}
+function dc7PrintTech(id){
+  const p=(DB.products||[]).find(x=>x.id===id);if(!p)return;
+  const rec=dc7DocTech(p);
+  if(!rec){alert('Výrobek nemá vyplněné technologické operace – technologický postup vznikne až z vyplněné technologie.');return;}
+  docRegPrintRec(rec.id,false);
+}
+/* ---------- #25 Pracovní instrukce ---------- */
+function dc7InstrDocHtml(p){
+  const ops=p.techOps||[];
+  let body=qmsKvTable([
+    ['Výrobek','<b>'+esc(p.name)+'</b>'+(p.sku?' ('+esc(p.sku)+')':'')],
+    ['Alergeny',esc(p.allergens||'—')],
+    ['Gramáž',p.weight?fmt(p.weight)+' g':'—']
+  ]);
+  body+='<p style="font-size:12.5px">Pracovní instrukce shrnuje pořadí operací a pokyny vedené v technologii výrobku. Obsah instrukce se nemění samostatně – vzniká výhradně z technologie; změna technologie zakládá novou verzi tohoto dokumentu.</p>';
+  ops.forEach((o,i)=>{
+    body+=qmsDocSection('Operace '+(i+1)+': '+(o.name||''));
+    body+=qmsKvTable([
+      ['Stroj',esc(o.machineId?((machineById(o.machineId)||{}).name||'—'):'—')],
+      o.altMachineId?['Alternativní stroj',esc((machineById(o.altMachineId)||{}).name||'—')]:null,
+      ['Norma výkonu',o.normPerf?fmt(o.normPerf)+' ks/h':'—'],
+      ['Obsluha',o.workers?fmt(o.workers)+' os.':'—']
+    ]);
+    body+='<p style="font-size:13px"><b>Pokyny a kontrolní body:</b> '+(o.checkpoints?esc(o.checkpoints):'u operace nejsou vyplněny – řiďte se technologickým postupem a pokyny vedoucího směny.')+'</p>';
+  });
+  return whDocShell('Pracovní instrukce – '+p.name,body,'',
+    whSignPair('Instrukce vydal vedoucí (jméno, podpis)','Obsluha seznámena (jméno, podpis)'));
+}
+function dc7DocInstr(p){
+  if(!p||!(p.techOps||[]).length)return null;
+  return whDocCapture({type:'pracInstrukce',number:p.sku||p.name,srcKind:'pracInstrukce',refId:p.id,
+    html:dc7InstrDocHtml(p),link:{productId:p.id},
+    note:'Pracovní instrukce k výrobku – sestavené z operací a kontrolních bodů technologie výrobku.'});
+}
+function dc7PrintInstr(id){
+  const p=(DB.products||[]).find(x=>x.id===id);if(!p)return;
+  const rec=dc7DocInstr(p);
+  if(!rec){alert('Výrobek nemá vyplněné technologické operace – pracovní instrukce vznikne až z vyplněné technologie.');return;}
+  docRegPrintRec(rec.id,false);
+}
+/* ---------- #26 Plán výroby (tisk nástěnky) ---------- */
+function dc7PlanDocHtml(from,to){
+  const entries=[];
+  (DB.prodOrders||[]).forEach(po=>{(po.planOps||[]).forEach(e=>{
+    if(e.start&&String(e.start).slice(0,10)>=from&&String(e.start).slice(0,10)<=to)entries.push({po:po,e:e});
+  });});
+  entries.sort((a,b)=>String(a.e.start)<String(b.e.start)?-1:(String(a.e.start)>String(b.e.start)?1:0));
+  const rows=entries.map(x=>{const e=x.e,m=e.machineId?machineById(e.machineId):null;
+    const dur=e.durMin!=null?e.durMin:(e.start&&e.end?Math.round((gT(e.end)-gT(e.start))/60000):null);
+    return '<tr><td><b>'+esc(x.po.number)+'</b></td><td>'+esc(x.po.customer||'')+'</td><td>'+esc(prodName(x.po.productId))+'</td><td>'+(e.kind==='sanit'?'Sanitace (automatický blok)':esc(e.name||''))+'</td><td>'+esc(m?m.name:'—')+'</td><td>'+esc(fmtDateTime(e.start||''))+'</td><td>'+esc(fmtDateTime(e.end||''))+'</td><td style="text-align:right">'+(dur!=null?gFmtDur(dur):'—')+'</td><td style="text-align:right">'+(e.workers?fmt(e.workers):'—')+'</td><td>'+(e.locked?'🔒 uzamčeno':'')+'</td></tr>';}).join('');
+  return whDocShell('Plán výroby '+fmtDate(from)+' – '+fmtDate(to),
+    '<p style="font-size:12.5px">Tištěný přehled naplánovaných operací výrobních zakázek z plánovací nástěnky za zobrazené období. Naplánování není uvolnění do výroby – dál platí tvrdá brána skladu. Plán se po vystavení tohoto dokumentu může změnit; dotisk z evidence odpovídá vystavené verzi.</p>'
+    +(entries.length?printTableHtml(['Výrobní zakázka','Zákazník','Výrobek','Operace','Stroj','Od','Do','Trvání','Pracovníci',''],rows):'<p style="font-size:13px">V období nejsou naplánované žádné operace.</p>'),
+    '<p style="font-size:13px">Naplánovaných bloků: <b>'+fmt(entries.length)+'</b> · výrobních zakázek v plánu: <b>'+fmt(new Set(entries.map(x=>x.po.id)).size)+'</b>.</p>',
+    whSignPair('Plán vystavil (jméno, podpis)','Vedoucí výroby (jméno, podpis)'),from);
+}
+function dc7DocPlan(){
+  ganttInitDates();
+  const from=ganttStartDate||gMondayStr(today());
+  const to=gAddDaysStr(from,ganttRangeDays()-1);
+  return whDocCapture({type:'planVyroby',number:'PLAN-'+from,srcKind:'planVyroby',refId:from+'_'+to,
+    html:dc7PlanDocHtml(from,to),link:{from:from,to:to},
+    note:'Plán výroby – snímek naplánovaných operací z plánovací nástěnky za období '+fmtDate(from)+' – '+fmtDate(to)+'.'});
+}
+function dc7PrintPlan(){
+  const rec=dc7DocPlan();
+  if(rec)docRegPrintRec(rec.id,false);
+}
+/* ---------- #27 Plán směn ---------- */
+function dc7ShiftPlanDocHtml(monday){
+  const dates=[0,1,2,3,4,5,6].map(i=>gAddDaysStr(monday,i));
+  const head=['Zaměstnanec'].concat(dates.map((d,i)=>ATT_DAY_NAMES[i]+' '+fmtDate(d)));
+  const rows=(DB.employees||[]).map(e=>{
+    const cells=dates.map(d=>{
+      const rec=attRecord(e.id,d);
+      if(rec&&(rec.type||'práce')!=='práce')return '<td>'+esc(rec.type)+'</td>';
+      const sp=shiftPlanGet(e.id,d);if(!sp)return '<td>volno</td>';
+      const p=shiftPatternById(sp.patternId);
+      const mn=sp.machineId?(machineById(sp.machineId)||{}).name:'';
+      return '<td><b>'+esc(p?p.name:'—')+'</b>'+(p?'<br>'+esc(p.from)+'–'+esc(p.to):'')+(mn?'<br>'+esc(mn):'')+'</td>';
+    }).join('');
+    return '<tr><td><b>'+esc(e.name)+'</b><br>'+esc(posEmpPositionName(e)||'pozice neuvedena')+'</td>'+cells+'</tr>';
+  }).join('');
+  const pats=(DB.shiftPatterns||[]).map(p=>'<tr><td><b>'+esc(p.name)+'</b></td><td>'+esc(p.from)+'–'+esc(p.to)+'</td><td style="text-align:right">'+fmt(p.breakMin||0)+' min</td><td style="text-align:right">'+attH(patternWorkMin(p))+'</td></tr>').join('');
+  return whDocShell('Plán směn – týden od '+fmtDate(monday),
+    '<p style="font-size:12.5px">Týdenní plán směn ('+esc(isoWeekLabel(monday))+') z modulu Docházka a směny. U zaměstnance je uveden směnový vzor, jeho čas a případně plánovaný stroj; absence zadaná v docházce je uvedena místo směny.</p>'
+    +((DB.employees||[]).length?printTableHtml(head,rows):'<p style="font-size:13px">Zatím žádní zaměstnanci.</p>')
+    +qmsDocSection('Směnové vzory')
+    +(pats?printTableHtml(['Vzor','Čas','Přestávka','Plánovaná práce'],pats):'<p style="font-size:13px">Žádné směnové vzory.</p>'),
+    '',
+    whSignPair('Plán sestavil (jméno, podpis)','Vedoucí výroby (jméno, podpis)'),monday);
+}
+function dc7DocShiftPlan(){
+  const monday=attWeek||weekStartOf(today());
+  if(!(DB.shiftPlan||[]).length&&!(DB.shiftPatterns||[]).length)return null;
+  return whDocCapture({type:'planSmen',number:'SMENY-'+monday,srcKind:'planSmen',refId:monday,
+    html:dc7ShiftPlanDocHtml(monday),link:{week:monday},
+    note:'Plán směn – snímek týdenní mřížky plánu směn z modulu Docházka a směny.'});
+}
+function dc7PrintShiftPlan(){
+  const rec=dc7DocShiftPlan();
+  if(!rec){alert('Plán směn zatím nemá žádné směnové vzory ani naplánované směny – dokument vznikne až z vyplněného plánu.');return;}
+  docRegPrintRec(rec.id,false);
+}
+/* ---------- #33/#14 Přehled bilance zakázky ---------- */
+function dc7JobBalanceDocHtml(j){
+  const mats=new Set();DB.issues.filter(i=>i.jobId===j.id).forEach(i=>mats.add(i.materialId));DB.consumptions.filter(c=>c.jobId===j.id).forEach(c=>mats.add(c.materialId));
+  let tableHtml;
+  if(!mats.size)tableHtml='<p style="font-size:13px">Na zakázku zatím nebyl vydán žádný materiál.</p>';
+  else{
+    const rows=[...mats].map(mid=>{const m=mat(mid);
+      const iss=DB.issues.filter(i=>i.jobId===j.id&&i.materialId===mid).reduce((s,i)=>s+i.qty,0);
+      const spot=DB.consumptions.filter(c=>c.jobId===j.id&&c.materialId===mid&&c.type==='spotreba').reduce((s,c)=>s+c.qty,0);
+      const odp=DB.consumptions.filter(c=>c.jobId===j.id&&c.materialId===mid&&['odpad','zmetky','poskozeni','likvidace','odpis'].includes(c.type)).reduce((s,c)=>s+c.qty,0);
+      const vr=DB.consumptions.filter(c=>c.jobId===j.id&&c.materialId===mid&&c.type==='vratka').reduce((s,c)=>s+c.qty,0);
+      const z=inProduction(j.id,mid);
+      return '<tr><td>'+esc(m?m.name:'?')+(m?' ('+esc(m.sku)+')':'')+'</td><td style="text-align:right">'+fmt(iss)+' '+esc(m?m.unit:'')+'</td><td style="text-align:right">'+fmt(spot)+'</td><td style="text-align:right">'+fmt(odp)+'</td><td style="text-align:right">'+fmt(vr)+'</td><td style="text-align:right"><b>'+fmt(z)+'</b></td></tr>';}).join('');
+    tableHtml=printTableHtml(['Materiál','Vydáno','Spotřebováno','Odepsáno','Vráceno','Zůstatek ve výrobě'],rows);
+  }
+  return whDocShell('Bilance zakázky '+j.number,
+    qmsKvTable([
+      ['Zakázka','<b>'+esc(j.number)+'</b>'],
+      ['Zákazník',esc(j.customer||'—')],
+      ['Výrobek',esc(prodName(j.productId))],
+      ['Množství zakázky',fmt(j.qty||0)+' ks'],
+      ['Vyrobeno',fmt(j.produced||0)+' ks'],
+      ['Stav zakázky',esc(j.status||'')]
+    ])+'<p style="font-size:12.5px">Přehled bilance materiálu zakázky k okamžiku vystavení dokumentu (výdeje a záznamy spotřeby a odpisů). Pozdější pohyby zakládají novou verzi dokumentu; vystavená verze se nemění.</p>',
+    tableHtml,
+    whSignPair('Vystavil sklad (jméno, podpis)','Kontroloval (jméno, podpis)'));
+}
+function dc7DocJobBalance(j){
+  if(!j)return null;
+  return whDocCapture({type:'bilanceZakazky',number:j.number,srcKind:'jobBalance',refId:j.id,
+    html:dc7JobBalanceDocHtml(j),link:{jobId:j.id,jobNumber:j.number},
+    note:'Přehled bilance zakázky – snímek výdejů, spotřeby, odpisů a vratek k okamžiku vystavení.'});
+}
+function dc7PrintJobBalance(id){
+  const j=jobById(id);if(!j)return;
+  const rec=dc7DocJobBalance(j);
+  if(rec)docRegPrintRec(rec.id,false);
+}
+/* ---------- #30 Evidence spotřeby zakázky ---------- */
+function dc7JobConsDocHtml(j){
+  const cons=DB.consumptions.filter(c=>c.jobId===j.id).slice().sort((a,b)=>String(a.date||'')<String(b.date||'')?-1:1);
+  const rows=cons.map(c=>{const m=mat(c.materialId);const lbl=(CONS_TYPES.find(t=>t[0]===c.type)||[])[1]||c.type;
+    return '<tr><td>'+esc(fmtDate(c.date||''))+'</td><td>'+esc(m?m.name:'')+(m?' ('+esc(m.sku)+')':'')+'</td><td>'+esc(lbl)+'</td><td style="text-align:right">'+fmt(c.qty)+' '+esc(m?m.unit:'')+'</td><td>'+esc(c.reason||'—')+'</td><td>'+esc(c.by||'')+'</td></tr>';}).join('');
+  const types={};cons.forEach(c=>{const lbl=(CONS_TYPES.find(t=>t[0]===c.type)||[])[1]||c.type;types[lbl]=(types[lbl]||0)+(+c.qty||0);});
+  const sumRows=Object.keys(types).sort((a,b)=>a.localeCompare(b,'cs')).map(k=>'<tr><td>'+esc(k)+'</td><td style="text-align:right">'+fmt(types[k])+'</td></tr>').join('');
+  return whDocShell('Evidence spotřeby – zakázka '+j.number,
+    qmsKvTable([
+      ['Zakázka','<b>'+esc(j.number)+'</b>'],
+      ['Zákazník',esc(j.customer||'—')],
+      ['Výrobek',esc(prodName(j.productId))],
+      ['Počet záznamů',fmt(cons.length)]
+    ])
+    +(cons.length?printTableHtml(['Datum','Materiál','Typ záznamu','Množství','Důvod','Zapsal'],rows):'<p style="font-size:13px">Zakázka zatím nemá žádné záznamy spotřeby a odpisů.</p>')
+    +(cons.length?qmsDocSection('Souhrn podle typu záznamu (součet množství napříč materiály)')+printTableHtml(['Typ záznamu','Součet množství'],sumRows):''),
+    '',
+    whSignPair('Vystavil (jméno, podpis)','Kontroloval (jméno, podpis)'));
+}
+function dc7DocJobCons(j){
+  if(!j||!DB.consumptions.some(c=>c.jobId===j.id))return null;
+  return whDocCapture({type:'evidenceSpotreby',number:j.number,srcKind:'jobCons',refId:j.id,
+    html:dc7JobConsDocHtml(j),link:{jobId:j.id,jobNumber:j.number},
+    note:'Evidence spotřeby zakázky – snímek záznamů spotřeby, odpisů a vratek k okamžiku vystavení.'});
+}
+function dc7PrintJobCons(id){
+  const j=jobById(id);if(!j)return;
+  const rec=dc7DocJobCons(j);
+  if(!rec){alert('Zakázka zatím nemá žádné záznamy spotřeby – dokument vznikne až z prvního záznamu.');return;}
+  docRegPrintRec(rec.id,false);
+}
+/* ---------- #29 Evidence prostojů zakázky ---------- */
+function dc7JobDowntimeDocHtml(j){
+  const po=prodOrderForJob(j.id);
+  const recs=(DB.prodRecords||[]).filter(r=>r.jobId===j.id&&(+r.downtimeMin||0)>0).slice().sort((a,b)=>String(a.date||'')<String(b.date||'')?-1:1);
+  const wls=po?(DB.workLogs||[]).filter(w=>w.prodOrderId===po.id&&(w.type==='prostoj'||w.type==='porucha')).slice().sort((a,b)=>String(a.date||'')<String(b.date||'')?-1:1):[];
+  const byReason={};let total=0;
+  recs.forEach(r=>{const k=r.downtimeReason||'neuvedený důvod';byReason[k]=(byReason[k]||0)+(+r.downtimeMin||0);total+=(+r.downtimeMin||0);});
+  wls.forEach(w=>{if(!w.to)return;const k=w.downtimeReason||'neuvedený důvod';byReason[k]=(byReason[k]||0)+workLogMinutes(w);total+=workLogMinutes(w);});
+  const recRows=recs.map(r=>'<tr><td>'+esc(fmtDate(r.date||''))+'</td><td>'+esc(r.shift||'')+'</td><td style="text-align:right">'+fmt(r.downtimeMin)+' min</td><td>'+esc(r.downtimeReason||'—')+'</td><td>'+esc(prodUserName(r.createdBy))+'</td></tr>').join('');
+  const wlRows=wls.map(w=>'<tr><td>'+esc(empName(w.employeeId))+'</td><td>'+esc(w.type)+'</td><td>'+esc(fmtDate(w.date||''))+'</td><td>'+esc((w.from||'')+'–'+(w.to||'běží'))+'</td><td style="text-align:right">'+(w.to?fmt(workLogMinutes(w))+' min':'—')+'</td><td>'+esc(w.deviceId?((machineById(w.deviceId)||{}).name||''):'—')+'</td><td>'+esc(w.downtimeReason||'—')+'</td></tr>').join('');
+  const sumRows=Object.keys(byReason).sort((a,b)=>byReason[b]-byReason[a]).map(k=>'<tr><td>'+esc(k)+'</td><td style="text-align:right">'+fmt(byReason[k])+' min</td></tr>').join('');
+  return whDocShell('Evidence prostojů – zakázka '+j.number,
+    qmsKvTable([
+      ['Zakázka','<b>'+esc(j.number)+'</b>'],
+      ['Zákazník',esc(j.customer||'—')],
+      ['Výrobek',esc(prodName(j.productId))],
+      po?['Výrobní zakázka',esc(po.number)]:null,
+      ['Prostoje a poruchy celkem','<b>'+fmt(total)+' min</b>']
+    ])
+    +qmsDocSection('Prostoje z výrobních záznamů (směny)')
+    +(recs.length?printTableHtml(['Datum','Směna','Prostoj','Důvod','Zapsal'],recRows):'<p style="font-size:13px">Žádné prostoje ve výrobních záznamech.</p>')
+    +qmsDocSection('Prostoje a poruchy z činností zaměstnanců')
+    +(wls.length?printTableHtml(['Zaměstnanec','Typ','Datum','Od–do','Trvání','Stroj','Důvod'],wlRows):'<p style="font-size:13px">Žádné záznamy činností typu prostoj / porucha.</p>')
+    +(total?qmsDocSection('Souhrn podle důvodu')+printTableHtml(['Důvod','Celkem'],sumRows):''),
+    '',
+    whSignPair('Vystavil (jméno, podpis)','Vedoucí výroby (jméno, podpis)'));
+}
+function dc7DocJobDowntime(j){
+  if(!j)return null;
+  const po=prodOrderForJob(j.id);
+  const has=(DB.prodRecords||[]).some(r=>r.jobId===j.id&&(+r.downtimeMin||0)>0)||(po&&(DB.workLogs||[]).some(w=>w.prodOrderId===po.id&&(w.type==='prostoj'||w.type==='porucha')));
+  if(!has)return null;
+  return whDocCapture({type:'evidenceProstoju',number:j.number,srcKind:'jobDowntime',refId:j.id,
+    html:dc7JobDowntimeDocHtml(j),link:{jobId:j.id,jobNumber:j.number,prodOrderId:po?po.id:''},
+    note:'Evidence prostojů zakázky – snímek prostojů z výrobních záznamů a činností zaměstnanců k okamžiku vystavení.'});
+}
+function dc7PrintJobDowntime(id){
+  const j=jobById(id);if(!j)return;
+  const rec=dc7DocJobDowntime(j);
+  if(!rec){alert('Zakázka zatím nemá evidované žádné prostoje – dokument vznikne až z prvního záznamu prostoje.');return;}
+  docRegPrintRec(rec.id,false);
+}
+/* ---------- #62 Pracovní náplň (reprodukce katalogu pozic) ---------- */
+function dc7PosDocHtml(p){
+  const sup=p.superiorId?posById(p.superiorId):null;
+  const fld=(l,v)=>v?('<p style="font-size:13.5px;margin:16px 0 6px"><b>'+esc(l)+'</b></p><p style="font-size:13px;white-space:pre-wrap">'+esc(v)+'</p>'):'';
+  return whDocShell('Pracovní náplň – '+p.name,
+    qmsKvTable([
+      ['Pozice','<b>'+esc(p.name)+'</b>'],
+      ['Úsek',esc(p.section||'—')],
+      ['Nadřízená pozice',esc(sup?sup.name:(p.superiorName||'—'))],
+      p.sourceDoc?['Zdrojový dokument',esc(p.sourceDoc)+(p.sourceUpdated?' (aktualizace '+esc(fmtDate(p.sourceUpdated))+')':'')]:null
+    ])
+    +'<p style="font-size:12.5px">Dokument je věrnou reprodukcí popisu pozice z katalogu pracovních pozic – obsah se mění jen řízenou úpravou katalogu; změna katalogu zakládá novou verzi tohoto dokumentu a dřívější seznámení se vztahuje k verzi uvedené v evidenci dokumentů.</p>'
+    +fld('Účel / charakteristika',p.purpose)
+    +fld('Činnosti a odpovědnosti',p.activities)
+    +fld('Pravomoci',p.powers)
+    +fld('Vztahy a podřízenost',p.relations)
+    +fld('Požadavky – dovednosti a znalosti',p.reqSkills)
+    +fld('Požadavky – vzdělání',p.reqEducation)
+    +fld('Požadavky – praxe',p.reqPractice)
+    +fld('Rizika / BOZP',p.risks)
+    +fld('Poznámka',p.note),
+    '',
+    whSignPair('Zaměstnanec – seznámen(a) s pracovní náplní (jméno, podpis, datum)','Nadřízený (jméno, podpis)'));
+}
+function dc7DocNapln(p){
+  if(!p)return null;
+  if(!p.activities&&!p.powers&&!p.relations&&!p.purpose)return null;
+  return whDocCapture({type:'pracNapln',number:p.name,srcKind:'positionDesc',refId:p.id,
+    html:dc7PosDocHtml(p),link:{positionId:p.id},
+    note:'Pracovní náplň k podpisu – reprodukce popisu pozice z katalogu pozic (řízený firemní dokument).'});
+}
+function dc7PrintNapln(id){
+  const p=posById(id);if(!p)return;
+  const rec=dc7DocNapln(p);
+  if(!rec){alert('Pozice zatím nemá dodaný popis – pracovní náplň vznikne až z vyplněného popisu pozice v katalogu.');return;}
+  docRegPrintRec(rec.id,false);
+}
+/* ---------- #63 Docházkový výkaz zaměstnance ---------- */
+function dc7AttDocHtml(e,month){
+  const days=[];let d=month+'-01';
+  while(String(d).slice(0,7)===month){days.push(d);d=gAddDaysStr(d,1);}
+  const rows=days.map(date=>{
+    const s=attDaySummary(e.id,date);const r=s.rec;const c=s.compute;
+    const plan=(()=>{const sp=shiftPlanGet(e.id,date);if(!sp)return '—';const p=shiftPatternById(sp.patternId);return p?esc(p.name)+' '+esc(p.from)+'–'+esc(p.to):'—';})();
+    if(!r)return '<tr><td>'+esc(fmtDate(date))+'</td><td>'+plan+'</td><td colspan="6">bez záznamu</td></tr>';
+    if((r.type||'práce')!=='práce')return '<tr><td>'+esc(fmtDate(date))+'</td><td>'+plan+'</td><td colspan="6">'+esc(r.type)+'</td></tr>';
+    const brk=(r.breaks||[]).reduce((a,b)=>{const f=attMin(b.from),t=attMin(b.to);return (f!=null&&t!=null)?a+Math.max(0,t-f):a;},0);
+    return '<tr><td>'+esc(fmtDate(date))+'</td><td>'+plan+'</td><td>'+esc(r.in||'—')+' – '+esc(r.out||'běží')+'</td><td style="text-align:right">'+(brk?fmt(brk)+' min':'—')+'</td><td style="text-align:right">'+(c&&c.complete?attH(c.workedMin):'neuzavřeno')+'</td><td style="text-align:right">'+(c&&c.complete&&c.nightMin?attH(c.nightMin):'—')+'</td><td style="text-align:right">'+(c&&c.complete&&c.weekendMin?attH(c.weekendMin):'—')+'</td><td style="text-align:right">'+(s.overtimeMin?attH(s.overtimeMin):'—')+'</td></tr>';
+  }).join('');
+  const sum=attMonthSummary(e.id,month);
+  const closed=attMonthClosed(month);
+  const absRows=Object.keys(sum.days).sort((a,b)=>a.localeCompare(b,'cs')).map(k=>'<tr><td>'+esc(k)+'</td><td style="text-align:right">'+fmt(sum.days[k])+' dnů</td></tr>').join('');
+  return whDocShell('Docházkový výkaz – '+e.name+' – '+month,
+    qmsKvTable([
+      ['Zaměstnanec','<b>'+esc(e.name)+'</b>'],
+      ['Osobní číslo',esc(e.personalNo||'—')],
+      ['Pozice',esc(posEmpPositionName(e)||'—')],
+      ['Úsek',esc(sectionName(e.sectionId))],
+      ['Měsíc',esc(month)],
+      ['Stav měsíce',closed?('🔒 uzavřeno – '+esc(prodUserName(closed.closedBy))+', '+esc(fmtDateTime(closed.closedAt))):'otevřený']
+    ])
+    +printTableHtml(['Datum','Plán směny','Příchod – odchod','Přestávky','Odpracováno','Noční','Víkend','Přesčas'],rows)
+    +qmsDocSection('Souhrn měsíce')
+    +printTableHtml(['Ukazatel','Hodnota'],[
+      '<tr><td>Odpracováno celkem</td><td style="text-align:right"><b>'+attH(sum.workedMin)+'</b></td></tr>',
+      '<tr><td>Přesčasy</td><td style="text-align:right">'+attH(sum.overtimeMin)+'</td></tr>',
+      '<tr><td>Noční hodiny</td><td style="text-align:right">'+attH(sum.nightMin)+'</td></tr>',
+      '<tr><td>Víkendové hodiny</td><td style="text-align:right">'+attH(sum.weekendMin)+'</td></tr>',
+      '<tr><td>Pracovních záznamů</td><td style="text-align:right">'+fmt(sum.workDays)+'</td></tr>',
+      '<tr><td>Neuzavřené záznamy</td><td style="text-align:right">'+fmt(sum.incomplete)+'</td></tr>'
+    ].join(''))
+    +(absRows?qmsDocSection('Absence (dny)')+printTableHtml(['Typ absence','Dny'],absRows):'')
+    +'<p style="font-size:12.5px">Výkaz obsahuje jen hodiny a dny ze záznamů docházky – žádné hodinové sazby ani náklady zaměstnance (shodně s podklady pro mzdy).</p>',
+    '',
+    whSignPair('Zaměstnanec (jméno, podpis)','Vedoucí / mzdová účetní (jméno, podpis)'),month+'-01');
+}
+function dc7DocAttVykaz(e,month){
+  if(!e||!/^\d{4}-\d{2}$/.test(month||''))return null;
+  if(!attMonthSummary(e.id,month).records)return null;
+  return whDocCapture({type:'dochazkovyVykaz',number:'DOCH-'+month+'-'+(e.personalNo||e.id),srcKind:'attStatement',refId:e.id,sub:month,
+    html:dc7AttDocHtml(e,month),link:{empId:e.id,month:month},
+    note:'Docházkový výkaz zaměstnance za měsíc '+month+' – denní záznamy, plán směn a souhrn hodin a dnů.'});
+}
+function dc7PrintAttVykaz(empId){
+  const e=empById(empId);if(!e)return;
+  const month=attMonth||today().slice(0,7);
+  const rec=dc7DocAttVykaz(e,month);
+  if(!rec){alert('Zaměstnanec nemá za měsíc '+month+' žádné záznamy docházky – výkaz vznikne až z prvního záznamu.');return;}
+  docRegPrintRec(rec.id,false);
+}
+/* ---------- #65 Záznam o školení ---------- */
+function dc7TrainingDocHtml(t){
+  const dev=t.deviceId?machineById(t.deviceId):null;
+  const assigned=(DB.employees||[]).filter(e=>trAssignedTo(t,e));
+  const rows=assigned.map(e=>{
+    const st=trStatus(t,e);const lbl=(TR_STATES[st.key]||TR_STATES.chybi)[0];
+    const ack=st.ack;const test=trLastTest(t.id,e.id);
+    return '<tr><td><b>'+esc(e.name)+'</b></td><td>'+esc(posEmpPositionName(e)||'—')+'</td><td>'+esc(lbl)+'</td><td>'+(ack?esc(fmtDate(ack.date||''))+' (verze '+esc(ack.version||1)+')':'—')+'</td><td>'+(st.validTo?esc(fmtDate(st.validTo)):'—')+'</td><td>'+(test?fmt(test.scorePct)+' % – '+(test.passed?'prošel':'neprošel'):'—')+'</td></tr>';
+  }).join('');
+  return whDocShell('Záznam o školení – '+t.name,
+    qmsKvTable([
+      ['Školení','<b>'+esc(t.name)+'</b>'],
+      ['Verze obsahu',fmt(t.version||1)],
+      ['Povinné',t.mandatory?'ano':'ne'],
+      ['Cílová skupina',esc(trTargetLabel(t))],
+      ['Platnost seznámení',t.validityMonths?fmt(t.validityMonths)+' měsíců':'bez obnovy'],
+      dev?['Vazba na zařízení z kvalifikační matice',esc(dev.name)]:null,
+      ['Stav v katalogu',t.active===false?'deaktivováno':'aktivní']
+    ])
+    +qmsDocSection('Obsah školení')
+    +'<p style="font-size:13px;white-space:pre-wrap">'+esc(t.content||'—')+'</p>'
+    +qmsDocSection('Plnění přiřazených zaměstnanců ('+fmt(assigned.length)+')')
+    +(assigned.length?printTableHtml(['Zaměstnanec','Pozice','Stav plnění','Seznámení','Platnost do','Test'],rows):'<p style="font-size:13px">Školení teď nemá přiřazeného žádného zaměstnance.</p>'),
+    '',
+    whSignPair('Záznam vystavil (jméno, podpis)','Vedoucí (jméno, podpis)'));
+}
+function dc7DocSkoleni(t){
+  if(!t)return null;
+  return whDocCapture({type:'zaznamSkoleni',number:t.name,srcKind:'trainingRecord',refId:t.id,
+    html:dc7TrainingDocHtml(t),link:{trainingId:t.id},
+    note:'Záznam o školení – obsah školení a stav plnění přiřazených zaměstnanců k okamžiku vystavení.'});
+}
+function dc7PrintSkoleni(id){
+  const t=trById(id);if(!t)return;
+  const rec=dc7DocSkoleni(t);
+  if(rec)docRegPrintRec(rec.id,false);
+}
+/* ---------- #66 Kvalifikační matice ---------- */
+function dc7QualMatrixDocHtml(){
+  const devices=trDevices();
+  const head=['Zaměstnanec'].concat(devices.map(d=>d.name));
+  const rows=(DB.employees||[]).map(e=>'<tr><td><b>'+esc(e.name)+'</b><br>'+esc(posEmpPositionName(e)||'')+'</td>'+devices.map(d=>{const lv=qualOf(e,d.id);return '<td>'+(lv==='bez'?'—':esc(QUAL_LEVELS[lv]||lv))+'</td>';}).join('')+'</tr>').join('');
+  return whDocShell('Kvalifikační matice',
+    '<p style="font-size:12.5px">Přehled kvalifikací zaměstnanců ke strojům a přístrojům k okamžiku vystavení dokumentu. Úrovně: Proškolen / V zácviku / bez oprávnění (—). Matice se mění na kartách zaměstnanců; změna zakládá novou verzi tohoto dokumentu.</p>'
+    +printTableHtml(head,rows),
+    '<p style="font-size:13px">Zaměstnanců: <b>'+fmt((DB.employees||[]).length)+'</b> · zařízení: <b>'+fmt(devices.length)+'</b> · zapsaných kvalifikací: <b>'+fmt((DB.employees||[]).reduce((a,e)=>a+(e.qualifications||[]).length,0))+'</b>.</p>',
+    whSignPair('Vystavil (jméno, podpis)','Vedoucí výroby (jméno, podpis)'));
+}
+function dc7DocMatice(){
+  if(!(DB.employees||[]).length||!trDevices().length)return null;
+  return whDocCapture({type:'kvalifikacniMatice',number:'MATICE-'+new Date().getFullYear(),srcKind:'qualMatrix',refId:'matice',
+    html:dc7QualMatrixDocHtml(),link:{},
+    note:'Kvalifikační matice – snímek kvalifikací zaměstnanců ke strojům a přístrojům k okamžiku vystavení.'});
+}
+function dc7PrintMatice(){
+  const rec=dc7DocMatice();
+  if(!rec){alert('Kvalifikační matice potřebuje aspoň jednoho zaměstnance a jedno zařízení.');return;}
+  docRegPrintRec(rec.id,false);
 }
 /* ---------- označení pracovní verze (zadání bod 6) ---------- */
 const DOC_DRAFT_TEXT='PRACOVNÍ VERZE – neschváleno';
@@ -39059,7 +39499,7 @@ function vTrPrehled(el){
   if(!DB.trainings.filter(t=>t.active!==false).length){
     h+='<div class="card"><p style="color:var(--mut)">Katalog zatím nemá žádné aktivní školení – přehled se naplní, až lidé první školení založí a přiřadí cílovým skupinám.</p></div>';
   }else{
-    h+='<div class="card"><h3 style="margin-top:0">Podle školení</h3>'+table(['Školení','Povinné','Přiřazeno lidem','Splněno','Nesplněno','Obsah změněn','Po platnosti','Končí do 30 dnů'],o.byTraining.map(c=>'<tr><td><b>'+esc(c.training.name)+'</b></td><td>'+(c.training.mandatory?'<span class="pill info">povinné</span>':'—')+'</td><td>'+c.assigned+'</td><td>'+c.done+'</td><td>'+c.missing+'</td><td>'+c.changed+'</td><td>'+c.expired+'</td><td>'+c.expiring+'</td></tr>').join(''))+'</div>';
+    h+='<div class="card"><h3 style="margin-top:0">Podle školení</h3>'+table(['Školení','Povinné','Přiřazeno lidem','Splněno','Nesplněno','Obsah změněn','Po platnosti','Končí do 30 dnů',''],o.byTraining.map(c=>'<tr><td><b>'+esc(c.training.name)+'</b></td><td>'+(c.training.mandatory?'<span class="pill info">povinné</span>':'—')+'</td><td>'+c.assigned+'</td><td>'+c.done+'</td><td>'+c.missing+'</td><td>'+c.changed+'</td><td>'+c.expired+'</td><td>'+c.expiring+'</td><td><button class="btn small sec" onclick="dc7PrintSkoleni(\'${c.training.id}\')">🖨 Záznam o školení</button></td></tr>').join(''))+'</div>';
     h+='<div class="card"><h3 style="margin-top:0">Podle zaměstnanců</h3>'+(o.rows.length?table(['Zaměstnanec','Pozice','Úsek','Přiřazeno','Splněno','Nesplněno','Změna obsahu','Po platnosti','Končí','Testy prošel / má test'],o.rows.map(r=>'<tr><td><b>'+esc(r.emp.name)+'</b></td><td>'+esc(r.emp.position||'neurčeno')+'</td><td>'+esc(sectionName(r.emp.sectionId))+'</td><td>'+r.assigned+'</td><td>'+r.done+'</td><td>'+r.missing+'</td><td>'+r.changed+'</td><td>'+r.expired+'</td><td>'+r.expiring+'</td><td>'+(r.testsWith?r.testsPassed+' / '+r.testsWith:'—')+'</td></tr>').join('')):'<p style="color:var(--mut)">V zadaném rozsahu nemá žádný zaměstnanec přiřazené školení.</p>')+'</div>';
   }
   h+='</div>';
