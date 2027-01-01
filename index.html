@@ -25243,6 +25243,7 @@ function ofCardTabHtml(d,tab){
     const nums=new Set();o.jobs.forEach(x=>nums.add(x.number));o.prodOrders.forEach(x=>nums.add(x.number));o.dispatches.forEach(x=>nums.add(x.number));o.calcs.forEach(x=>nums.add(x.number));
     const docs=(DB.issuedDocs||[]).filter(x=>x.src&&ids.has(x.src.refId)||nums.has(x.number)||(x.link&&x.link.calcId&&ids.has(x.link.calcId))||(x.link&&x.link.jobId&&ids.has(x.link.jobId)&&x.src&&['receipt','issue','transfer','consumption','jobDoc','inventoryRun','inventoryDisposal','jobBalance','jobCons','jobDowntime','jobFinalCalc','jobClosingDoc'].includes(x.src.kind))||(x.link&&x.link.prodOrderId&&ids.has(x.link.prodOrderId)&&x.src&&['qmsNc','qmsComplaint','qmsSample'].includes(x.src.kind))); /* v65.60 (DC-4) + v65.61 (DC-5) + v65.62 (DC-6): doklady zakázky z evidence vč. protokolů QMS a nabídek přes vazbu na kalkulaci zakázky */
     let s='<h3>Dokumenty zakázky (registr vydaných dokumentů)</h3>';
+    s+='<p><button class="btn" onclick="dc9FolderDlg(\''+(o.orderId||o.key)+'\')">🖨 Vytisknout kompletní složku zakázky</button> <span style="color:var(--mut)">Dávkový tisk všech dokumentů zakázky z centrální evidence (DC-1) v pevné logické posloupnosti – před tiskem náhled se seznamem a možností jednotlivé dokumenty vyřadit; každý dokument ze svého neměnného snímku, číslování stran průběžně přes celou složku. Nic nového se nevystavuje.</span></p>'; /* v65.66 (DC-9): dávkový tisk složky zakázky z karty zakázky */
     s+=(docs.length?table(['Typ','Číslo','Verze','Vydáno','Stav'],docs.map(x=>'<tr><td>'+esc(x.type||'')+'</td><td><b>'+esc(x.number||'')+'</b></td><td>'+esc(x.version||'')+'</td><td>'+esc(fmtDateTime(x.issuedAt||''))+' '+esc(x.issuedBy||'')+'</td><td>'+esc(x.status||'')+'</td></tr>').join('')):'<p style="color:var(--mut)">V registru vydaných dokumentů (DC-1) zatím k zakázce nic není.</p>');
     if(o.prodDocs.length)s+='<h3>Výrobní předpisy</h3>'+table(['Číslo','Formulář','Stav'],o.prodDocs.map(x=>'<tr><td><b>'+esc(x.number||'')+'</b></td><td>'+esc(x.formCode||'')+'</td><td>'+esc(x.status||'')+'</td></tr>').join(''));
     return s;
@@ -37589,6 +37590,218 @@ function dc8VarianceBtnHtml(){
 }
 function dc8ProfitBtnHtml(){
   return '<div class="card"><button class="btn sec" onclick="dc8PrintProfitReport()">🖨 Report ziskovosti za zvolené období (doklad DC-1)</button> <span style="color:var(--mut)">Vystaví report ziskovosti za období a zákazníka zvolené výše do evidence dokumentů DC-1 – náhled, dotisk i PDF pak jdou ze snímku vystavené verze.</span></div>';
+}
+/* ================= v65.66 (DC-9) – DÁVKOVÝ TISK SLOŽKY ZAKÁZKY =================
+   DOCUMENT & PRINT CENTER 360°, etapa DC-9 (audit DC-0: „Hromadný tisk
+   složky zakázky – CHYBÍ"). Z karty zakázky (ORDER FLOW) jde nově
+   vytisknout – a stáhnout jako jedno PDF – CELOU složku zakázky najednou:
+   všechny dokumenty zakázky z centrální evidence DC-1 (nabídky, výrobní
+   předpis, výrobní a skladové doklady, dodací listy, fakturační podklady,
+   ekonomické dokumenty, protokoly QMS) v PEVNÉ LOGICKÉ POSLOUPNOSTI
+   (DC9_SEQ), každý ze svého NEMĚNNÉHO obsahového snímku přesně ve verzi,
+   v jaké byl vystaven (docRegHtml – stejný zdroj jako dotisk z evidence).
+
+   Zásady etapy:
+   - Dávkový tisk NIC NOVÉHO NEVYSTAVUJE: do evidence DC-1 se nic
+     nezapisuje, žádný dokument nevzniká ani se nemění; skládají se jen
+     existující snímky. Titulní list složky je pouhá obálka výstupu
+     (není to dokument evidence) – nese obsah složky, důvody nezařazení
+     a výčet chybějících částí.
+   - Před tiskem NÁHLED se seznamem zařazených dokumentů (dc9FolderDlg):
+     každý dokument lze jednotlivě vyřadit (checkbox); dokumenty, které
+     zakázka v evidenci nemá, se přeskočí a náhled i titulní list je
+     výslovně ukážou jako chybějící části složky.
+   - JEDNOTNÝ TISKOVÝ RÁMEC A PRŮBĚŽNÉ ČÍSLOVÁNÍ: celá složka je jeden
+     tiskový běh v rámci DC-2 (pojmenovaná stránka mpA4 – číslování
+     „Strana X z Y" z okrajového pole @page běží přes celou složku);
+     každý dokument začíná na nové straně (page-break-before). Vlastní
+     zástupná čísla stran dokumentů („Stránka/Seite/Page N") se ze
+     snímků v tiskové cestě odstraňují týmž pravidlem jako v prnFrameDoc;
+     uložené snímky se tím NIJAK nemění (úprava jen ve výstupním řetězci).
+     Vnější obal složky se vkládá přímo (class prnA4), ne přes
+     prnFrameDoc: jeho pojistka „už orámováno nech být" by při snímku,
+     který rámec sám nese (DL, doklady z whDocShell), přeskočila rámec
+     celé složky a číslování by neběželo jednotně; vnořený rámec téhož
+     jména stránky je neškodný. PDF složky generuje generátor DC-3
+     (pdfDownloadHtml) z téhož složeného HTML – stránkování i číslování
+     stran drží průběžně přes celou složku a zlomy stran respektuje.
+   - CITLIVÁ DATA: dokumenty s náklady a maržemi (ekonomické dokumenty
+     DC-8 a fakturační podklady DC-6) se do složky zařadí jen uživateli
+     s právem marzeZobrazit – vzor brány DC-8/F7 přenesený na čtení:
+     v náhledu jsou pro uživatele bez práva výslovně označené a nelze
+     je zařadit, ve funkci tisku se filtrují znovu (obrana v hloubce).
+     Ostatní dokumenty složky žádné citlivé údaje nad rámec evidence
+     neobsahují.
+   - Dokumenty bez obsahového snímku (režim „zadny") a soubory OFFICE
+     (režim „soubor") se do tiskové složky zařadit nedají – náhled
+     i titulní list je vedou jako nezařazené s důvodem; soubor se
+     otevírá z evidence dokumentů jako dosud. Archivované záznamy
+     evidence jsou v náhledu předem odškrtnuté (jdou zařadit ručně).
+   - Řízené šablony ani obsah dokumentů se nemění ani o znak; výpočetní
+     jádra, účetní export (F7) i mechanismus evidence DC-1 beze změny.
+     Žádný nový typ dokumentu nevzniká. Žádná změna produkční DB. */
+
+/* Pevná logická posloupnost složky: [klíč skupiny, název, typy evidence].
+   Typ, který do žádné skupiny nepatří, padá do poslední skupiny
+   „Ostatní dokumenty". */
+const DC9_SEQ=[
+ ['nabidky','Cenové nabídky',['nabidka']],
+ ['predpis','Výrobní předpis DOK-008',['vdok','predpis']],
+ ['vyrobniPodklady','Technologie a plán výroby',['techPostup','pracInstrukce','planVyroby']],
+ ['archivVyroby','Výrobní dokumentace zakázky (archiv)',['archivDoc']],
+ ['skladove','Skladové doklady zakázky',['prijemka','vydejka','prevodka','soupiska','kusovnik','skladovaKarta','rezervacniList','odpis','vratka','inventura','bilanceZakazky','evidenceSpotreby','evidenceProstoju']],
+ ['dodaciListy','Dodací listy',['dl']],
+ ['faktPodklady','Fakturační podklady',['faktPodklady']],
+ ['ekonomicke','Ekonomické dokumenty',['vyslednaKalkulace','ekonomickaUzaverka','porovnaniPlanSkutecnost','reportZiskovosti']],
+ ['qms','Protokoly kvality (QMS)',['qmsKontrolniPlan','qmsVstupni','qmsVystupni','qmsUvolneni','qmsGramaz','qmsNeshoda','qmsReklamace','qmsSanitace','qmsVzorek','qmsAudit','qmsDohledatelnost']],
+ ['ostatni','Ostatní dokumenty',[]]
+];
+/* Typy, jejichž snímky nesou náklady a marže – do složky jen s právem
+   marzeZobrazit (ekonomické dokumenty DC-8 + fakturační podklady DC-6,
+   jejichž vznik i pohled Podklady pro účetnictví totéž právo hlídá). */
+const DC9_MARGIN_TYPES=['vyslednaKalkulace','ekonomickaUzaverka','porovnaniPlanSkutecnost','reportZiskovosti','faktPodklady'];
+function dc9GroupOf(type){
+  for(let i=0;i<DC9_SEQ.length;i++){if(DC9_SEQ[i][2].indexOf(type)>=0)return {key:DC9_SEQ[i][0],label:DC9_SEQ[i][1],idx:i};}
+  return {key:DC9_SEQ[DC9_SEQ.length-1][0],label:DC9_SEQ[DC9_SEQ.length-1][1],idx:DC9_SEQ.length-1};
+}
+function dc9Order(key){
+  if(!key)return null;
+  return ofOrderIndex().find(x=>(x.orderId||x.key)===key||x.key===key)||null;
+}
+/* Dokumenty zakázky z evidence DC-1 seřazené do posloupnosti složky.
+   Výběr záznamů je TENTÝŽ jako v záložce „Dokumenty" karty zakázky
+   (ofCardTabHtml) – stejné množiny vazeb i stejný predikát, aby složka
+   vždy odpovídala tomu, co karta zakázky ukazuje. Každá položka nese
+   obsahový snímek (docRegHtml; null = do složky zařadit nejde), skupinu
+   posloupnosti a příznaky citlivosti. Funkce nic nezapisuje. */
+function dc9OrderDocs(o){
+  if(!o)return [];
+  const ids=new Set();o.inquiries.forEach(x=>ids.add(x.id));o.ownCases.forEach(x=>ids.add(x.id));o.calcs.forEach(x=>ids.add(x.id));o.jobs.forEach(x=>ids.add(x.id));o.prodOrders.forEach(x=>ids.add(x.id));o.prodDocs.forEach(x=>ids.add(x.id));o.dispatches.forEach(x=>ids.add(x.id));o.closings.forEach(x=>ids.add(x.id));o.exports.forEach(x=>ids.add(x.id));
+  const nums=new Set();o.jobs.forEach(x=>nums.add(x.number));o.prodOrders.forEach(x=>nums.add(x.number));o.dispatches.forEach(x=>nums.add(x.number));o.calcs.forEach(x=>nums.add(x.number));
+  const docs=(DB.issuedDocs||[]).filter(x=>x.src&&ids.has(x.src.refId)||nums.has(x.number)||(x.link&&x.link.calcId&&ids.has(x.link.calcId))||(x.link&&x.link.jobId&&ids.has(x.link.jobId)&&x.src&&['receipt','issue','transfer','consumption','jobDoc','inventoryRun','inventoryDisposal','jobBalance','jobCons','jobDowntime','jobFinalCalc','jobClosingDoc'].includes(x.src.kind))||(x.link&&x.link.prodOrderId&&ids.has(x.link.prodOrderId)&&x.src&&['qmsNc','qmsComplaint','qmsSample'].includes(x.src.kind)));
+  const items=docs.map(rec=>{
+    const g=dc9GroupOf(rec.type);
+    const html=docRegHtml(rec);
+    const margin=DC9_MARGIN_TYPES.indexOf(rec.type)>=0;
+    return {rec:rec,group:g.key,groupLabel:g.label,groupIdx:g.idx,html:html,printable:html!=null,margin:margin,marginBlocked:margin&&!can('marzeZobrazit')};
+  });
+  items.sort((a,b)=>(a.groupIdx-b.groupIdx)||String(a.rec.issuedAt||'').localeCompare(String(b.rec.issuedAt||''))||((a.rec.version||1)-(b.rec.version||1))||String(a.rec.number||'').localeCompare(String(b.rec.number||'')));
+  return items;
+}
+function dc9MissingGroups(items){
+  return DC9_SEQ.filter((g,i)=>g[0]!=='ostatni'&&!items.some(it=>it.groupIdx===i)).map(g=>g[1]);
+}
+function dc9SkipReason(it){
+  const r=it.rec;
+  if(it.marginBlocked)return 'obsahuje náklady a marže – uživatel nemá právo „Marže a ziskovost – zobrazit"';
+  if(!it.printable)return r.snapshotKind==='soubor'?'soubor v archivu OFFICE – do tiskové složky se nezařazuje':'evidence nedrží obsahový snímek';
+  if(r.archived)return 'archivovaný záznam – v náhledu nebyl zařazen';
+  return 'vyřazen uživatelem v náhledu';
+}
+/* Titulní list složky: obálka výstupu (není dokument evidence) – obsah
+   složky v pořadí tisku, nezařazené dokumenty s důvody a chybějící
+   části. Sestavuje se v okamžiku tisku z údajů zakázky a evidence. */
+function dc9CoverHtml(o,items,chosen){
+  const chosenIds={};chosen.forEach(it=>{chosenIds[it.rec.id]=true;});
+  const calc=(typeof ofMainCalc==='function')?ofMainCalc(o):null;
+  const job=o.jobs[0]||null;
+  const cust=(calc&&calc.customerName)||(job&&job.customer)||(o.inquiries[0]&&o.inquiries[0].customerName)||(o.ownCases[0]&&o.ownCases[0].customerName)||'—';
+  const prod=(calc&&calc.productName)||(job?(prodName(job.productId)||''):null)||(o.inquiries[0]&&o.inquiries[0].productName)||'—';
+  let h='<div style="font-family:Arial,Helvetica,sans-serif;color:#000">';
+  h+='<div style="border-bottom:3px solid #000;padding-bottom:8px;margin-bottom:12px"><div style="font-size:21px;font-weight:800">Složka zakázky '+esc(o.orderNo||o.key)+'</div><div style="font-size:12px">M-PACK · dávkový tisk z centrální evidence dokumentů (DC-1)</div></div>';
+  h+=qmsKvTable([
+    ['Zakázka','<b>'+esc(o.orderNo||o.key)+'</b>'],
+    ['Zákazník',esc(cust)],
+    ['Výrobek',esc(prod)],
+    ['Sestaveno',esc(fmtDateTime(new Date().toISOString()))+' · '+esc(authorLabel(currentUserEmail()))],
+    ['Dokumentů ve složce','<b>'+chosen.length+'</b> z '+items.length+' evidovaných k zakázce']
+  ]);
+  h+='<h3 style="font-size:15px;margin:14px 0 6px">Obsah složky</h3>';
+  h+=printTableHtml(['Poř.','Dokument','Číslo','Verze','Vystaveno','Snímek'],chosen.map((it,i)=>{const r=it.rec;return '<tr><td>'+(i+1)+'.</td><td>'+esc(DOC_REG_TYPE_LABELS[r.type]||r.type)+'</td><td><b>'+esc(r.number||'')+'</b></td><td>v'+esc(r.version||1)+'</td><td>'+esc(fmtDateTime(r.issuedAt||''))+'</td><td>'+esc(docRegSnapLabel(r))+'</td></tr>';}).join(''));
+  const skipped=items.filter(it=>!chosenIds[it.rec.id]);
+  if(skipped.length){
+    h+='<h3 style="font-size:15px;margin:14px 0 6px">Nezařazené dokumenty</h3>';
+    h+=printTableHtml(['Dokument','Číslo','Verze','Důvod'],skipped.map(it=>{const r=it.rec;return '<tr><td>'+esc(DOC_REG_TYPE_LABELS[r.type]||r.type)+'</td><td>'+esc(r.number||'')+'</td><td>v'+esc(r.version||1)+'</td><td>'+esc(dc9SkipReason(it))+'</td></tr>';}).join(''));
+  }
+  const missing=dc9MissingGroups(items);
+  if(missing.length)h+='<p style="font-size:12.5px"><b>Chybějící části složky:</b> '+missing.map(esc).join(' · ')+' – zakázka k těmto částem zatím nemá v evidenci žádný dokument; přeskočí se.</p>';
+  h+='<p style="font-size:12.5px">Titulní list není dokument evidence DC-1 – je to jen obálka dávkového tisku a nic se jím nevystavuje. Každý dokument složky je vytištěn ze svého neměnného obsahového snímku přesně ve verzi, v jaké byl vystaven; pozdější změny zdrojových dat se v této složce neprojeví (dotisk z evidence = původní verze).</p>';
+  return h+'</div>';
+}
+/* Složení celé složky do jednoho HTML: titulní list + dokumenty
+   v posloupnosti, každý na nové straně, vše v jednom rámci DC-2.
+   Snímky se berou tak, jak jsou uložené (obsah se nemění); jen vlastní
+   zástupné číslo strany dokumentu se v tiskové cestě odstraní týmž
+   pravidlem jako v prnFrameDoc, protože číslování běží z rámce složky. */
+function dc9ComposeHtml(o,items,chosen){
+  const parts=[dc9CoverHtml(o,items,chosen)];
+  chosen.forEach(it=>{
+    const h=String(it.html||'').replace(/<(span|small)>\s*(?:Stránka|Seite|Page)\s+\d+\s*<\/\1>/g,'');
+    parts.push('<div style="page-break-before:always">'+h+'</div>');
+  });
+  return '<div class="prnA4">'+parts.join('')+'</div>';
+}
+let dc9DlgKey='';
+/* Náhled složky před tiskem: seznam dokumentů v pevném pořadí
+   s možností jednotlivé vyřadit + výčet chybějících částí. */
+function dc9FolderDlg(key){
+  const o=dc9Order(key);
+  if(!o){alert('Zakázka nebyla nalezena.');return;}
+  dc9DlgKey=key;
+  const items=dc9OrderDocs(o);
+  const head='<h3>🗂 Složka zakázky '+esc(o.orderNo||key)+'</h3>';
+  if(!items.length){
+    openDlg(head+'<p style="color:var(--mut)">Zakázka zatím nemá v centrální evidenci dokumentů (DC-1) žádný dokument – složka je prázdná. Dokumenty se do evidence zapisují samy při svém vystavení (nabídka, výrobní předpis, dodací list, protokoly, ekonomické dokumenty…).</p>',true);
+    return;
+  }
+  const rows=items.map((it,i)=>{
+    const r=it.rec;
+    let stav=docRegSnapBadge(r);
+    if(r.archived)stav+=' <span class="pill dark">🗄 archivováno</span>';
+    let note='',dis='';
+    if(!it.printable){dis=' disabled';note=dc9SkipReason(it)+'.';}
+    else if(it.marginBlocked){dis=' disabled';note='Obsahuje náklady a marže – bez práva „Marže a ziskovost – zobrazit" se do složky nezařadí.';}
+    const checked=(it.printable&&!it.marginBlocked&&!r.archived)?' checked':'';
+    return '<tr><td>'+(i+1)+'.</td><td><input type="checkbox" id="dc9cb_'+r.id+'"'+checked+dis+'></td><td><b>'+esc(DOC_REG_TYPE_LABELS[r.type]||r.type)+'</b><br><span style="color:var(--mut);font-size:12.5px">'+esc(it.groupLabel)+'</span></td><td><b>'+esc(r.number||'')+'</b></td><td>v'+esc(r.version||1)+'</td><td>'+esc(fmtDateTime(r.issuedAt||''))+'<br><span style="color:var(--mut);font-size:12.5px">'+esc(authorLabel(r.issuedBy))+'</span></td><td>'+stav+(note?'<br><span style="color:var(--mut);font-size:12.5px">'+esc(note)+'</span>':'')+'</td></tr>';
+  }).join('');
+  const missing=dc9MissingGroups(items);
+  openDlg(head
+    +'<p style="color:var(--mut)">Dávkový tisk <b>nic nového nevystavuje</b> – skládá jen neměnné snímky dokumentů z centrální evidence (DC-1), každý přesně ve verzi, v jaké byl vystaven. Pořadí je pevné (nabídky → předpis → technologie a plán výroby → skladové doklady → dodací listy → fakturační podklady → ekonomické dokumenty → protokoly kvality), každý dokument začíná na nové straně a číslování stran běží průběžně přes celou složku. Odškrtnuté dokumenty se do složky nezařadí.</p>'
+    +table(['#','','Dokument','Číslo','Verze','Vystaveno','Snímek / stav'],rows)
+    +(missing.length?'<p style="color:var(--mut)"><b>Ve složce chybí (přeskočí se):</b> '+missing.map(esc).join(' · ')+' – zakázka k těmto částem zatím nemá v evidenci žádný dokument.</p>':'')
+    +'<div class="row" style="margin-top:10px"><button class="btn" onclick="dc9FolderPrint(\''+jsq(key)+'\',false)">🖨 Vytisknout složku</button> <button class="btn sec" onclick="dc9FolderPrint(\''+jsq(key)+'\',true)">📄 Stáhnout PDF složky</button></div>',true);
+}
+/* Dávkový tisk / PDF složky. Výběr čte z náhledu (checkboxy), ale jen
+   když je náhled této zakázky skutečně otevřený (dc9DlgKey + checkbox
+   v HTML dialogu); jinak platí výchozí výběr (vše tisknutelné,
+   nearchivované, bez blokace marží). Dokumenty bez snímku a blokované
+   maržemi se vyfiltrují vždy – i kdyby byl jejich checkbox v DOMu
+   násilím zapnutý. */
+function dc9FolderPrint(key,asPdf){
+  const o=dc9Order(key);
+  if(!o){alert('Zakázka nebyla nalezena.');return;}
+  const items=dc9OrderDocs(o);
+  const dlgEl=document.getElementById('dlg');
+  const dlgHtml=(dc9DlgKey===key&&dlgEl)?String(dlgEl.innerHTML||''):'';
+  const chosen=items.filter(it=>{
+    if(!it.printable||it.marginBlocked)return false;
+    if(dlgHtml.indexOf('dc9cb_'+it.rec.id)>=0){
+      const el=document.getElementById('dc9cb_'+it.rec.id);
+      if(el)return !!el.checked;
+    }
+    return !it.rec.archived;
+  });
+  if(!chosen.length){alert('Není vybraný žádný dokument, který lze do složky zařadit. Zaškrtněte aspoň jeden dokument s obsahovým snímkem.');return;}
+  const html=dc9ComposeHtml(o,items,chosen);
+  const fileBase='Slozka-'+String(o.orderNo||key).replace(/[^\w\-]+/g,'_');
+  if(asPdf){
+    try{
+      pdfDownloadHtml(html,fileBase+'.pdf',{title:'Složka zakázky '+(o.orderNo||key),sub:'Dávkový tisk z centrální evidence dokumentů DC-1 – každý dokument ve vystavené verzi, číslování stran průběžně přes celou složku',fileBase:fileBase});
+    }catch(e){logErr('Stažení PDF složky zakázky',e);alert('PDF se nepodařilo vygenerovat – složku místo toho otevřu do tisku, odkud ji lze uložit jako PDF.');document.getElementById('printArea').innerHTML=html;window.print();}
+    return;
+  }
+  document.getElementById('printArea').innerHTML=html;
+  window.print();
 }
 /* ---------- označení pracovní verze (zadání bod 6) ---------- */
 const DOC_DRAFT_TEXT='PRACOVNÍ VERZE – neschváleno';
