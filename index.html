@@ -28096,8 +28096,57 @@ function of13ActualsOf(o,calc,job){
   }catch(_){}
   return {res:null,closing:null,live:false};
 }
+/* ---------- ZD-7: datové třídy zakázek pro Control Tower ----------
+   Testovací zakázka se pozná jen z prokazatelných příznaků v datech:
+   příznak isTest záznamu (v65.32), vazba na testovací stroj
+   (jobIsTest/poIsTest) a název výrobku dle vzoru isTestRec (začíná
+   na TEST – např. „TEST KROK G výrobek" z testů kroku G). Co příznak
+   nemá, se za testovací neprohlašuje – v ukazatelích zůstává
+   nerozlišitelné a je to u nich přiznáno. */
+function ofOrderTestInfo(o){
+  if(!o)return {isTest:false,why:''};
+  try{
+    const jobs=o.jobs||[],pos=o.prodOrders||[];
+    for(const j of jobs){
+      if(j.isTest===true)return {isTest:true,why:'zakázka skladu nese příznak isTest'};
+      if(typeof jobIsTest==='function'&&jobIsTest(j))return {isTest:true,why:'zakázka skladu je navázaná na testovací stroj (příznak TEST ve výrobě)'};
+      const pr=j.productId?(DB.products||[]).find(p=>p.id===j.productId):null;
+      if(pr&&isTestRec(pr))return {isTest:true,why:'výrobek zakázky „'+pr.name+'" je testovací (příznak TEST)'};
+    }
+    for(const po of pos){
+      if(po.isTest===true)return {isTest:true,why:'výrobní příkaz '+(po.number||'')+' nese příznak isTest'};
+      if(typeof poIsTest==='function'&&poIsTest(po))return {isTest:true,why:'výrobní příkaz '+(po.number||'')+' patří přes zakázku skladu k testovacímu stroji'};
+    }
+    const named=[];
+    (o.calcs||[]).forEach(c=>{if(c.productName)named.push(c.productName);});
+    (o.inquiries||[]).forEach(q=>{if(q.productName)named.push(q.productName);});
+    for(const nm of named)if(isTestRec({name:nm}))return {isTest:true,why:'název výrobku „'+nm+'" je testovací (začíná na TEST)'};
+    for(const c of (o.calcs||[]))if(c.isTest===true)return {isTest:true,why:'kalkulace zakázky nese příznak isTest'};
+  }catch(_){}
+  return {isTest:false,why:''};
+}
+/* datová třída hodnocení: testovací / potvrzený výsledek (uzávěrka F3) /
+   předběžné (jen plán) / provozní (živá skutečnost) / nehodnotitelné */
+function of13DataClass(e){
+  if(!e)return 'unevaluable';
+  if(e.isTest)return 'test';
+  if(e.score==null)return 'unevaluable';
+  if(e.confirmed)return 'confirmed';
+  if(e.preliminary)return 'preliminary';
+  return 'operational';
+}
+const OF13_CLASS_LBL={test:'testovací',confirmed:'potvrzený výsledek',preliminary:'předběžné (jen plán)',operational:'provozní (živá skutečnost)',unevaluable:'nehodnotitelné'};
+function of13ClassChips(e){
+  let s='';
+  if(e.dataClass==='test')s+=' <span class="pill warn">TESTOVACÍ</span>';
+  else if(e.dataClass==='confirmed')s+=' <span class="pill ok">POTVRZENÝ VÝSLEDEK</span>';
+  else if(e.dataClass==='preliminary')s+=' <span class="pill info">PŘEDBĚŽNÉ</span>';
+  if(e.closed)s+=' <span class="pill">UZAVŘENÁ (historická)</span>';
+  return s;
+}
 function of13EvalOrder(o){
   const out={key:o.orderId||o.key,orderId:o.orderId||'',orderNo:o.orderNo||'',customerName:'',customerId:'',productName:'',score:null,grade:'nehodnoceno',preliminary:false,closed:false,step:0,stepLabel:'',due:'',planMargin:null,actualMargin:null,actualProfit:null,planTotal:null,actualTotal:null,revenue:null,reasons:[],positives:[],note:''};
+  const ti=(typeof ofOrderTestInfo==='function')?ofOrderTestInfo(o):{isTest:false,why:''};out.isTest=ti.isTest;out.testWhy=ti.why;out.confirmed=false;out.liveActuals=false; /* ZD-7: datová třída zakázky (jen z příznaků v datech; typeof pojistka = vzor of9Gate z ZD-5) */
   try{
     const sm=ofSummary(o);const calc=sm.calc;const job=sm.job;
     const inq=(o.inquiries||[])[0]||null;const oc=(o.ownCases||[])[0]||null;
@@ -28108,6 +28157,7 @@ function of13EvalOrder(o){
     out.due=ofOrderDue(o)||'';
     if(!calc&&!job){out.note='Zakázka zatím nemá kalkulaci ani zakázku skladu – hodnotit není z čeho.';return out;}
     const act=of13ActualsOf(o,calc,job);
+    out.confirmed=!!(act&&act.closing);out.liveActuals=!!(act&&act.live); /* ZD-7: výsledek z uzávěrky F3 = potvrzený; živý výpočet = provozní skutečnost */
     /* ZD-1 R6: hodnotitelnost – bez podkladů se skóre neuděluje (nehodnotitelné), ne odečítá od 100 */
     if((o.prodOrders||[]).length>0&&ofActivePOs(o).length===0){out.note='Nehodnotitelné – všechny výrobní příkazy zakázky jsou stornované, takže zakázka nemá žádnou skutečnou výrobu, ze které by šla hodnotit.';out.reasons.push({points:0,text:'Výroba zakázky je stornovaná – hodnocení se neuděluje.'});return out;}
     if(!act.res&&ofMadeQty(o)<=0&&job&&typeof jobIsTest==='function'&&jobIsTest(job)){out.note='Nehodnotitelné – testovací zakázka bez skutečných záznamů se do hodnocení provozních zakázek nepočítá.';return out;}
@@ -28163,7 +28213,7 @@ function of13EvalOrder(o){
   }catch(e){out.note='Hodnocení se nepodařilo spočítat ('+((e&&e.message)||e)+').';return out;}
 }
 function of13Evals(){
-  return ofOrderIndex().map(o=>of13EvalOrder(o)).sort((a,b)=>{
+  return ofOrderIndex().map(o=>{const e=of13EvalOrder(o);e.dataClass=of13DataClass(e);return e;}).sort((a,b)=>{
     if(a.score==null&&b.score==null)return String(a.orderNo).localeCompare(String(b.orderNo));
     if(a.score==null)return 1;if(b.score==null)return -1;
     return (a.score-b.score)||String(a.orderNo).localeCompare(String(b.orderNo));
@@ -28173,6 +28223,7 @@ function of13Evals(){
 function of13CustomerAdvice(){
   const groups={};
   of13Evals().forEach(e=>{
+    if(e.isTest)return; /* ZD-7: testovací zakázky se do doporučení z historie výsledků nepočítají */
     if(e.actualMargin==null||!e.customerName)return;
     const k=e.customerName.trim().toLowerCase();if(!k)return;
     if(!groups[k])groups[k]={customer:e.customerName,orders:0,withPlan:0,under:0,sumPlan:0,sumActual:0,sumRev:0,sumCost:0};
@@ -28194,12 +28245,16 @@ function of13CustomerAdvice(){
 }
 function of13PanelHtml(){
   let evs=[];try{evs=of13Evals();}catch(_){}
-  const scored=evs.filter(e=>e.score!=null);
+  const testEvs=evs.filter(e=>e.isTest);
+  const scored=evs.filter(e=>!e.isTest&&e.score!=null);
   const worst=scored.slice(0,8);
+  const cntCls=c=>evs.filter(e=>!e.isTest&&e.dataClass===c).length;
   let h='<div class="ctPanel"><h3>Hodnocení zakázek (OF-13) – deterministicky z dat aplikace</h3>';
-  h+='<p class="ctMut">Skóre 0–100 se počítá při otevření pohledu z marží a uzávěrek (F3), analýzy F6, blokací karty zakázky, termínů a skutečných spotřeb – nic se neukládá jako nový zdroj pravdy a žádná cena se sama nemění. Hodnocených zakázek: '+scored.length+(evs.length-scored.length?' · bez podkladů k hodnocení: '+(evs.length-scored.length):'')+'.</p>';
-  if(worst.length)h+=worst.map(e=>'<div class="ctRow"><span><b>'+esc(e.orderNo||e.key)+'</b> · '+esc(e.customerName||'—')+(e.productName?' · '+esc(e.productName):'')+'<br><small>'+esc(e.reasons.length?e.reasons[0].text:(e.note||'Bez zjištěných odchylek.'))+'</small></span><span><b>'+e.score+' / 100</b> · '+esc(e.grade)+(e.preliminary?'<br><small>předběžné</small>':'')+'<br><button class="btn small" onclick="ofCardPick(\''+jsq(e.key)+'\')">Karta zakázky</button></span></div>').join('');
+  h+='<p class="ctMut">Skóre 0–100 se počítá při otevření pohledu z marží a uzávěrek (F3), analýzy F6, blokací karty zakázky, termínů a skutečných spotřeb – nic se neukládá jako nový zdroj pravdy a žádná cena se sama nemění. Zdroj: ORDER FLOW – evidence zakázek (poptávky, kalkulace, zakázky skladu, výrobní příkazy, uzávěrky F3). Definice tříd a počty jsou níže. Aktualizace: '+new Date().toLocaleString('cs-CZ')+' (přepočet při otevření pohledu).</p>';
+  h+='<p class="ctMut">Datové třídy (ZD-7): provozní = hodnocení ze živé skutečnosti · předběžné = jen z plánu (kalkulace) · potvrzený výsledek = ekonomická uzávěrka F3 · testovací = příznak TEST v datech (testovací stroj, výrobek nebo záznam) – testovací zakázky se do provozních ukazatelů nepočítají a vykazují se zvlášť · uzavřené zakázky jsou historické výsledky. Hodnocených provozních zakázek: '+scored.length+' (z toho předběžných '+cntCls('preliminary')+', s potvrzeným výsledkem '+cntCls('confirmed')+') · nehodnotitelných: '+cntCls('unevaluable')+(testEvs.length?' · testovacích: '+testEvs.length:'')+'.</p>';
+  if(worst.length)h+=worst.map(e=>'<div class="ctRow"><span><b>'+esc(e.orderNo||e.key)+'</b> · '+esc(e.customerName||'—')+(e.productName?' · '+esc(e.productName):'')+of13ClassChips(e)+'<br><small>'+esc(e.reasons.length?e.reasons[0].text:(e.note||'Bez zjištěných odchylek.'))+'</small></span><span><b>'+e.score+' / 100</b> · '+esc(e.grade)+'<br><button class="btn small" onclick="ofCardPick(\''+jsq(e.key)+'\')">Karta zakázky</button></span></div>').join('');
   else h+='<p class="ctMut">Zatím žádnou zakázku nelze ohodnotit – chybí kalkulace nebo zakázky skladu se záznamy.</p>';
+  if(testEvs.length)h+='<h4 style="margin:12px 0 6px">Testovací zakázky – do provozních ukazatelů se nepočítají</h4>'+testEvs.map(e=>'<div class="ctRow"><span><b>'+esc(e.orderNo||e.key)+'</b> · '+esc(e.customerName||'—')+(e.productName?' · '+esc(e.productName):'')+' <span class="pill warn">TESTOVACÍ</span><br><small>'+esc(e.testWhy||'testovací dle příznaku v datech')+(e.note?' · '+esc(e.note):'')+'</small></span><span>'+(e.score!=null?'<b>'+e.score+' / 100</b> · '+esc(e.grade):'<span class="ctMut">nehodnotitelné</span>')+'<br><button class="btn small" onclick="ofCardPick(\''+jsq(e.key)+'\')">Karta zakázky</button></span></div>').join('');
   let adv=[];try{adv=of13CustomerAdvice();}catch(_){}
   if(adv.length)h+='<h4 style="margin:12px 0 6px">Doporučení pro další objednávky zákazníků (z historie jejich výsledků)</h4>'+adv.map(a=>'<div class="ctRow"><span><b>'+esc(a.customer)+'</b><br><small>'+esc(a.text)+'</small></span></div>').join('');
   return h+'</div>';
@@ -42511,7 +42566,7 @@ function ctFindings(){
   if(d.lide.plannedOnly>0)push('hr','nizka','Zaměstnanci v plánu směn zatím bez příchodu: '+d.lide.plannedOnly,d.lide.plannedOnly+' zaměstnanců má dnes směnu, ale zatím žádný zapsaný příchod.','Lidé – docházka a plán směn','Možná absence nebo jen nezapsaný příchod – ověřit člověkem.','Vedoucí směn',1);
   if(d.sklad.unpricedN>0)push('dataguardian','stredni','Materiály bez ceny: '+d.sklad.unpricedN,d.sklad.unpricedN+' materiálů nemá u žádné šarže cenu – hodnota zásob je proto neúplná.','Sklad – ocenění šarží','Neúplné finanční přehledy skladu.','Správce dat',30);
   try{const dup=(typeof hbiDuplicates==='function')?hbiDuplicates():[];if(dup.length)push('dataguardian','stredni','Možné duplicity v adresáři Huntera: '+dup.length,dup.length+' podezření na duplicitu (adresář / zákazníci / Raynet / případy) – rozhoduje člověk, nic se samo nemaže ani neslučuje.','Hunter BI – kontrola duplicit (v65)','Duplicitní oslovení nebo roztříštěná historie firmy.','Správce dat',30);}catch(e){}
-  try{const evs13=of13Evals();const under13=evs13.filter(e=>e.score!=null&&e.score<70);if(under13.length){const worst13=under13.slice(0,3).map(e=>(e.orderNo||e.key)+' ('+e.score+'/100'+(e.reasons.length?': '+e.reasons[0].text:'')+')').join(' ');push('cfo',under13.some(e=>e.score<50)?'vysoka':'stredni','Zakázky pod plánem: '+under13.length,'Deterministické hodnocení zakázek (OF-13) z marží, uzávěrek, blokací a termínů. Nejhorší: '+worst13,'ORDER FLOW – hodnocení zakázek (OF-13)','Opakování ztrátových vzorců i u dalších objednávek stejných zákazníků; doporučení pro ně jsou v přehledu Control Tower.','Obchodní ředitel',14);}}catch(e){} /* v65.58 (OF-13) */
+  try{const evs13=of13Evals();const under13=evs13.filter(e=>e.score!=null&&e.score<70&&!e.isTest);const test13=evs13.filter(e=>e.isTest&&e.score!=null).length;if(under13.length){const worst13=under13.slice(0,3).map(e=>(e.orderNo||e.key)+' ('+e.score+'/100'+(e.reasons.length?': '+e.reasons[0].text:'')+')').join(' ');push('cfo',under13.some(e=>e.score<50)?'vysoka':'stredni','Zakázky pod plánem: '+under13.length,'Deterministické hodnocení zakázek (OF-13) z marží, uzávěrek, blokací a termínů.'+(test13?' Testovací zakázky ('+test13+') se do tohoto zjištění nepočítají (ZD-7).':'')+' Nejhorší: '+worst13,'ORDER FLOW – hodnocení zakázek (OF-13)','Opakování ztrátových vzorců i u dalších objednávek stejných zákazníků; doporučení pro ně jsou v přehledu Control Tower.','Obchodní ředitel',14);}}catch(e){} /* v65.58 (OF-13) */
   const sevRank={kriticka:0,vysoka:1,stredni:2,nizka:3};
   out.sort((a,b)=>sevRank[a.severity]-sevRank[b.severity]);
   return out;
@@ -42527,36 +42582,56 @@ function ctPredictData(){
 /* ---------- Company Health Score (transparentní, kritická oblast se neschová) ---------- */
 function ctHealthData(){
   const d=ctExec();
-  const dom=(key,label,score,formula,source)=>({key:key,label:label,score:score,formula:formula,source:source,critical:score!=null&&score<40});
-  if(!d)return {overall:null,domains:[],unavailable:['veškerá data (execCenterData nedostupné)'],critical:[]};
+  const dom=(key,label,score,formula,source,extra)=>Object.assign({key:key,label:label,score:score,formula:formula,source:source,critical:score!=null&&score<40},extra||{});
+  if(!d)return {overall:null,domains:[],unavailable:['veškerá data (execCenterData nedostupné)'],critical:[],updated:'',testExcluded:{},availN:0,domainsN:0,insufficient:true};
+  /* ZD-7: provozní vstupy bez testovacích záznamů – ohrožené příkazy a stroje
+     mimo provoz se filtrují prokazatelně (poIsTest / isTestRec); co vazbu na
+     příznak nemá (volání z terminálů, počty kvality bez vazby na zakázku,
+     záznamy činností), zůstává nerozlišené a oblast to u sebe přiznává. */
+  const upd=new Date().toLocaleString('cs-CZ');
+  const poById=id=>(DB.prodOrders||[]).find(p=>p.id===id);
+  const atRiskOp=(d.vyroba.atRisk||[]).filter(r=>{const po=poById(r.poId);return !(po&&typeof poIsTest==='function'&&poIsTest(po));});
+  const downOp=(d.vyroba.down||[]).filter(m=>{const mc=(DB.machines||[]).find(x=>x.id===m.machineId);if(mc&&isTestRec(mc))return false;return !isTestRec({name:m.name});});
+  const blockedPoOp=(DB.prodOrders||[]).filter(p=>p.qcBlock&&!p.storno&&p.status!=='Stornována'&&!(typeof poIsTest==='function'&&poIsTest(p))).length;
+  const testEx={atRisk:(d.vyroba.atRisk||[]).length-atRiskOp.length,down:(d.vyroba.down||[]).length-downOp.length,calcs:0,orders:0};
+  try{testEx.orders=ofOrderIndex().filter(o=>ofOrderTestInfo(o).isTest).length;}catch(_){}
   const pen=(base,items)=>{let s=base;items.forEach(n=>{s-=n;});return Math.max(0,Math.min(100,Math.round(s)));};
   const domains=[];
   const mats=(DB.materials||[]).length;
-  domains.push(dom('sklad','Sklad a materiál',mats?pen(100,[d.sklad.low*10,Math.min(20,d.sklad.expN*2)]):null,'100 − 10× materiály pod minimem − 2× expirace do 30 dnů (max −20)','Sklad'));
+  domains.push(dom('sklad','Sklad a materiál',mats?pen(100,[d.sklad.low*10,Math.min(20,d.sklad.expN*2)]):null,'100 − 10× materiály pod minimem − 2× expirace do 30 dnů (max −20)','Sklad',{records:'materiálů v evidenci: '+mats+' · pod minimem: '+d.sklad.low+' · šarže s expirací do 30 dnů: '+d.sklad.expN,missing:'žádné materiály v evidenci',drill:{go:"execGo('sklad','zasoby')",label:'Podklady: zásoby skladu'}}));
   const pos=(DB.prodOrders||[]).length;
-  domains.push(dom('vyroba','Výroba',pos?pen(100,[d.vyroba.atRisk.length*15,d.vyroba.down.length*20,d.vyroba.openCalls.length*5]):null,'100 − 15× ohrožené termíny − 20× stroje mimo provoz − 5× otevřená volání','Výroba'));
+  domains.push(dom('vyroba','Výroba',pos?pen(100,[atRiskOp.length*15,downOp.length*20,d.vyroba.openCalls.length*5]):null,'100 − 15× ohrožené termíny − 20× stroje mimo provoz − 5× otevřená volání (jen provozní záznamy; testovací se nepočítají)','Výroba',{records:'výrobních příkazů v evidenci: '+pos+' · ohrožené termíny (provozní): '+atRiskOp.length+(testEx.atRisk?' · vyloučeno testovacích příkazů: '+testEx.atRisk:'')+' · stroje mimo provoz (provozní): '+downOp.length+(testEx.down?' · vyloučeno testovacích strojů: '+testEx.down:'')+' · otevřená volání z terminálů: '+d.vyroba.openCalls.length+' (volání se na test/provoz nerozlišují – chybí příznak)',missing:'žádné výrobní příkazy v evidenci',drill:{go:"execGo('vyroba','preditel')",label:'Podklady: přehled výroby'}}));
   const hasQ=(DB.lots||[]).length||pos||(DB.qmsSamples||[]).length;
-  domains.push(dom('kvalita','Kvalita',hasQ?pen(100,[d.kvalita.missed*10,d.kvalita.blockedLots*5,d.kvalita.openNc*3,d.kvalita.openComplaints*5,d.kvalita.calibExpired*10]):null,'100 − 10× zmeškané kontroly − 5× blokované šarže − 3× otevřené neshody − 5× reklamace − 10× prošlé kalibrace','Kvalita'));
-  let finScore=null,finFormula='chybí data – modul Obchod nemá žádné kalkulace, finanční zdraví se nedopočítává';
-  try{const s=(typeof S==='function'&&DB.sales)?S():null;const calcs=s?(s.calculations||[]):[];if(calcs.length){const loss=calcs.filter(c=>(+c.marginPct<0)||(+c.margin<0)).length;finScore=pen(100,[loss*25]);finFormula='100 − 25× ztrátové kalkulace (z '+calcs.length+' kalkulací)';}}catch(e){}
-  domains.push(dom('finance','Finance',finScore,finFormula,'Obchod – kalkulace'));
+  domains.push(dom('kvalita','Kvalita',hasQ?pen(100,[d.kvalita.missed*10,d.kvalita.blockedLots*5,d.kvalita.openNc*3,d.kvalita.openComplaints*5,d.kvalita.calibExpired*10]):null,'100 − 10× zmeškané kontroly − 5× blokované šarže − 3× otevřené neshody − 5× reklamace − 10× prošlé kalibrace','Kvalita',{records:'zmeškané kontroly: '+d.kvalita.missed+' · blokované šarže: '+d.kvalita.blockedLots+' · otevřené neshody: '+d.kvalita.openNc+' · otevřené reklamace: '+d.kvalita.openComplaints+' · měřidla po kalibraci: '+d.kvalita.calibExpired+' · zakázky blokované kvalitou jen z aktivních příkazů: '+blockedPoOp+' (stornované a testovací příkazy se nepočítají; ostatní počty kvality vazbu na zakázku nemají a nerozlišují se)',missing:'žádné šarže, výrobní příkazy ani vzorky kvality v evidenci',drill:{go:"execGo('vyroba','pkvalita')",label:'Podklady: kvalita'}}));
+  let finScore=null,finFormula='chybí data – modul Obchod nemá žádné provozní kalkulace, finanční zdraví se nedopočítává',finRec='kalkulace v modulu Obchod: 0';
+  try{const s=(typeof S==='function'&&DB.sales)?S():null;const calcs=s?(s.calculations||[]):[];
+    const testOrdIds=new Set();try{ofOrderIndex().forEach(o=>{if(ofOrderTestInfo(o).isTest){if(o.orderId)testOrdIds.add(String(o.orderId));testOrdIds.add(String(o.key));}});}catch(_){}
+    const isTestCalc=c=>c.isTest===true||(c.productName&&isTestRec({name:c.productName}))||(c.orderId&&testOrdIds.has(String(c.orderId)));
+    const opCalcs=calcs.filter(c=>!isTestCalc(c));testEx.calcs=calcs.length-opCalcs.length;
+    finRec='kalkulací celkem: '+calcs.length+' · provozních: '+opCalcs.length+(testEx.calcs?' · vyloučeno testovacích: '+testEx.calcs:'');
+    if(opCalcs.length){const loss=opCalcs.filter(c=>(+c.marginPct<0)||(+c.margin<0)).length;finScore=pen(100,[loss*25]);finFormula='100 − 25× ztrátové kalkulace (z '+opCalcs.length+' provozních kalkulací)';}}catch(e){}
+  domains.push(dom('finance','Finance',finScore,finFormula,'Obchod – kalkulace',{records:finRec,missing:'modul Obchod nemá žádné provozní kalkulace (testovací se do finančního zdraví nepočítají)'}));
   const emps=(DB.employees||[]).length;
-  domains.push(dom('lide','Lidé',emps?pen(100,[d.lide.openLogs*2,d.lide.plannedOnly*5]):null,'100 − 2× otevřené činnosti − 5× směna bez příchodu','Lidé / docházka'));
+  domains.push(dom('lide','Lidé',emps?pen(100,[d.lide.openLogs*2,d.lide.plannedOnly*5]):null,'100 − 2× otevřené činnosti − 5× směna bez příchodu','Lidé / docházka',{records:'zaměstnanců v evidenci: '+emps+' · otevřené činnosti: '+d.lide.openLogs+' · směna bez příchodu: '+d.lide.plannedOnly+' · záznamy činností se na test/provoz nerozlišují (nemají vazbu na příznak testu)',missing:'žádní zaměstnanci v evidenci',drill:{go:"execGo('vyroba','pdochazka')",label:'Podklady: docházka'}}));
   const hasSales=(DB.prospects||[]).length||(d.obchod&&d.obchod.loaded);
-  domains.push(dom('obchod','Obchod',hasSales?pen(100,[d.akvizice.pending*2,(d.obchod&&d.obchod.loaded?d.obchod.tasksLate*5:0)]):null,'100 − 2× firmy čekající na schválení − 5× úkoly po termínu','Obchod / Hunter'));
+  domains.push(dom('obchod','Obchod',hasSales?pen(100,[d.akvizice.pending*2,(d.obchod&&d.obchod.loaded?d.obchod.tasksLate*5:0)]):null,'100 − 2× firmy čekající na schválení − 5× úkoly po termínu','Obchod / Hunter',{records:'firmy Huntera čekající na schválení: '+d.akvizice.pending+' · úkoly k případům po termínu: '+(d.obchod&&d.obchod.loaded?d.obchod.tasksLate:'Raynet v této relaci nenačten'),missing:'žádné firmy Huntera v adresáři a Raynet není načtený',drill:{go:"execGo('sklad','raynet')",label:'Podklady: obchodní případy'}}));
   const hasLog=(DB.orders||[]).length||(DB.dispatches||[]).length;
-  domains.push(dom('logistika','Logistika',hasLog?pen(100,[d.sklad.ordLate*10]):null,'100 − 10× objednávky materiálu po termínu','Expedice / objednávky'));
+  domains.push(dom('logistika','Logistika',hasLog?pen(100,[d.sklad.ordLate*10]):null,'100 − 10× objednávky materiálu po termínu','Expedice / objednávky',{records:'otevřené objednávky materiálu: '+d.sklad.ordOpen+' · po termínu: '+d.sklad.ordLate,missing:'žádné objednávky materiálu ani expedice v evidenci'}));
   const mach=(DB.machines||[]).length;
-  domains.push(dom('technika','Technika a údržba',mach?pen(100,[d.vyroba.down.length*20,d.kvalita.calibExpired*10]):null,'100 − 20× stroje mimo provoz − 10× prošlé kalibrace','Stroje / kalibrace'));
+  domains.push(dom('technika','Technika a údržba',mach?pen(100,[downOp.length*20,d.kvalita.calibExpired*10]):null,'100 − 20× stroje mimo provoz − 10× prošlé kalibrace (jen provozní stroje; testovací se nepočítají)','Stroje / kalibrace',{records:'strojů v evidenci: '+mach+' · mimo provoz (provozní): '+downOp.length+(testEx.down?' · vyloučeno testovacích strojů: '+testEx.down:'')+' · měřidla po kalibraci: '+d.kvalita.calibExpired,missing:'žádné stroje v evidenci'}));
   let dupN=0;try{dupN=(typeof hbiDuplicates==='function')?hbiDuplicates().length:0;}catch(e){}
   const records=['materials','lots','prodOrders','prospects','customers','employees'].reduce((s,k)=>s+((DB[k]||[]).length),0);
-  domains.push(dom('data','Data',records?pen(100,[d.sklad.unpricedN*3,dupN*5]):null,'100 − 3× materiály bez ceny − 5× podezření na duplicity','Data aplikace'));
+  domains.push(dom('data','Data',records?pen(100,[d.sklad.unpricedN*3,dupN*5]):null,'100 − 3× materiály bez ceny − 5× podezření na duplicity','Data aplikace',{records:'záznamů v klíčových evidencích (materiály, šarže, výrobní příkazy, Hunter, zákazníci, zaměstnanci): '+records+' · materiály bez ceny: '+d.sklad.unpricedN+' · podezření na duplicity: '+dupN,missing:'klíčové evidence jsou prázdné'}));
   const avail=domains.filter(x=>x.score!=null);
   const critical=domains.filter(x=>x.critical);
-  let overall=avail.length?Math.round(avail.reduce((s,x)=>s+x.score,0)/avail.length):null;
+  /* ZD-7: celkové skóre se udává, jen když má data většina oblastí (>= 5 z 9);
+     průměr z pár oblastí by byl falešná připravenost – místo něj nevyhodnotitelné
+     s výčtem oblastí, kterým data chybí. */
+  const insufficient=avail.length<5;
+  let overall=(!insufficient&&avail.length)?Math.round(avail.reduce((s,x)=>s+x.score,0)/avail.length):null;
   let capped=false;
   if(overall!=null&&critical.length){overall=Math.min(overall,49);capped=true;}
-  return {overall:overall,capped:capped,domains:domains,unavailable:domains.filter(x=>x.score==null).map(x=>x.label),critical:critical.map(x=>x.label)};
+  return {overall:overall,capped:capped,domains:domains,unavailable:domains.filter(x=>x.score==null).map(x=>x.label),critical:critical.map(x=>x.label),updated:upd,testExcluded:testEx,availN:avail.length,domainsN:domains.length,insufficient:insufficient};
 }
 /* ---------- AI Brain / CEO briefing ---------- */
 function ctBrainData(){
@@ -42641,9 +42716,9 @@ function ctSessionCreate(){
 /* ---------- Digitální dvojče / Live Factory ---------- */
 function ctTwinData(){
   const d=ctExec();
-  return {machines:(DB.machines||[]).map(m=>({name:m.name||m.id,koje:m.koje||'',status:m.status||''})),
+  return {machines:(DB.machines||[]).map(m=>({name:m.name||m.id,koje:m.koje||'',status:m.status||'',test:isTestRec(m)})),
     running:d?d.vyroba.running:[],atRisk:d?d.vyroba.atRisk:[],
-    counts:{zakazkyVyroba:(DB.prodOrders||[]).length,materialy:(DB.materials||[]).length,sarze:(DB.lots||[]).length,zakaznici:(DB.customers||[]).length,zamestnanci:(DB.employees||[]).length,expedice:(DB.dispatches||[]).length,objednavkyMaterialu:(DB.orders||[]).length},
+    counts:{zakazkyVyroba:(DB.prodOrders||[]).length,zakazkyTestovaci:(DB.prodOrders||[]).filter(p=>typeof poIsTest==='function'&&poIsTest(p)).length,materialy:(DB.materials||[]).length,sarze:(DB.lots||[]).length,zakaznici:(DB.customers||[]).length,zamestnanci:(DB.employees||[]).length,expedice:(DB.dispatches||[]).length,objednavkyMaterialu:(DB.orders||[]).length},
     note:'Digitální dvojče je odvozený pohled nad živými daty aplikace (žádná samostatná kopie dat). Rozmístění kójí odpovídá poli koje u strojů; půdorys se nevymýšlí.'};
 }
 /* ---------- Simulation Center (striktně oddělené od ostrých dat) ---------- */
@@ -42676,7 +42751,7 @@ function ctAsk(q){
   if(query.includes('rizik'))return ans('Rizika',ctRisks().map(r=>({label:r.title,detail:r.severity+' · horizont '+r.horizonDays+' dny · '+r.owner})),'Risk Register v66','Kritická rizika převeďte na opatření v Action Center.');
   if(query.includes('briefing')||query.includes('priority')||query.includes('dnes')){const b=ctBrainData();return ans('Denní briefing AI CEO',b.priorities.map(p=>({label:p.title,detail:p.reason})),'AI Brain v66',b.summary);}
   if(query.includes('lide')||query.includes('zamestnan')||query.includes('dochazk'))return ans('Lidé dnes',d?[{label:'V práci',detail:String(d.lide.present)},{label:'Otevřené činnosti',detail:String(d.lide.openLogs)}]:[],'Lidé – docházka','Absence a zastupitelnost rozhoduje vždy člověk.');
-  if(query.includes('pod planem')||query.includes('hodnoceni')){let rows=[];try{rows=of13Evals().filter(e=>e.score!=null).slice(0,8).map(e=>({label:(e.orderNo||e.key)+' – '+(e.customerName||''),detail:'skóre '+e.score+'/100 ('+e.grade+')'+(e.reasons.length?' · '+e.reasons[0].text:'')}));}catch(e){}
+  if(query.includes('pod planem')||query.includes('hodnoceni')){let rows=[];try{rows=of13Evals().filter(e=>e.score!=null&&!e.isTest).slice(0,8).map(e=>({label:(e.orderNo||e.key)+' – '+(e.customerName||''),detail:'skóre '+e.score+'/100 ('+e.grade+')'+(e.reasons.length?' · '+e.reasons[0].text:'')}));}catch(e){}
     return ans('Hodnocení zakázek (OF-13)',rows,'ORDER FLOW – hodnocení zakázek (OF-13): marže a uzávěrky (F3/F6), blokace karty zakázky, termíny, skutečné spotřeby','Zakázky pod plánem řešte na kartě zakázky; doporučení pro další objednávky zákazníků jsou v přehledu Control Tower. Ceny mění jen člověk.');} /* v65.58 (OF-13) */
   if(query.includes('ztrat')||query.includes('marz')||query.includes('finance')){let rows=[];try{const s=(typeof S==='function'&&DB.sales)?S():null;(s?s.calculations||[]:[]).filter(c=>(+c.marginPct<0)||(+c.margin<0)).forEach(c=>rows.push({label:c.number||c.customerName||'kalkulace',detail:'marže '+(c.marginPct!=null?fmt(c.marginPct)+' %':(c.margin!=null?fmt(c.margin)+' Kč':'chybí data'))}));}catch(e){}
     return ans('Ztrátové kalkulace',rows,'Obchod – kalkulace',rows.length?'Prověřte ztrátové kalkulace v modulu Obchod; ceny mění jen člověk.':'Žádná ztrátová kalkulace se v datech nenašla (nebo modul Obchod nemá data – pak platí „chybí data").');}
@@ -42716,7 +42791,7 @@ function ctAutonomySet(manager,level){
 }
 /* ---------- HTML pomocné ---------- */
 function ctSevPill(s){const map={kriticka:'bad',vysoka:'warn',stredni:'warn',nizka:'info'};const lbl={kriticka:'KRITICKÁ',vysoka:'VYSOKÁ',stredni:'STŘEDNÍ',nizka:'NÍZKÁ'};return '<span class="pill '+(map[s]||'info')+'">'+(lbl[s]||s)+'</span>';}
-function ctKpi(label,value,sub){return '<div class="ctKpi"><span>'+esc(label)+'</span><b>'+value+'</b><small>'+esc(sub||'')+'</small></div>';}
+function ctKpi(label,value,sub,meta){return '<div class="ctKpi"><span>'+esc(label)+'</span><b>'+value+'</b><small>'+esc(sub||'')+'</small>'+(meta?'<small style="display:block;margin-top:4px;opacity:.8">'+esc(meta)+'</small>':'')+'</div>';} /* ZD-7: meta = zdroj · definice · čas aktualizace ukazatele */
 function ctFindingHtml(f){return '<div class="ctFind"><div>'+ctSevPill(f.severity)+' <b>'+esc(f.title)+'</b><br><small>'+esc(f.reason)+'<br>Zdroj: '+esc(f.source)+' · Dopad: '+esc(f.impact)+' · Odpovědnost: '+esc(f.owner)+' · Horizont: '+f.horizonDays+' dny · '+esc(ctManagerName(f.manager))+'</small></div><button class="btn small" onclick="ctActionFromFindingUI(\''+esc(f.id)+'\')">Vytvořit opatření</button></div>';}
 function ctActionFromFindingUI(fid){const r=ctActionCreateFromFinding(fid);if(r.error){alert(r.error);return;}alert('Vytvořeno opatření '+r.action.number+' – čeká na vaše rozhodnutí v Action & Decision Center.');render();}
 function ctGoView(v){ctview=v;render();}
@@ -42741,16 +42816,17 @@ function vCtPrehled(el){
   const b=ctBrainData();const d=ctExec();
   const matReady=d&&((DB.materials||[]).length)?Math.round(100*(1-(d.sklad.low/Math.max(1,(DB.materials||[]).length)))):null;
   let h=ctWrapOpen('Executive Command Center','AI Control Tower 360° · stav k '+fmtDate(b.date)+' · jen deterministická pravidla nad daty aplikace, žádné odhady bez označení');
-  h+='<div class="ctGrid">'+ctKpi('Company Health Score',b.health.overall==null?'<span class="ctMut">chybí data</span>':fmt(b.health.overall)+' / 100',(b.health.capped?'zastropováno kvůli kritické oblasti: ':'')+(b.health.unavailable.length?'nedostupné: '+b.health.unavailable.join(', '):'všechny oblasti mají data'))
-    +ctKpi('Kritická a vysoká rizika',fmt(b.risks.filter(r=>r.severity==='kriticka'||r.severity==='vysoka').length),'z celkem '+b.risks.length+' rizik v Risk Registeru')
-    +ctKpi('Čekající rozhodnutí',fmt(b.decisionQueue.length),'opatření ve stavu „Navrženo"')
-    +ctKpi('Zakázek ve výrobě',d?fmt(d.vyroba.running.length):'—',d&&d.vyroba.atRisk.length?('ohrožené termíny: '+d.vyroba.atRisk.length):'žádné ohrožené termíny')
-    +ctKpi('Materiálová připravenost',matReady==null?'<span class="ctMut">chybí data</span>':fmt(matReady)+' %',d?('materiálů pod minimem: '+d.sklad.low):'')
-    +ctKpi('Firmy Huntera ke schválení',d?fmt(d.akvizice.pending):'—','aplikace sama nic neodesílá')
-    +ctKpi('Hodnota zásob',d?(d.sklad.value==null?'<span class="ctMut">chybí data</span>':fmt(d.sklad.value)+' Kč'):'—',d&&d.sklad.unpricedN?('materiálů bez ceny: '+d.sklad.unpricedN):'jen oceněné šarže')
-    +ctKpi('Predikce rizik 7 / 30 dní',b.predict.h7+' / '+b.predict.h30,'počty rizik podle horizontu dopadu')+'</div>';
+  h+='<div class="ctGrid">'+ctKpi('Company Health Score',b.health.overall==null?'<span class="ctMut">nehodnotitelné</span>':fmt(b.health.overall)+' / 100',(b.health.insufficient?'celkové skóre se neudává – data má jen '+b.health.availN+' z '+b.health.domainsN+' oblastí (minimum je 5) · ':'')+(b.health.capped?'zastropováno kvůli kritické oblasti: ':'')+(b.health.unavailable.length?'nehodnotitelné oblasti: '+b.health.unavailable.join(', '):'všechny oblasti mají data'),'Zdroj: ctHealthData nad execCenterData, oblasti níže · Definice: průměr skóre oblastí (jen z oblastí s daty, min. 5 z 9); při kritické oblasti strop 49 · Aktualizace: '+(b.health.updated||''))
+    +ctKpi('Kritická a vysoká rizika',fmt(b.risks.filter(r=>r.severity==='kriticka'||r.severity==='vysoka').length),'z celkem '+b.risks.length+' rizik v Risk Registeru','Zdroj: Risk Register (ctRisks z aktuálních zjištění) · Definice: počet zjištění se závažností kritická nebo vysoká · Aktualizace: '+(b.health.updated||''))
+    +ctKpi('Čekající rozhodnutí',fmt(b.decisionQueue.length),'opatření ve stavu „Navrženo"','Zdroj: Action & Decision Center (opatření Control Tower) · Definice: počet opatření ve stavu „Navrženo" čekajících na ředitele · Aktualizace: '+(b.health.updated||''))
+    +ctKpi('Zakázek ve výrobě',d?fmt(d.vyroba.running.length):'—',d&&d.vyroba.atRisk.length?('ohrožené termíny: '+d.vyroba.atRisk.length):'žádné ohrožené termíny','Zdroj: Výroba – execCenterData · Definice: výrobní příkazy ve stavu „Ve výrobě" · Aktualizace: '+(b.health.updated||''))
+    +ctKpi('Materiálová připravenost',matReady==null?'<span class="ctMut">chybí data</span>':fmt(matReady)+' %',d?('materiálů pod minimem: '+d.sklad.low):'','Zdroj: Sklad – execCenterData · Definice: 100 × (1 − materiály pod minimem / všechny materiály) · Aktualizace: '+(b.health.updated||''))
+    +ctKpi('Firmy Huntera ke schválení',d?fmt(d.akvizice.pending):'—','aplikace sama nic neodesílá','Zdroj: Sales Hunter – schvalovací fronta · Definice: firmy z denních dávek čekající na rozhodnutí ředitele · Aktualizace: '+(b.health.updated||''))
+    +ctKpi('Hodnota zásob',d?(d.sklad.value==null?'<span class="ctMut">chybí data</span>':fmt(d.sklad.value)+' Kč'):'—',d&&d.sklad.unpricedN?('materiálů bez ceny: '+d.sklad.unpricedN):'jen oceněné šarže','Zdroj: Sklad – oceněné šarže · Definice: součet hodnoty šarží, které mají cenu; neoceněné šarže se nezapočítávají · Aktualizace: '+(b.health.updated||''))
+    +ctKpi('Predikce rizik 7 / 30 dní',b.predict.h7+' / '+b.predict.h30,'počty rizik podle horizontu dopadu','Zdroj: Risk Register · Definice: počty rizik s horizontem dopadu do 7 a do 30 dnů · Aktualizace: '+(b.health.updated||''))+'</div>';
   h+='<div class="ctPanel"><h3>AI CEO – Executive briefing</h3><p>'+esc(b.summary)+'</p>'+(b.priorities.length?b.priorities.map(ctFindingHtml).join(''):'<p class="ctMut">Žádná aktuální zjištění.</p>')+'</div>';
-  h+='<div class="ctPanel"><h3>Zdraví firmy podle oblastí</h3>'+b.health.domains.map(x=>'<div class="ctRow"><span>'+esc(x.label)+'</span><span>'+(x.score==null?'<span class="ctMut">chybí data</span>':'<b>'+fmt(x.score)+' / 100</b>')+(x.critical?' <span class="pill bad">KRITICKÁ</span>':'')+'<br><small>'+esc(x.formula)+' · zdroj: '+esc(x.source)+'</small></span></div>').join('')+'</div>';
+  const te=b.health.testExcluded||{};
+  h+='<div class="ctPanel"><h3>Zdraví firmy podle oblastí</h3><p class="ctMut">Každý ukazatel nese definici, zdroj, podklady a čas aktualizace ('+esc(b.health.updated||'')+'). Testovací záznamy se do provozních ukazatelů nepočítají'+(te.atRisk||te.down||te.calcs?' (vyloučeno: '+[te.atRisk?te.atRisk+' ohrožených testovacích příkazů':null,te.down?te.down+' testovacích strojů mimo provoz':null,te.calcs?te.calcs+' testovacích kalkulací':null].filter(Boolean).join(', ')+')':'')+'; co příznak ani vazbu nemá (volání z terminálů, počty kvality bez vazby na zakázku, záznamy činností), zůstává nerozlišené a oblast to u sebe přiznává.</p>'+b.health.domains.map(x=>'<div class="ctRow"><span>'+esc(x.label)+'</span><span>'+(x.score==null?'<span class="ctMut">nehodnotitelné</span>':'<b>'+fmt(x.score)+' / 100</b>')+(x.critical?' <span class="pill bad">KRITICKÁ</span>':'')+'<br><small>Definice: '+esc(x.formula)+' · zdroj: '+esc(x.source)+(x.score==null&&x.missing?'<br>Chybí: '+esc(x.missing):'')+(x.records?'<br>Podklady: '+esc(x.records):'')+'</small>'+(x.drill?' <button class="btn small" onclick="'+x.drill.go+'">'+esc(x.drill.label)+'</button>':'')+'</span></div>').join('')+'</div>';
   h+='<div class="ctPanel"><h3>Fronta rozhodnutí</h3>'+(b.decisionQueue.length?b.decisionQueue.map(a=>'<div class="ctRow"><span><b>'+esc(a.number)+'</b> '+esc(a.title)+'</span><button class="btn small" onclick="ctGoView(\'akce\')">Otevřít</button></div>').join(''):'<p class="ctMut">Žádné opatření nečeká na rozhodnutí.</p>')+'</div>';
   h+=of13PanelHtml(); /* v65.58 (OF-13): hodnocení zakázek + doporučení pro další objednávky */
   h+='<div class="ctPanel"><h3>Aktivita AI manažerů (jen manažeři se zjištěními)</h3>'+(Object.keys(b.byManager).length?Object.keys(b.byManager).map(k=>'<div class="ctRow"><span>'+esc(ctManagerName(k))+'</span><b>'+b.byManager[k]+' zjištění</b></div>').join(''):'<p class="ctMut">Žádný manažer teď nemá zjištění.</p>')+'<p class="ctMut">Živá továrna, rizika, opatření, simulace a nástěnka jsou v navigaci Control Tower výše. Ředitelské centrum (v36) zůstává beze změny – Control Tower na něj navazuje a neduplikuje jeho karty.</p></div>';
@@ -42798,7 +42874,7 @@ function vCtTwin(el){
   const t=ctTwinData();
   let h=ctWrapOpen('Live Factory – digitální dvojče','Skutečný stav strojů a běžících zakázek z dat aplikace. Poslední aktualizace = otevření pohledu; starší data se za živá nevydávají.');
   h+='<div class="ctGrid">'+Object.keys(t.counts).map(k=>ctKpi(k,fmt(t.counts[k]),'entita v datech aplikace')).join('')+'</div>';
-  h+='<div class="ctPanel"><h3>Stroje a kóje ('+t.machines.length+')</h3>'+(t.machines.length?t.machines.map(m=>'<div class="ctRow"><span><b>'+esc(m.name)+'</b>'+(m.koje?' · kóje '+esc(m.koje):'')+'</span><span>'+esc(m.status||'—')+'</span></div>').join(''):'<p class="ctMut">chybí data – žádné stroje nejsou evidované.</p>')+'</div>';
+  h+='<div class="ctPanel"><h3>Stroje a kóje ('+t.machines.length+')</h3>'+(t.machines.length?t.machines.map(m=>'<div class="ctRow"><span><b>'+esc(m.name)+'</b>'+(m.koje?' · kóje '+esc(m.koje):'')+(m.test?' <span class="pill warn">TESTOVACÍ</span>':'')+'</span><span>'+esc(m.status||'—')+'</span></div>').join(''):'<p class="ctMut">chybí data – žádné stroje nejsou evidované.</p>')+'</div>';
   h+='<div class="ctPanel"><h3>Běžící zakázky ('+t.running.length+')</h3>'+(t.running.length?t.running.map(r=>'<div class="ctRow"><span><b>'+esc(r.number)+'</b></span><span>'+(r.pct==null?'chybí data':fmt(r.pct)+' % ('+fmt(r.made)+' / '+fmt(r.planned)+' ks)')+'</span></div>').join(''):'<p class="ctMut">Žádná zakázka není ve výrobě.</p>')+'<p class="ctMut">'+esc(t.note)+'</p></div>';
   el.innerHTML=h+'</div>';
 }
@@ -42827,13 +42903,13 @@ function vCtIntegrace(el){
 function vCtMobil(el){
   const b=ctBrainData();
   let h=ctWrapOpen('Mobilní Executive přehled','Pro telefon: stav firmy, kritické problémy, dnešní priority a čekající schválení – bez vodorovného posouvání, velké ovládací prvky.');
-  h+='<div class="ctPanel">'+ctKpi('Zdraví firmy',b.health.overall==null?'chybí data':fmt(b.health.overall)+' / 100','')+ctKpi('Kritická rizika',fmt(b.risks.filter(r=>r.severity==='kriticka').length),'')+ctKpi('Čekající rozhodnutí',fmt(b.decisionQueue.length),'')+'<h3>Dnešní priority</h3>'+(b.priorities.length?b.priorities.map(ctFindingHtml).join(''):'<p class="ctMut">Žádné priority z dat nevyplývají.</p>')+'<button class="btn" style="width:100%" onclick="ctGoView(\'prikazy\')">Rychlý dotaz AI</button></div>';
+  h+='<div class="ctPanel">'+ctKpi('Zdraví firmy',b.health.overall==null?'nehodnotitelné':fmt(b.health.overall)+' / 100','')+ctKpi('Kritická rizika',fmt(b.risks.filter(r=>r.severity==='kriticka').length),'')+ctKpi('Čekající rozhodnutí',fmt(b.decisionQueue.length),'')+'<h3>Dnešní priority</h3>'+(b.priorities.length?b.priorities.map(ctFindingHtml).join(''):'<p class="ctMut">Žádné priority z dat nevyplývají.</p>')+'<button class="btn" style="width:100%" onclick="ctGoView(\'prikazy\')">Rychlý dotaz AI</button></div>';
   el.innerHTML=h+'</div>';
 }
 function vCtWallboard(el){
   const b=ctBrainData();const t=ctTwinData();
   let h='<div class="ctWrap ctWall"><div class="ctHead"><div><h2>Ředitelský přehled – nástěnka</h2><p>Stav k '+fmtDate(b.date)+' · bez cen, mezd a marží (vhodné i do sdílených prostor) · obnovte pohled pro aktuální data</p></div></div>';
-  h+='<div class="ctGrid">'+ctKpi('Zdraví firmy',b.health.overall==null?'chybí data':fmt(b.health.overall)+' / 100','')+ctKpi('Rizik celkem',fmt(b.risks.length),'kritických '+b.risks.filter(r=>r.severity==='kriticka').length)+ctKpi('Zakázek ve výrobě',fmt(t.running.length),'')+ctKpi('Strojů mimo provoz',fmt(t.machines.filter(m=>['Porucha','Mimo provoz','Odstávka'].includes(m.status)).length),'')+'</div>';
+  h+='<div class="ctGrid">'+ctKpi('Zdraví firmy',b.health.overall==null?'nehodnotitelné':fmt(b.health.overall)+' / 100','')+ctKpi('Rizik celkem',fmt(b.risks.length),'kritických '+b.risks.filter(r=>r.severity==='kriticka').length)+ctKpi('Zakázek ve výrobě',fmt(t.running.length),'')+ctKpi('Strojů mimo provoz',fmt(t.machines.filter(m=>['Porucha','Mimo provoz','Odstávka'].includes(m.status)).length),'')+'</div>';
   h+='<div class="ctPanel"><h3>Běžící zakázky</h3>'+(t.running.length?t.running.map(r=>'<div class="ctRow"><span><b>'+esc(r.number)+'</b></span><span>'+(r.pct==null?'chybí data':fmt(r.pct)+' %')+'</span></div>').join(''):'<p class="ctMut">Žádná zakázka není ve výrobě.</p>')+'</div></div>';
   el.innerHTML=h;
 }
