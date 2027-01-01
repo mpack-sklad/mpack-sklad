@@ -108,7 +108,7 @@ dialog::backdrop{background:rgba(16,20,28,.5)}
 #scanVideo{aspect-ratio:4/3;object-fit:cover}
 #printArea{display:none}
 @media print{body{display:block!important}body>*{display:none!important}#printArea{display:block!important;color:#000;background:#fff;font-size:13px}#printArea table th,#printArea table td{border-bottom:1px solid #999;color:#000;background:#fff}@page{margin:13mm 12mm}}
-/* v65.59 (DC-2): pojmenované stránky pro jednotný tiskový rámec – skutečné číslování stran v okrajovém poli stránky (prohlížeče bez podpory okrajových polí @page číslování tiše vynechají, obsah se nemění), varianty A4 na šířku a A3. Rámec se používá jen u neřízených sestav (printReportHtml a spol.); řízené šablony (DL, nabídka, DOK-008, QSK-041) tisknou dál dosavadní cestou beze změny. */
+/* v65.59 (DC-2): pojmenované stránky pro jednotný tiskový rámec – skutečné číslování stran v okrajovém poli stránky (prohlížeče bez podpory okrajových polí @page číslování tiše vynechají, obsah se nemění), varianty A4 na šířku a A3. Od v65.63 rámec používají i řízené šablony (dodací list, nabídky CZ/DE/EN, DOK-008 vč. sady poDoc, QSK-041) – aplikuje se pomocnou funkcí prnFrameDoc (obalení pojmenovanou stránkou + odstranění vlastního zástupného čísla strany z patičky dokumentu) v tiskové cestě a u dodacích listů i při uložení snímku do evidence DC-1 (docRegDl, jako doklady z whDocShell); generátory řízených šablon se nemění ani o bajt a uložené snímky evidence se zpětně nepřepisují. */
 @page mpA4{size:A4 portrait;margin:14mm 12mm 15mm 12mm;@bottom-center{content:"Strana " counter(page) " z " counter(pages);font-family:Arial,Helvetica,sans-serif;font-size:8pt;color:#666}}
 @page mpA4L{size:A4 landscape;margin:12mm 12mm 14mm 12mm;@bottom-center{content:"Strana " counter(page) " z " counter(pages);font-family:Arial,Helvetica,sans-serif;font-size:8pt;color:#666}}
 @page mpA3{size:A3 portrait;margin:14mm 12mm 15mm 12mm;@bottom-center{content:"Strana " counter(page) " z " counter(pages);font-family:Arial,Helvetica,sans-serif;font-size:8pt;color:#666}}
@@ -19348,7 +19348,7 @@ function dlDocHTML(dl,number,caseNumber){
 }
 function printDispatch(id){const d=DB.dispatches.find(x=>x.id===id);if(!d)return;const j=jobById(d.jobId);
   const dl=dlBuildFor(d);dl.carrier=d.carrier||'';dl.custOrder=d.custOrder||'';
-  document.getElementById('printArea').innerHTML=dlDocHTML(dl,d.number,jobCaseNumber(j));
+  document.getElementById('printArea').innerHTML=prnFrameDoc(dlDocHTML(dl,d.number,jobCaseNumber(j))); /* v65.63: jednotný tiskový rámec DC-2 i pro řízenou šablonu dodacího listu */
   window.print();}
 /* ===== Editor dodacího listu ===== */
 let dlEdit=null,dlPreviewTimer=null;
@@ -19471,7 +19471,7 @@ function dlIssue(){
   const dlP=JSON.parse(JSON.stringify(cleanDl));dlP.carrier=rec.carrier;dlP.custOrder=rec.custOrder;
   const dlHtml=dlDocHTML(dlP,number,jobCaseNumber(j));
   docRegDl(rec,dlHtml); /* v65.49 (DC-1): vystavení DL se zapíše do centrální evidence dokumentů s obsahovým snímkem přesně v té podobě, v jaké se tiskne */
-  document.getElementById('printArea').innerHTML=dlHtml;
+  document.getElementById('printArea').innerHTML=prnFrameDoc(dlHtml); /* v65.63: jednotný tiskový rámec DC-2 (snímek pro evidenci ukládá docRegDl výše v téže tištěné podobě vč. rámce) */
   window.print();
 }
 
@@ -26514,7 +26514,7 @@ function printQuote(id){
   const err=quoteIssuePrecheck(c);if(err){alert(err);return;}
   const rec=quoteIssueCore(c,S(),{by:currentUserEmail(),kind:'tisk',uid:uid});
   if(rec.err){alert(rec.err);return;}
-  document.getElementById('printArea').innerHTML=quoteDocHTML(c);
+  document.getElementById('printArea').innerHTML=prnFrameDoc(quoteDocHTML(c)); /* v65.63: jednotný tiskový rámec DC-2 i pro řízenou šablonu nabídky */
   window.print();
   quoteIssueFinish(c,rec.version,'tisk');
 }
@@ -26533,7 +26533,7 @@ function downloadQuotePdf(id){
   if(qhtml==null){alert('PDF nabídky se nepodařilo vygenerovat.');return;}
   try{
     pdfDownloadHtml(qhtml,'Nabidka-'+rec.version.number+'.pdf',{title:'Cenová nabídka '+rec.version.number,sub:'verze nabídky '+rec.version.version,fileBase:'Nabidka-'+rec.version.number});
-  }catch(e){logErr('Stažení PDF nabídky',e);alert('PDF se nepodařilo vygenerovat – nabídku místo toho otevřu do tisku, odkud ji lze uložit jako PDF.');document.getElementById('printArea').innerHTML=quoteDocHTML(c);const oldTitle=document.title;document.title='Nabidka-'+rec.version.number;window.print();document.title=oldTitle;}
+  }catch(e){logErr('Stažení PDF nabídky',e);alert('PDF se nepodařilo vygenerovat – nabídku místo toho otevřu do tisku, odkud ji lze uložit jako PDF.');document.getElementById('printArea').innerHTML=prnFrameDoc(quoteDocHTML(c));const oldTitle=document.title;document.title='Nabidka-'+rec.version.number;window.print();document.title=oldTitle;}
   quoteIssueFinish(c,rec.version,'pdf');
 }
 /* Společné dokončení vystavení: přechod stavu po prvním vystavení schválené
@@ -26549,7 +26549,7 @@ function quoteIssueFinish(c,ver,kind){
 function printQuoteVersion(qvId){
   const rec=(S().quoteVersions||[]).find(v=>v.id===qvId);
   if(!rec||!rec.snapshot){alert('Archivovaná verze nabídky nebyla nalezena.');return;}
-  document.getElementById('printArea').innerHTML=quoteDocHTML(rec.snapshot);
+  document.getElementById('printArea').innerHTML=prnFrameDoc(quoteDocHTML(rec.snapshot)); /* v65.63: rámec DC-2 i pro dotisk archivované verze nabídky (snímek se nemění) */
   window.print();
 }
 
@@ -27951,6 +27951,27 @@ function internalDocHTML(c){
   ${c.internalNote?`<h4>Interní poznámka</h4><p>${esc(c.internalNote)}</p>`:''}
   <div class="dlFoot"><span>${esc(st.company)} · interní kalkulační souhrn ke kalkulaci ${esc(c.number)}</span></div>
   </div>`;
+}
+/* v65.63 (DC-2 – sjednocení tiskového rámce na řízené šablony, brána schválená
+   ředitelem 1. 1. 2027): jednotný vnější tiskový rámec i pro řízené šablony.
+   prnFrameDoc(html) obalí HTML dokumentu pojmenovanou stránkou mpA4 (okraje
+   stránky a číslování „Strana X z Y" z okrajového pole @page) a z patičky
+   dokumentu odstraní vlastní zástupné číslo strany šablony – prvek span/small,
+   jehož celý text je „Stránka/Seite/Page N" (totéž pravidlo, jaké od DC-3
+   používá převod do PDF). Obsah dokumentu se jinak nemění ani o znak:
+   generátory řízených šablon zůstávají bajtově beze změny a už uložené snímky
+   v evidenci DC-1 se nepřepisují – rámec se aplikuje v tiskové cestě (přímý
+   tisk i dotisk ze snímku). Nové snímky dodacích listů se ukládají rovnou
+   v tištěné podobě vč. rámce (docRegDl – stejně jako doklady z whDocShell),
+   aby snímek DL zůstal přesně tištěnou podobou dokumentu (invariant DC-1
+   u DL); snímky ostatních dokumentů zůstávají obsahové a rámec dostávají
+   až v tiskové cestě. Dokument, který rámec už nese (snímky
+   z printReportHtml a whDocShell), se znovu neobaluje a vrací se beze změny. */
+function prnFrameDoc(html){
+  if(html==null)return html;
+  const h=String(html).replace(/<(span|small)>\s*(?:Stránka|Seite|Page)\s+\d+\s*<\/\1>/g,'');
+  if(h.indexOf('prnA4')>=0)return h;
+  return '<div class="prnA4">'+h+'</div>';
 }
 function printInternal(id){
   if(!can('marzeZobrazit')){alert('Interní souhrn obsahuje marže a ziskovost – vidí ho jen uživatelé s právem „Marže a ziskovost – zobrazit".');return;}
@@ -32183,7 +32204,7 @@ function poDocPrint(poId,kind,archIdx){
   if(archIdx!=null){const a=poDocs(po).archiv[archIdx];if(!a)return;html=a[kind+'Html'];}
   else html=kind==='predpis'?poDocPredpisHtml(po):(kind==='zaznam'?poDocZaznamHtml(po):poDocKontrolaHtml(po));
   if(archIdx==null&&kind==='predpis'&&poDocEnsurePredpis(po).status!=='schvaleny')html=docDraftWrap(html,true); /* v65.49 (DC-1): neschválený předpis nese označení pracovní verze i v tisku */
-  document.getElementById('printArea').innerHTML=html;
+  document.getElementById('printArea').innerHTML=prnFrameDoc(html); /* v65.63: jednotný tiskový rámec DC-2 i pro sadu výrobní dokumentace poDoc (DOK-008 / QSK-041) */
   window.print();
 }
 function poDocsHtml(po){
@@ -35974,10 +35995,10 @@ function docRegPrintRec(id,asPdf){
   if(asPdf){ /* v65.59 (DC-3): skutečný PDF soubor z obsahového snímku vystavené verze */
     try{
       pdfDownloadHtml(html,'Dokument-'+String(rec.number||rec.id).replace(/[^\w\-]+/g,'_')+'.pdf',{title:(DOC_REG_TYPE_LABELS[rec.type]||'Dokument')+' '+(rec.number||''),sub:'verze '+rec.version+' · vystavil '+authorLabel(rec.issuedBy)+', '+fmtDateTime(rec.issuedAt),fileBase:'Dokument-'+String(rec.number||rec.id)});
-    }catch(e){logErr('Stažení PDF z evidence dokumentů',e);alert('PDF se nepodařilo vygenerovat – dokument místo toho otevřu do tisku, odkud ho lze uložit jako PDF.');document.getElementById('printArea').innerHTML=html;window.print();}
+    }catch(e){logErr('Stažení PDF z evidence dokumentů',e);alert('PDF se nepodařilo vygenerovat – dokument místo toho otevřu do tisku, odkud ho lze uložit jako PDF.');document.getElementById('printArea').innerHTML=prnFrameDoc(html);window.print();}
     return;
   }
-  document.getElementById('printArea').innerHTML=html;
+  document.getElementById('printArea').innerHTML=prnFrameDoc(html); /* v65.63: jednotný tiskový rámec DC-2 i pro dotisk z evidence DC-1 (snímek se nepřepisuje; dokumenty, které rámec už nesou, procházejí beze změny) */
   window.print();
 }
 function docRegOpenFile(rec){
@@ -36052,7 +36073,7 @@ function docRegDl(rec,html){
   return docRegAdd({type:'dl',number:rec.number,version:ver,
     link:{dispatchId:rec.id,jobId:rec.jobId||'',jobNumber:j?j.number:''},
     src:{kind:'dispatch',refId:rec.id},
-    snapshotKind:html!=null?'obsah':'zadny',snapshotHtml:html,
+    snapshotKind:html!=null?'obsah':'zadny',snapshotHtml:html==null?null:prnFrameDoc(html), /* v65.63: snímek DL se ukládá v tištěné podobě vč. jednotného rámce DC-2 (jako doklady z whDocShell) – snímek evidence zůstává přesně tištěnou podobou dokumentu (invariant DC-1) */
     note:ver>1?'Znovuvystavení po úpravě v editoru DL – předchozí verze zůstává v evidenci.':''});
 }
 function docRegPoDocPredpis(po,pr){
@@ -41973,7 +41994,7 @@ function vdPrint(id){
   const doc=vdDocById(id);if(!doc)return;
   let vdHtml=vdPrintFrontHtml(doc)+vdPrintBackHtml(doc);
   if(!vdDocIssued(doc))vdHtml=docDraftWrap(vdHtml,true); /* v65.49 (DC-1): dokument neuvedený v platnost podpisem KK/VV (a neuzavřený) se tiskne s viditelným označením pracovní verze */
-  document.getElementById('printArea').innerHTML=vdHtml;
+  document.getElementById('printArea').innerHTML=prnFrameDoc(vdHtml); /* v65.63: jednotný tiskový rámec DC-2 i pro řízenou šablonu DOK-008 (přední i zadní strana) */
   window.print();
 }
 function vdQcPrintHtml(doc,dateStr,shiftName){
@@ -41996,7 +42017,7 @@ function vdPrintQc(id){
   if(!tasks.length){alert('Nejdřív založte QC úkoly kontroly při výrobě pro některou směnu.');return;}
   const groups={};
   tasks.forEach(t=>{const k=t.date+'|'+t.shift;groups[k]=groups[k]||[];groups[k].push(t);});
-  document.getElementById('printArea').innerHTML=Object.keys(groups).sort().map((k,i)=>{const p=k.split('|');return '<div'+(i>0?' style="page-break-before:always"':'')+'>'+vdQcPrintHtml(doc,p[0],p[1])+'</div>';}).join('');
+  document.getElementById('printArea').innerHTML=prnFrameDoc(Object.keys(groups).sort().map((k,i)=>{const p=k.split('|');return '<div'+(i>0?' style="page-break-before:always"':'')+'>'+vdQcPrintHtml(doc,p[0],p[1])+'</div>';}).join('')); /* v65.63: jednotný tiskový rámec DC-2 i pro řízenou šablonu QSK-041 */
   window.print();
 }
 
