@@ -20583,7 +20583,7 @@ function caseRowHtml(r,mode){
   }
   const projJob=DB.jobs.find(j=>j.raynetId===r.raynet_id);
   const projHtml=r.project_code?((projJob?`<a href="#" onclick="event.stopPropagation();caseOpenJob('${projJob.id}');return false" title="Otevřít zakázku skladu ${esc(projJob.number)}"><b>${esc(r.project_code)}</b></a>`:`<b>${esc(r.project_code)}</b>`)+(r.project_name?`<br><span style="color:var(--mut)">${esc(r.project_name)}</span>`:'')):'—';
-  return `<tr class="clickable" onclick="if(!event.target.closest('button,a'))caseOpenDetail(${r.raynet_id})"><td>${phaseCellHtml(r)}<br>${caseStatusPill(r.status)}${caseLocalPills(r.raynet_id)}</td><td><b>${esc(r.code||'—')}</b></td><td>${projHtml}</td><td><b>${esc(r.name||'—')}</b>${r.company_name?`<br><span style="color:var(--mut)">${esc(r.company_name)}</span>`:''}</td><td class="num">${caseProbabilityHtml(r)}</td><td class="num">${r.total_amount!=null?fmt(r.total_amount)+' '+esc(r.currency||''):''}</td><td>${r.scheduled_end||r.valid_till?esc(fmtDate(r.scheduled_end||r.valid_till)):'—'}</td><td>${r.valid_from?esc(fmtDate(r.valid_from)):'—'}</td><td>${esc(r.owner_name||'—')}</td><td style="white-space:nowrap">${act}</td><td style="color:var(--mut);font-size:18px">›</td></tr>`;
+  return `<tr class="clickable" onclick="if(!event.target.closest('button,a'))caseOpenDetail(${r.raynet_id})"><td>${phaseCellHtml(r)}<br>${caseStatusPill(r.status)}${caseLocalPills(r.raynet_id)}${(typeof rnSourcePills==='function')?rnSourcePills(r):''}</td><td><b>${esc(r.code||'—')}</b></td><td>${projHtml}</td><td><b>${esc(r.name||'—')}</b>${r.company_name?`<br><span style="color:var(--mut)">${esc(r.company_name)}</span>`:''}</td><td class="num">${caseProbabilityHtml(r)}</td><td class="num">${r.total_amount!=null?fmt(r.total_amount)+' '+esc(r.currency||''):''}</td><td>${r.scheduled_end||r.valid_till?esc(fmtDate(r.scheduled_end||r.valid_till)):'—'}</td><td>${r.valid_from?esc(fmtDate(r.valid_from)):'—'}</td><td>${esc(r.owner_name||'—')}</td><td style="white-space:nowrap">${act}</td><td style="color:var(--mut);font-size:18px">›</td></tr>`;
 }
 const CASE_LIST_HEADS=['Stav','Kód','Projekt','Předmět','Uzavřeno %','Konečná cena','Odhad uzavření','Otevřeno','Vlastník','',''];
 /* Číselné pole ze sloupce extra případu (jsonb z detailu případu v Raynetu –
@@ -27068,7 +27068,7 @@ function vSOrderCard(el){
     const rows=idx.map(o=>({o:o,sm:ofSummary(o)})).sort((a,b)=>String(b.o.orderNo||'').localeCompare(String(a.o.orderNo||'')));
     el.innerHTML='<h2>🗂️ Karta zakázky</h2><div class="card"><h3>Všechny zakázky ('+rows.length+')</h3>'
       +'<p style="color:var(--mut)">Jedna karta = jedna zakázka od poptávky po skutečný zisk. Stav se odvozuje automaticky ze záznamů (OF-6) – nic se nepřepíná ručně. Kliknutím na „Otevřít kartu" se dostanete na detail; odtud vedou prokliky do všech podřízených záznamů.</p>'
-      +(rows.length?table(['Číslo zakázky','Zákazník','Výrobek','Krok toku','Blokace','Termín',''],rows.map(r=>{const o=r.o,sm=r.sm;const cust=(sm.calc&&sm.calc.customerName)||(sm.job&&sm.job.customer)||(o.inquiries[0]&&o.inquiries[0].customerName)||(o.ownCases[0]&&o.ownCases[0].customerName)||'—';const prod=(sm.calc&&sm.calc.productName)||(sm.job?prodName(sm.job.productId):'')||(o.inquiries[0]&&o.inquiries[0].productName)||'—';return '<tr><td><b>'+esc(o.orderNo||o.key)+'</b></td><td>'+esc(cust)+'</td><td>'+esc(prod)+'</td><td>'+(sm.closed?'<span class="pill ok">Uzavřena</span>':'<span class="pill prog">krok '+sm.F+'/14 – '+esc(ofStepLabel(sm.F))+'</span>')+'</td><td>'+(sm.blockers.length?'<span class="pill bad">'+sm.blockers.length+'×</span>':'—')+'</td><td>'+esc(ofOrderDue(o)||'—')+'</td><td><button class="btn small" onclick="orderCardOpen(\''+(o.orderId||o.key)+'\')">Otevřít kartu</button></td></tr>';}).join('')):'<div class="empty">Zatím žádná zakázka. Karty vznikají z poptávek, kalkulací a zakázek skladu.</div>')
+      +(rows.length?table(['Číslo zakázky','Zákazník','Výrobek','Krok toku','Blokace','Termín',''],rows.map(r=>{const o=r.o,sm=r.sm;const cust=(sm.calc&&sm.calc.customerName)||(sm.job&&sm.job.customer)||(o.inquiries[0]&&o.inquiries[0].customerName)||(o.ownCases[0]&&o.ownCases[0].customerName)||'—';const prod=(sm.calc&&sm.calc.productName)||(sm.job?prodName(sm.job.productId):'')||(o.inquiries[0]&&o.inquiries[0].productName)||'—';return '<tr><td><b>'+esc(o.orderNo||o.key)+'</b>'+((typeof orderSourcePill==='function')?orderSourcePill(o):'')+'</td><td>'+esc(cust)+'</td><td>'+esc(prod)+'</td><td>'+(sm.closed?'<span class="pill ok">Uzavřena</span>':'<span class="pill prog">krok '+sm.F+'/14 – '+esc(ofStepLabel(sm.F))+'</span>')+'</td><td>'+(sm.blockers.length?'<span class="pill bad">'+sm.blockers.length+'×</span>':'—')+'</td><td>'+esc(ofOrderDue(o)||'—')+'</td><td><button class="btn small" onclick="orderCardOpen(\''+(o.orderId||o.key)+'\')">Otevřít kartu</button></td></tr>';}).join('')):'<div class="empty">Zatím žádná zakázka. Karty vznikají z poptávek, kalkulací a zakázek skladu.</div>')
       +'</div>';
     return;
   }
@@ -27090,6 +27090,7 @@ function vSOrderCard(el){
     +'<div><div class="sLab">Stav toku</div><div class="sVal">'+(d.closed?'Uzavřena':'Krok '+d.F+'/14')+'</div></div>'
     +'</div>'
     +'<p>'+chips+'</p>'
+    +'<p style="color:var(--mut)">'+((typeof orderSourceLineHtml==='function')?orderSourceLineHtml(d):'')+'</p>'
     +(d.closed?'<p><span class="pill ok">✔ Zakázka je uzavřená</span></p>':'<p style="color:var(--mut)">Další krok: <b>'+(nextStep===OF_CLOSE_STEP?'Uzavřít zakázku':ofStepLabel(nextStep))+'</b>'+(openTask&&openTask.responsible?' · odpovědný: <b>'+esc(openTask.responsible)+'</b>':'')+(openTask?' · předávací úkol je založený v Moje centrum / úkolech případu':'')+'</p>')
     +(d.blockers.length?d.blockers.map(b=>'<p class="alert '+(b.level==='bad'?'bad':'warn')+'">'+(b.level==='bad'?'⛔':'⚠️')+' '+esc(b.text)+'</p>').join(''):'')
     +'</div>'
@@ -30307,7 +30308,7 @@ function salesBoardHtml(list){ /* v65.85 (FPP-2): ve sloupci se vykreslí nejvý
     +cols[k].slice(0,shown).map(r=>{return `<div class="kbCard" onclick="if(!event.target.closest('select,button,a'))caseOpenDetail(${r.raynet_id})"><div class="kbName">${esc(r.name||'—')}</div>
       <div class="kbMeta">${esc(r.code||'')}${r.company_name?' · '+esc(r.company_name):''}</div>
       ${r.total_amount!=null?`<div class="kbAmt">${fmt(r.total_amount)} ${esc(r.currency||'')}</div>`:''}
-      <div class="kbMeta">${r.owner_name?'👤 '+esc(r.owner_name):''}</div>${caseLocalPills(r.raynet_id)}
+      <div class="kbMeta">${r.owner_name?'👤 '+esc(r.owner_name):''}</div>${caseLocalPills(r.raynet_id)}${(typeof rnSourcePills==='function')?rnSourcePills(r):''}
       <div class="kbTools" data-rid="${r.raynet_id}" onmouseenter="kbCardTools(this)"><button class="btn small sec" onclick="event.stopPropagation();kbCardTools(this)">Interní stav / řízená fáze ▾</button></div></div>`;}).join('')
     +kbMoreHtml('rnBoardMore('+idx+')',cols[k].length,shown)
     +'</div>';}).join('')+'</div>';
@@ -30340,7 +30341,7 @@ function ownBoardHtml(list){
     const shown=Math.min(items.length,kbShown(ownBoardShown,pkey));
     return `<div class="kbCol" ondragover="event.preventDefault();this.classList.add('dragOver')" ondragleave="this.classList.remove('dragOver')" ondrop="ownKbDrop(event,'${pkey}')">
     <div class="kbHead"><span class="phBars" style="color:${col}">☰</span><span class="phName" style="color:${col}">${esc(plabel)}${g==='win'?' 👍':''}</span><span class="kbSum">${fmt(items.length)} případů${ks.length?' · '+ks.map(c=>fmt(byCur[c])+' '+esc(c)).join(' + '):''}</span></div>
-    ${items.slice(0,shown).map(e=>{const oc=e.oc;return `<div class="kbCard" draggable="true" ondragstart="ownKbDragStart(event,'${oc.id}')" onclick="if(!event.target.closest('button'))ownCaseDetail('${oc.id}')"><div class="kbName">${esc(oc.name||'—')}${e.ph.floor?' <span title="Fázi určuje tok zakázky (ORDER FLOW)">⚙</span>':''}${(typeof caseIsEmptyHist==='function'&&caseIsEmptyHist(e.oc))?caseEmptyHistPill():''}</div>
+    ${items.slice(0,shown).map(e=>{const oc=e.oc;return `<div class="kbCard" draggable="true" ondragstart="ownKbDragStart(event,'${oc.id}')" onclick="if(!event.target.closest('button'))ownCaseDetail('${oc.id}')"><div class="kbName">${esc(oc.name||'—')}${e.ph.floor?' <span title="Fázi určuje tok zakázky (ORDER FLOW)">⚙</span>':''}${(typeof caseIsEmptyHist==='function'&&caseIsEmptyHist(e.oc))?caseEmptyHistPill():''}${(typeof caseSourcePill==='function')?caseSourcePill(e.oc):''}</div>
     <div class="kbMeta">${esc(oc.number)}${oc.customerName?' · '+esc(oc.customerName):''}</div>
     ${oc.amount!=null?`<div class="kbAmt">${fmt(+oc.amount)} ${esc(oc.currency||'CZK')}</div>`:''}
     <div class="kbMeta">${(oc.owner||oc.ownerName)?'👤 '+esc(oc.owner||oc.ownerName):''}${(oc.expectedClose||oc.termDate)?' · uzavření '+esc(fmtDate(oc.expectedClose||oc.termDate)):''}</div></div>`;}).join('')||'<p style="color:var(--mut);font-size:13px">Sem přetáhněte kartu.</p>'}
@@ -30628,9 +30629,10 @@ function caseRnDlgRender(rid){
   dlgSet(`<div class="rnCrumb">☆ Obchodní případ&nbsp;&nbsp;${esc(c.code||'')}${c.project_code?'&nbsp;&nbsp;·&nbsp;&nbsp;'+esc(c.project_code):''}</div>
   <div class="caseHead"><div style="flex:2;min-width:260px">
   <div class="rnTitle">${esc(c.name||'(bez názvu)')}</div>
-  <span style="color:var(--mut);font-size:12.5px;font-weight:700">Obchodní fáze (Raynet):</span> <button class="rnPhasePill" style="background:${col}26;color:${col};border:1px solid ${col}" title="Fáze z Raynetu – jen ke čtení. Interní stav vašeho systému (nezávislý na Raynetu) nastavíte v záložce Vlastní pole." onclick="caseDlgTabSet('pole')">${esc(phaseName)} ▾</button> ${caseStatusPill(c.status)}${caseLocalPills(rid)}${caseIsEmptyHistRn(rid)?caseEmptyHistPill():''}
+  <span style="color:var(--mut);font-size:12.5px;font-weight:700">Obchodní fáze (Raynet):</span> <button class="rnPhasePill" style="background:${col}26;color:${col};border:1px solid ${col}" title="Fáze z Raynetu – jen ke čtení. Interní stav vašeho systému (nezávislý na Raynetu) nastavíte v záložce Vlastní pole." onclick="caseDlgTabSet('pole')">${esc(phaseName)} ▾</button> ${caseStatusPill(c.status)}${caseLocalPills(rid)}${caseIsEmptyHistRn(rid)?caseEmptyHistPill():''}${(typeof rnSourcePills==='function')?rnSourcePills(c):''}
   <span style="color:var(--mut);font-size:12.5px">Obchodní fázi a stav řídí Raynet – tlačítka VÝHRA / PROHRA tu proto nejsou; vlastní případy je mají. Výrobní fáze níže je vaše vlastní a řídí se plánem výroby.</span>
   ${caseProdPhaseHtml('rn:'+rid)}
+  ${(typeof rnSourceLineHtml==='function')?rnSourceLineHtml(c):''}
   <div class="rnMeta">
   <div><div class="mLab">Typ obchodu</div><div class="mVal">${esc(c.case_type||'—')}</div></div>
   <div><div class="mLab">Otevřeno od</div><div class="mVal">${c.valid_from?esc(fmtDate(c.valid_from)):'—'}</div></div>
@@ -31357,6 +31359,125 @@ function caseNewInquiries(list){ /* v65.86 (FPP-4): pravdivé „nové poptávky
     return !!la&&String(la).slice(0,10)>=from;
   });
 }
+/* ================= v65.87 (FPP-5 / F-14): ZDROJ A ČERSTVOST STAVU =================
+   Audit FPP-0 (F-14): řetěz poptávka→…→výsledná kalkulace je postavený a na
+   nových zakázkách prokázaný (ORDER FLOW 15/15, ZD-9 43/43), ale migrované
+   historické případy tokem neprocházejí – jejich stav je fáze Raynetu
+   k datu migrace, zatímco u nových zakázek platí skutečný stav v reálném
+   čase. Bez označení zdroje vzniká falešný dojem živosti. Řešení je čistě
+   prezentační: zdroj a čerstvost se POČÍTAJÍ z existujících dat při čtení
+   (memoizovaný index srcIndex na epochu uložení, vzor FPP-2/FPP-4), do
+   záznamů se NIC nezapisuje, žádné historické doklady ani pohyby se uměle
+   nevytvářejí a model fází SCC-1 ani brány se nemění.
+   Jediný bod pravdy = caseSourceInfo(oc) pro vlastní případy,
+   rnSourceInfo(r) pro řádky zrcadla Raynetu a orderSourceInfo(o) pro
+   karty zakázek:
+   - „živý tok M-PACK" – případ má důkaz toku: navázanou zakázku skladu
+     (jobId) nebo záznam toku v DB.orderFlow pro své orderId; čerstvost =
+     poslední změna toku / poslední aktivita případu.
+   - „stav z Raynetu k {datum migrace}" – případ převzatý z Raynetu
+     (caseIsRaynetOrigin z FPP-4) bez živého toku; čerstvost = poslední
+     změna zaznamenaná v Raynetu (raynetUpdatedAt), datum = adoptedAt.
+   - „vlastní případ M-PACK" – případ založený v aplikaci, z Raynetu
+     nepochází; tok zatím nemá, čerstvost = poslední aktivita.
+   Řádky zrcadla Raynetu nesou vždy „stav z Raynetu" + datum poslední
+   změny v Raynetu (zrcadlo se synchronizuje hodinovou synchronizací);
+   je-li případ zároveň adoptovaný a běží v něm živý tok, karta to říká
+   druhou pilulkou. Karta zakázky (OF-3) je ze své podstaty živý tok –
+   nese pilulku toku a u zakázek z adoptovaných případů i původ z Raynetu
+   s datem migrace. Označení je na 100 % karet: řádek seznamu, karta
+   nástěnky i detail, u vlastních případů, zrcadla i karet zakázek. */
+let _srcMemo=null;
+function srcIndex(){
+  const s=S();
+  const fl=(typeof DB!=='undefined'&&DB&&Array.isArray(DB.orderFlow))?DB.orderFlow:[];
+  const jb=(typeof DB!=='undefined'&&DB&&Array.isArray(DB.jobs))?DB.jobs:[];
+  const key=(typeof perfEpoch==='number'?perfEpoch:0)+'|'+(s.ownCases||[]).length+'|'+fl.length+'|'+jb.length;
+  if(_srcMemo&&_srcMemo.key===key)return _srcMemo;
+  const flowKeys=new Set(),flowUpd={};
+  fl.forEach(r=>{if(r&&r.orderKey){flowKeys.add(String(r.orderKey));if(r.updatedAt)flowUpd[String(r.orderKey)]=String(r.updatedAt);}});
+  const byRn=new Map();
+  (s.ownCases||[]).forEach(oc=>{if(oc&&oc.raynetId!=null&&oc.raynetId!=='')byRn.set(+oc.raynetId,oc);});
+  _srcMemo={key:key,flowKeys:flowKeys,flowUpd:flowUpd,byRn:byRn};
+  return _srcMemo;
+}
+function caseHasFlow(oc){
+  if(!oc)return false;
+  if(oc.jobId)return true;
+  const ix=srcIndex();
+  if(oc.orderId&&ix.flowKeys.has(String(oc.orderId)))return true;
+  if(ix.flowKeys.has('own:'+oc.id))return true;
+  return false;
+}
+function caseSourceInfo(oc){
+  if(!oc)return {kind:'own',label:'',fresh:'',title:''};
+  if(caseHasFlow(oc)){
+    const ix=srcIndex();
+    const fk=oc.orderId?String(oc.orderId):('own:'+oc.id);
+    const fu=ix.flowUpd[fk]||'';
+    const la=caseLastActivity(oc);
+    const fresh=fu>la?fu:la;
+    return {kind:'flow',label:'🟢 živý tok M-PACK',fresh:fresh,
+      title:'Stav řídí živý tok zakázky v M-PACK (ORDER FLOW) – fáze a kroky se odvozují z reálných záznamů výroby, skladu a kvality.'+(fresh?(' Poslední změna toku/aktivity: '+fmtDateTime(fresh)+'.'):'')};
+  }
+  if(caseIsRaynetOrigin(oc)){
+    const mig=oc.adoptedAt?fmtDate(oc.adoptedAt):'';
+    return {kind:'raynet',label:'📥 stav z Raynetu'+(mig?(' k '+mig):''),fresh:String(oc.raynetUpdatedAt||''),
+      title:'Případ byl převzat z Raynetu migrací'+(oc.adoptedAt?(' '+fmtDateTime(oc.adoptedAt)):'')+' a v M-PACK zatím nemá živý tok zakázky – zobrazený stav odpovídá stavu v Raynetu k datu migrace.'+(oc.raynetUpdatedAt?(' Poslední změna zaznamenaná v Raynetu: '+fmtDateTime(oc.raynetUpdatedAt)+'.'):'')+' Jakmile případ v M-PACK přejde do zakázky, začne se řídit živým tokem.'};
+  }
+  const la2=caseLastActivity(oc);
+  return {kind:'own',label:'🟢 vlastní případ M-PACK',fresh:la2,
+    title:'Vlastní případ založený a vedený v M-PACK – živý záznam aplikace, z Raynetu nepochází. Živý tok zakázky (ORDER FLOW) zatím nemá; vznikne převzetím do zakázky.'+(la2?(' Poslední aktivita: '+fmtDateTime(la2)+'.'):'')};
+}
+function caseSourcePill(oc){
+  const si=caseSourceInfo(oc);if(!si.label)return '';
+  return ' <span class="pill '+(si.kind==='raynet'?'wait':'ok')+'" title="'+esc(si.title)+'">'+esc(si.label)+'</span>';
+}
+function caseSourceLineHtml(oc){
+  const si=caseSourceInfo(oc);
+  let t='';
+  if(si.kind==='flow')t='Zdroj stavu: <b>živý tok M-PACK</b> – stav se odvozuje z reálných záznamů zakázky (ORDER FLOW), ne z Raynetu.'+(si.fresh?(' Poslední změna toku/aktivity: <b>'+esc(fmtDateTime(si.fresh))+'</b>.'):'');
+  else if(si.kind==='raynet')t='Zdroj stavu: <b>stav z Raynetu k datu migrace'+(oc.adoptedAt?(' '+esc(fmtDate(oc.adoptedAt))):'')+'</b> – případ zatím nemá živý tok v M-PACK, zobrazená fáze odpovídá Raynetu.'+(oc.raynetUpdatedAt?(' Poslední změna zaznamenaná v Raynetu: <b>'+esc(fmtDateTime(oc.raynetUpdatedAt))+'</b>.'):'');
+  else t='Zdroj stavu: <b>vlastní případ M-PACK</b> – živý záznam aplikace (z Raynetu nepochází); tok zakázky zatím nemá.'+(si.fresh?(' Poslední aktivita: <b>'+esc(fmtDateTime(si.fresh))+'</b>.'):'');
+  return '<div style="margin-top:8px;font-size:12.5px;color:var(--mut)">'+t+'</div>';
+}
+function rnSourceInfo(r){
+  const oc=srcIndex().byRn.get(+r.raynet_id)||null;
+  return {oc:oc,adopted:!!oc,flow:oc?caseHasFlow(oc):false,fresh:String((r&&r.raynet_updated_at)||'')};
+}
+function rnSourcePills(r){
+  const si=rnSourceInfo(r);
+  let h=' <span class="pill wait" title="Stav pochází z Raynetu – zrcadlo se synchronizuje každou hodinu, ale fázi řídí Raynet, ne M-PACK.'+(si.fresh?(' Poslední změna v Raynetu: '+fmtDateTime(si.fresh)+'.'):'')+(si.adopted?(' Případ je převzatý do vlastních případů M-PACK (migrace '+(si.oc.adoptedAt?fmtDate(si.oc.adoptedAt):'')+').'):' Případ zatím není převzatý do vlastních případů M-PACK.')+'">📥 stav z Raynetu'+(si.fresh?(' · změna '+esc(fmtDate(si.fresh))):'')+'</span>';
+  if(si.flow)h+=' <span class="pill ok" title="Tento případ už v M-PACK běží živým tokem zakázky (ORDER FLOW) – jeho skutečný stav v M-PACK se od Raynetu může lišit; otevřete adoptovaný vlastní případ nebo kartu zakázky.">🟢 živý tok v M-PACK</span>';
+  return h;
+}
+function rnSourceLineHtml(r){
+  const si=rnSourceInfo(r);
+  let t='Zdroj stavu: <b>Raynet</b> – fázi řídí Raynet; zrcadlo v M-PACK se synchronizuje každou hodinu.'+(si.fresh?(' Poslední změna v Raynetu: <b>'+esc(fmtDateTime(si.fresh))+'</b>.'):'');
+  if(si.adopted)t+=' Případ je převzatý do M-PACK (migrace '+(si.oc.adoptedAt?esc(fmtDate(si.oc.adoptedAt)):'')+')'+(si.flow?' a běží v něm <b>živý tok zakázky</b> – skutečný stav v M-PACK ukazuje adoptovaný vlastní případ / karta zakázky.':' – živý tok zakázky zatím nemá, fáze odpovídá Raynetu k datu migrace.');
+  else t+=' Případ zatím není převzatý do vlastních případů M-PACK.';
+  return '<div style="margin-top:8px;font-size:12.5px;color:var(--mut)">'+t+'</div>';
+}
+function orderSourceInfo(o){
+  const ocs=(o&&o.ownCases)||[];
+  const adoptedOc=ocs.find(x=>caseIsRaynetOrigin(x))||null;
+  const key=o?(o.orderId||o.key||''):'';
+  const fu=key?srcIndex().flowUpd[String(key)]||'':'';
+  return {adoptedOc:adoptedOc,fresh:fu};
+}
+function orderSourcePill(o){
+  const si=orderSourceInfo(o);
+  let h=' <span class="pill ok" title="Karta zakázky je živý tok M-PACK (ORDER FLOW) – krok a stav se odvozují z reálných záznamů poptávky, kalkulace, skladu, výroby, kvality a expedice.'+(si.fresh?(' Poslední změna toku: '+fmtDateTime(si.fresh)+'.'):'')+'">🟢 živý tok M-PACK</span>';
+  if(si.adoptedOc)h+=' <span class="pill wait" title="Podkladový obchodní případ byl převzat z Raynetu migrací'+(si.adoptedOc.adoptedAt?(' '+fmtDateTime(si.adoptedOc.adoptedAt)):'')+'; tok zakázky ale běží živě v M-PACK.">📥 původ: Raynet</span>';
+  return h;
+}
+function orderSourceLineHtml(d){
+  const si=orderSourceInfo(d&&d.o);
+  const fu=(d&&d.flow&&d.flow.updatedAt)?String(d.flow.updatedAt):si.fresh;
+  let t='Zdroj stavu: <b>živý tok M-PACK</b> – krok a stav zakázky se odvozují z reálných záznamů (OF-6), ne z Raynetu.'+(fu?(' Poslední změna toku: <b>'+esc(fmtDateTime(fu))+'</b>.'):'');
+  if(si.adoptedOc)t+=' Podkladový případ byl převzat z Raynetu migrací '+(si.adoptedOc.adoptedAt?esc(fmtDate(si.adoptedOc.adoptedAt)):'')+'; jeho historická fáze z Raynetu se do toku nepřenáší.';
+  return t;
+}
 function ownCasesRender(){
 
   const box=document.getElementById('sbOwnBox');if(!box)return;
@@ -31370,7 +31491,7 @@ function ownCasesRender(){
   box.innerHTML=pg.pager('own')+table(['Číslo','Název','Zákazník','Fáze / Stav','Uzavřeno %','Částka','Odhad uzavření','Vlastník','',''],pg.rows.map(oc=>{
     const used=s.calculations.find(x=>x.ownCaseId===oc.id);
     const exp=oc.expectedClose||oc.termDate||'';
-    return `<tr class="clickable" onclick="if(!event.target.closest('button,a'))ownCaseDetail('${oc.id}')"><td><b>${esc(oc.number)}</b> <span class="pill wait">vlastní</span>${caseIsEmptyHist(oc)?caseEmptyHistPill():''}</td><td>${esc(oc.name||'')}</td><td>${esc(oc.customerName||'—')}</td><td>${ownCasePhaseCell(oc)}</td><td class="num">${oc.probability!=null&&oc.probability!==''?Math.round(+oc.probability)+' %':'—'}</td><td class="num">${oc.amount?fmt(+oc.amount)+' '+esc(oc.currency||'CZK'):''}</td><td>${exp?esc(fmtDate(exp)):'—'}</td><td>${esc(oc.owner||oc.ownerName||'—')}</td>
+    return `<tr class="clickable" onclick="if(!event.target.closest('button,a'))ownCaseDetail('${oc.id}')"><td><b>${esc(oc.number)}</b> <span class="pill wait">vlastní</span>${caseIsEmptyHist(oc)?caseEmptyHistPill():''}${(typeof caseSourcePill==='function')?caseSourcePill(oc):''}</td><td>${esc(oc.name||'')}</td><td>${esc(oc.customerName||'—')}</td><td>${ownCasePhaseCell(oc)}</td><td class="num">${oc.probability!=null&&oc.probability!==''?Math.round(+oc.probability)+' %':'—'}</td><td class="num">${oc.amount?fmt(+oc.amount)+' '+esc(oc.currency||'CZK'):''}</td><td>${exp?esc(fmtDate(exp)):'—'}</td><td>${esc(oc.owner||oc.ownerName||'—')}</td>
     <td style="white-space:nowrap">${used?`<span class="pill ok">kalkulace ${esc(used.number)}</span>`:''} ${moduleOn('kalkulant')?`<button class="btn small sec" title="Založit kalkulaci z tohoto případu" onclick="ownCaseToCalc('${oc.id}')">🧮</button> `:''}<button class="btn small sec" title="Upravit případ" onclick="ownCaseEdit('${oc.id}')">✏️</button></td><td style="color:var(--mut);font-size:18px">›</td></tr>`;}).join(''))+pg.pager('own');
 }
 function ownCaseCustOptions(selRef){
@@ -31533,8 +31654,9 @@ function ownCaseDlgRender(id){
   <span style="color:var(--mut);font-size:12.5px;font-weight:700">Obchodní fáze:</span> <select class="rnPhaseSel" style="background:${col}26;color:${col};border:1px solid ${col}" onchange="ownCaseSetPhase('${id}',this.value)" title="Řízená fáze případu (SCC-1) – přechod projde procesními branami; fáze řízené tokem zakázky se posouvají samy podle jeho důkazů">${SCC_PHASES.map(x=>`<option value="${x[0]}" ${x[1]===phase?'selected':''}>${x[1]}</option>`).join('')}</select>
   <button class="btn small" style="background:#58a83c;border-color:#58a83c;color:#fff" onclick="ownCaseQuickWin('${id}',true)">VÝHRA 👍</button>
   <button class="btn small danger" onclick="ownCaseQuickWin('${id}',false)">PROHRA 👎</button>
-  <span class="pill wait">vlastní případ</span>${caseIsEmptyHist(oc)?caseEmptyHistPill():''}
+  <span class="pill wait">vlastní případ</span>${caseIsEmptyHist(oc)?caseEmptyHistPill():''}${(typeof caseSourcePill==='function')?caseSourcePill(oc):''}
   ${caseProdPhaseHtml('own:'+id)}
+  ${(typeof caseSourceLineHtml==='function')?caseSourceLineHtml(oc):''}
   <div class="rnMeta">
   <div><div class="mLab">Typ obchodu</div><div class="mVal">${esc(oc.type||'—')}</div></div>
   <div><div class="mLab">Otevřeno od</div><div class="mVal">${oc.createdAt?esc(fmtDate(oc.createdAt)):'—'}</div></div>
