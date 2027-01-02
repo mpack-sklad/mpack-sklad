@@ -1878,7 +1878,7 @@ function save(){
   try{localStorage.setItem(OFFLINE_DIRTY_KEY,new Date().toISOString());}catch(e){logErr('Označení neuložených změn',e);} /* divfix: příznak neuložených změn vzniká HNED při změně (ne až při chybě uložení) – zabitá relace tak příště vždy projde boot rozhodováním místo tichého přepsání lokální kopie cloudem; maže ho až potvrzené uložení (clearUnsynced) */
   setSync('dirty');
   clearTimeout(saveTimer);saveTimer=setTimeout(cloudSave,800);
-  if(typeof dwEnabled==='function'&&dwEnabled()){dwMirrorPending=true;clearTimeout(window._dwT);window._dwT=setTimeout(()=>{dwSyncAll().catch(e=>{if(typeof dwNoteError==='function')dwNoteError('sync','',e);else logErr('Dvojí zápis',e);});},800);} /* E4-DW hook (v65.4): zrcadlení změn oblasti 1, debounce 800 ms; v65.32: příznak čekajícího zrcadlení pro pravdivý indikátor */
+  if(typeof dwEnabled==='function'&&dwEnabled()){dwMirrorPending=true;clearTimeout(window._dwT);window._dwT=setTimeout(()=>{saveSeqTrack(dwSyncAll()).catch(e=>{if(typeof dwNoteError==='function')dwNoteError('sync','',e);else logErr('Dvojí zápis',e);});},800); /* v65.79 (krok A): běh se registruje do saveSeqSyncs, aby na něj sekvencované uložení mohlo počkat */} /* E4-DW hook (v65.4): zrcadlení změn oblasti 1, debounce 800 ms; v65.32: příznak čekajícího zrcadlení pro pravdivý indikátor */
 }
 const OFFLINE_DIRTY_KEY='mpack-sklad-offline-dirty';
 function offlineChangesPending(){try{return localStorage.getItem(OFFLINE_DIRTY_KEY);}catch(e){return null;}}
@@ -5025,7 +5025,7 @@ function dw3RowWorkLog(rec){
     downtime_code:rec.downtimeReason||null,downtime_minutes:dur,note:rec.note||null,
     work_date:rec.date||null,from_time:rec.from||null,to_time:rec.to||null,type:rec.type||null,
     koje_name:rec.koje||null,device_legacy_id:rec.deviceId||null,employee_legacy_id:rec.employeeId||null,
-    planned:!!rec.planned,created_at:dw2Ts(rec.createdAt),created_by:rec.createdBy||null};
+    planned:!!rec.planned,created_at:dw2Ts(rec.createdAt)||dw2Ts(dw3TsCombine(rec.date,rec.from)),created_by:rec.createdBy||null}; /* v65.79 (krok C): terminálové záznamy (termStartWork/termPauseWork) nenesou createdAt – bez náhrady šlo do work_logs.created_at (NOT NULL) explicitní null a relační zápis padal na HTTP 400 (nález 2. 1. 2027 07:49); náhradou je čas zahájení činnosti (date+from), který záznam vždy nese */
 }
 function dw3RowTermCall(rec,ctx){return {id:dwUuid('tc:'+rec.id),legacy_id:String(rec.id),
   workplace_id:dw3WpIdByName(ctx,rec.koje),kind:rec.type||null,status:rec.status||null,
@@ -10990,7 +10990,7 @@ function gwh5InstallWrappers(){
     const wrapped=function(){
       const r=orig.apply(this,arguments);
       if(gwh5On()){
-        const run=()=>{gwh5SyncColls(colls).then(sum=>{
+        const run=()=>{saveSeqTrack(gwh5SyncColls(colls)).then(sum=>{ /* v65.79 (krok A): běh se registruje do saveSeqSyncs – sekvencované uložení po něm počká */
           if(name==='akvImportCommit'&&sum&&(sum.errors>0||sum.conflicts>0)){
             /* v65.78: import dávky nesmí selhat tiše – konkrétní souhrn
                (kolik záznamů, proč) do logu i do viditelného pruhu. */
@@ -12854,6 +12854,35 @@ function saveDirtyRetryTick(){
   if(!cloudMode||offlineMode||!session||saveInFlight||pendingConflict)return;
   if(localDirty||offlineChangesPending())cloudSave();
 }
+/* v65.79 (zpevnění ukládání – krok A): sekvencování celodokumentového
+   uložení ZA relační synchronizací. Velký import (dávka Huntera přes
+   akvImportCommit; příznak může nastavit každý velký import) nastaví
+   saveSeqAfterSync – cloudSave pak dokument odešle až po dokončení
+   relační synchronizace (DW i krok G), ne souběžně s ní: souběh
+   špičky stovek relačních zápisů s PATCHem celého dokumentu byl
+   příčinou HTTP 500 / timeoutů při importech (statement_timeout,
+   protokol DB importu 2. 1. 2027). Běhy synchronizace se registrují
+   přes saveSeqTrack; chyba synchronizace se eviduje a zobrazuje
+   jako dosud (dwNoteError, pruh importu) – uložení ji nezakrývá. */
+let saveSeqAfterSync=false;
+const saveSeqSyncs=new Set();
+function saveSeqTrack(p){
+  if(!p||typeof p.then!=='function')return p;
+  saveSeqSyncs.add(p);
+  const done=function(){saveSeqSyncs.delete(p);};
+  p.then(done,done);
+  return p;
+}
+async function saveSeqAwaitSyncs(){
+  /* Čeká se jen na běhy sledované v okamžiku vstupu (snímek), ne na
+     běhy přibývající během čekání: chyba synchronizace si přes
+     dwNoteError vynucuje save(), které plánuje další synchronizaci –
+     honění nových běhů by uložení při přetrvávající chybě synchronizace
+     odkládalo donekonečna. Běhy vzniklé během čekání patří dalším
+     změnám a doběhnou s jejich uložením. */
+  const batch=Array.from(saveSeqSyncs);
+  await Promise.all(batch.map(function(p){return p.catch(function(){return null;});}));
+}
 async function cloudSaveAttempt(attempt){
   const email=session&&session.user?session.user.email:'';
   const now=new Date().toISOString();
@@ -12913,6 +12942,20 @@ async function cloudSave(){
   if(pendingConflict){setSync('conflict');return;} /* konflikt se musí nejdřív vyřešit – jinak by se přepsala cizí práce */
   if(saveInFlight){savePending=true;return;}
   saveInFlight=true;setSync('saving');
+  if(saveSeqAfterSync){
+    saveSeqAfterSync=false;
+    /* v65.79 (krok A): odložené DW zrcadlení se spustí hned (ne přes
+       debounce časovač) a počká se na všechny sledované běhy
+       synchronizace; teprve potom běží pokusy o uložení dokumentu.
+       Selhání synchronizace se tu neproměňuje v úspěch – její chyba
+       zůstává evidovaná (dwErrors) a viditelná (indikátor, pruh
+       importu) stejně jako dosud; dokument se po ní uložit smí. */
+    try{
+      clearTimeout(window._dwT);
+      if(typeof dwEnabled==='function'&&dwEnabled()&&typeof dwSyncAll==='function')saveSeqTrack(dwSyncAll());
+      await saveSeqAwaitSyncs();
+    }catch(_){/* synchronizace si chybu eviduje sama (dwNoteError) */}
+  }
   let conflict=false,lastFail=null;
   try{
     for(let attempt=1;attempt<=SAVE_MAX_ATTEMPTS;attempt++){
@@ -35253,6 +35296,7 @@ function akvImportCommit(text,opts){
   batch.qc=h360QcOfRows(pv.newRows); /* v65.32: protokol kontroly kvality příjmu dávky (stáří zdrojů, úplnost povinných polí) */
   pv.newRows.forEach(r=>DB.prospects.push(akvRowToProspect(r,batch,opts)));
   auditLog('Akvizice','vytvořil',batch.number,'Import denní dávky '+batch.number+': '+batch.count+' nových firem (přeskočeno: duplicity '+batch.skippedDup+', opt-out '+batch.skippedOptout+', neplatné '+batch.skippedInvalid+').',batch.id);
+  saveSeqAfterSync=true; /* v65.79 (krok A): uložení dokumentu až po dokončení relační synchronizace této dávky (obálka kroku G + DW), ne souběžně */
   save();
   return {batch:batch,added:pv.newRows.length,dups:pv.dups.length,optouts:pv.optouts.length,invalid:pv.invalid.length};
 }
