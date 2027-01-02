@@ -26788,7 +26788,7 @@ function salesOwnerFilterHtml(){
     return `<div><label>Obchodník</label><div style="padding:8px 0"><span class="pill info">jen moje data${mine?' – '+esc(mine):''}</span></div></div>`;
   }
   const owners=salesOwnersList();
-  return `<div><label>Obchodník</label><select onchange="salesOwnerFilter=this.value;render()"><option value="" ${!salesOwnerFilter?'selected':''}>Všichni obchodníci</option><option value="__mine" ${salesOwnerFilter==='__mine'?'selected':''}>⭐ Jen moje případy a kalkulace</option>${owners.map(n=>`<option value="${esc(n)}" ${salesOwnerFilter===n?'selected':''}>${esc(n)}</option>`).join('')}</select></div>`;
+  return `<div><label>Obchodník</label><select onchange="salesOwnerFilter=this.value;casePagingReset();render()"><option value="" ${!salesOwnerFilter?'selected':''}>Všichni obchodníci</option><option value="__mine" ${salesOwnerFilter==='__mine'?'selected':''}>⭐ Jen moje případy a kalkulace</option>${owners.map(n=>`<option value="${esc(n)}" ${salesOwnerFilter===n?'selected':''}>${esc(n)}</option>`).join('')}</select></div>`;
 }
 function salesScopeNoteHtml(){
   if(canViewAllSales()&&!salesScopeActive())return '';
@@ -26870,7 +26870,9 @@ function ofFlowRec(key){return ofFlowList().find(r=>r.orderKey===key)||null;}
 /* Index zakázek: seskupí všechny podřízené záznamy podle trvalého orderId.
    Záznamy bez orderId (starší data) se seskupí podle vlastního klíče,
    kalkulace se přichytí i přes zakázku skladu (jobId) a poptávku. */
-function ofOrderIndex(){
+function ofOrderIndex(){ /* v65.85 (FPP-2): index se memoizuje (memo visí na objektu funkce) – dřív se stavěl znovu při KAŽDÉM volání (jen sccPhaseOf ho volá pro každý případ zvlášť; nástěnka s 2 752 případy = 2 752 přestaveb celého indexu = sekundy čekání). Klíč memoizace = perfEpoch (bump v save() při každé změně dat) + počty zdrojových kolekcí; výsledek je bajtově totožný, jen se nepočítá opakovaně. Vzor: memoizace odvozených výpočtů z v65.32 (perfStockMaps). */
+  const _k=[(typeof perfEpoch!=='undefined'?perfEpoch:0),(S().inquiries||[]).length,(S().ownCases||[]).length,(DB.jobs||[]).length,(S().calculations||[]).length,(DB.prodOrders||[]).length,(DB.prodDocs||[]).length,(DB.dispatches||[]).length,(DB.jobClosings||[]).length,(S().acctExports||[]).length].join('|');
+  if(ofOrderIndex._memo&&ofOrderIndex._memo.key===_k)return ofOrderIndex._memo.val;
   const map={};
   const get=k=>{if(!map[k])map[k]={key:k,orderId:'',orderNo:'',inquiries:[],ownCases:[],calcs:[],jobs:[],prodOrders:[],prodDocs:[],dispatches:[],closings:[],exports:[]};return map[k];};
   const keyOf=r=>(r&&r.orderId)?String(r.orderId):null;
@@ -26886,7 +26888,7 @@ function ofOrderIndex(){
   (DB.dispatches||[]).forEach(d=>attach(d,'dispatches'));
   (DB.jobClosings||[]).forEach(c=>attach(c,'closings'));
   (S().acctExports||[]).forEach(x=>{if(x.cancelled)return;(x.rows||[]).forEach(r=>{const o=(r.jobId&&byJob[r.jobId])||(r.orderId?get(String(r.orderId)):null);if(o&&!o.exports.find(e=>e.id===x.id))o.exports.push(x);});});
-  return Object.values(map);
+  const _val=Object.values(map);ofOrderIndex._memo={key:_k,val:_val};return _val;
 }
 function ofMainCalc(o){const live=(o.calcs||[]).filter(c=>!c.storno);if(!live.length)return null;const job=o.jobs[0];if(job&&job.calcId){const c=live.find(x=>x.id===job.calcId);if(c)return c;}return live.slice().sort((a,b)=>String(b.updatedAt||b.createdAt||'').localeCompare(String(a.updatedAt||a.createdAt||'')))[0];}
 function ofCaseRefs(o){return o.inquiries.map(q=>'inq:'+q.id).concat(o.ownCases.map(c=>'own:'+c.id));}
@@ -30079,7 +30081,9 @@ function salesCasesRender(){
   if(scNames)list=list.filter(r=>scNames.has(r.owner_name||''));
   if(!list.length){box.innerHTML='<div class="empty">'+(salesScopeActive()?'Žádné případy v aktuálním rozsahu obchodníka – filtr „Obchodník / Moje případy" skrývá případy ostatních vlastníků.':'V tomto stavu nejsou žádné obchodní případy – zkuste jiný filtr stavu.')+'</div>';return;}
   const diag40=sbDiagNote('cases','Obchodní případy z Raynetu'); /* v40 (audit B2): viditelná diagnostika nekompletního načtení */
-  box.innerHTML=(diag40?'<div class="alert warn">'+diag40+'</div>':'')+(sCaseView==='nastinka'?salesBoardHtml(list):table(CASE_LIST_HEADS,list.map(r=>caseRowHtml(r,'obchod')).join('')))+caseListFootHtml(sCases);
+  if(sCaseView==='nastinka'){box.innerHTML=(diag40?'<div class="alert warn">'+diag40+'</div>':'')+salesBoardHtml(list)+caseListFootHtml(sCases);return;}
+  const pg=casePageSlice(list,rnCasePage,rnCaseShowAll);rnCasePage=pg.page; /* v65.85 (FPP-2): stránkování; patička se součty se dál počítá ze VŠECH případů */
+  box.innerHTML=(diag40?'<div class="alert warn">'+diag40+'</div>':'')+pg.pager('rn')+table(CASE_LIST_HEADS,pg.rows.map(r=>caseRowHtml(r,'obchod')).join(''))+pg.pager('rn')+caseListFootHtml(sCases);
 }
 function vSPripady(el){
   const on=S().settings.raynetSyncEnabled;
@@ -30088,12 +30092,12 @@ function vSPripady(el){
   ${salesScopeNoteHtml()}
   <div class="card"><h3 style="margin-top:0">Vlastní obchodní případy</h3>
   <p style="color:var(--mut)">Případy založené přímo ve vašem systému (čísla OPL-…). Jsou <b>plně upravitelné</b> a fungují nezávisle na Raynetu. Kliknutím na řádek otevřete detail případu.</p>
-  <div class="row"><div><label>Stav vlastních případů</label><select id="sb_own_status" onchange="ownStatusFilter=this.value;ownCasesRender()"><option value="all" ${ownStatusFilter==='all'?'selected':''}>Vše</option><option value="active" ${ownStatusFilter==='active'?'selected':''}>Aktivní</option><option value="win" ${ownStatusFilter==='win'?'selected':''}>Vyhrané</option><option value="lost" ${ownStatusFilter==='lost'?'selected':''}>Prohrané</option><option value="closed" ${ownStatusFilter==='closed'?'selected':''}>Uzavřené</option></select></div>
+  <div class="row"><div><label>Stav vlastních případů</label><select id="sb_own_status" onchange="ownStatusFilter=this.value;ownCasePage=1;ownCaseShowAll=false;ownCasesRender()"><option value="all" ${ownStatusFilter==='all'?'selected':''}>Vše</option><option value="active" ${ownStatusFilter==='active'?'selected':''}>Aktivní</option><option value="win" ${ownStatusFilter==='win'?'selected':''}>Vyhrané</option><option value="lost" ${ownStatusFilter==='lost'?'selected':''}>Prohrané</option><option value="closed" ${ownStatusFilter==='closed'?'selected':''}>Uzavřené</option></select></div>
   <div><label>&nbsp;</label><button class="btn add" onclick="ownCaseNew()">＋ Nový vlastní případ</button></div></div>
   <div id="sbOwnBox" style="margin-top:10px"></div></div>
   <div class="card"><h3 style="margin-top:0">Případy z Raynetu</h3>
   <p style="color:var(--mut)">Obchodní případy z Raynet CRM. <b>Kliknutím na řádek otevřete detail případu</b> – údaje, aktivity a úkoly, navázané kalkulace a interní poznámku. Kalkulaci z případu založíte hlavní akcí v detailu, nebo rychle ikonou 🧮 v řádku. Údaje z Raynetu jsou jen ke čtení; vlastní úpravy (poznámka, interní stav, priorita, odpovědná osoba) se ukládají jen ve vašem systému a do Raynetu se nezapisují. Raynet je pro modul jen <b>přechodový zdroj</b> – synchronizaci lze v Nastavení modulu vypnout.</p>
-  ${on?`<div class="row"><div><label>Stav případu</label><select id="sb_status" onchange="sCaseStatusFilter=this.value;salesCasesRender()"><option value="active" ${sCaseStatusFilter==='active'?'selected':''}>Aktivní</option><option value="all" ${sCaseStatusFilter==='all'?'selected':''}>Vše</option><option value="win" ${sCaseStatusFilter==='win'?'selected':''}>Vyhrané</option><option value="lost" ${sCaseStatusFilter==='lost'?'selected':''}>Prohrané</option><option value="closed" ${sCaseStatusFilter==='closed'?'selected':''}>Uzavřené</option></select></div><div><label>&nbsp;</label><button class="btn" onclick="salesCasesRefresh()">🔄 Aktualizovat z Raynetu</button></div></div><p style="color:var(--mut)" id="sb_sync"></p><div id="sbBox" style="margin-top:10px"></div>`
+  ${on?`<div class="row"><div><label>Stav případu</label><select id="sb_status" onchange="sCaseStatusFilter=this.value;rnCasePage=1;rnCaseShowAll=false;salesCasesRender()"><option value="active" ${sCaseStatusFilter==='active'?'selected':''}>Aktivní</option><option value="all" ${sCaseStatusFilter==='all'?'selected':''}>Vše</option><option value="win" ${sCaseStatusFilter==='win'?'selected':''}>Vyhrané</option><option value="lost" ${sCaseStatusFilter==='lost'?'selected':''}>Prohrané</option><option value="closed" ${sCaseStatusFilter==='closed'?'selected':''}>Uzavřené</option></select></div><div><label>&nbsp;</label><button class="btn" onclick="salesCasesRefresh()">🔄 Aktualizovat z Raynetu</button></div></div><p style="color:var(--mut)" id="sb_sync"></p><div id="sbBox" style="margin-top:10px"></div>`
   :'<div class="alert warn">Synchronizace s Raynetem je v tomto modulu <b>vypnutá</b> (Nastavení modulu). Případy z Raynetu se nenabízejí – výše fungují dál vlastní obchodní případy.</div>'}
   </div>`;
   ownCasesRender();
@@ -30285,20 +30289,20 @@ function caseLocalSetStatus(rid,val){
   auditLog('Obchod – Případy','upravil',c?(c.code||'případ'):'případ','Interní stav případu na nástěnce nastaven na „'+(val||'bez interního stavu')+'“ (jen vlastní systém).',String(rid));
   save();caseListsRefresh();
 }
-function salesBoardHtml(list){
+function salesBoardHtml(list){ /* v65.85 (FPP-2): ve sloupci se vykreslí nejvýš KB_COL_LIMIT karet, další přes „Zobrazit další" (počty a součty záhlaví se počítají ze všech karet sloupce); selecty interního stavu a řízené fáze se na kartě generují až při najetí/otevření (kbCardTools), ne pro tisíce karet předem */
   const cols={};
   list.forEach(r=>{const k=r.phase||'(bez fáze)';(cols[k]=cols[k]||[]).push(r);});
   const keys=Object.keys(cols).sort((a,b)=>cols[b].length-cols[a].length);
-  return '<p style="color:var(--mut)">Nástěnka podle fází z Raynetu. Fázi případu řídí Raynet – karty se proto <b>nepřetahují</b>; na kartě můžete měnit jen <b>interní stav</b> vašeho systému. Klik na kartu otevře detail případu.</p><div class="kbWrap">'
-  +keys.map(k=>{const col=phaseColor(cols[k][0].phase,cols[k][0].status);
+  return '<p style="color:var(--mut)">Nástěnka podle fází z Raynetu. Fázi případu řídí Raynet – karty se proto <b>nepřetahují</b>; na kartě můžete měnit jen <b>interní stav</b> vašeho systému (tlačítko na kartě). Klik na kartu otevře detail případu. Ve sloupci se vykreslí nejvýš '+KB_COL_LIMIT+' karet – další zobrazíte tlačítkem pod sloupcem; počty a součty v záhlaví platí pro všechny karty sloupce.</p><div class="kbWrap">'
+  +keys.map((k,idx)=>{const col=phaseColor(cols[k][0].phase,cols[k][0].status);
+    const shown=Math.min(cols[k].length,kbShown(rnBoardShown,idx));
     return `<div class="kbCol"><div class="kbHead"><span class="phBars" style="color:${col}">☰</span><span class="phName" style="color:${col}">${esc(k)}</span><span class="kbSum">${kbSumsHtml(cols[k])}</span></div>`
-    +cols[k].map(r=>{const l=caseLocalGet(r.raynet_id);
-      return `<div class="kbCard" onclick="if(!event.target.closest('select,button,a'))caseOpenDetail(${r.raynet_id})"><div class="kbName">${esc(r.name||'—')}</div>
+    +cols[k].slice(0,shown).map(r=>{return `<div class="kbCard" onclick="if(!event.target.closest('select,button,a'))caseOpenDetail(${r.raynet_id})"><div class="kbName">${esc(r.name||'—')}</div>
       <div class="kbMeta">${esc(r.code||'')}${r.company_name?' · '+esc(r.company_name):''}</div>
       ${r.total_amount!=null?`<div class="kbAmt">${fmt(r.total_amount)} ${esc(r.currency||'')}</div>`:''}
       <div class="kbMeta">${r.owner_name?'👤 '+esc(r.owner_name):''}</div>${caseLocalPills(r.raynet_id)}
-      <select onclick="event.stopPropagation()" onchange="caseLocalSetStatus(${r.raynet_id},this.value)" title="Interní stav – jen váš systém, do Raynetu se nezapisuje"><option value="">Interní stav: —</option>${CASE_LOCAL_STATUS.map(x=>`<option value="${x[0]}" ${l&&l.internalStatus===x[0]?'selected':''}>Interní stav: ${x[1]}</option>`).join('')}</select>
-      <select onclick="event.stopPropagation()" onchange="caseLocalSetSccPhase(${r.raynet_id},this.value)" title="Řízená interní fáze (SCC-1) – jen váš systém, fázi v Raynetu nemění; přechod projde procesními branami">${SCC_PHASES.map(x=>`<option value="${x[0]}" ${sccPhaseOf('rn:'+r.raynet_id,r).phase===x[0]?'selected':''}>Řízená fáze: ${x[1]}</option>`).join('')}</select></div>`;}).join('')
+      <div class="kbTools" data-rid="${r.raynet_id}" onmouseenter="kbCardTools(this)"><button class="btn small sec" onclick="event.stopPropagation();kbCardTools(this)">Interní stav / řízená fáze ▾</button></div></div>`;}).join('')
+    +kbMoreHtml('rnBoardMore('+idx+')',cols[k].length,shown)
     +'</div>';}).join('')+'</div>';
 }
 function ownKbDragStart(ev,id){ev.dataTransfer.setData('text/plain',id);ev.dataTransfer.effectAllowed='move';}
@@ -30314,21 +30318,26 @@ function ownKbSetPhase(id,phase){ /* v65.81 (SCC-1): phase = klíč řízené f�
   if(!res.ok)sccAlertBlockers(res);
   ownCasesRender();
 }
-function ownBoardHtml(list){ /* v65.81 (SCC-1): sloupce nástěnky = řízené fáze modelu SCC, karty se řadí podle sccPhaseOf */
+/* v65.81 (SCC-1): sloupce nástěnky = řízené fáze modelu SCC, karty se řadí podle sccPhaseOf; v65.85 (FPP-2): fáze se počítá JEDNOU pro každý případ (sccPhaseFast) a případy se do sloupců rozdělí jedním průchodem (dřív 14× filter přes celý seznam s plným přepočtem fáze pro každý sloupec); vykreslí se nejvýš KB_COL_LIMIT karet na sloupec, další přes „Zobrazit další" – počty a součty v záhlaví sloupce se počítají ze VŠECH karet sloupce */
+function ownBoardHtml(list){
   const cols=SCC_PHASES;
-  return '<p style="color:var(--mut)">Řízená nástěnka (Sales Command Center): sloupce jsou <b>řízené fáze</b> obchodního případu. Přetažení karty projde procesními branami – nepovolený přesun se vrátí s konkrétním důvodem. Fáze od Technické přípravy dál řídí tok zakázky (ORDER FLOW) a posouvají se samy podle jeho důkazů; značka ⚙ u karty znamená, že fázi právě určuje tok zakázky. Klik na kartu otevře detail případu.</p><div class="kbWrap">'
+  const byPhase={};
+  list.forEach(oc=>{const ph=sccPhaseFast('own:'+oc.id,oc);(byPhase[ph.phase]=byPhase[ph.phase]||[]).push({oc:oc,ph:ph});});
+  return '<p style="color:var(--mut)">Řízená nástěnka (Sales Command Center): sloupce jsou <b>řízené fáze</b> obchodního případu. Přetažení karty projde procesními branami – nepovolený přesun se vrátí s konkrétním důvodem. Fáze od Technické přípravy dál řídí tok zakázky (ORDER FLOW) a posouvají se samy podle jeho důkazů; značka ⚙ u karty znamená, že fázi právě určuje tok zakázky. Klik na kartu otevře detail případu. Ve sloupci se vykreslí nejvýš '+KB_COL_LIMIT+' karet – další zobrazíte tlačítkem pod sloupcem; počty a součty v záhlaví platí pro všechny karty sloupce.</p><div class="kbWrap">'
   +cols.map(([pkey,plabel,,pgrp])=>{
-    const items=list.filter(oc=>sccPhaseOf('own:'+oc.id).phase===pkey);
+    const items=byPhase[pkey]||[];
     const g=pgrp;
     const col=phaseColor(plabel,g==='win'?'E_WIN':(g==='lost'?'F_LOST':'B_ACTIVE'));
-    const byCur={};items.forEach(oc=>{if(oc.amount!=null){const c=oc.currency||'CZK';byCur[c]=(byCur[c]||0)+(+oc.amount||0);}});
+    const byCur={};items.forEach(e=>{const oc=e.oc;if(oc.amount!=null){const c=oc.currency||'CZK';byCur[c]=(byCur[c]||0)+(+oc.amount||0);}});
     const ks=Object.keys(byCur);
+    const shown=Math.min(items.length,kbShown(ownBoardShown,pkey));
     return `<div class="kbCol" ondragover="event.preventDefault();this.classList.add('dragOver')" ondragleave="this.classList.remove('dragOver')" ondrop="ownKbDrop(event,'${pkey}')">
     <div class="kbHead"><span class="phBars" style="color:${col}">☰</span><span class="phName" style="color:${col}">${esc(plabel)}${g==='win'?' 👍':''}</span><span class="kbSum">${fmt(items.length)} případů${ks.length?' · '+ks.map(c=>fmt(byCur[c])+' '+esc(c)).join(' + '):''}</span></div>
-    ${items.map(oc=>`<div class="kbCard" draggable="true" ondragstart="ownKbDragStart(event,'${oc.id}')" onclick="if(!event.target.closest('button'))ownCaseDetail('${oc.id}')"><div class="kbName">${esc(oc.name||'—')}${sccPhaseOf('own:'+oc.id).floor?' <span title="Fázi určuje tok zakázky (ORDER FLOW)">⚙</span>':''}</div>
+    ${items.slice(0,shown).map(e=>{const oc=e.oc;return `<div class="kbCard" draggable="true" ondragstart="ownKbDragStart(event,'${oc.id}')" onclick="if(!event.target.closest('button'))ownCaseDetail('${oc.id}')"><div class="kbName">${esc(oc.name||'—')}${e.ph.floor?' <span title="Fázi určuje tok zakázky (ORDER FLOW)">⚙</span>':''}</div>
     <div class="kbMeta">${esc(oc.number)}${oc.customerName?' · '+esc(oc.customerName):''}</div>
     ${oc.amount!=null?`<div class="kbAmt">${fmt(+oc.amount)} ${esc(oc.currency||'CZK')}</div>`:''}
-    <div class="kbMeta">${(oc.owner||oc.ownerName)?'👤 '+esc(oc.owner||oc.ownerName):''}${(oc.expectedClose||oc.termDate)?' · uzavření '+esc(fmtDate(oc.expectedClose||oc.termDate)):''}</div></div>`).join('')||'<p style="color:var(--mut);font-size:13px">Sem přetáhněte kartu.</p>'}
+    <div class="kbMeta">${(oc.owner||oc.ownerName)?'👤 '+esc(oc.owner||oc.ownerName):''}${(oc.expectedClose||oc.termDate)?' · uzavření '+esc(fmtDate(oc.expectedClose||oc.termDate)):''}</div></div>`;}).join('')||'<p style="color:var(--mut);font-size:13px">Sem přetáhněte kartu.</p>'}
+    ${kbMoreHtml("ownBoardMore('"+pkey+"')",items.length,shown)}
     </div>`;}).join('')+'</div>';
 }
 
@@ -30721,7 +30730,7 @@ function ownCasePhaseCell(oc){
    owner_name se jmény, pod kterými přihlášený uživatel v datech vystupuje
    (jeho e-mail + jméno kontaktu se stejným e-mailem u vlastní firmy v Raynetu). */
 let caseMineOnly=false;
-function caseMineToggle(){caseMineOnly=!caseMineOnly;render();}
+function caseMineToggle(){caseMineOnly=!caseMineOnly;casePagingReset();render();}
 function myCaseNames(){
   const set=new Set();const me=currentUserEmail();if(me)set.add(me);
   if(mySalesperson)set.add(mySalesperson);
@@ -31048,10 +31057,10 @@ function sccPhaseFromLegacyOwn(oc){
   const st={vyhrana:'E_WIN',prohrana:'F_LOST',uzavrena:'D_DONE'}[oc.status]||'';
   return sccPhaseFromRaynet(oc.phase||'',st).phase;
 }
-function sccOrderOf(ref){ /* záznam toku ORDER FLOW navázaný na případ; nejdřív levné nápovědy vazby, teprve pak index */
+function sccOrderOf(ref,ocHint){ /* záznam toku ORDER FLOW navázaný na případ; nejdřív levné nápovědy vazby, teprve pak index; v65.85 (FPP-2): ocHint = volitelný objekt vlastního případu (rendery ho mají v ruce – šetří opakované hledání v seznamu) */
   const s=S();
   if(ref.indexOf('own:')===0){
-    const oc=ownCaseById(ref.slice(4));if(!oc)return null;
+    const oc=(ocHint&&ocHint.id===ref.slice(4))?ocHint:ownCaseById(ref.slice(4));if(!oc)return null;
     const hint=!!(oc.orderId||oc.jobId||(s.calculations||[]).some(c=>c.ownCaseId===oc.id));
     if(!hint)return null;
     return ofOrderIndex().find(o=>o.ownCases.some(c=>c.id===oc.id)||(oc.orderId&&o.orderId===String(oc.orderId))||(oc.jobId&&o.jobs.some(j=>j.id===oc.jobId)))||null;
@@ -31075,8 +31084,8 @@ function sccFloorOfState(st){ /* nejzazší fáze doložená tokem zakázky; kro
 function sccCaseData(ref,rowHint){
   const s=S();
   if(ref.indexOf('own:')===0){
-    const oc=ownCaseById(ref.slice(4));if(!oc)return null;
-    const order=sccOrderOf(ref);
+    const oc=(rowHint&&rowHint.id===ref.slice(4))?rowHint:ownCaseById(ref.slice(4));if(!oc)return null;
+    const order=sccOrderOf(ref,oc);
     return {ref:ref,kind:'own',oc:oc,customerName:oc.customerName||'',calcs:(s.calculations||[]).filter(c=>c.ownCaseId===oc.id),order:order,state:order?ofOrderState(order):null,stored:(oc.sccPhase&&sccPhaseDef(oc.sccPhase))?oc.sccPhase:'',legacy:sccPhaseFromLegacyOwn(oc)};
   }
   if(ref.indexOf('rn:')===0){
@@ -31094,6 +31103,21 @@ function sccPhaseOf(ref,rowHint){ /* JEDINÝ odvozovací bod řízené fáze př
   if(floor==='uzavreno'){eff='uzavreno';source='tok zakázky';}
   else if(floor&&!sccIsTerminal(eff)&&sccPhaseIdx(floor)>sccPhaseIdx(eff)){eff=floor;source='tok zakázky';}
   return {phase:eff,label:sccPhaseLabel(eff),stored:d.stored,floor:floor,source:source,terminal:sccIsTerminal(eff)};
+}
+/* v65.85 (FPP-2): předpočítaná řízená fáze pro rendery. sccPhaseOf zůstává
+   JEDINÝM odvozovacím bodem (brány i dialogy ho volají dál přímo); rendery
+   seznamů a nástěnek ale nesmí jeho výpočet opakovat pro tisíce záznamů –
+   výsledek se memoizuje podle ref a zneplatní ho každá změna dat: save()
+   volá perfBump() (perfEpoch), takže po jakémkoli uložení – včetně změn
+   důkazů toku ORDER FLOW – se fáze přepočítá z aktuálních důkazů.
+   Zdroj pravdy se nemění; cache je jen odvozená hodnota pro čtení. */
+const _sccPhaseMemo=new Map();
+function sccPhaseFast(ref,rowHint){
+  const e=_sccPhaseMemo.get(ref);
+  if(e&&e.epoch===perfEpoch)return e.res;
+  const res=sccPhaseOf(ref,rowHint);
+  _sccPhaseMemo.set(ref,{epoch:perfEpoch,res:res});
+  return res;
 }
 function sccGateCheck(ref,targetKey,opts){ /* brány přechodu fáze – fail-closed, blokace vždy s důvodem a nápravou */
   opts=opts||{};
@@ -31153,6 +31177,7 @@ function sccSetPhase(ref,targetKey,opts){ /* JEDINÁ cesta změny řízené fáz
     const c=caseFindRaynet(+d.rid);
     auditLog('Obchod – Případy','upravil',c?(c.code||'případ'):'případ','Řízená interní fáze případu z Raynetu (SCC, jen vlastní systém) změněna z „'+sccPhaseLabel(g.from)+'“ na „'+sccPhaseLabel(targetKey)+'“.'+(opts.reason?' Důvod: '+opts.reason+'.':'')+(opts.overrideReason?' Ředitelské obejití konečné fáze: '+opts.overrideReason+'.':''),String(d.rid));
   }
+  if(typeof _sccPhaseMemo!=='undefined')_sccPhaseMemo.delete(ref); /* v65.85 (FPP-2): po změně fáze cache tohoto případu neplatí */
   save();
   return {ok:true,from:g.from,to:targetKey,warnings:g.warnings||[]};
 }
@@ -31174,18 +31199,88 @@ function ownCaseMatchFilter(oc){
   return ownCaseGroup(oc)===ownStatusFilter;
 }
 function ownCaseById(id){return S().ownCases.find(x=>x.id===id);}
+/* ================= v65.85 (FPP-2): STRÁNKOVÁNÍ SEZNAMŮ A LIMIT KARET NÁSTĚNEK =================
+   Audit FPP-0 naměřil otevření pohledu Obchodní případy 68 s, vlastní seznam
+   53,7 s a nástěnku 50,2 s: rendery kreslily všech 2 752 vlastních + 3 152
+   zrcadlových záznamů najednou (52–80 tis. DOM uzlů, ~6 800 tlačítek).
+   Nově se vykresluje jen aktuální strana seznamu (100 řádků, vzor Materiály)
+   a nejvýš KB_COL_LIMIT karet na sloupec nástěnky. Pravidlo ředitele
+   „VŽDY A U VŠEHO VŠECHNO VIDITELNÉ" se tím neporušuje: stránkování a limit
+   skrývají jen mimoobrazovkové VYKRESLENÍ, nikdy data – počty, součty
+   a patičky se počítají ze všech filtrovaných záznamů, každý záznam je
+   dosažitelný stránkováním / tlačítkem „Zobrazit další" a úplné vykreslení
+   jde vyžádat tlačítkem „Zobrazit vše" (jen po potvrzení varování). */
+const CASE_PAGE_SIZE=100;
+const KB_COL_LIMIT=50;
+let ownCasePage=1,rnCasePage=1,ownCaseShowAll=false,rnCaseShowAll=false;
+let ownBoardShown={},rnBoardShown={};
+function casePagingReset(){ownCasePage=1;rnCasePage=1;ownCaseShowAll=false;rnCaseShowAll=false;ownBoardShown={};rnBoardShown={};}
+function casePageSlice(ordered,page,showAll){
+  const total=ordered.length;
+  if(showAll)return {rows:ordered,total:total,page:1,pages:1,showAll:true,pager:function(kind){return casePagerHtml(kind,total,1,total,true,1);}};
+  const pages=Math.max(1,Math.ceil(total/CASE_PAGE_SIZE));
+  const p=Math.min(Math.max(1,page||1),pages);
+  const from=(p-1)*CASE_PAGE_SIZE;
+  const rows=ordered.slice(from,from+CASE_PAGE_SIZE);
+  return {rows:rows,total:total,page:p,pages:pages,showAll:false,pager:function(kind){return casePagerHtml(kind,total,total?from+1:0,from+rows.length,false,p);}};
+}
+function casePagerHtml(kind,total,from,to,showAll,page){
+  if(total<=CASE_PAGE_SIZE&&!showAll)return '';
+  const pages=Math.max(1,Math.ceil(total/CASE_PAGE_SIZE));
+  let mid;
+  if(showAll)mid='Zobrazeny <b>všechny</b> případy ('+fmt(total)+') na vaše výslovné přání – vykreslení je pomalé. <button class="btn sec small" onclick="casePagedGo(\''+kind+'\')">Zobrazit po stránkách</button>';
+  else mid='Zobrazeno <b>'+fmt(from)+'–'+fmt(to)+'</b> z <b>'+fmt(total)+'</b> případů · strana <b>'+fmt(page)+'</b> z '+fmt(pages)
+    +(page>1?' <button class="btn sec small" onclick="caseSetPage(\''+kind+'\','+(page-1)+')">← Předchozí</button>':'')
+    +(page<pages?' <button class="btn sec small" onclick="caseSetPage(\''+kind+'\','+(page+1)+')">Další →</button>':'')
+    +' <button class="btn sec small" onclick="caseShowAllGo(\''+kind+'\')">Zobrazit vše ('+fmt(total)+')</button>';
+  return '<div class="casePager" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0;color:var(--mut)">'+mid+'</div>';
+}
+function caseSetPage(kind,p){if(kind==='own'){ownCasePage=p;ownCasesRender();}else{rnCasePage=p;salesCasesRender();}}
+function casePagedGo(kind){if(kind==='own'){ownCaseShowAll=false;ownCasePage=1;ownCasesRender();}else{rnCaseShowAll=false;rnCasePage=1;salesCasesRender();}}
+function caseShowAllGo(kind){
+  let total;
+  if(kind==='own')total=S().ownCases.filter(ownCaseMatchFilter).length;
+  else{const sc=salesScopeNames();total=(sCases||[]).filter(r=>caseStatusMatch(r,sCaseStatusFilter)&&(!sc||sc.has(r.owner_name||''))).length;}
+  if(!confirm('Opravdu zobrazit všech '+fmt(total)+' případů najednou?\n\nVykreslení může trvat desítky sekund a aplikace může zpomalit. Stránkování zobrazuje stejná data po částech – nic se neztrácí.'))return;
+  if(kind==='own'){ownCaseShowAll=true;ownCasesRender();}else{rnCaseShowAll=true;salesCasesRender();}
+}
+function kbShown(map,key){return map[key]||KB_COL_LIMIT;}
+function kbMoreHtml(onclick,total,shown){
+  if(shown>=total)return '';
+  return '<button class="btn sec" style="width:100%;margin-top:6px" onclick="'+onclick+'">Zobrazit další karty – zbývá '+fmt(total-shown)+' z '+fmt(total)+'</button>';
+}
+function ownBoardMore(key){ownBoardShown[key]=kbShown(ownBoardShown,key)+KB_COL_LIMIT;ownCasesRender();}
+function rnBoardMore(idx){rnBoardShown[idx]=kbShown(rnBoardShown,idx)+KB_COL_LIMIT;salesCasesRender();}
+/* Selecty na kartě nástěnky Raynetu (interní stav + řízená fáze SCC) se
+   generují až při najetí na kartu nebo kliknutí na její tlačítko
+   (kbCardTools) – dřív se generovaly pro tisíce karet předem (2 selecty
+   na kartu = tisíce DOM uzlů navíc). Obsah, předvolby i obsluha selectů
+   jsou totožné s původními pevnými selecty. */
+function caseLocalSelectsHtml(rid){
+  const l=caseLocalGet(rid);
+  return `<select onclick="event.stopPropagation()" onchange="caseLocalSetStatus(${rid},this.value)" title="Interní stav – jen váš systém, do Raynetu se nezapisuje"><option value="">Interní stav: —</option>${CASE_LOCAL_STATUS.map(x=>`<option value="${x[0]}" ${l&&l.internalStatus===x[0]?'selected':''}>Interní stav: ${x[1]}</option>`).join('')}</select>
+      <select onclick="event.stopPropagation()" onchange="caseLocalSetSccPhase(${rid},this.value)" title="Řízená interní fáze (SCC-1) – jen váš systém, fázi v Raynetu nemění; přechod projde procesními branami">${SCC_PHASES.map(x=>`<option value="${x[0]}" ${sccPhaseFast('rn:'+rid).phase===x[0]?'selected':''}>Řízená fáze: ${x[1]}</option>`).join('')}</select>`;
+}
+function kbCardTools(el){
+  const box=el&&el.closest?el.closest('.kbTools'):null;
+  if(!box||box.dataset.ready)return;
+  box.dataset.ready='1';
+  box.innerHTML=caseLocalSelectsHtml(+box.dataset.rid);
+}
 function ownCasesRender(){
+
   const box=document.getElementById('sbOwnBox');if(!box)return;
   const s=S();
   if(!s.ownCases.length){box.innerHTML='<div class="empty">Zatím žádný vlastní obchodní případ. Založte ho tlačítkem výše – hodí se pro zakázky a poptávky mimo Raynet.</div>';return;}
   const list=s.ownCases.filter(ownCaseMatchFilter);
   if(!list.length){box.innerHTML='<div class="empty">'+(salesScopeActive()?'Žádné vlastní případy v aktuálním rozsahu obchodníka – filtr skrývá případy ostatních vlastníků.':'V tomto stavu nejsou žádné vlastní případy – zkuste jiný filtr.')+'</div>';return;}
   if(sCaseView==='nastinka'){box.innerHTML=ownBoardHtml(list);return;}
-  box.innerHTML=table(['Číslo','Název','Zákazník','Fáze / Stav','Uzavřeno %','Částka','Odhad uzavření','Vlastník','',''],list.slice().reverse().map(oc=>{
+  const pg=casePageSlice(list.slice().reverse(),ownCasePage,ownCaseShowAll);ownCasePage=pg.page;
+  box.innerHTML=pg.pager('own')+table(['Číslo','Název','Zákazník','Fáze / Stav','Uzavřeno %','Částka','Odhad uzavření','Vlastník','',''],pg.rows.map(oc=>{
     const used=s.calculations.find(x=>x.ownCaseId===oc.id);
     const exp=oc.expectedClose||oc.termDate||'';
     return `<tr class="clickable" onclick="if(!event.target.closest('button,a'))ownCaseDetail('${oc.id}')"><td><b>${esc(oc.number)}</b> <span class="pill wait">vlastní</span></td><td>${esc(oc.name||'')}</td><td>${esc(oc.customerName||'—')}</td><td>${ownCasePhaseCell(oc)}</td><td class="num">${oc.probability!=null&&oc.probability!==''?Math.round(+oc.probability)+' %':'—'}</td><td class="num">${oc.amount?fmt(+oc.amount)+' '+esc(oc.currency||'CZK'):''}</td><td>${exp?esc(fmtDate(exp)):'—'}</td><td>${esc(oc.owner||oc.ownerName||'—')}</td>
-    <td style="white-space:nowrap">${used?`<span class="pill ok">kalkulace ${esc(used.number)}</span>`:''} ${moduleOn('kalkulant')?`<button class="btn small sec" title="Založit kalkulaci z tohoto případu" onclick="ownCaseToCalc('${oc.id}')">🧮</button> `:''}<button class="btn small sec" title="Upravit případ" onclick="ownCaseEdit('${oc.id}')">✏️</button></td><td style="color:var(--mut);font-size:18px">›</td></tr>`;}).join(''));
+    <td style="white-space:nowrap">${used?`<span class="pill ok">kalkulace ${esc(used.number)}</span>`:''} ${moduleOn('kalkulant')?`<button class="btn small sec" title="Založit kalkulaci z tohoto případu" onclick="ownCaseToCalc('${oc.id}')">🧮</button> `:''}<button class="btn small sec" title="Upravit případ" onclick="ownCaseEdit('${oc.id}')">✏️</button></td><td style="color:var(--mut);font-size:18px">›</td></tr>`;}).join(''))+pg.pager('own');
 }
 function ownCaseCustOptions(selRef){
   const loc=S().customers.map(c=>`<option value="local:${c.id}" ${selRef==='local:'+c.id?'selected':''}>${esc(c.name||'')}</option>`).join('');
