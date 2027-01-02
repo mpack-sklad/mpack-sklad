@@ -15475,6 +15475,50 @@ function vRaynetCentrum(el){
   +'</div></div>';
 }
 
+/* ================= v65.83 – RAYNET MIGRATION CONTROL CENTER =================
+   Obrazovka porovnani Raynet vs M-PACK 360° (master prompt bod 9): pro kazdy typ
+   zaznamu pocet ve zdroji, preneseno, rozdily, chyby, neprenesene prilohy,
+   nefunkcni vazby, % uplnosti a datum posledni kontroly. Data cte z pohledu
+   raynet_migration_summary a registru raynet_migration_records (jen cteni,
+   RLS: jen schvaleni uzivatele). Migrace neni dokoncena, dokud porovnani
+   neukaze uplnost a zbytky neschvali reditel. */
+let migCcData=null, migCcIssues=null, migCcAsked=false;
+function openMigraceCentrum(){if(!isAdminUser()){alert('Migration Control Center je jen pro ředitele.');return;}currentModule='reditel';rview='migrace';render();}
+async function migCcLoad(){
+  try{
+    const r=await sb('/rest/v1/raynet_migration_summary?select=*');
+    if(r.ok){migCcData=await r.json();}
+    const r2=await sb('/rest/v1/raynet_migration_records?select=entity_type,raynet_id,raynet_code,status,error,checked_at&status=neq.done&order=entity_type.asc,raynet_id.asc&limit=300');
+    if(r2.ok){migCcIssues=await r2.json();}
+  }catch(e){/* pohled se doplni pri pristim otevreni */}
+  render();
+}
+function migCcReload(){migCcData=null;migCcIssues=null;migCcAsked=false;render();}
+function vMigraceCentrum(el){
+  if(!isAdminUser()){el.innerHTML='<div class="empty">Tuto sekci vidí jen ředitel ('+esc(ADMIN_EMAIL)+').</div>';return;}
+  if(!migCcAsked){migCcAsked=true;migCcLoad();}
+  if(!migCcData){el.innerHTML='<div class="empty">Načítám porovnání migrace Raynet → M-PACK 360°…</div>';return;}
+  const pct=function(r){if(!r.source_count)return '—';return (Math.round(1000*r.transferred/r.source_count)/10).toLocaleString('cs-CZ')+' %';};
+  const rows=migCcData.map(r=>'<tr><td><b>'+esc(r.label)+'</b>'+(r.note?'<br><span style="color:var(--mut)">'+esc(r.note)+'</span>':'')+'</td>'
+    +'<td>'+fmt(r.source_count)+'</td><td>'+fmt(r.transferred)+'</td><td>'+fmt(r.differences)+'</td><td>'+fmt(r.errors)+'</td>'
+    +'<td>'+fmt(r.files_pending)+' / '+fmt(r.files_total)+'</td><td>'+fmt(r.broken_links)+'</td>'
+    +'<td><b>'+pct(r)+'</b></td><td>'+(r.last_checked?esc(fmtDateTime(r.last_checked)):'—')+'</td></tr>').join('');
+  const totalSrc=migCcData.reduce((a,r)=>a+(+r.source_count||0),0), totalDone=migCcData.reduce((a,r)=>a+(+r.transferred||0),0);
+  const filesTot=migCcData.reduce((a,r)=>a+(+r.files_total||0),0), filesDone=migCcData.reduce((a,r)=>a+(+r.files_done||0),0);
+  let h='<div class="card"><h3 style="margin-top:0">🛂 Raynet Migration Control Center</h3>'
+    +'<p>Kompletní migrace Raynet → M-PACK 360° (RAYNET COMPLETE MIGRATION 360°). Porovnání se počítá ze živého migračního registru a zrcadla Raynetu – ne z hlášení o importu. Migrace se označí za dokončenou, až porovnání prokáže úplnost a případné nepřenositelné položky samostatně schválí ředitel.</p>'
+    +'<p style="margin:2px 0">Záznamy: <b>'+fmt(totalDone)+' / '+fmt(totalSrc)+'</b> přeneseno · Přílohy (soubory): <b>'+fmt(filesDone)+' / '+fmt(filesTot)+'</b> přeneseno (velikost a SHA-256 ověřeny u každého souboru v registru)</p>'
+    +'<p style="margin:2px 0;color:var(--mut)">„Rozdíly" = záznamy zatím nedokončené (sebrané / adoptované, čekají na finální ověření). E-maily se záměrně nepřenášejí – rozhodnutí ředitele 2. 1. 2027.</p>'
+    +'<button class="btn" onclick="migCcReload()">↻ Obnovit porovnání</button></div>';
+  h+=table(['Typ záznamu','Zdroj (Raynet)','Přeneseno','Rozdíly','Chyby','Nepřenesené přílohy','Nefunkční vazby','Úplnost','Poslední kontrola'],rows);
+  if(migCcIssues&&migCcIssues.length){
+    h+='<div class="card"><h3 style="margin-top:0">Nedokončené záznamy ('+fmt(migCcIssues.length)+')</h3>'
+      +migCcIssues.slice(0,300).map(i=>'<p style="margin:2px 0">'+esc(i.entity_type)+' · '+esc(i.raynet_code||('#'+i.raynet_id))+' · stav '+esc(i.status)+(i.error?' · <span class="err">'+esc(i.error)+'</span>':'')+'</p>').join('')+'</div>';
+  }else if(migCcIssues){
+    h+='<div class="card"><p style="margin:2px 0">Žádné nedokončené záznamy – registr je prázdný od rozdílů.</p></div>';
+  }
+  el.innerHTML=h;
+}
 function lastRaynetSync(){if(typeof rnSyncState!=='undefined'&&rnSyncState&&rnSyncState.last)return rnSyncState.last;const t=((typeof raynetRows!=='undefined'&&raynetRows)||[]).map(r=>r.synced_at).filter(Boolean).sort();return t.length?t[t.length-1]:null;} /* v65.32: přednost má jednotný serverový stav (rnSyncState), lokální data relace jsou jen záloha */
 let lastUpdatedBy='';
 function freshnessHtml(){ /* Z11: čerstvost dat viditelně – kdy a kým uloženo, kdy synchronizován Raynet; zastaralá synchronizace má varovnou pilulku */
@@ -15664,6 +15708,7 @@ function renderReditel(el){
   if(rview==='pristupy'){vPristupy(el);return;}
   if(rview==='dwzdravi'){vDwZdravi(el);return;} /* v65.32 */
   if(rview==='raynet'){vRaynetCentrum(el);return;} /* v65.32 raynet */
+  if(rview==='migrace'){vMigraceCentrum(el);return;} /* v65.83 migrace */
   el.innerHTML=`<div style="max-width:980px;margin:0 auto">
   <h2 style="margin:10px 0 2px">Ředitel</h2>
   <p style="color:var(--mut);margin:0 0 6px">Ředitelská sekce – nástroje, do kterých smí jen ředitel (${esc(ADMIN_EMAIL)}).</p>
@@ -15678,6 +15723,10 @@ function renderReditel(el){
   <div class="card modCard" onclick="openRaynetCentrum()">
     <div class="modIco tint-reditel">${ic('refresh')}</div><h3>🔗 Raynet Integration Center</h3><p>Jednotný stav synchronizace Raynetu pro celou aplikaci: per-entita poslední běhy a počty, monitoring, opakování synchronizace a evidence konfliktů mapování. Jen pro ředitele.</p>
     <button class="btn">Otevřít Integration Center →</button>
+  </div>
+  <div class="card modCard" onclick="openMigraceCentrum()">
+    <div class="modIco tint-reditel">${ic('shield')}</div><h3>🛂 Raynet Migration Control Center</h3><p>Porovnání kompletní migrace Raynet → M-PACK 360°: počty ve zdroji a přenesené, rozdíly, chyby, nepřenesené přílohy, nefunkční vazby a procentuální úplnost za každý typ záznamu. Jen pro ředitele.</p>
+    <button class="btn">Otevřít Migration Control Center →</button>
   </div>
   </div></div>`;
 }
