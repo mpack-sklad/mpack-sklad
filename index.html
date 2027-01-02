@@ -29901,7 +29901,10 @@ function vSAnalyzy(el){
    Přepínač Seznam / Nástěnka u Obchodních případů. Sloupce = fáze (Raynet případy)
    nebo stavy (vlastní případy), barvy fází jako v seznamu. Případy z Raynetu se
    NEPŘETAHUJÍ – jejich fázi řídí Raynet; na kartě jde měnit jen interní stav lokální
-   vrstvy. Vlastní případy jsou plně naše – přetažení karty změní jejich stav. */
+   vrstvy. Vlastní případy jsou plně naše – přetažení karty změní jejich stav.
+   v65.81 (SCC-1): přetažení i změna fáze vlastních případů prochází řízeným
+   modelem fází SCC (brány sccGateCheck); u Raynet případů přibyl v overlayi
+   řízený interní stav fáze – fázi Raynetu aplikace dál nemění. */
 let sCaseView='seznam';
 function kbSumsHtml(list){
   const byCur={};list.forEach(r=>{if(r.total_amount!=null){const c=r.currency||'CZK';byCur[c]=(byCur[c]||0)+(+r.total_amount||0);}});
@@ -29929,7 +29932,8 @@ function salesBoardHtml(list){
       <div class="kbMeta">${esc(r.code||'')}${r.company_name?' · '+esc(r.company_name):''}</div>
       ${r.total_amount!=null?`<div class="kbAmt">${fmt(r.total_amount)} ${esc(r.currency||'')}</div>`:''}
       <div class="kbMeta">${r.owner_name?'👤 '+esc(r.owner_name):''}</div>${caseLocalPills(r.raynet_id)}
-      <select onclick="event.stopPropagation()" onchange="caseLocalSetStatus(${r.raynet_id},this.value)" title="Interní stav – jen váš systém, do Raynetu se nezapisuje"><option value="">Interní stav: —</option>${CASE_LOCAL_STATUS.map(x=>`<option value="${x[0]}" ${l&&l.internalStatus===x[0]?'selected':''}>Interní stav: ${x[1]}</option>`).join('')}</select></div>`;}).join('')
+      <select onclick="event.stopPropagation()" onchange="caseLocalSetStatus(${r.raynet_id},this.value)" title="Interní stav – jen váš systém, do Raynetu se nezapisuje"><option value="">Interní stav: —</option>${CASE_LOCAL_STATUS.map(x=>`<option value="${x[0]}" ${l&&l.internalStatus===x[0]?'selected':''}>Interní stav: ${x[1]}</option>`).join('')}</select>
+      <select onclick="event.stopPropagation()" onchange="caseLocalSetSccPhase(${r.raynet_id},this.value)" title="Řízená interní fáze (SCC-1) – jen váš systém, fázi v Raynetu nemění; přechod projde procesními branami">${SCC_PHASES.map(x=>`<option value="${x[0]}" ${sccPhaseOf('rn:'+r.raynet_id,r).phase===x[0]?'selected':''}>Řízená fáze: ${x[1]}</option>`).join('')}</select></div>`;}).join('')
     +'</div>';}).join('')+'</div>';
 }
 function ownKbDragStart(ev,id){ev.dataTransfer.setData('text/plain',id);ev.dataTransfer.effectAllowed='move';}
@@ -29938,27 +29942,25 @@ function ownKbDrop(ev,phase){
   const id=ev.dataTransfer.getData('text/plain');if(!id)return;
   ownKbSetPhase(id,phase);
 }
-function ownKbSetPhase(id,phase){
+function ownKbSetPhase(id,phase){ /* v65.81 (SCC-1): phase = klíč řízené fáze sloupce; přetažení projde branami, nepovolený přesun se vrátí s důvody */
   if(!guard('kalkulace'))return;
-  const oc=ownCaseById(id);if(!oc||ownCasePhase(oc)===phase)return;
-  const old=ownCaseApplyPhase(oc,phase);
-  auditLog('Obchod – Případy','upravil',oc.number,'Fáze vlastního případu změněna přetažením na nástěnce z „'+old+'“ na „'+phase+'“.',id);
-  save();ownCasesRender();
+  const oc=ownCaseById(id);if(!oc)return;
+  const res=sccSetPhase('own:'+id,phase);
+  if(!res.ok)sccAlertBlockers(res);
+  ownCasesRender();
 }
-function ownBoardHtml(list){
-  const phases=casePhaseList();
-  const extra=list.map(oc=>ownCasePhase(oc)).filter(p=>phases.indexOf(p)<0);
-  const cols=phases.concat(extra);
-  return '<p style="color:var(--mut)">Nástěnka podle fází – stejné fáze jako u případů z Raynetu. Vlastní případy jsou plně ve vašem systému – <b>karty přetáhnete</b> do jiného sloupce a tím změníte jejich fázi. Klik na kartu otevře detail případu.</p><div class="kbWrap">'
-  +cols.map(ph=>{
-    const items=list.filter(oc=>ownCasePhase(oc)===ph);
-    const g=phaseGroupOf(ph);
-    const col=phaseColor(ph,g==='win'?'E_WIN':(g==='lost'?'F_LOST':'B_ACTIVE'));
+function ownBoardHtml(list){ /* v65.81 (SCC-1): sloupce nástěnky = řízené fáze modelu SCC, karty se řadí podle sccPhaseOf */
+  const cols=SCC_PHASES;
+  return '<p style="color:var(--mut)">Řízená nástěnka (Sales Command Center): sloupce jsou <b>řízené fáze</b> obchodního případu. Přetažení karty projde procesními branami – nepovolený přesun se vrátí s konkrétním důvodem. Fáze od Technické přípravy dál řídí tok zakázky (ORDER FLOW) a posouvají se samy podle jeho důkazů; značka ⚙ u karty znamená, že fázi právě určuje tok zakázky. Klik na kartu otevře detail případu.</p><div class="kbWrap">'
+  +cols.map(([pkey,plabel,,pgrp])=>{
+    const items=list.filter(oc=>sccPhaseOf('own:'+oc.id).phase===pkey);
+    const g=pgrp;
+    const col=phaseColor(plabel,g==='win'?'E_WIN':(g==='lost'?'F_LOST':'B_ACTIVE'));
     const byCur={};items.forEach(oc=>{if(oc.amount!=null){const c=oc.currency||'CZK';byCur[c]=(byCur[c]||0)+(+oc.amount||0);}});
     const ks=Object.keys(byCur);
-    return `<div class="kbCol" ondragover="event.preventDefault();this.classList.add('dragOver')" ondragleave="this.classList.remove('dragOver')" ondrop="ownKbDrop(event,'${jsq(ph)}')">
-    <div class="kbHead"><span class="phBars" style="color:${col}">☰</span><span class="phName" style="color:${col}">${esc(ph)}${g==='win'?' 👍':''}</span><span class="kbSum">${fmt(items.length)} případů${ks.length?' · '+ks.map(c=>fmt(byCur[c])+' '+esc(c)).join(' + '):''}</span></div>
-    ${items.map(oc=>`<div class="kbCard" draggable="true" ondragstart="ownKbDragStart(event,'${oc.id}')" onclick="if(!event.target.closest('button'))ownCaseDetail('${oc.id}')"><div class="kbName">${esc(oc.name||'—')}</div>
+    return `<div class="kbCol" ondragover="event.preventDefault();this.classList.add('dragOver')" ondragleave="this.classList.remove('dragOver')" ondrop="ownKbDrop(event,'${pkey}')">
+    <div class="kbHead"><span class="phBars" style="color:${col}">☰</span><span class="phName" style="color:${col}">${esc(plabel)}${g==='win'?' 👍':''}</span><span class="kbSum">${fmt(items.length)} případů${ks.length?' · '+ks.map(c=>fmt(byCur[c])+' '+esc(c)).join(' + '):''}</span></div>
+    ${items.map(oc=>`<div class="kbCard" draggable="true" ondragstart="ownKbDragStart(event,'${oc.id}')" onclick="if(!event.target.closest('button'))ownCaseDetail('${oc.id}')"><div class="kbName">${esc(oc.name||'—')}${sccPhaseOf('own:'+oc.id).floor?' <span title="Fázi určuje tok zakázky (ORDER FLOW)">⚙</span>':''}</div>
     <div class="kbMeta">${esc(oc.number)}${oc.customerName?' · '+esc(oc.customerName):''}</div>
     ${oc.amount!=null?`<div class="kbAmt">${fmt(+oc.amount)} ${esc(oc.currency||'CZK')}</div>`:''}
     <div class="kbMeta">${(oc.owner||oc.ownerName)?'👤 '+esc(oc.owner||oc.ownerName):''}${(oc.expectedClose||oc.termDate)?' · uzavření '+esc(fmtDate(oc.expectedClose||oc.termDate)):''}</div></div>`).join('')||'<p style="color:var(--mut);font-size:13px">Sem přetáhněte kartu.</p>'}
@@ -30235,6 +30237,8 @@ function caseRnDlgRender(rid){
   <div><label>Priorita</label><select id="cl_prio">${[['nizka','Nízká'],['normalni','Normální'],['vysoka','Vysoká']].map(x=>`<option value="${x[0]}" ${(l.priority||'normalni')===x[0]?'selected':''}>${x[1]}</option>`).join('')}</select></div>
   <div><label>Odpovědná osoba</label><input id="cl_resp" value="${esc(l.responsible||'')}" list="caseRespList" placeholder="jméno nebo e-mail…"></div></div>
   <datalist id="caseRespList">${salespersonOptions().map(o=>`<option value="${esc(o.name)}">`).join('')}</datalist>
+  <div class="row"><div><label>Řízená interní fáze (SCC)</label><select id="cl_scc">${SCC_PHASES.map(x=>`<option value="${x[0]}" ${sccPhaseOf('rn:'+rid).phase===x[0]?'selected':''}>${x[1]}</option>`).join('')}</select></div></div>
+  <p style="color:var(--mut);margin-top:4px">Řízená fáze je interní vrstva vašeho systému nad případem z Raynetu – fázi v Raynetu nemění. Přechod projde procesními branami SCC; fáze řízené tokem zakázky se posouvají samy podle jeho důkazů.</p>
   <div class="row" style="margin-top:10px"><button class="btn" onclick="caseLocalSave(${rid})">Uložit lokální údaje</button></div>`;
   const participantsHtml=`<div class="sLab">Vlastník (Raynet)</div><div class="sVal">👤 ${esc(c.owner_name||'—')}</div>
   ${l.responsible?`<div class="sLab">Spolupracovník (lokální vrstva)</div><div class="sVal">👤 ${esc(l.responsible)}</div>`:''}
@@ -30273,10 +30277,24 @@ function caseOpenDetail(rid){
 function caseLocalSave(rid){
   if(!guard('kalkulace'))return;
   const c=caseFindRaynet(rid);
+  const prev=caseLocalGet(rid)||{};
   const data={note:document.getElementById('cl_note').value.trim(),internalStatus:document.getElementById('cl_status').value,priority:document.getElementById('cl_prio').value,responsible:document.getElementById('cl_resp').value.trim(),updatedAt:new Date().toISOString(),updatedBy:currentUserEmail()};
+  /* v65.81 (SCC-1): řízená fáze overlaye se formulářem nepřepíše bez brány – zachová se a mění jen po průchodu sccGateCheck */
+  if(prev.sccPhase){data.sccPhase=prev.sccPhase;data.sccPhaseAt=prev.sccPhaseAt;data.sccPhaseBy=prev.sccPhaseBy;if(prev.sccLostReason)data.sccLostReason=prev.sccLostReason;}
+  let sccBlocked=null,sccChanged='';
+  const sccEl=document.getElementById('cl_scc');
+  if(sccEl&&sccEl.value){
+    const effKey=sccPhaseOf('rn:'+rid).phase;
+    if(sccEl.value!==effKey){
+      const gres=sccGateCheck('rn:'+rid,sccEl.value,{});
+      if(gres.ok){data.sccPhase=sccEl.value;data.sccPhaseAt=new Date().toISOString();data.sccPhaseBy=currentUserEmail();sccChanged=' Řízená fáze (SCC) změněna z „'+sccPhaseLabel(effKey)+'“ na „'+sccPhaseLabel(sccEl.value)+'“.';}
+      else sccBlocked=gres;
+    }
+  }
   S().caseLocal[String(rid)]=data;
-  auditLog('Obchod – Případy','upravil',c?(c.code||'případ'):'případ','Lokální údaje případu (jen vlastní systém): interní stav '+(data.internalStatus||'—')+', priorita '+data.priority+', odpovědná osoba '+(data.responsible||'—')+(data.note?', poznámka: '+data.note:''),String(rid));
+  auditLog('Obchod – Případy','upravil',c?(c.code||'případ'):'případ','Lokální údaje případu (jen vlastní systém): interní stav '+(data.internalStatus||'—')+', priorita '+data.priority+', odpovědná osoba '+(data.responsible||'—')+(data.note?', poznámka: '+data.note:'')+sccChanged,String(rid));
   save();caseListsRefresh();caseReopenDetail('rn:'+rid);
+  if(sccBlocked)sccAlertBlockers(sccBlocked);
 }
 
 /* ================= JEDNOTNÉ FÁZE, TYPY A KATEGORIE PŘÍPADŮ (v16) =================
@@ -30312,9 +30330,11 @@ function caseTypeOptions(){
   return set;
 }
 function caseCategories(){const c=S().settings.caseCategories;return Array.isArray(c)?c:[];}
-function ownCasePhase(oc){
-  if(oc.phase)return oc.phase;
-  return {nova:'Nová',aktivni:'Aktivní',vyhrana:'Výhra',prohrana:'Prohraná',uzavrena:'Uzavřená'}[oc.status]||'Aktivní';
+function ownCasePhase(oc){ /* v65.81 (SCC-1): zobrazovaná fáze = řízená fáze z jediného odvozovacího bodu sccPhaseOf */
+  if(oc&&oc.id&&ownCaseById(oc.id))return sccPhaseOf('own:'+oc.id).label;
+  if(oc&&oc.sccPhase&&sccPhaseDef(oc.sccPhase))return sccPhaseLabel(oc.sccPhase);
+  if(oc&&oc.phase)return oc.phase;
+  return {nova:'Nová',aktivni:'Aktivní',vyhrana:'Výhra',prohrana:'Prohraná',uzavrena:'Uzavřená'}[(oc&&oc.status)||'']||'Aktivní';
 }
 function ownCaseGroup(oc){
   const g=phaseGroupOf(ownCasePhase(oc));
@@ -30542,26 +30562,26 @@ function caseLinksHtml(ref){
   h+=`<p style="color:var(--mut)">Přílohy a soubory případu (${docs}) najdete v pravém panelu karty. Poznámky a diskuzi v záložkách Poznámky a Časová osa.</p>`;
   return h;
 }
-function ownCaseApplyPhase(oc,phase){
+function ownCaseApplyPhase(oc,phase){ /* v65.81 (SCC-1): přímý zápis fáze nahrazuje řízený přechod sccSetPhase (brány); obálka zůstává pro starší volající, vrací původní název fáze */
   const old=ownCasePhase(oc);
-  oc.phase=phase;oc.status=ownStatusForPhase(phase,oc.status);oc.updatedAt=new Date().toISOString();oc.updatedBy=currentUserEmail();
+  sccSetPhase('own:'+oc.id,sccPhaseDef(phase)?phase:sccPhaseFromRaynet(phase,'').phase);
   return old;
 }
-function ownCaseSetPhase(id,phase){
-  if(!guard('kalkulace'))return;
-  const oc=ownCaseById(id);if(!oc||ownCasePhase(oc)===phase)return;
-  const old=ownCaseApplyPhase(oc,phase);
-  auditLog('Obchod – Případy','upravil',oc.number,'Fáze vlastního případu změněna z „'+old+'“ na „'+phase+'“ (hlavička karty).',id);
-  save();caseListsRefresh();ownCaseDlgRender(id);
-}
-function ownCaseQuickWin(id,win){
+function ownCaseSetPhase(id,phase){ /* v65.81 (SCC-1): phase = klíč řízené fáze; změna projde branami sccGateCheck, odmítnutí ukáže důvody */
   if(!guard('kalkulace'))return;
   const oc=ownCaseById(id);if(!oc)return;
-  const target=casePhaseList().find(p=>phaseGroupOf(p)===(win?'win':'lost'))||(win?'Výhra':'Prohraná');
-  if(ownCasePhase(oc)===target)return;
-  const old=ownCaseApplyPhase(oc,target);
-  auditLog('Obchod – Případy','upravil',oc.number,'Případ označen tlačítkem '+(win?'VÝHRA':'PROHRA')+' – fáze z „'+old+'“ na „'+target+'“.',id);
-  save();caseListsRefresh();ownCaseDlgRender(id);
+  const res=sccSetPhase('own:'+id,phase);
+  if(!res.ok){sccAlertBlockers(res);ownCaseDlgRender(id);return;}
+  caseListsRefresh();ownCaseDlgRender(id);
+}
+function ownCaseQuickWin(id,win){ /* v65.81 (SCC-1): VÝHRA/PROHRA = řízené konečné fáze vyhrano/ztraceno přes brány; ztráta vyžaduje důvod */
+  if(!guard('kalkulace'))return;
+  const oc=ownCaseById(id);if(!oc)return;
+  let opts={};
+  if(!win){const r=prompt('Důvod ztráty případu '+oc.number+' (zapíše se do historie):','');if(r===null)return;opts.reason=r.trim();}
+  const res=sccSetPhase('own:'+id,win?'vyhrano':'ztraceno',opts);
+  if(!res.ok){sccAlertBlockers(res);ownCaseDlgRender(id);return;}
+  caseListsRefresh();ownCaseDlgRender(id);
 }
 function ownPartAdd(id){
   if(!guard('kalkulace'))return;
@@ -30579,6 +30599,204 @@ function ownPartDel(id,i){
   const v=oc.participants[i];oc.participants.splice(i,1);
   auditLog('Obchod – Případy','upravil',oc.number,'Odebrán participant případu: '+v+'.',id);
   save();ownCaseDlgRender(id);
+}
+
+/* ================= SCC-1: ŘÍZENÝ MODEL OBCHODNÍCH FÁZÍ (v65.81) =================
+   Sales Command Center 360°, etapa SCC-1: jednotný řízený model interních
+   fází obchodního případu. Fáze jsou JEDNA interní vrstva nad případem –
+   u vlastních případů (sales.ownCases, pole sccPhase) i u případů z Raynetu
+   (lokální overlay sales.caseLocal, pole sccPhase; do Raynetu se nezapisuje,
+   jeho fáze zůstává jen ke čtení). Žádné druhé číslování: každá řízená fáze
+   se mapuje na kroky existujícího toku ORDER FLOW (OF_STEPS) a u případu
+   s navázanou zakázkou se fáze odvozuje z důkazů toku (ofOrderState, ZD-1).
+   Jediný odvozovací bod fáze je sccPhaseOf(ref); jediná cesta změny fáze
+   je sccSetPhase(ref, cíl, opts), která nejdřív projde branami
+   sccGateCheck (fail-closed: co není doložené, neprojde; blokace vždy
+   s konkrétním důvodem a nápravou). Přechod z konečné fáze je možný jen
+   ředitelským obejitím s povinným důvodem; označení Ztraceno vyžaduje
+   důvod. Změna fáze nikdy neobchází procesní kontroly ORDER FLOW – fáze
+   řízené tokem zakázky (Technická příprava až Ekonomika) se posouvají
+   samy podle důkazů toku a ručně je nad rámec důkazů nastavit nelze. */
+const SCC_PHASES=[
+ ['poptavka','Poptávka',[1],'active'],
+ ['kalkulace','Kalkulace',[3],'active'],
+ ['nabidka','Nabídka',[4],'active'],
+ ['objednavka','Objednávka',[5],'active'],
+ ['technicka_priprava','Technická příprava',[2,7],'active'],
+ ['skladova_bilance','Skladová bilance',[6,8],'active'],
+ ['planovani','Plánování',[9],'active'],
+ ['vyroba','Výroba',[10],'active'],
+ ['kvalita','Kvalita',[11],'active'],
+ ['expedice','Expedice',[12],'active'],
+ ['ekonomika','Ekonomika',[13,14],'active'],
+ ['uzavreno','Uzavřeno',[15],'closed'],
+ ['vyhrano','Vyhráno',[],'win'],
+ ['ztraceno','Ztraceno',[],'lost']];
+const SCC_FLOW_PHASES=['technicka_priprava','skladova_bilance','planovani','vyroba','kvalita','expedice','ekonomika'];
+function sccPhaseDef(key){return SCC_PHASES.find(x=>x[0]===key)||null;}
+function sccPhaseLabel(key){const d=sccPhaseDef(key);return d?d[1]:'';}
+function sccPhaseIdx(key){return SCC_PHASES.findIndex(x=>x[0]===key);}
+function sccIsTerminal(key){const d=sccPhaseDef(key);return !!d&&d[3]!=='active';}
+function sccStatusForPhase(key,cur){
+  if(key==='vyhrano')return 'vyhrana';
+  if(key==='ztraceno')return 'prohrana';
+  if(key==='uzavreno')return 'uzavrena';
+  if(key==='poptavka')return (cur==='nova'||cur==='aktivni')?cur:'aktivni';
+  return 'aktivni';
+}
+/* Mapování fází a stavů Raynetu na řízené fáze SCC. Použije ho adopční
+   etapa převzetí dat z Raynetu (zařazení případů do řízené pipeline)
+   a odvození výchozí fáze overlaye. Vrací {phase, jiste}: jiste=false
+   znamená, že text fáze Raynetu neodpovídá žádnému známému vzoru
+   a zařazení je jen výchozí (Poptávka) – adopce ho má potvrdit ručně.
+   Stavy Raynetu mají přednost před textem fáze (jde o konečné výsledky). */
+function sccPhaseFromRaynet(phaseText,statusCode){
+  if(statusCode==='E_WIN')return {phase:'vyhrano',jiste:true};
+  if(statusCode==='F_LOST')return {phase:'ztraceno',jiste:true};
+  if(statusCode==='D_DONE')return {phase:'uzavreno',jiste:true};
+  if(statusCode==='G_STORNO')return {phase:'ztraceno',jiste:true};
+  if(statusCode==='A_DRAFT')return {phase:'poptavka',jiste:true};
+  const p=String(phaseText||'').toLowerCase();
+  const has=function(){for(let i=0;i<arguments.length;i++)if(p.indexOf(arguments[i])>=0)return true;return false;};
+  if(has('výhra','vyhra','vyhran'))return {phase:'vyhrano',jiste:true};
+  if(has('prohr'))return {phase:'ztraceno',jiste:true};
+  if(has('storno'))return {phase:'ztraceno',jiste:true};
+  if(has('uzavř','uzavr','dokonč','dokonc'))return {phase:'uzavreno',jiste:true};
+  if(has('vyfaktur'))return {phase:'ekonomika',jiste:true};
+  if(has('vyhodnocen'))return {phase:'ekonomika',jiste:true};
+  if(has('expedic','vyexped'))return {phase:'expedice',jiste:true};
+  if(has('kvalit'))return {phase:'kvalita',jiste:true};
+  if(has('vyroben','výrob','vyrob'))return {phase:'vyroba',jiste:true};
+  if(has('plán','plan'))return {phase:'planovani',jiste:true};
+  if(has('sklad','soupisk','bilanc'))return {phase:'skladova_bilance',jiste:true};
+  if(has('předpis','predpis','příprav','priprav','technolog'))return {phase:'technicka_priprava',jiste:true};
+  if(has('objednáv','objednav'))return {phase:'objednavka',jiste:true};
+  if(has('nabídk','nabidk'))return {phase:'nabidka',jiste:true};
+  if(has('jednán','jednan'))return {phase:'nabidka',jiste:true};
+  if(has('kalkulac'))return {phase:'kalkulace',jiste:true};
+  if(has('poptáv','poptavk'))return {phase:'poptavka',jiste:true};
+  return {phase:'poptavka',jiste:false};
+}
+function sccPhaseFromLegacyOwn(oc){
+  if(!oc)return 'poptavka';
+  if(oc.sccPhase&&sccPhaseDef(oc.sccPhase))return oc.sccPhase;
+  const st={vyhrana:'E_WIN',prohrana:'F_LOST',uzavrena:'D_DONE'}[oc.status]||'';
+  return sccPhaseFromRaynet(oc.phase||'',st).phase;
+}
+function sccOrderOf(ref){ /* záznam toku ORDER FLOW navázaný na případ; nejdřív levné nápovědy vazby, teprve pak index */
+  const s=S();
+  if(ref.indexOf('own:')===0){
+    const oc=ownCaseById(ref.slice(4));if(!oc)return null;
+    const hint=!!(oc.orderId||oc.jobId||(s.calculations||[]).some(c=>c.ownCaseId===oc.id));
+    if(!hint)return null;
+    return ofOrderIndex().find(o=>o.ownCases.some(c=>c.id===oc.id)||(oc.orderId&&o.orderId===String(oc.orderId))||(oc.jobId&&o.jobs.some(j=>j.id===oc.jobId)))||null;
+  }
+  if(ref.indexOf('rn:')===0){
+    const rid=ref.slice(3);
+    const hint=(s.calculations||[]).some(c=>String(c.raynetCaseId)===rid)||(DB.jobs||[]).some(j=>String(j.raynetId)===rid);
+    if(!hint)return null;
+    return ofOrderIndex().find(o=>o.calcs.some(c=>String(c.raynetCaseId)===rid)||o.jobs.some(j=>String(j.raynetId)===rid))||null;
+  }
+  return null;
+}
+function sccFloorOfState(st){ /* nejzazší fáze doložená tokem zakázky; krok 2 (proveditelnost) je kontrola, ne fáze – hladinu nezvedá */
+  if(!st)return '';
+  if(st.closed)return 'uzavreno';
+  const m={3:'kalkulace',4:'nabidka',5:'objednavka',6:'skladova_bilance',7:'technicka_priprava',8:'skladova_bilance',9:'planovani',10:'vyroba',11:'kvalita',12:'expedice',13:'ekonomika',14:'ekonomika'};
+  let best='';
+  OF_STEPS.forEach(sp=>{const ph=m[sp[0]];if(ph&&st.ev[sp[0]]&&(!best||sccPhaseIdx(ph)>sccPhaseIdx(best)))best=ph;});
+  return best;
+}
+function sccCaseData(ref,rowHint){
+  const s=S();
+  if(ref.indexOf('own:')===0){
+    const oc=ownCaseById(ref.slice(4));if(!oc)return null;
+    const order=sccOrderOf(ref);
+    return {ref:ref,kind:'own',oc:oc,customerName:oc.customerName||'',calcs:(s.calculations||[]).filter(c=>c.ownCaseId===oc.id),order:order,state:order?ofOrderState(order):null,stored:(oc.sccPhase&&sccPhaseDef(oc.sccPhase))?oc.sccPhase:'',legacy:sccPhaseFromLegacyOwn(oc)};
+  }
+  if(ref.indexOf('rn:')===0){
+    const rid=ref.slice(3);const row=rowHint||caseFindRaynet(+rid);const loc=caseLocalGet(rid);
+    const order=sccOrderOf(ref);
+    return {ref:ref,kind:'rn',rid:rid,row:row||null,overlay:loc,customerName:row?(row.company_name||''):'',calcs:(s.calculations||[]).filter(c=>String(c.raynetCaseId)===rid),order:order,state:order?ofOrderState(order):null,stored:(loc&&loc.sccPhase&&sccPhaseDef(loc.sccPhase))?loc.sccPhase:'',legacy:row?sccPhaseFromRaynet(row.phase||'',row.status||'').phase:'poptavka'};
+  }
+  return null;
+}
+function sccPhaseOf(ref,rowHint){ /* JEDINÝ odvozovací bod řízené fáze případu: uložená fáze, nad ní hladina doložená tokem zakázky */
+  const d=sccCaseData(ref,rowHint);
+  if(!d)return {phase:'poptavka',label:sccPhaseLabel('poptavka'),stored:'',floor:'',source:'nenalezen',terminal:false};
+  const floor=d.state?sccFloorOfState(d.state):'';
+  let eff=d.stored||d.legacy||'poptavka';let source=d.stored?'uložená':'z původní fáze';
+  if(floor==='uzavreno'){eff='uzavreno';source='tok zakázky';}
+  else if(floor&&!sccIsTerminal(eff)&&sccPhaseIdx(floor)>sccPhaseIdx(eff)){eff=floor;source='tok zakázky';}
+  return {phase:eff,label:sccPhaseLabel(eff),stored:d.stored,floor:floor,source:source,terminal:sccIsTerminal(eff)};
+}
+function sccGateCheck(ref,targetKey,opts){ /* brány přechodu fáze – fail-closed, blokace vždy s důvodem a nápravou */
+  opts=opts||{};
+  const d=sccCaseData(ref);
+  if(!d)return {ok:false,blockers:[{code:'nenalezen',text:'Případ se nenašel – fázi nelze změnit.'}],warnings:[]};
+  const tgt=sccPhaseDef(targetKey);
+  if(!tgt)return {ok:false,blockers:[{code:'neznama-faze',text:'Cílová fáze v řízeném modelu neexistuje.'}],warnings:[]};
+  const cur=sccPhaseOf(ref);const blockers=[],warnings=[];
+  if(cur.phase===targetKey)return {ok:true,blockers:[],warnings:[],from:cur.phase,to:targetKey};
+  if(sccIsTerminal(cur.phase)&&!opts.overrideReason)blockers.push({code:'terminalni-faze',text:'Případ je v konečné fázi „'+cur.label+'“ – konečnou fázi nelze měnit. Změnu smí povolit jen ředitel s uvedením důvodu; obejití se zapíše do historie.'});
+  if(sccIsTerminal(cur.phase)&&opts.overrideReason)warnings.push('Ředitelské obejití konečné fáze: '+opts.overrideReason);
+  const ci=sccPhaseIdx(cur.phase),ti=sccPhaseIdx(targetKey),fi=cur.floor?sccPhaseIdx(cur.floor):-1;
+  if(targetKey==='ztraceno'&&!opts.reason)blockers.push({code:'chybi-duvod-ztraty',text:'Označení případu jako Ztraceno vyžaduje důvod – zapíše se do historie případu, aby šlo ztrátu vyhodnotit.'});
+  if(targetKey==='vyhrano'&&ci<sccPhaseIdx('objednavka')&&fi<sccPhaseIdx('objednavka'))blockers.push({code:'vyhra-bez-objednavky',text:'Výhru lze zaznamenat až ve fázi Objednávka nebo po ní – případ zatím nemá potvrzenou objednávku (přijatou kalkulaci ani zakázku).'});
+  if(targetKey==='uzavreno'){
+    const okClose=cur.floor==='uzavreno'||(cur.phase==='vyhrano'&&!d.order);
+    if(!okClose)blockers.push({code:'uzavreni-bez-toku',text:'Uzavřít lze jen případ, jehož zakázka prošla celým tokem ORDER FLOW včetně ekonomického vyhodnocení, nebo vyhraný případ bez navázané zakázky.'});
+  }
+  if(ti>ci&&!sccIsTerminal(targetKey)){ /* dopředný přesun mezi aktivními fázemi: brána každé vstupované fáze; konečné fáze mají vlastní pravidla výše */
+    for(let i=ci+1;i<=ti;i++){
+      const ph=SCC_PHASES[i][0];
+      if(ph==='kalkulace'&&!d.customerName)blockers.push({code:'chybi-zakaznik',text:'Pro fázi Kalkulace musí mít případ vyplněného zákazníka.'});
+      if(ph==='nabidka'&&!d.calcs.length)blockers.push({code:'chybi-kalkulace',text:'Pro fázi Nabídka musí u případu existovat kalkulace – založte ji z detailu případu (záložka Nabídky / Objednávky).'});
+      if(ph==='objednavka'){
+        const acc=d.calcs.some(c=>['prijata','zakazka'].indexOf(c.status)>=0)||(d.order&&d.order.jobs.length>0);
+        if(!acc)blockers.push({code:'objednavka-nepotvrzena',text:'Fázi Objednávka dokládá až přijatá kalkulace nebo založená zakázka – nabídka zatím nebyla zákazníkem potvrzena.'});
+      }
+      if(SCC_FLOW_PHASES.indexOf(ph)>=0&&fi<sccPhaseIdx(ph)){
+        const steps=(sccPhaseDef(ph)||[])[2]||[];
+        const missing=steps.filter(n=>!(d.state&&d.state.ev[n])).map(n=>n+' ('+ofStepLabel(n)+')');
+        blockers.push({code:'tok-zakazky',text:'Fázi „'+sccPhaseLabel(ph)+'“ řídí tok zakázky (ORDER FLOW) a posune se sama po splnění jeho kroků – zatím chybí: '+(d.state?('krok '+missing.join(', ')):'zakázka k případu zatím neexistuje')+'. Ručně ji nastavit nelze, tím by se obešly procesní kontroly.'});
+      }
+    }
+  }
+  if(ti<ci&&fi>=0&&ti<fi)blockers.push({code:'pod-hladinou-toku',text:'Návrat do fáze „'+tgt[1]+'“ není možný – tok zakázky už prokazatelně dosáhl fáze „'+sccPhaseLabel(cur.floor)+'“. Nižší fáze by odporovala doloženému stavu zakázky.'});
+  return {ok:!blockers.length,blockers:blockers,warnings:warnings,from:cur.phase,to:targetKey};
+}
+function sccSetPhase(ref,targetKey,opts){ /* JEDINÁ cesta změny řízené fáze – nejdřív brány, pak zápis + audit */
+  opts=opts||{};
+  const g=sccGateCheck(ref,targetKey,opts);
+  if(!g.ok)return g;
+  const d=sccCaseData(ref);
+  if(!d)return {ok:false,blockers:[{code:'nenalezen',text:'Případ se nenašel – fázi nelze změnit.'}],warnings:[]};
+  const now=new Date().toISOString(),by=currentUserEmail();
+  if(d.kind==='own'){
+    const oc=d.oc;
+    oc.sccPhase=targetKey;oc.sccPhaseAt=now;oc.sccPhaseBy=by;
+    if(targetKey==='ztraceno'&&opts.reason)oc.sccLostReason=opts.reason;
+    oc.phase=sccPhaseLabel(targetKey);oc.status=sccStatusForPhase(targetKey,oc.status);
+    oc.updatedAt=now;oc.updatedBy=by;
+    auditLog('Obchod – Případy','upravil',oc.number,'Řízená fáze vlastního případu (SCC) změněna z „'+sccPhaseLabel(g.from)+'“ na „'+sccPhaseLabel(targetKey)+'“.'+(opts.reason?' Důvod: '+opts.reason+'.':'')+(opts.overrideReason?' Ředitelské obejití konečné fáze: '+opts.overrideReason+'.':''),oc.id);
+  }else{
+    const prev=caseLocalGet(d.rid)||{note:'',internalStatus:'',priority:'normalni',responsible:''};
+    const data=Object.assign({},prev,{sccPhase:targetKey,sccPhaseAt:now,sccPhaseBy:by,updatedAt:now,updatedBy:by});
+    if(targetKey==='ztraceno'&&opts.reason)data.sccLostReason=opts.reason;
+    S().caseLocal[String(d.rid)]=data;
+    const c=caseFindRaynet(+d.rid);
+    auditLog('Obchod – Případy','upravil',c?(c.code||'případ'):'případ','Řízená interní fáze případu z Raynetu (SCC, jen vlastní systém) změněna z „'+sccPhaseLabel(g.from)+'“ na „'+sccPhaseLabel(targetKey)+'“.'+(opts.reason?' Důvod: '+opts.reason+'.':'')+(opts.overrideReason?' Ředitelské obejití konečné fáze: '+opts.overrideReason+'.':''),String(d.rid));
+  }
+  save();
+  return {ok:true,from:g.from,to:targetKey,warnings:g.warnings||[]};
+}
+function sccAlertBlockers(res){alert('Fázi nelze změnit:\n\n• '+res.blockers.map(b=>b.text).join('\n• '));}
+function caseLocalSetSccPhase(rid,key){
+  if(!guard('kalkulace'))return;
+  const res=sccSetPhase('rn:'+rid,key);
+  if(!res.ok)sccAlertBlockers(res);
+  caseListsRefresh();
 }
 
 /* ================= VLASTNÍ OBCHODNÍ PŘÍPADY ================= */
@@ -30612,7 +30830,7 @@ function ownCaseCustOptions(selRef){
 function ownCaseFormHtml(oc){
   const isNew=!oc||!oc.id;
   oc=oc||{name:'',customerName:'',customerRef:'',contactName:'',contactPerson:'',amount:'',currency:'CZK',type:'',category:'',probability:10,phase:'',status:'aktivni',expectedClose:'',termDate:'',ownerName:'',owner:'',jobId:'',zakCode:'',note:'',items:[],participants:[]};
-  const phase=isNew?(casePhaseList()[0]||'Aktivní'):ownCasePhase(oc);
+  const phase=isNew?'poptavka':((oc.sccPhase&&sccPhaseDef(oc.sccPhase))?oc.sccPhase:sccPhaseFromLegacyOwn(oc)); /* v65.81 (SCC-1): formulář pracuje s klíči řízených fází */
   const prob=oc.probability!=null&&oc.probability!==''?+oc.probability:10;
   const expClose=oc.expectedClose||oc.termDate||'';
   const ownerVal=oc.owner||oc.ownerName||(isNew?currentUserEmail():'');
@@ -30629,7 +30847,7 @@ function ownCaseFormHtml(oc){
   <div><label>Měna</label><select id="oc_currency"><option value="CZK" ${oc.currency!=='EUR'?'selected':''}>Kč (CZK)</option><option value="EUR" ${oc.currency==='EUR'?'selected':''}>€ (EUR)</option></select></div>
   <div><label>Typ obchodu</label><select id="oc_type"><option value="">— nevybráno —</option>${typeOpts.map(t=>`<option ${oc.type===t?'selected':''}>${esc(t)}</option>`).join('')}</select></div>
   <div><label>Kategorie</label><select id="oc_cat"><option value="">— bez kategorie —</option>${catOpts.map(t=>`<option ${oc.category===t?'selected':''}>${esc(t)}</option>`).join('')}</select></div></div>
-  <div class="row"><div style="flex:2"><label>Stav / fáze (stejné fáze jako v Raynetu)</label><select id="oc_phase">${casePhaseList().map(p=>`<option ${phase===p?'selected':''}>${esc(p)}</option>`).join('')}</select></div>
+  <div class="row"><div style="flex:2"><label>Řízená fáze (SCC)</label><select id="oc_phase" title="Změna fáze projde procesními branami SCC – nepovolený přechod formulář odmítne s důvodem">${SCC_PHASES.map(x=>`<option value="${x[0]}" ${phase===x[0]?'selected':''}>${x[1]}</option>`).join('')}</select></div>
   <div style="flex:2"><label>Pravděpodobnost výhry</label><input id="oc_prob" type="range" min="0" max="100" step="1" value="${prob}" oninput="document.getElementById('oc_prob_num').value=this.value"></div>
   <div><label>%</label><input id="oc_prob_num" type="number" min="0" max="100" step="1" value="${prob}" oninput="document.getElementById('oc_prob').value=this.value"></div>
   <div><label>Odhad uzavření</label><input id="oc_expclose" type="date" value="${expClose}"></div></div>
@@ -30669,23 +30887,28 @@ function ownCaseSave(id,openAfter){
   }
   const contactPerson=(g('oc_contact_sel').value||g('oc_contact').value.trim());
   const jobId=g('oc_job').value;const job=jobId?jobById(jobId):null;
-  const phase=g('oc_phase').value;
+  const phaseKey=g('oc_phase').value; /* v65.81 (SCC-1): klíč řízené fáze */
   const prob=Math.max(0,Math.min(100,+g('oc_prob_num').value||0));
   const owner=g('oc_owner').value.trim()||currentUserEmail();
   const expClose=g('oc_expclose').value||'';
-  const data={name,customerName,customerRef,contactName:contactPerson,contactPerson:contactPerson,type:g('oc_type').value,category:g('oc_cat').value,probability:prob,phase:phase,status:ownStatusForPhase(phase,oc?oc.status:'aktivni'),owner:owner,ownerName:owner,amount:g('oc_amount').value===''?null:+g('oc_amount').value,currency:g('oc_currency').value,expectedClose:expClose,termDate:expClose,jobId:jobId,zakCode:job?job.number:'',note:g('oc_note').value.trim()};
+  const data={name,customerName,customerRef,contactName:contactPerson,contactPerson:contactPerson,type:g('oc_type').value,category:g('oc_cat').value,probability:prob,phase:sccPhaseLabel(phaseKey),status:sccStatusForPhase(phaseKey,oc?oc.status:'aktivni'),owner:owner,ownerName:owner,amount:g('oc_amount').value===''?null:+g('oc_amount').value,currency:g('oc_currency').value,expectedClose:expClose,termDate:expClose,jobId:jobId,zakCode:job?job.number:'',note:g('oc_note').value.trim()};
+  if(!id&&(sccPhaseIdx(phaseKey)>sccPhaseIdx('kalkulace')||(phaseKey==='kalkulace'&&!customerName))){g('oc_err').textContent='Nový případ začíná ve fázi Poptávka (s vyplněným zákazníkem i Kalkulace) – další řízené fáze projdou procesními branami až po založení případu.';return;} /* v65.81 (SCC-1) */
   const s=S();
   if(id){
     if(!oc)return;
-    Object.assign(oc,data,{updatedAt:new Date().toISOString(),updatedBy:currentUserEmail()});ensureOrder(oc);if(!oc.customerId)oc.customerId=resolveCustomerId(oc.customerName); /* v65.51 (OF-2) */
-    auditLog('Obchod – Případy','upravil',oc.number,'Upraven vlastní obchodní případ: '+oc.name+' ('+oc.customerName+'), fáze „'+phase+'“.',oc.id);
+    const curKey=(oc.sccPhase&&sccPhaseDef(oc.sccPhase))?oc.sccPhase:sccPhaseFromLegacyOwn(oc); /* v65.81 (SCC-1): změna fáze formulářem projde branami proti uloženému stavu případu */
+    if(phaseKey!==curKey){const gres=sccGateCheck('own:'+id,phaseKey,{});if(!gres.ok){g('oc_err').textContent='Fázi nelze změnit: '+gres.blockers.map(b=>b.text).join(' ');return;}}
+    Object.assign(oc,data,{updatedAt:new Date().toISOString(),updatedBy:currentUserEmail()});
+    if(phaseKey!==curKey){oc.sccPhase=phaseKey;oc.sccPhaseAt=new Date().toISOString();oc.sccPhaseBy=currentUserEmail();}
+    ensureOrder(oc);if(!oc.customerId)oc.customerId=resolveCustomerId(oc.customerName); /* v65.51 (OF-2) */
+    auditLog('Obchod – Případy','upravil',oc.number,'Upraven vlastní obchodní případ: '+oc.name+' ('+oc.customerName+'), fáze „'+sccPhaseLabel(phaseKey)+'“.',oc.id);
     feasAutoAssess('own:'+id); /* v65.48 (OF-5): posouzení proveditelnosti po úpravě případu */
     save();caseListsRefresh();caseReopenDetail('own:'+id);
   }else{
     s.seq.own++;
-    const nc=Object.assign({id:uid(),number:'OPL-'+new Date().getFullYear()+'-'+String(s.seq.own).padStart(5,'0'),createdAt:new Date().toISOString(),createdBy:currentUserEmail(),items:[],participants:[]},data);ensureOrder(nc);nc.customerId=resolveCustomerId(nc.customerName); /* v65.51 (OF-2) */
+    const nc=Object.assign({id:uid(),number:'OPL-'+new Date().getFullYear()+'-'+String(s.seq.own).padStart(5,'0'),createdAt:new Date().toISOString(),createdBy:currentUserEmail(),items:[],participants:[]},data);nc.sccPhase=phaseKey;nc.sccPhaseAt=nc.createdAt;nc.sccPhaseBy=nc.createdBy;ensureOrder(nc);nc.customerId=resolveCustomerId(nc.customerName); /* v65.51 (OF-2); v65.81 (SCC-1): řízená fáze */
     s.ownCases.push(nc);
-    auditLog('Obchod – Případy','vytvořil',nc.number,'Založen vlastní obchodní případ: '+nc.name+' ('+nc.customerName+'), fáze „'+phase+'“.',nc.id);
+    auditLog('Obchod – Případy','vytvořil',nc.number,'Založen vlastní obchodní případ: '+nc.name+' ('+nc.customerName+'), fáze „'+sccPhaseLabel(phaseKey)+'“.',nc.id);
     feasAutoAssess('own:'+nc.id); /* v65.48 (OF-5): posouzení proveditelnosti nového případu */
     save();
     if(openAfter){caseCloseDlg();ownCaseDetail(nc.id);}
@@ -30755,7 +30978,7 @@ function ownCaseDlgRender(id){
   dlgSet(`<div class="rnCrumb">☆ Vlastní obchodní případ&nbsp;&nbsp;${esc(oc.number)}</div>
   <div class="caseHead"><div style="flex:2;min-width:260px">
   <div class="rnTitle">${esc(oc.name||'(bez názvu)')}</div>
-  <span style="color:var(--mut);font-size:12.5px;font-weight:700">Obchodní fáze:</span> <select class="rnPhaseSel" style="background:${col}26;color:${col};border:1px solid ${col}" onchange="ownCaseSetPhase('${id}',this.value)" title="Fáze případu – stejné fáze jako u případů z Raynetu">${casePhaseList().map(p=>`<option value="${esc(p)}" ${p===phase?'selected':''}>${esc(p)}</option>`).join('')}</select>
+  <span style="color:var(--mut);font-size:12.5px;font-weight:700">Obchodní fáze:</span> <select class="rnPhaseSel" style="background:${col}26;color:${col};border:1px solid ${col}" onchange="ownCaseSetPhase('${id}',this.value)" title="Řízená fáze případu (SCC-1) – přechod projde procesními branami; fáze řízené tokem zakázky se posouvají samy podle jeho důkazů">${SCC_PHASES.map(x=>`<option value="${x[0]}" ${x[1]===phase?'selected':''}>${x[1]}</option>`).join('')}</select>
   <button class="btn small" style="background:#58a83c;border-color:#58a83c;color:#fff" onclick="ownCaseQuickWin('${id}',true)">VÝHRA 👍</button>
   <button class="btn small danger" onclick="ownCaseQuickWin('${id}',false)">PROHRA 👎</button>
   <span class="pill wait">vlastní případ</span>
@@ -35549,11 +35772,10 @@ function akvCreateCase(id){
   if(p.caseId)return {error:'Firma už má obchodní případ '+p.caseNumber+'.'};
   const s=S();
   const rm=akvRaynetMatch(p);
-  const phases=casePhaseList();
-  const phase=phases.indexOf('Aktivní')>=0?'Aktivní':phases[0];
+  const phase='Poptávka'; /* v65.81 (SCC-1): případ z Huntera vstupuje do řízené pipeline ve fázi Poptávka */
   s.seq.own++;
   const oc={id:uid(),number:'OPL-'+new Date().getFullYear()+'-'+String(s.seq.own).padStart(5,'0'),createdAt:new Date().toISOString(),createdBy:currentUserEmail(),items:[],participants:[],
-    name:'Sales Hunter: '+p.name,customerName:p.name,customerRef:rm?('rn:'+rm.raynet_id):'',contactName:p.contact||'',contactPerson:p.contact||'',type:(caseTypeOptions()[0]||''),category:'Poptávka',probability:p.score||null,phase:phase,status:ownStatusForPhase(phase,'aktivni'),owner:p.owner||currentUserEmail(),ownerName:p.owner||currentUserEmail(),amount:null,currency:'CZK',expectedClose:'',termDate:p.nextContactDate||'',jobId:'',zakCode:'',note:'Založeno z modulu M-PACK AI SALES HUNTER 360° (interní případ – do Raynetu se nezapisuje). Příležitosti: '+(p.opportunities||'—')+(p.source?' · Zdroj profilu: '+p.source:'')};
+    name:'Sales Hunter: '+p.name,customerName:p.name,customerRef:rm?('rn:'+rm.raynet_id):'',contactName:p.contact||'',contactPerson:p.contact||'',type:(caseTypeOptions()[0]||''),category:'Poptávka',probability:p.score||null,phase:phase,sccPhase:'poptavka',status:'aktivni',owner:p.owner||currentUserEmail(),ownerName:p.owner||currentUserEmail(),amount:null,currency:'CZK',expectedClose:'',termDate:p.nextContactDate||'',jobId:'',zakCode:'',note:'Založeno z modulu M-PACK AI SALES HUNTER 360° (interní případ – do Raynetu se nezapisuje). Příležitosti: '+(p.opportunities||'—')+(p.source?' · Zdroj profilu: '+p.source:'')};
   ensureOrder(oc);oc.customerId=resolveCustomerId(oc.customerName); /* v65.51 (OF-2): i případ z Huntera nese centrální zakázku */
   s.ownCases.push(oc);
   s.seq.inq++;
