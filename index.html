@@ -10449,6 +10449,55 @@ async function gwh5ApplyActiveAfter(coll,rec,key){
   const after=await dwGetByLegacy(spec.table,key);
   if(after)gwh5NoteRv(coll,key,after.row_version);
 }
+/* v65.78: adopce dávky podle čísla. V JSON mohou existovat dva záznamy
+   téže dávky (incident 1. 1. 2027: DÁVKA-2027-008 jako idmycw2gyu89zq1
+   i idmyczj6k5n5lkx) – relační prospect_batches.number je ale UNIQUE,
+   takže druhý záznam relačně nikdy nevznikne a firmy, které na něj
+   odkazují, padaly na FK prospects_batch_id_fkey při KAŽDÉ synchronizaci
+   (a s nimi v praxi celá dávka, protože synchronizace běží na pozadí
+   a reload ji zabil dřív, než doběhla k dalším záznamům). Řešení:
+   firma se relačně připojí ke kanonickému řádku svého čísla dávky;
+   JSON se nemění, adopce se zapisuje do audit_log. */
+const gwh5BatchAdopted={};
+async function gwh5ResolveBatchUuid(rec){
+  const lid=rec&&rec.batchId?String(rec.batchId):'';
+  if(!lid)return null;
+  const want=dwUuid('pb:'+lid);
+  const cur=await dwGetByLegacy('prospect_batches',lid).catch(()=>null);
+  if(cur)return {uuid:cur.id,adopted:false};
+  const brec=(typeof dw5Records==='function'?dw5Records('prospectBatches'):(typeof DB!=='undefined'?(DB.prospectBatches||[]):[])).find(b=>b&&String(b.id)===lid);
+  if(brec){
+    try{await gwh5Persist('prospectBatches',brec);}catch(_){}
+    const after=await dwGetByLegacy('prospect_batches',lid).catch(()=>null);
+    if(after)return {uuid:after.id,adopted:false};
+    if(brec.number){
+      const rows=await dwFetchAll('prospect_batches','id,legacy_id,number').catch(()=>null);
+      const hit=(rows||[]).find(r=>r&&r.number===brec.number);
+      if(hit){
+        if(!gwh5BatchAdopted[lid]){gwh5BatchAdopted[lid]=1;dw5Audit('prospects','batch-adopt',lid,'Firma odkazuje na záznam dávky '+lid+' ('+brec.number+'), který v relační tabulce není a vzniknout nemůže (číslo dávky už nese záznam '+hit.legacy_id+') – relačně se připojí ke kanonickému záznamu dávky '+brec.number+'.','ok');}
+        return {uuid:hit.id,adopted:true};
+      }
+    }
+  }
+  return {uuid:want,adopted:false};
+}
+/* v65.78: viditelné varování po importu dávky, když relační zápis
+   nedoběhl čistě – konkrétní souhrn místo tichého selhání. */
+function gwh5ImportWarn(msg){
+  try{
+    if(typeof document==='undefined'||!document||!document.body)return;
+    let el=document.getElementById('gwh5ImportWarn');
+    if(!el){
+      el=document.createElement('div');el.id='gwh5ImportWarn';
+      el.style.cssText='position:fixed;left:12px;right:12px;bottom:12px;z-index:9999;background:#7f1d1d;color:#fff;padding:12px 14px;border-radius:10px;font-size:14px;line-height:1.45;box-shadow:0 6px 24px rgba(0,0,0,.35)';
+      const b=document.createElement('button');b.textContent='Rozumím';b.style.cssText='float:right;margin-left:10px;background:#fff;color:#7f1d1d;border:0;border-radius:6px;padding:4px 10px;font-weight:600;cursor:pointer';
+      b.onclick=()=>{el.remove();};
+      el.appendChild(b);
+      document.body.appendChild(el);
+    }
+    const t=document.createElement('div');t.textContent=msg;el.appendChild(t);
+  }catch(_){}
+}
 async function gwh5Persist(coll,rec,ctx){
   if(GWH5_TASK_COLLS[coll])return gwh5TaskPersist(coll,rec);
   const spec=DW5_COLL[coll];
@@ -10456,6 +10505,22 @@ async function gwh5Persist(coll,rec,ctx){
   const key=gwh5KeyOf(coll,rec);
   if(key==null)throw new Error('Krok G oblast 5: záznam kolekce '+coll+' nemá identitu (id) – relačně ho zapsat nelze.');
   if(spec.gate&&!(await dw5HasPerm(spec.gate)))return {action:'skip-perm',gate:spec.gate};
+  if(coll==='prospectBatches'&&rec.number&&gwh5GetRv(coll,key)==null){
+    /* v65.78: číslo dávky už relačně nese jiný záznam -> tento záznam je
+       zastoupený kanonickým řádkem; znovu se nezakládá (jinak 23505
+       prospect_batches_number_key při každé synchronizaci). */
+    const curB=await dwGetByLegacy(spec.table,key).catch(()=>null);
+    if(!curB){
+      const rowsB=await dwFetchAll(spec.table,'id,legacy_id,number,row_version').catch(()=>null);
+      const hitB=(rowsB||[]).find(r=>r&&r.number===rec.number);
+      if(hitB){
+        gwh5NoteRv(coll,key,hitB.row_version);
+        gwh5Shadow[coll][key]=JSON.stringify(rec);
+        if(!gwh5BatchAdopted[key]){gwh5BatchAdopted[key]=1;dw5Audit(coll,'batch-adopt',key,'Záznam dávky '+rec.number+' ('+key+') už v relační tabulce nese jiný záznam ('+hitB.legacy_id+') – číslo dávky je unikátní, záznam se považuje za zastoupený kanonickým řádkem a znovu se nezakládá.','ok');}
+        return {action:'adopted-number',row:hitB};
+      }
+    }
+  }
   const c=ctx||await dw5Ctx(coll);
   if(coll==='hunterTrips'){
     /* virtuální rodič: zapíšou se jen řádky firem (dw5TripFirmSync
@@ -10466,6 +10531,13 @@ async function gwh5Persist(coll,rec,ctx){
   }
   const row=gwh5RowFor(coll,rec,c);
   if(!row)return {action:'skip-unresolved'};
+  if(coll==='prospects'&&rec.batchId){
+    /* v65.78: batch_id musí ukazovat na relačně existující dávku –
+       jinak FK prospects_batch_id_fkey; chybějící dávka se nejdřív
+       zkusí zapsat, při kolizi čísla se použije kanonický řádek. */
+    const rb=await gwh5ResolveBatchUuid(rec).catch(()=>null);
+    if(rb&&rb.uuid&&rb.uuid!==row.batch_id)row.batch_id=rb.uuid;
+  }
   let rv=gwh5GetRv(coll,key);
   if(rv==null){
     const cur=await dwGetByLegacy(spec.table,key);
@@ -10568,7 +10640,7 @@ async function gwh5BatchPersist(coll,recs){
    logikou validací/auditu, tento blok přidává jen relační zápis. */
 async function gwh5SyncColl(coll){
   if(!gwh5On())return {coll:coll,skipped:'off'};
-  const out={coll:coll,ok:0,conflicts:0,errors:0,deactivated:0,skipped:0};
+  const out={coll:coll,ok:0,conflicts:0,errors:0,deactivated:0,skipped:0,errorDetails:[]};
   const ctx=await dw5Ctx(coll);
   const seen={};
   for(const rec of gwh5Records(coll)){
@@ -10577,14 +10649,14 @@ async function gwh5SyncColl(coll){
     try{
       const r=await gwh5Persist(coll,rec,ctx);
       if(r&&(r.action==='skip-perm'||r.action==='skip-unresolved'))out.skipped++;else out.ok++;
-    }catch(e){if(e&&e.gwh5Conflict)out.conflicts++;else{out.errors++;if(typeof logErr==='function')logErr('Krok G oblast 5 – zápis '+coll+'/'+k,e);}}
+    }catch(e){if(e&&e.gwh5Conflict)out.conflicts++;else{out.errors++;if(out.errorDetails.length<5)out.errorDetails.push(k+': '+String((e&&e.message)||e).slice(0,180));if(typeof logErr==='function')logErr('Krok G oblast 5 – zápis '+coll+'/'+k,e);}}
   }
   for(const k of Object.keys(gwh5Shadow[coll])){
     if(seen[k])continue;
     const row=await dwGetByLegacy(GWH5_TASK_COLLS[coll]?GWH5_TASK_COLLS[coll].table:DW5_COLL[coll].table,k).catch(()=>null);
     if(!row){delete gwh5Shadow[coll][k];continue;}
     try{await gwh5Deactivate(coll,gwh5ShadowRec(coll,k,row));out.deactivated++;}
-    catch(e){out.errors++;if(typeof logErr==='function')logErr('Krok G oblast 5 – deaktivace '+coll+'/'+k,e);}
+    catch(e){out.errors++;if(out.errorDetails.length<5)out.errorDetails.push(k+' (deaktivace): '+String((e&&e.message)||e).slice(0,180));if(typeof logErr==='function')logErr('Krok G oblast 5 – deaktivace '+coll+'/'+k,e);}
   }
   return out;
 }
@@ -10597,10 +10669,23 @@ function gwh5ShadowRec(coll,k,row){
   return {id:k};
 }
 async function gwh5SyncColls(colls){
+  /* v65.78: vrací souhrn (počty + konkrétní důvody prvních chyb), aby
+     volající (import dávky) mohl selhání pojmenovat místo tichého
+     fire-and-forget. Dosavadní volající návratovou hodnotu ignorují. */
+  const sum={total:0,ok:0,conflicts:0,errors:0,skipped:0,deactivated:0,errorDetails:[]};
   for(const coll of colls){
-    try{await gwh5SyncColl(coll);}
+    try{
+      const o=await gwh5SyncColl(coll);
+      if(o){
+        sum.ok+=o.ok||0;sum.conflicts+=o.conflicts||0;sum.errors+=o.errors||0;
+        sum.skipped+=(typeof o.skipped==='number'?o.skipped:0);sum.deactivated+=o.deactivated||0;
+        sum.total+=(o.ok||0)+(o.conflicts||0)+(o.errors||0)+(typeof o.skipped==='number'?o.skipped:0)+(o.deactivated||0);
+        (o.errorDetails||[]).forEach(d=>{if(sum.errorDetails.length<5)sum.errorDetails.push(coll+': '+d);});
+      }
+    }
     catch(e){if(typeof logErr==='function')logErr('Krok G oblast 5 – relační zápis kolekce '+coll,e);}
   }
+  return sum;
 }
 /* Dohánění záznamů vzniklých synchronními cestami mimo relační
    mutace a obálky (starší relace, přímé push do DB.sales/DB):
@@ -10905,7 +10990,16 @@ function gwh5InstallWrappers(){
     const wrapped=function(){
       const r=orig.apply(this,arguments);
       if(gwh5On()){
-        const run=()=>{gwh5SyncColls(colls).catch(e=>{if(typeof logErr==='function')logErr('Krok G oblast 5 – relační zápis po '+name,e);});};
+        const run=()=>{gwh5SyncColls(colls).then(sum=>{
+          if(name==='akvImportCommit'&&sum&&(sum.errors>0||sum.conflicts>0)){
+            /* v65.78: import dávky nesmí selhat tiše – konkrétní souhrn
+               (kolik záznamů, proč) do logu i do viditelného pruhu. */
+            const det=(sum.errorDetails||[]).slice(0,3).join(' · ');
+            const msg='Import dávky Huntera: relační zápis do databáze nedokončil '+sum.errors+' záznamů s chybou a '+sum.conflicts+' s konfliktem (z '+sum.total+'). Dotčené firmy v cloudu chybí, dokud se příčina neodstraní – import prosím neopakujte, nejdřív zkontrolujte chyby.'+(det?(' Podrobnosti: '+det):'');
+            if(typeof logErr==='function')logErr('Krok G oblast 5 – import dávky Huntera',new Error(msg));
+            gwh5ImportWarn(msg);
+          }
+        }).catch(e=>{if(typeof logErr==='function')logErr('Krok G oblast 5 – relační zápis po '+name,e);});};
         if(r&&typeof r.then==='function')r.then(run,run);else run();
       }
       return r;
@@ -35104,6 +35198,15 @@ function akvImportPreview(text){
   const newRows=[],dups=[],optouts=[],invalid=[];
   pr.rows.forEach((r,i)=>{
     if(!r||typeof r!=='object'||!String(r.name||'').trim()){invalid.push({idx:i,reason:'chybí název firmy (pole name)'});return;}
+    /* v65.78: typovaná datová pole se validují už v náhledu – neplatné
+       datum databáze (sloupce typu date) odmítne a dřív kvůli němu
+       tiše padal zápis záznamu i celé dávky. Neplatný záznam se
+       pojmenuje (firma + pole + hodnota), ostatní projdou. */
+    const badD=v=>{if(v===null||v===undefined||String(v).trim()==='')return false;const s=String(v).trim().slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return true;const d=new Date(s+'T00:00:00Z');return isNaN(d.getTime())||d.toISOString().slice(0,10)!==s;};
+    const badSigD=v=>{if(v===null||v===undefined||String(v).trim()==='')return false;const s=String(v).trim().slice(0,10);const m=s.match(/^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/);if(!m)return true;if(m[2]!==undefined&&(+m[2]<1||+m[2]>12))return true;if(m[3]!==undefined)return badD(s);return false;};
+    if(badD(r.verifiedAt)){invalid.push({idx:i,reason:'neplatné datum ověření (pole verifiedAt: „'+String(r.verifiedAt).slice(0,30)+'") – musí být skutečné datum ve tvaru RRRR-MM-DD'});return;}
+    if(badD(r.nextContactDate)){invalid.push({idx:i,reason:'neplatné datum dalšího kontaktu (pole nextContactDate: „'+String(r.nextContactDate).slice(0,30)+'") – musí být skutečné datum ve tvaru RRRR-MM-DD'});return;}
+    if(Array.isArray(r.signals)){const bs=r.signals.find(s=>s&&badSigD(s.date));if(bs){invalid.push({idx:i,reason:'neplatné datum signálu (pole signals[].date: „'+String(bs.date).slice(0,30)+'") – musí být datum ve tvaru RRRR, RRRR-MM nebo RRRR-MM-DD'});return;}}
     const key=akvKeyOf(r);
     if(optKeys.has(key)){optouts.push(r);return;} /* opt-out se přeskočí VŽDY */
     if(seen.has(key)){dups.push(r);return;}
