@@ -26816,6 +26816,7 @@ function vSPrehled(el){
   const myCalcs=s.calculations.filter(calcInScope);
   const myInq=s.inquiries.filter(inqInScope);
   const openInq=myInq.filter(i=>i.status==='nova'||i.status==='zpracovana');
+  const newInqCases=caseNewInquiries(s.ownCases.filter(oc=>{const scn=salesScopeNames();return !scn||scn.has(oc.owner||'')||scn.has(oc.ownerName||'');})); /* v65.86 (FPP-4): pravdivý ukazatel nových poptávek ve stejném rozsahu obchodníka */
   const inProg=myCalcs.filter(c=>['rozpracovana','uplnost','kontrola_ai','ke_schvaleni'].includes(c.status));
   const waiting=myCalcs.filter(c=>['odeslana','ceka','vyjednavani'].includes(c.status));
   const approved=myCalcs.filter(c=>['schvalena','nabidka','odeslana','ceka','vyjednavani','prijata','zakazka'].includes(c.status));
@@ -26829,6 +26830,7 @@ function vSPrehled(el){
     <div class="stat" style="cursor:pointer" onclick="sgo('kalkulace')"><b>${myCalcs.length}</b><span>kalkulací celkem v aktuálním rozsahu obchodníka (stejný filtr jako Seznam kalkulací)</span></div>
     <div class="stat" style="cursor:pointer" onclick="sgo('kalkulace')"><b>${approved.length}</b><span>z toho schválených (vč. vytvořených nabídek, přijatých a převedených na zakázku)</span></div>
     <div class="stat" style="cursor:pointer" onclick="sgo('poptavky')"><b>${openInq.length}</b><span>otevřených poptávek</span></div>
+    <div class="stat" style="cursor:pointer" onclick="sgo('pripady')"><b>${newInqCases.length}</b><span>nových poptávek za posledních 30 dní – počítají se jen vlastní případy ve fázi Poptávka s obsahem (položky nebo hodnota > 0 Kč) a aktivitou za posledních 30 dní; prázdné historické záznamy Raynetu (0 položek, 0 Kč, bez věcné aktivity) se nepočítají</span></div>
     <div class="stat" style="cursor:pointer" onclick="sgo('kalkulace')"><b>${inProg.length}</b><span>rozpracovaných kalkulací</span></div>
     <div class="stat" style="cursor:pointer" onclick="sgo('kalkulace')"><b>${waiting.length}</b><span>nabídek čekajících na odpověď</span></div>
     <div class="stat" style="cursor:pointer" onclick="sgo('kalkulace')"><b>${fmt(apprValue)} Kč</b><span>hodnota schválených kalkulací (součet cen schválených/přijatých kalkulací, ne účetní obrat)</span></div>
@@ -27281,6 +27283,7 @@ function vSCentrum(el){
   const waiting=calcs.filter(c=>['odeslana','ceka','vyjednavani'].includes(c.status));
   const tasks=myCaseTasks();
   const openTasks=tasks.filter(t=>!t.done);
+  const newInqC=caseNewInquiries(own); /* v65.86 (FPP-4): pravdivé nové poptávky v mém rozsahu (own je hub-rozsah) */
   const lateTasks=openTasks.filter(t=>t.due&&t.due<today());
   const approved=calcs.filter(c=>['schvalena','nabidka','odeslana','ceka','vyjednavani','prijata','zakazka'].includes(c.status));
   let apprValue=0,marginSum=0,marginN=0;
@@ -27306,6 +27309,7 @@ function vSCentrum(el){
   </div>${dir?salesScopeNoteHtml():'<p style="color:var(--mut)">Zobrazují se jen <b>vaše</b> obchodní data. Data ostatních obchodníků vidí jen ředitel, nebo uživatelé s právem „Vidět data všech obchodníků" v ostatních pohledech modulu.</p>'}</div>
   <div class="grid">
     <div class="stat" style="cursor:pointer" onclick="sgo('poptavky')"><b>${openInq.length}</b><span>${dir?'otevřených poptávek v rozsahu':'mých otevřených poptávek'}</span></div>
+    <div class="stat" style="cursor:pointer" onclick="sgo('pripady')"><b>${newInqC.length}</b><span>nových poptávek za posledních 30 dní – jen případy ve fázi Poptávka s obsahem (položky nebo hodnota > 0 Kč) a aktivitou za 30 dní; prázdné historické záznamy Raynetu se nepočítají</span></div>
     <div class="stat" style="cursor:pointer" onclick="sgo('kalkulace')"><b>${inProg.length}</b><span>rozpracovaných kalkulací</span></div>
     <div class="stat" style="cursor:pointer" onclick="sgo('kalkulace')"><b>${waiting.length}</b><span>nabídek čekajících na odpověď zákazníka</span></div>
     <div class="stat"><b>${openTasks.length}</b><span>${dir?'otevřených úkolů na mé jméno':'mých otevřených úkolů'}${lateTasks.length?' · <span style="color:var(--bad)"><b>'+lateTasks.length+' po termínu</b></span>':''}</span></div>
@@ -30079,17 +30083,20 @@ function salesCasesRender(){
   let list=sCases.filter(r=>caseStatusMatch(r,sCaseStatusFilter));
   const scNames=salesScopeNames();
   if(scNames)list=list.filter(r=>scNames.has(r.owner_name||''));
-  if(!list.length){box.innerHTML='<div class="empty">'+(salesScopeActive()?'Žádné případy v aktuálním rozsahu obchodníka – filtr „Obchodník / Moje případy" skrývá případy ostatních vlastníků.':'V tomto stavu nejsou žádné obchodní případy – zkuste jiný filtr stavu.')+'</div>';return;}
+  const rnAllN=list.length;list=caseFilterEmptyRn(list);const rnHiddenN=rnAllN-list.length; /* v65.86 (FPP-4 / F-09): tentýž výchozí filtr i pro zrcadlo Raynetu – příznak se odvozuje z adoptovaného vlastního případu se stejným raynet_id; patička součtů níže dál počítá ze VŠECH případů */
+  const ehNote=rnHiddenN?'<p style="color:var(--mut)">🗄️ Výchozí filtr skrývá '+fmt(rnHiddenN)+' prázdných historických záznamů z Raynetu v tomto výběru (zobrazíte je přepínačem nad seznamy).</p>':'';
+  if(!list.length){box.innerHTML='<div class="empty">'+(rnHiddenN?('Všechny případy v tomto stavu ('+fmt(rnHiddenN)+') jsou prázdné historické záznamy z Raynetu a výchozí filtr je skrývá – zobrazíte je přepínačem „vč. prázdných historických" nad seznamy. Nic nebylo smazáno.'):(salesScopeActive()?'Žádné případy v aktuálním rozsahu obchodníka – filtr „Obchodník / Moje případy" skrývá případy ostatních vlastníků.':'V tomto stavu nejsou žádné obchodní případy – zkuste jiný filtr stavu.'))+'</div>';return;}
   const diag40=sbDiagNote('cases','Obchodní případy z Raynetu'); /* v40 (audit B2): viditelná diagnostika nekompletního načtení */
-  if(sCaseView==='nastinka'){box.innerHTML=(diag40?'<div class="alert warn">'+diag40+'</div>':'')+salesBoardHtml(list)+caseListFootHtml(sCases);return;}
+  if(sCaseView==='nastinka'){box.innerHTML=(diag40?'<div class="alert warn">'+diag40+'</div>':'')+ehNote+salesBoardHtml(list)+caseListFootHtml(sCases);return;}
   const pg=casePageSlice(list,rnCasePage,rnCaseShowAll);rnCasePage=pg.page; /* v65.85 (FPP-2): stránkování; patička se součty se dál počítá ze VŠECH případů */
-  box.innerHTML=(diag40?'<div class="alert warn">'+diag40+'</div>':'')+pg.pager('rn')+table(CASE_LIST_HEADS,pg.rows.map(r=>caseRowHtml(r,'obchod')).join(''))+pg.pager('rn')+caseListFootHtml(sCases);
+  box.innerHTML=(diag40?'<div class="alert warn">'+diag40+'</div>':'')+ehNote+pg.pager('rn')+table(CASE_LIST_HEADS,pg.rows.map(r=>caseRowHtml(r,'obchod')).join(''))+pg.pager('rn')+caseListFootHtml(sCases);
 }
 function vSPripady(el){
   const on=S().settings.raynetSyncEnabled;
   el.innerHTML=`<h2>Obchodní případy</h2>
   <div class="row" style="margin-bottom:12px"><div style="flex:0 1 auto"><label>Zobrazení</label><div style="white-space:nowrap"><button class="btn small ${sCaseView==='seznam'?'':'sec'}" onclick="sCaseView='seznam';render()">☰ Seznam</button> <button class="btn small ${sCaseView==='nastinka'?'':'sec'}" onclick="sCaseView='nastinka';render()">▦ Nástěnka</button> <button class="btn small ${caseMineOnly?'':'sec'}" title="Jen případy, jejichž vlastníkem jste vy (přihlášený uživatel) – platí pro vlastní i Raynet případy" onclick="caseMineToggle()">⭐ Moje případy</button></div></div>${salesOwnerFilterHtml()}</div>
   ${salesScopeNoteHtml()}
+  ${caseEmptyFilterHtml()}
   <div class="card"><h3 style="margin-top:0">Vlastní obchodní případy</h3>
   <p style="color:var(--mut)">Případy založené přímo ve vašem systému (čísla OPL-…). Jsou <b>plně upravitelné</b> a fungují nezávisle na Raynetu. Kliknutím na řádek otevřete detail případu.</p>
   <div class="row"><div><label>Stav vlastních případů</label><select id="sb_own_status" onchange="ownStatusFilter=this.value;ownCasePage=1;ownCaseShowAll=false;ownCasesRender()"><option value="all" ${ownStatusFilter==='all'?'selected':''}>Vše</option><option value="active" ${ownStatusFilter==='active'?'selected':''}>Aktivní</option><option value="win" ${ownStatusFilter==='win'?'selected':''}>Vyhrané</option><option value="lost" ${ownStatusFilter==='lost'?'selected':''}>Prohrané</option><option value="closed" ${ownStatusFilter==='closed'?'selected':''}>Uzavřené</option></select></div>
@@ -30333,7 +30340,7 @@ function ownBoardHtml(list){
     const shown=Math.min(items.length,kbShown(ownBoardShown,pkey));
     return `<div class="kbCol" ondragover="event.preventDefault();this.classList.add('dragOver')" ondragleave="this.classList.remove('dragOver')" ondrop="ownKbDrop(event,'${pkey}')">
     <div class="kbHead"><span class="phBars" style="color:${col}">☰</span><span class="phName" style="color:${col}">${esc(plabel)}${g==='win'?' 👍':''}</span><span class="kbSum">${fmt(items.length)} případů${ks.length?' · '+ks.map(c=>fmt(byCur[c])+' '+esc(c)).join(' + '):''}</span></div>
-    ${items.slice(0,shown).map(e=>{const oc=e.oc;return `<div class="kbCard" draggable="true" ondragstart="ownKbDragStart(event,'${oc.id}')" onclick="if(!event.target.closest('button'))ownCaseDetail('${oc.id}')"><div class="kbName">${esc(oc.name||'—')}${e.ph.floor?' <span title="Fázi určuje tok zakázky (ORDER FLOW)">⚙</span>':''}</div>
+    ${items.slice(0,shown).map(e=>{const oc=e.oc;return `<div class="kbCard" draggable="true" ondragstart="ownKbDragStart(event,'${oc.id}')" onclick="if(!event.target.closest('button'))ownCaseDetail('${oc.id}')"><div class="kbName">${esc(oc.name||'—')}${e.ph.floor?' <span title="Fázi určuje tok zakázky (ORDER FLOW)">⚙</span>':''}${(typeof caseIsEmptyHist==='function'&&caseIsEmptyHist(e.oc))?caseEmptyHistPill():''}</div>
     <div class="kbMeta">${esc(oc.number)}${oc.customerName?' · '+esc(oc.customerName):''}</div>
     ${oc.amount!=null?`<div class="kbAmt">${fmt(+oc.amount)} ${esc(oc.currency||'CZK')}</div>`:''}
     <div class="kbMeta">${(oc.owner||oc.ownerName)?'👤 '+esc(oc.owner||oc.ownerName):''}${(oc.expectedClose||oc.termDate)?' · uzavření '+esc(fmtDate(oc.expectedClose||oc.termDate)):''}</div></div>`;}).join('')||'<p style="color:var(--mut);font-size:13px">Sem přetáhněte kartu.</p>'}
@@ -30621,7 +30628,7 @@ function caseRnDlgRender(rid){
   dlgSet(`<div class="rnCrumb">☆ Obchodní případ&nbsp;&nbsp;${esc(c.code||'')}${c.project_code?'&nbsp;&nbsp;·&nbsp;&nbsp;'+esc(c.project_code):''}</div>
   <div class="caseHead"><div style="flex:2;min-width:260px">
   <div class="rnTitle">${esc(c.name||'(bez názvu)')}</div>
-  <span style="color:var(--mut);font-size:12.5px;font-weight:700">Obchodní fáze (Raynet):</span> <button class="rnPhasePill" style="background:${col}26;color:${col};border:1px solid ${col}" title="Fáze z Raynetu – jen ke čtení. Interní stav vašeho systému (nezávislý na Raynetu) nastavíte v záložce Vlastní pole." onclick="caseDlgTabSet('pole')">${esc(phaseName)} ▾</button> ${caseStatusPill(c.status)}${caseLocalPills(rid)}
+  <span style="color:var(--mut);font-size:12.5px;font-weight:700">Obchodní fáze (Raynet):</span> <button class="rnPhasePill" style="background:${col}26;color:${col};border:1px solid ${col}" title="Fáze z Raynetu – jen ke čtení. Interní stav vašeho systému (nezávislý na Raynetu) nastavíte v záložce Vlastní pole." onclick="caseDlgTabSet('pole')">${esc(phaseName)} ▾</button> ${caseStatusPill(c.status)}${caseLocalPills(rid)}${caseIsEmptyHistRn(rid)?caseEmptyHistPill():''}
   <span style="color:var(--mut);font-size:12.5px">Obchodní fázi a stav řídí Raynet – tlačítka VÝHRA / PROHRA tu proto nejsou; vlastní případy je mají. Výrobní fáze níže je vaše vlastní a řídí se plánem výroby.</span>
   ${caseProdPhaseHtml('rn:'+rid)}
   <div class="rnMeta">
@@ -31239,7 +31246,7 @@ function caseSetPage(kind,p){if(kind==='own'){ownCasePage=p;ownCasesRender();}el
 function casePagedGo(kind){if(kind==='own'){ownCaseShowAll=false;ownCasePage=1;ownCasesRender();}else{rnCaseShowAll=false;rnCasePage=1;salesCasesRender();}}
 function caseShowAllGo(kind){
   let total;
-  if(kind==='own')total=S().ownCases.filter(ownCaseMatchFilter).length;
+  if(kind==='own')total=caseFilterEmptyOwn(S().ownCases.filter(ownCaseMatchFilter)).length; /* v65.86 (FPP-4): volba Zobrazit vše respektuje filtr prázdných historických záznamů */
   else{const sc=salesScopeNames();total=(sCases||[]).filter(r=>caseStatusMatch(r,sCaseStatusFilter)&&(!sc||sc.has(r.owner_name||''))).length;}
   if(!confirm('Opravdu zobrazit všech '+fmt(total)+' případů najednou?\n\nVykreslení může trvat desítky sekund a aplikace může zpomalit. Stránkování zobrazuje stejná data po částech – nic se neztrácí.'))return;
   if(kind==='own'){ownCaseShowAll=true;ownCasesRender();}else{rnCaseShowAll=true;salesCasesRender();}
@@ -31267,19 +31274,103 @@ function kbCardTools(el){
   box.dataset.ready='1';
   box.innerHTML=caseLocalSelectsHtml(+box.dataset.rid);
 }
+/* ================= v65.86 (FPP-4 / F-09): PRÁZDNÉ HISTORICKÉ ZÁZNAMY RAYNETU =================
+   Audit FPP-0 (F-09): 1 069 případů ve fázi Poptávka jsou prázdné historické
+   záznamy z Raynetu (0 položek, částka 0 Kč) – mapování fází SCC-1 je věrné,
+   ale kokpit obchodníka i sloupec Poptávka na nástěnce vypadají, jako by šlo
+   o nové poptávky. Řešení je čistě prezentační: příznak se POČÍTÁ z existu-
+   jících dat při každém čtení (memoizovaně na epochu uložení), do záznamů
+   se NIC nezapisuje, nic se nemaže, nepřejmenovává ani nepřemapovává a žádné
+   historické doklady ani pohyby se uměle nevytvářejí.
+   Definice příznaku (jediný bod pravdy = caseIsEmptyHistRaw):
+   případ převzatý z Raynetu (source 'raynet-migrace' / raynetId / id rn-case-*)
+   + 0 položek + hodnota 0 (amount i amountWithVat) + žádná věcná aktivita:
+   žádný záznam v caseActivities jiného typu než 'phase' (historie fází
+   z migrace věcnou aktivitou NENÍ), žádná poznámka (caseNotes), žádný úkol
+   (caseTasks) a žádná navázaná kalkulace. Vlastní případ založený uživatelem
+   v aplikaci příznak nikdy nedostane, i když je zatím prázdný.
+   Výchozí zobrazení (caseShowEmptyHist=false) prázdné historické záznamy
+   v seznamech, nástěnkách i kokpitu SKRÝVÁ – filtr je ale vždy viditelný,
+   vypnutelný přepínačem nad seznamy případů (caseEmptyFilterHtml) a nese
+   počet skrytých záznamů; pravidlo ředitele „VŽDY A U VŠEHO VŠECHNO
+   VIDITELNÉ" se tím neporušuje: data zůstávají v systému, po zapnutí
+   přepínače se záznamy zobrazí a nesou viditelný příznak. Součty a patičky
+   seznamů se dál počítají ze všech záznamů jako dosud. */
+let caseShowEmptyHist=false;
+let _ehMemo=null;
+function caseIsRaynetOrigin(oc){
+  return !!oc&&(oc.source==='raynet-migrace'||(oc.raynetId!=null&&oc.raynetId!=='')||!!oc.adoptedAt||(typeof oc.id==='string'&&oc.id.indexOf('rn-case-')===0));
+}
+function caseIsEmptyHistRaw(oc,actRefs,noteRefs,taskRefs,calcRefs){
+  if(!caseIsRaynetOrigin(oc))return false;
+  if((oc.items||[]).length)return false;
+  if((+oc.amount||0)!==0)return false;
+  if((+oc.amountWithVat||0)!==0)return false;
+  const ref='own:'+oc.id;
+  if(actRefs.has(ref)||noteRefs.has(ref)||taskRefs.has(ref)||calcRefs.has(ref))return false;
+  return true;
+}
+function ehIndex(){
+  const s=S();
+  const key=(typeof perfEpoch==='number'?perfEpoch:0)+'|'+(s.ownCases||[]).length+'|'+(s.caseActivities||[]).length+'|'+(s.caseTasks||[]).length+'|'+(s.calculations||[]).length+'|'+Object.keys(s.caseNotes||{}).length;
+  if(_ehMemo&&_ehMemo.key===key)return _ehMemo;
+  const actRefs=new Set(),lastAct={};
+  (s.caseActivities||[]).forEach(a=>{
+    if(!a||!a.caseRef)return;
+    if(a.type!=='phase')actRefs.add(a.caseRef);
+    const dt=String(a.datetime||a.createdAt||'');
+    if(dt&&(!lastAct[a.caseRef]||dt>lastAct[a.caseRef]))lastAct[a.caseRef]=dt;
+  });
+  const noteRefs=new Set(Object.keys(s.caseNotes||{}).filter(k=>(s.caseNotes[k]||[]).length));
+  const taskRefs=new Set();(s.caseTasks||[]).forEach(t=>{if(t&&t.caseRef)taskRefs.add(t.caseRef);});
+  const calcRefs=new Set();(s.calculations||[]).forEach(c=>{if(c&&c.ownCaseId)calcRefs.add('own:'+c.ownCaseId);if(c&&c.raynetCaseId!=null&&c.raynetCaseId!=='')calcRefs.add('rn:'+c.raynetCaseId);});
+  const set=new Set(),rnSet=new Set();
+  (s.ownCases||[]).forEach(oc=>{if(caseIsEmptyHistRaw(oc,actRefs,noteRefs,taskRefs,calcRefs)){set.add(oc.id);if(oc.raynetId!=null&&oc.raynetId!=='')rnSet.add(+oc.raynetId);}});
+  _ehMemo={key:key,set:set,rnSet:rnSet,actRefs:actRefs,lastAct:lastAct};
+  return _ehMemo;
+}
+function caseIsEmptyHist(oc){return !!oc&&ehIndex().set.has(oc.id);}
+function caseIsEmptyHistRn(rid){return ehIndex().rnSet.has(+rid);}
+function caseEmptyHistPill(){return ' <span class="pill wait" title="Prázdný historický záznam z Raynetu: 0 položek, hodnota 0 Kč a žádná věcná aktivita (jen historie fází z migrace). Záznam se nemazal ani nepřemapoval – ve výchozím zobrazení se jen skrývá; zobrazíte ho přepínačem nad seznamy případů.">🗄️ prázdný historický</span>';}
+function caseFilterEmptyOwn(list){if(caseShowEmptyHist)return list;const st=ehIndex().set;return list.filter(oc=>!st.has(oc.id));}
+function caseFilterEmptyRn(list){if(caseShowEmptyHist)return list;const st=ehIndex().rnSet;return list.filter(r=>!st.has(+r.raynet_id));}
+function caseEmptyToggle(){caseShowEmptyHist=!caseShowEmptyHist;casePagingReset();render();}
+function caseEmptyFilterHtml(){
+  const idx=ehIndex();const total=idx.set.size;let inPop=0;
+  (S().ownCases||[]).forEach(oc=>{if(idx.set.has(oc.id)&&sccPhaseFast('own:'+oc.id,oc).phase==='poptavka')inPop++;});
+  if(caseShowEmptyHist)return '<div class="alert" style="margin-bottom:12px">🗄️ Zobrazují se i <b>prázdné historické záznamy z Raynetu</b> ('+fmt(total)+' záznamů, z toho '+fmt(inPop)+' ve fázi Poptávka) – v seznamech, na nástěnce i v detailu nesou příznak „🗄️ prázdný historický". Definice: případ převzatý z Raynetu s 0 položkami, hodnotou 0 Kč a žádnou věcnou aktivitou (jen historie fází z migrace). <button class="btn small sec" onclick="caseEmptyToggle()">Skrýt prázdné historické ('+fmt(total)+')</button></div>';
+  return '<div class="alert" style="margin-bottom:12px">🗄️ <b>Prázdné historické záznamy z Raynetu jsou ve výchozím zobrazení skryté</b> – skryto '+fmt(total)+' záznamů (z toho '+fmt(inPop)+' ve fázi Poptávka, aby nevypadaly jako nové poptávky). Definice: 0 položek, hodnota 0 Kč, žádná věcná aktivita. Záznamy se <b>nemazaly ani nepřemapovaly</b> – jen se nezobrazují v seznamech, nástěnkách a kokpitu. <button class="btn small" onclick="caseEmptyToggle()">Zobrazit vč. prázdných historických ('+fmt(total)+')</button></div>';
+}
+function caseLastActivity(oc){
+  const idx=ehIndex();let last=idx.lastAct['own:'+oc.id]||'';
+  [oc.createdAt,oc.raynetUpdatedAt].forEach(v=>{const d=String(v||'');if(d>last)last=d;});
+  return last;
+}
+function caseHasContent(oc){return (oc.items||[]).length>0||(+oc.amount||0)!==0;}
+function caseNewInquiries(list){ /* v65.86 (FPP-4): pravdivé „nové poptávky" kokpitu – jen případy ve fázi Poptávka s obsahem a aktivitou za posledních 30 dní; prázdné historické záznamy se nepočítají nikdy */
+  const from=datePlus(today(),-30);
+  return (list||[]).filter(oc=>{
+    if(caseIsEmptyHist(oc))return false;
+    if(!caseHasContent(oc))return false;
+    if(sccPhaseFast('own:'+oc.id,oc).phase!=='poptavka')return false;
+    const la=caseLastActivity(oc);
+    return !!la&&String(la).slice(0,10)>=from;
+  });
+}
 function ownCasesRender(){
 
   const box=document.getElementById('sbOwnBox');if(!box)return;
   const s=S();
   if(!s.ownCases.length){box.innerHTML='<div class="empty">Zatím žádný vlastní obchodní případ. Založte ho tlačítkem výše – hodí se pro zakázky a poptávky mimo Raynet.</div>';return;}
-  const list=s.ownCases.filter(ownCaseMatchFilter);
-  if(!list.length){box.innerHTML='<div class="empty">'+(salesScopeActive()?'Žádné vlastní případy v aktuálním rozsahu obchodníka – filtr skrývá případy ostatních vlastníků.':'V tomto stavu nejsou žádné vlastní případy – zkuste jiný filtr.')+'</div>';return;}
+  const listAll=s.ownCases.filter(ownCaseMatchFilter);
+  const list=caseFilterEmptyOwn(listAll); /* v65.86 (FPP-4 / F-09): výchozí filtr prázdných historických záznamů */
+  if(!list.length){const hn=listAll.length-list.length;box.innerHTML='<div class="empty">'+(hn?('Všechny případy v tomto stavu ('+fmt(hn)+') jsou prázdné historické záznamy z Raynetu a výchozí filtr je skrývá – zobrazíte je přepínačem „vč. prázdných historických" nad seznamy. Nic nebylo smazáno.'):(salesScopeActive()?'Žádné vlastní případy v aktuálním rozsahu obchodníka – filtr skrývá případy ostatních vlastníků.':'V tomto stavu nejsou žádné vlastní případy – zkuste jiný filtr.'))+'</div>';return;}
   if(sCaseView==='nastinka'){box.innerHTML=ownBoardHtml(list);return;}
   const pg=casePageSlice(list.slice().reverse(),ownCasePage,ownCaseShowAll);ownCasePage=pg.page;
   box.innerHTML=pg.pager('own')+table(['Číslo','Název','Zákazník','Fáze / Stav','Uzavřeno %','Částka','Odhad uzavření','Vlastník','',''],pg.rows.map(oc=>{
     const used=s.calculations.find(x=>x.ownCaseId===oc.id);
     const exp=oc.expectedClose||oc.termDate||'';
-    return `<tr class="clickable" onclick="if(!event.target.closest('button,a'))ownCaseDetail('${oc.id}')"><td><b>${esc(oc.number)}</b> <span class="pill wait">vlastní</span></td><td>${esc(oc.name||'')}</td><td>${esc(oc.customerName||'—')}</td><td>${ownCasePhaseCell(oc)}</td><td class="num">${oc.probability!=null&&oc.probability!==''?Math.round(+oc.probability)+' %':'—'}</td><td class="num">${oc.amount?fmt(+oc.amount)+' '+esc(oc.currency||'CZK'):''}</td><td>${exp?esc(fmtDate(exp)):'—'}</td><td>${esc(oc.owner||oc.ownerName||'—')}</td>
+    return `<tr class="clickable" onclick="if(!event.target.closest('button,a'))ownCaseDetail('${oc.id}')"><td><b>${esc(oc.number)}</b> <span class="pill wait">vlastní</span>${caseIsEmptyHist(oc)?caseEmptyHistPill():''}</td><td>${esc(oc.name||'')}</td><td>${esc(oc.customerName||'—')}</td><td>${ownCasePhaseCell(oc)}</td><td class="num">${oc.probability!=null&&oc.probability!==''?Math.round(+oc.probability)+' %':'—'}</td><td class="num">${oc.amount?fmt(+oc.amount)+' '+esc(oc.currency||'CZK'):''}</td><td>${exp?esc(fmtDate(exp)):'—'}</td><td>${esc(oc.owner||oc.ownerName||'—')}</td>
     <td style="white-space:nowrap">${used?`<span class="pill ok">kalkulace ${esc(used.number)}</span>`:''} ${moduleOn('kalkulant')?`<button class="btn small sec" title="Založit kalkulaci z tohoto případu" onclick="ownCaseToCalc('${oc.id}')">🧮</button> `:''}<button class="btn small sec" title="Upravit případ" onclick="ownCaseEdit('${oc.id}')">✏️</button></td><td style="color:var(--mut);font-size:18px">›</td></tr>`;}).join(''))+pg.pager('own');
 }
 function ownCaseCustOptions(selRef){
@@ -31442,7 +31533,7 @@ function ownCaseDlgRender(id){
   <span style="color:var(--mut);font-size:12.5px;font-weight:700">Obchodní fáze:</span> <select class="rnPhaseSel" style="background:${col}26;color:${col};border:1px solid ${col}" onchange="ownCaseSetPhase('${id}',this.value)" title="Řízená fáze případu (SCC-1) – přechod projde procesními branami; fáze řízené tokem zakázky se posouvají samy podle jeho důkazů">${SCC_PHASES.map(x=>`<option value="${x[0]}" ${x[1]===phase?'selected':''}>${x[1]}</option>`).join('')}</select>
   <button class="btn small" style="background:#58a83c;border-color:#58a83c;color:#fff" onclick="ownCaseQuickWin('${id}',true)">VÝHRA 👍</button>
   <button class="btn small danger" onclick="ownCaseQuickWin('${id}',false)">PROHRA 👎</button>
-  <span class="pill wait">vlastní případ</span>
+  <span class="pill wait">vlastní případ</span>${caseIsEmptyHist(oc)?caseEmptyHistPill():''}
   ${caseProdPhaseHtml('own:'+id)}
   <div class="rnMeta">
   <div><div class="mLab">Typ obchodu</div><div class="mVal">${esc(oc.type||'—')}</div></div>
