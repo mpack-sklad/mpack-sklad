@@ -12344,40 +12344,50 @@ async function gwh6DispatchCancel(id){
 /* ---------- (3)+(4)+(6) společné načtení ---------- */
 async function gwh6LoadTcDispatch(){
   const counts={};
-  const scenRows=await dwFetchAll('test_scenarios','*');
-  const runRows=await dwFetchAll('test_runs','*');
-  const resRows=await dwFetchAll('test_results','*');
-  const defRows=await dwFetchAll('test_defects','*');
+  const failed=[];
+  const healLoaded=(coll)=>{
+    if(typeof dwMarkHealed!=='function')return;
+    try{dwMarkHealed(coll);const t=GWH6_TABLE[coll];if(t&&t!==coll)dwMarkHealed(t);}catch(_){}
+  };
+  const fetchT=async(table)=>{try{return await dwFetchAll(table,'*');}catch(e){return null;}}; /* dwFetchAll chybu sám eviduje přes dwNoteError('load',…) – tady se jen izoluje */
+  const scenRows=await fetchT('test_scenarios');
+  const runRows=await fetchT('test_runs');
+  const resRows=await fetchT('test_results');
+  const defRows=await fetchT('test_defects');
   const scenLegacyByUuid={},runLegacyByUuid={},resultLegacyByUuid={};
-  scenRows.forEach(r=>{scenLegacyByUuid[r.id]=r.legacy_id;});
-  runRows.forEach(r=>{runLegacyByUuid[r.id]=r.legacy_id;});
-  resRows.forEach(r=>{resultLegacyByUuid[r.id]=r.legacy_id;});
-  const scen=scenRows.filter(r=>r.legacy_id!==null&&r.legacy_id!==undefined).map(gwh6JsonScenario);
-  const runs=runRows.filter(r=>r.legacy_id!==null&&r.legacy_id!==undefined).map(gwh6JsonRun);
-  const results=resRows.filter(r=>r.legacy_id!==null&&r.legacy_id!==undefined).map(r=>gwh6JsonResult(r,runLegacyByUuid,scenLegacyByUuid));
-  const defects=defRows.filter(r=>r.legacy_id!==null&&r.legacy_id!==undefined).map(r=>gwh6JsonDefect(r,resultLegacyByUuid,scenLegacyByUuid));
-  const dispRows=(await dwFetchAll('dispatches','*')).filter(r=>r.legacy_id!==null&&r.legacy_id!==undefined);
-  const itemRows=await dwFetchAll('dispatch_items','*');
-  const itemsByDispatchUuid={};
-  itemRows.forEach(it=>{(itemsByDispatchUuid[it.dispatch_id]=itemsByDispatchUuid[it.dispatch_id]||[]).push(it);});
-  let cancelled=0;
-  const disps=[];
-  dispRows.forEach(r=>{if(r.cancelled_at){cancelled++;gwh6NoteRv('dispatches',r.legacy_id,r.row_version);return;}disps.push(gwh6JsonDispatch(r,itemsByDispatchUuid));});
+  if(scenRows)scenRows.forEach(r=>{scenLegacyByUuid[r.id]=r.legacy_id;});
+  if(runRows)runRows.forEach(r=>{runLegacyByUuid[r.id]=r.legacy_id;});
+  if(resRows)resRows.forEach(r=>{resultLegacyByUuid[r.id]=r.legacy_id;});
+  const scen=scenRows?scenRows.filter(r=>r.legacy_id!==null&&r.legacy_id!==undefined).map(gwh6JsonScenario):null;
+  const runs=runRows?runRows.filter(r=>r.legacy_id!==null&&r.legacy_id!==undefined).map(gwh6JsonRun):null;
+  const results=(resRows&&scenRows&&runRows)?resRows.filter(r=>r.legacy_id!==null&&r.legacy_id!==undefined).map(r=>gwh6JsonResult(r,runLegacyByUuid,scenLegacyByUuid)):null;
+  const defects=(defRows&&resRows&&scenRows)?defRows.filter(r=>r.legacy_id!==null&&r.legacy_id!==undefined).map(r=>gwh6JsonDefect(r,resultLegacyByUuid,scenLegacyByUuid)):null;
+  let disps=null,cancelled=0;
+  const dispRowsRaw=await fetchT('dispatches');
+  const itemRows=await fetchT('dispatch_items');
+  if(dispRowsRaw&&itemRows){
+    const dispRows=dispRowsRaw.filter(r=>r.legacy_id!==null&&r.legacy_id!==undefined);
+    const itemsByDispatchUuid={};
+    itemRows.forEach(it=>{(itemsByDispatchUuid[it.dispatch_id]=itemsByDispatchUuid[it.dispatch_id]||[]).push(it);});
+    disps=[];
+    dispRows.forEach(r=>{if(r.cancelled_at){cancelled++;gwh6NoteRv('dispatches',r.legacy_id,r.row_version);return;}disps.push(gwh6JsonDispatch(r,itemsByDispatchUuid));});
+  }
   const keepLocal=(coll,loaded)=>{
     const ids={};loaded.forEach(r=>{ids[String(r.id)]=1;});
     const rv=gwh6Rv[coll]||{};
     return (Array.isArray(DB[coll])?DB[coll]:[]).filter(r=>r&&r.id!==null&&r.id!==undefined&&!ids[String(r.id)]&&!(String(r.id) in rv));
   };
   if(typeof DB!=='undefined'&&DB){
-    DB.testScenarios=scen.concat(keepLocal('testScenarios',scen));
-    DB.testRuns=runs.concat(keepLocal('testRuns',runs));
-    DB.testResults=results.concat(keepLocal('testResults',results));
-    DB.testDefects=defects.concat(keepLocal('testDefects',defects));
-    DB.dispatches=disps.concat(keepLocal('dispatches',disps));
+    if(scen){DB.testScenarios=scen.concat(keepLocal('testScenarios',scen));healLoaded('testScenarios');}else failed.push('testScenarios');
+    if(runs){DB.testRuns=runs.concat(keepLocal('testRuns',runs));healLoaded('testRuns');}else failed.push('testRuns');
+    if(results){DB.testResults=results.concat(keepLocal('testResults',results));healLoaded('testResults');}else failed.push('testResults');
+    if(defects){DB.testDefects=defects.concat(keepLocal('testDefects',defects));healLoaded('testDefects');}else failed.push('testDefects');
+    if(disps){DB.dispatches=disps.concat(keepLocal('dispatches',disps));healLoaded('dispatches');}else failed.push('dispatches');
   }
-  counts.testScenarios=scen.length;counts.testRuns=runs.length;
-  counts.testResults=results.length;counts.testDefects=defects.length;
-  counts.dispatches=disps.length;counts.dispatchesCancelled=cancelled;
+  counts.testScenarios=scen?scen.length:-1;counts.testRuns=runs?runs.length:-1;
+  counts.testResults=results?results.length:-1;counts.testDefects=defects?defects.length:-1;
+  counts.dispatches=disps?disps.length:-1;counts.dispatchesCancelled=cancelled;
+  counts.loadFailed=failed;
   /* (6) integration_states: jen čtení vlastních řádků do paměti */
   try{const mine=await dw6IntegFetchMine();gwh6Integ=mine;counts.integrationStates=Object.keys(mine).length;}
   catch(e){counts.integrationStates=-1;if(typeof logErr==='function')logErr('Krok G oblast 6 – načtení integration_states',e);}
@@ -12386,8 +12396,10 @@ async function gwh6LoadTcDispatch(){
 async function gwh6LoadAll(){
   const counts=await gwh6LoadTcDispatch();
   counts.audit=await gwh6LoadAudit();
+  const partial=!!(counts.loadFailed&&counts.loadFailed.length);
+  if(partial&&typeof dwMarkHealed==='function'){dwMarkHealed('auditLog');dwMarkHealed('audit_log');}
   gwh6Fingerprint=await gwh6FingerprintCompute();
-  if(typeof gwh6HealErrors==='function')gwh6HealErrors(); /* v65.70: celá oblast 6 se právě úspěšně načetla – její otevřené chyby načtení v evidenci dwErrors se hojí */
+  if(!partial&&typeof gwh6HealErrors==='function')gwh6HealErrors(); /* v65.70: celá oblast 6 se právě úspěšně načetla – její otevřené chyby načtení v evidenci dwErrors se hojí (v65.77: jen při úplném načtení) */
   return counts;
 }
 /* ---------- hlídka / boot / rollback / přepínač ---------- */
@@ -12899,7 +12911,7 @@ async function cloudSave(){
    revize po přihlášení dál nikdy nejde do sloučení, protože pro něj relace
    nemá synchronizovaný základ – rozhoduje dialog jako dosud. */
 const MERGE_MAX_ATTEMPTS=5;
-const MERGE_COLLECTIONS=['documents','receipts','issues','lots','consumptions','dispatches','transfers','rackMoves','reservations','prodRecords','workLogs','termCalls','leaveRequests','attFixRequests','empPositionHistory','dqWork','testRuns','testResults','testDefects','trainingRecords','materials','prospects','customers','issuedDocs','orderFlow']; /* v65.47: + materials, prospects a customers (připojení nových záznamů + přenos úprav záznamů, kterých se kolega mezitím nedotkl; souběžná úprava téhož záznamu = dialog nad daným záznamem); v65.49 (DC-1): + issuedDocs – centrální evidence vystavených dokumentů je append-only (záznamy vznikají celé s vlastním uid při vystavení a obsahově se needitují; jediná pozdější změna je příznak archivace záznamu, jejíž souběh řeší dialog jako u ostatních záznamových kolekcí) */
+const MERGE_COLLECTIONS=['documents','receipts','issues','lots','consumptions','dispatches','transfers','rackMoves','reservations','prodRecords','workLogs','termCalls','leaveRequests','attFixRequests','empPositionHistory','empHandovers','dqWork','testRuns','testResults','testDefects','trainingRecords','materials','prospects','customers','issuedDocs','orderFlow']; /* v65.47: + materials, prospects a customers (připojení nových záznamů + přenos úprav záznamů, kterých se kolega mezitím nedotkl; souběžná úprava téhož záznamu = dialog nad daným záznamem); v65.49 (DC-1): + issuedDocs – centrální evidence vystavených dokumentů je append-only (záznamy vznikají celé s vlastním uid při vystavení a obsahově se needitují; jediná pozdější změna je příznak archivace záznamu, jejíž souběh řeší dialog jako u ostatních záznamových kolekcí); v65.77: + empHandovers – kolekce předávacích protokolů zaměstnanců ze ZD-4 (v65.76) v seznamu chyběla, ačkoli její precedens empPositionHistory v něm je; neregistrovaný klíč padal do celoklíčového sloučení (tryAutoMerge/mergeKeyPart i Offline Guard ogMergeSend/heldKeys) a jediný rozdílný záznam přes pendingConflict blokoval veškeré ukládání do cloudu (incident 2. 1. 2027 – import dávky 009 se neuložil); registrací se předávací protokoly slučují po záznamech jako ostatní kolekce */
 const MERGE_SALES_COLLECTIONS=['calculations','inquiries','quoteVersions','acctExports','caseTasks','caseActivities','ownCases']; /* v65.47: + ownCases (jen připojení nových případů) */
 const MERGE_COLL_KEYFN={customers:function(r){if(r&&r.raynetId!==null&&r.raynetId!==undefined&&String(r.raynetId)!=='')return 'rn:'+String(r.raynetId);return mergeRecId(r);}}; /* v65.47: firmy z Raynetu nemají pole id – jejich stabilní identitou je raynetId (tentýž klíč používá dvojí zápis pro tabulku companies); záznam bez raynetId i id se záznamově neslučuje (konflikt celého klíče jako dosud) */
 const MERGE_SKIP_ROOT=['_rev','_lastBy','_lastAt','saveLastError','dwLastError','dwErrors','dwHealth','dwHealthAreas']; /* v65.32: + evidence chyb a zdraví DW */
