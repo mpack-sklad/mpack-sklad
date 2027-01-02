@@ -1878,15 +1878,89 @@ function save(){
   try{localStorage.setItem(OFFLINE_DIRTY_KEY,new Date().toISOString());}catch(e){logErr('Označení neuložených změn',e);} /* divfix: příznak neuložených změn vzniká HNED při změně (ne až při chybě uložení) – zabitá relace tak příště vždy projde boot rozhodováním místo tichého přepsání lokální kopie cloudem; maže ho až potvrzené uložení (clearUnsynced) */
   setSync('dirty');
   clearTimeout(saveTimer);saveTimer=setTimeout(cloudSave,800);
-  if(typeof dwEnabled==='function'&&dwEnabled()){dwMirrorPending=true;clearTimeout(window._dwT);window._dwT=setTimeout(()=>{saveSeqTrack(dwSyncAll()).catch(e=>{if(typeof dwNoteError==='function')dwNoteError('sync','',e);else logErr('Dvojí zápis',e);});},800); /* v65.79 (krok A): běh se registruje do saveSeqSyncs, aby na něj sekvencované uložení mohlo počkat */} /* E4-DW hook (v65.4): zrcadlení změn oblasti 1, debounce 800 ms; v65.32: příznak čekajícího zrcadlení pro pravdivý indikátor */
+  if(typeof dwEnabled==='function'&&dwEnabled()){dwMirrorPending=true;clearTimeout(window._dwT);window._dwT=setTimeout(()=>{dwSyncAll().catch(e=>{if(typeof dwNoteError==='function')dwNoteError('sync','',e);else logErr('Dvojí zápis',e);});},800); /* v65.84 (FPP-1 / F-01): dwSyncAll se do saveSeqSyncs NEregistruje – jeho obálka je branou potvrzení dokumentu (dwDocConfirmed) navázaná až ZA uložení dokumentu, takže čekání na něj uvnitř cloudSave by každé uložení zablokovalo do jeho 30s limitu a zrcadlení by se stejně jen odložilo; PATCH s dokumentem skutečně soutěží relační synchronizace kroku G (gwh*), a ty se přes saveSeqTrack registrují dál (obálka oblasti 5) – na ně sekvencované uložení čeká */} /* E4-DW hook (v65.4): zrcadlení změn oblasti 1, debounce 800 ms; v65.32: příznak čekajícího zrcadlení pro pravdivý indikátor */
 }
 const OFFLINE_DIRTY_KEY='mpack-sklad-offline-dirty';
 function offlineChangesPending(){try{return localStorage.getItem(OFFLINE_DIRTY_KEY);}catch(e){return null;}}
 function clearOfflineDirty(){try{localStorage.removeItem(OFFLINE_DIRTY_KEY);}catch(e){logErr('Čištění příznaku offline změn',e);}}
 /* v24 (audit B3): výpadek spojení BĚHEM práce – neuložené změny se označí stejně jako startovní offline změny
    (příznak + nepřehlédnutelný pruh). Při příštím přihlášení je boot nabídne k ověření/odeslání a NIKDY je tiše nepřepíše. */
-function markUnsynced(){try{localStorage.setItem(OFFLINE_DIRTY_KEY,new Date().toISOString());}catch(e){logErr('Označení neuložených změn',e);}const b=document.getElementById('unsyncedBar');if(b)b.style.display='block';}
+function markUnsynced(){try{localStorage.setItem(OFFLINE_DIRTY_KEY,new Date().toISOString());}catch(e){logErr('Označení neuložených změn',e);}const b=document.getElementById('unsyncedBar');if(b){b.style.display='block';if(b.dataset.mode!=='remote'){const err=(typeof DB!=='undefined'&&DB&&DB.saveLastError)?DB.saveLastError:null;b.innerHTML=UNSYNCED_BAR_DEFAULT+(err?(' <b>Důvod:</b> '+esc(err.msg)):'')+' <button class="btn small" onclick="saveRetryNow()">↻ Zkusit znovu</button>';}}} /* v65.84 (FPP-1): pruh nese důvod posledního selhání a ruční opakování */
 function clearUnsynced(){clearOfflineDirty();const b=document.getElementById('unsyncedBar');if(b)b.style.display='none';}
+
+/* ================= v65.84 (FPP-1 / F-06): KONCEPTY KLÍČOVÝCH FORMULÁŘŮ =================
+   Rozepsané formuláře žily dosud jen v DOM – zavření aplikace nebo její
+   pád znamenaly ztrátu rozepsané práce (audit FPP-0, nález F-06).
+   Nově se klíčové formuláře (poptávka, vlastní obchodní případ)
+   průběžně ukládají jako koncept do lokálního úložiště zařízení
+   (klíč: uživatel + formulář + záznam) a po návratu se samy obnoví
+   s viditelnou poznámkou; pracovní objekt editoru kalkulací (calcWork)
+   se stejným mechanismem snímkuje při renderu a obnovuje jednorázově
+   při otevření editoru. Koncept se maže úspěšným uložením formuláře.
+   Koncepty nejsou firemní data – nikdy se neposílají do cloudu,
+   neúčastní se ukládání stavu ani zrcadlení. */
+const FORM_DRAFT_KEY='mpack-form-drafts-v1';
+function draftStore(){try{const s=JSON.parse(localStorage.getItem(FORM_DRAFT_KEY)||'{}');return (s&&typeof s==='object')?s:{};}catch(_){return {};}}
+function draftStoreSave(s){try{localStorage.setItem(FORM_DRAFT_KEY,JSON.stringify(s));}catch(e){logErr('Uložení konceptů formulářů',e);}}
+function draftStoreKey(formKey){
+  const em=(typeof session!=='undefined'&&session&&session.user&&session.user.email)||((typeof DB!=='undefined'&&DB&&DB._lastBy)||'');
+  return String(em||'')+'|'+String(formKey||'');
+}
+function draftResolveKey(formKey){return (typeof formKey==='function')?formKey():formKey;}
+function draftPeek(formKey){const s=draftStore();return s[draftStoreKey(formKey)]||null;}
+function draftClear(formKey){const s=draftStore();const k=draftStoreKey(formKey);if(s[k]){delete s[k];draftStoreSave(s);}}
+function draftSaveRaw(formKey,obj){const s=draftStore();s[draftStoreKey(formKey)]={at:new Date().toISOString(),raw:obj};draftStoreSave(s);}
+function draftPeekRaw(formKey){const d=draftPeek(formKey);return (d&&d.raw!==undefined)?d.raw:null;}
+function draftCollect(container){
+  const out={};if(!container||!container.querySelectorAll)return out;
+  container.querySelectorAll('input,select,textarea').forEach(el=>{
+    if(!el.id)return;const t=String(el.type||'').toLowerCase();
+    if(t==='password'||t==='file'||t==='hidden'||t==='submit'||t==='button')return;
+    out[el.id]=(t==='checkbox'||t==='radio')?!!el.checked:el.value;
+  });
+  return out;
+}
+function draftSaveForm(formKey,container){
+  const vals=draftCollect(container);
+  const has=Object.keys(vals).some(k=>{const v=vals[k];return (typeof v==='boolean')?v:(String(v==null?'':v).trim()!==''&&String(v)!=='0');});
+  const s=draftStore();const k=draftStoreKey(formKey);
+  if(!has){if(s[k]&&s[k].vals){delete s[k];draftStoreSave(s);}return;}
+  s[k]={at:new Date().toISOString(),vals:vals};draftStoreSave(s);
+}
+function draftApplyForm(formKey,container){
+  const d=draftPeek(formKey);if(!d||!d.vals||!container)return null;
+  let n=0;
+  for(const id of Object.keys(d.vals)){
+    const el=document.getElementById(id);
+    if(!el||(container.contains&&!container.contains(el)))continue;
+    const v=d.vals[id];
+    if(el.type==='checkbox'||el.type==='radio'){if(el.checked!==!!v){el.checked=!!v;n++;}}
+    else if(el.value!==String(v==null?'':v)){el.value=v;n++;}
+  }
+  return n?d:null;
+}
+const draftWiredEls=new WeakSet();
+function draftWire(formKey,container){
+  if(!container||draftWiredEls.has(container))return;
+  draftWiredEls.add(container);
+  const applied=draftApplyForm(draftResolveKey(formKey),container);
+  if(applied)draftNoteShow(container,applied);
+  let tm=null;
+  const onEv=function(){clearTimeout(tm);tm=setTimeout(()=>{try{draftSaveForm(draftResolveKey(formKey),container);}catch(_){/* koncept nesmí shodit formulář */}},400);};
+  container.addEventListener('input',onEv);
+  container.addEventListener('change',onEv);
+}
+function draftNoteShow(container,d){
+  try{
+    if(container.querySelector&&container.querySelector('.draftNote'))return;
+    const n=document.createElement('div');
+    n.className='draftNote';
+    n.style.cssText='background:#fdf6e0;border:1px solid #d9b23a;color:#6b5510;padding:8px 10px;border-radius:8px;margin:0 0 10px;font-size:13px';
+    n.innerHTML='📝 <b>Obnoven rozepsaný koncept</b> z '+esc(fmtDateTime(d.at))+' – pokračujete tam, kde jste skončili. Uložením formuláře se koncept smaže.';
+    container.insertBefore(n,container.firstChild);
+  }catch(_){}
+}
+
 function offlineVerify(localDb,cloudDb){ /* ověření offline změn proti cloudovým zásobám před odesláním: výdeje, které už v cloudu nejde provést, jsou konflikty */
   const conflicts=[];
   const cloudIssueIds=new Set((cloudDb.issues||[]).map(i=>i.id));
@@ -1922,7 +1996,7 @@ function setSync(st){
   else if(st==='saved')el.textContent='☁️ Uloženo '+new Date().toLocaleTimeString('cs-CZ');
   else if(st==='dirty')el.textContent='☁️ Neuložené změny…';
   else if(st==='conflict')el.textContent='⚠️ Data změnil jiný uživatel';
-  else if(st==='error')el.textContent='⚠️ Uložení se nezdařilo';
+  else if(st==='error')el.textContent='⚠️ Uložení se nezdařilo'+((typeof DB!=='undefined'&&DB&&DB.saveLastError&&DB.saveLastError.msg)?': '+DB.saveLastError.msg:''); /* v65.84 (FPP-1): důvod chyby přímo v indikátoru */
   else if(st==='offline')el.textContent='📴 Offline – změny jen v zařízení';
   else el.textContent='';
   updateLastChange();
@@ -2341,42 +2415,90 @@ const DW_ORDER=['warehouses','materials','positions','rackPositions','rackStock'
 function dwLegacyId(coll,rec){const k=DW_COLL[coll].key;const v=rec?rec[k]:null;return v===null||v===undefined?null:String(v);}
 function dwEnabled(){if(typeof DB==='undefined'||!DB.settings)return false;return DB.settings.dwEnabled!==false;} /* v65.3: v produkci zapnuto, dokud ředitel výslovně nevypne */
 
-async function dwFetchAll(table,select){
-  /* v65.32 (audit P1-1): každá stránka se načítá přes sbRetry (3 pokusy,
-     backoff 0,8 s / 2,5 s) – přechodná síťová chyba jedné stránky už
-     neshodí celé načtení kolekce (kořenová příčina chyb customers /
-     rackStock „Failed to fetch / Load failed"). Teprve po vyčerpání
-     pokusů funkce vyhazuje OZNAČENOU chybu (tabulka, offset stránky,
-     počet pokusů, počet už načtených řádků) a eviduje ji přes
-     dwNoteError; volající pak kolekci označí jako nenačtenou a ostatní
-     kolekce pokračují. Částečně načtená data se NIKDY nepoužijí –
-     dorovnání nad částí kolekce by mohlo deaktivovat řádky, které jen
-     nestihly přijít. */
-  const rows=[];let offset=0;const PAGE=1000;
-  while(true){
-    let r;
+/* v65.84 (FPP-1 / F-02): stránkování loaderu po menších stránkách pro
+   velké tabulky s plným výběrem (audit_log: 250 místo 1 000 řádků –
+   stránka od řádku 4 000 opakovaně padala na „Failed to fetch" a relace
+   pak pracovala s neúplným auditem), automatické dělení stránky, která
+   selže i po pokusech sbRetry (poloviny až do 125 řádků), a obnovení
+   načítání z poslední úspěšné stránky při dalším volání (částečně
+   načtené řádky se drží v paměti relace v dwFetchResume; použijí se
+   jen tehdy, když celkový počet řádků tabulky mezitím zůstal stejný –
+   jinak se načítá od začátku). Chyba nese i počet chybějících řádků
+   (dwTotal/dwMissing), aby přehled zdraví ukázal rozsah neúplnosti.
+   Částečně načtená data se dál NIKDY nepoužijí jako kompletní –
+   dorovnání nad částí kolekce by mohlo deaktivovat řádky, které jen
+   nestihly přijít (pravidlo z v65.32 platí beze změny). Funkce je
+   záměrně soběstačná (pomocné kroky jsou vnitřní uzávěry a konstanty
+   se čtou přes typeof pojistky) – starší testovací sady ji extrahují
+   samotnou bez okolního bloku. */
+const DW_FETCH_PAGE=1000,DW_FETCH_PAGE_AUDIT=250,DW_FETCH_PAGE_MIN=125,DW_FETCH_RESUME_TTL=10*60*1000;
+const dwFetchResume={};
+async function dwFetchAll(table,select,opts){
+  const PAGE_BIG=(typeof DW_FETCH_PAGE!=='undefined')?DW_FETCH_PAGE:1000;
+  const PAGE_AUDIT=(typeof DW_FETCH_PAGE_AUDIT!=='undefined')?DW_FETCH_PAGE_AUDIT:250;
+  const PAGE_MIN=(typeof DW_FETCH_PAGE_MIN!=='undefined')?DW_FETCH_PAGE_MIN:125;
+  const RESUME_TTL=(typeof DW_FETCH_RESUME_TTL!=='undefined')?DW_FETCH_RESUME_TTL:10*60*1000;
+  const resumeStore=(typeof dwFetchResume!=='undefined'&&dwFetchResume)?dwFetchResume:null;
+  const pageSize=(opts&&opts.pageSize&&opts.pageSize>0)?Math.floor(opts.pageSize):((table==='audit_log'&&(!select||select==='*'))?PAGE_AUDIT:PAGE_BIG);
+  const fetchRange=async(offset,size)=>{
     try{
-      r=await sbRetry('/rest/v1/'+table+'?select='+(select||'*'),{headers:{'Range-Unit':'items','Range':offset+'-'+(offset+PAGE-1),'Prefer':'count=exact'}});
+      const r=await sbRetry('/rest/v1/'+table+'?select='+(select||'*'),{headers:{'Range-Unit':'items','Range':offset+'-'+(offset+size-1),'Prefer':'count=exact'}});
+      if(!r.ok){const err=new Error('DW načtení '+table+' HTTP '+r.status+' (stránka od řádku '+offset+')');err.dwHttp=r.status;throw err;}
+      const part=await r.json();
+      const cr=r.headers&&r.headers.get?r.headers.get('content-range'):null;
+      const total=cr?parseInt((String(cr).split('/')[1]||''),10):NaN;
+      return {rows:Array.isArray(part)?part:[],total:isNaN(total)?null:total};
     }catch(e){
-      const err=new Error('DW načtení '+table+' selhalo na stránce od řádku '+offset+' po 3 pokusech: '+String((e&&e.message)||e));
-      err.dwTable=table;err.dwOffset=offset;err.dwAttempts=3;err.dwPartialRows=rows.length;
-      if(typeof dwNoteError==='function')dwNoteError('load',dwCollOfTable(table),err);
-      throw err;
+      if(e&&e.dwHttp)throw e;
+      if(size>PAGE_MIN){
+        const half=Math.floor(size/2);
+        const a=await fetchRange(offset,half);
+        const b=await fetchRange(offset+half,size-half);
+        return {rows:a.rows.concat(b.rows),total:(b.total!=null?b.total:a.total)};
+      }
+      throw e;
     }
-    if(!r.ok){
-      const err=new Error('DW načtení '+table+' HTTP '+r.status+' (stránka od řádku '+offset+')');
-      err.dwTable=table;err.dwOffset=offset;err.dwAttempts=(r.status===429||r.status>=500)?3:1;
-      if(typeof dwNoteError==='function')dwNoteError('load',dwCollOfTable(table),err);
-      throw err;
-    }
-    const part=await r.json();rows.push.apply(rows,part);
-    const cr=r.headers.get('content-range')||'';
-    const total=parseInt((cr.split('/')[1]||''),10);
-    if(part.length<PAGE||(!isNaN(total)&&rows.length>=total))break;
-    offset+=PAGE;
+  };
+  const key=table+'|'+(select||'*');
+  let rows=[],offset=0,total=null,resumed=false,restarted=false;
+  const stash=resumeStore?resumeStore[key]:null;
+  if(stash&&Date.now()-stash.at<RESUME_TTL&&stash.rows&&stash.offset===stash.rows.length&&stash.offset>0){
+    rows=stash.rows.slice();offset=stash.offset;total=stash.total;resumed=true;
   }
+  while(true){
+    let out;
+    try{
+      out=await fetchRange(offset,pageSize);
+    }catch(e){
+      if(resumeStore)resumeStore[key]={rows:rows,offset:offset,total:total,at:Date.now()};
+      if(e&&e.dwHttp){
+        const err=new Error('DW načtení '+table+' HTTP '+e.dwHttp+' (stránka od řádku '+offset+')');
+        err.dwTable=table;err.dwOffset=offset;err.dwAttempts=(e.dwHttp===429||e.dwHttp>=500)?3:1;err.dwPartialRows=rows.length;err.dwTotal=total;err.dwMissing=(total!=null?Math.max(0,total-rows.length):null);
+        if(typeof dwNoteError==='function')dwNoteError('load',dwCollOfTable(table),err);
+        throw err;
+      }
+      const err=new Error('DW načtení '+table+' selhalo na stránce od řádku '+offset+' po 3 pokusech: '+String((e&&e.message)||e)+(total!=null?(' (načteno '+rows.length+' z '+total+' řádků, chybí '+(total-rows.length)+')'):''));
+      err.dwTable=table;err.dwOffset=offset;err.dwAttempts=3;err.dwPartialRows=rows.length;err.dwTotal=total;err.dwMissing=(total!=null?Math.max(0,total-rows.length):null);
+      if(typeof dwNoteError==='function')dwNoteError('load',dwCollOfTable(table),err);
+      throw err;
+    }
+    if(out.total!=null){
+      if(resumed&&!restarted&&total!=null&&out.total!==total){
+        /* mezitím se počet řádků změnil – obnovená část se zahodí a načítá se od začátku */
+        rows=[];offset=0;total=out.total;resumed=false;restarted=true;continue;
+      }
+      total=out.total;
+    }
+    rows.push.apply(rows,out.rows);
+    if(out.rows.length<pageSize)break;
+    if(total!=null&&rows.length>=total)break;
+    offset+=pageSize;
+    if(offset>200000)break; /* pojistka proti nekonečné smyčce */
+  }
+  if(resumeStore)delete resumeStore[key];
   return rows;
 }
+
 async function dwGetByLegacy(table,legacyId){
   const r=await sb('/rest/v1/'+table+'?legacy_id=eq.'+encodeURIComponent(legacyId)+'&select=*');
   if(!r.ok)throw new Error('DW dotaz '+table+' HTTP '+r.status);
@@ -6090,23 +6212,34 @@ async function gwh3FlushTermQueue(){
    žádnou rozpracovanou práci neskryje (vzor gdocsLoadRegistry).
    qcPlans se nenačítá – zůstává odvozená ze settings. */
 async function gwh3LoadAll(){
-  const counts={};
+  const counts={};const failed=[];let firstErr=null;
+  const healLoaded=(coll)=>{ /* v65.84 (FPP-1 / F-03): úspěšně načtená kolekce oblasti 3 hojí své otevřené chyby zrcadlení (vzor healLoaded oblasti 6) */
+    if(typeof dwMarkHealed!=='function')return;
+    try{dwMarkHealed(coll);const t=(typeof DW3_COLL!=='undefined'&&DW3_COLL[coll])?DW3_COLL[coll].table:'';if(t&&t!==coll)dwMarkHealed(t);}catch(_){}
+  };
   for(const coll of GWH3_ORDER){
-    const recs=await dw3LoadTables(coll);
+    let recs;
+    try{ recs=await dw3LoadTables(coll); }
+    catch(e){ failed.push(coll); if(!firstErr)firstErr=e; continue; } /* v65.84: chyba jedné kolekce už neshodí načtení ostatních (izolace jako u oblasti 6 ve v65.77); první chyba se po dokončení průchodu dál vyhazuje volajícímu jako dosud */
     if(coll==='planProposal'){
       if(recs&&recs.length)DB.planProposal=recs[0];
       else if(!(DB.planProposal&&gwh3GetRv('planProposal',DB.planProposal.id)==null))DB.planProposal=null;
       counts[coll]=DB.planProposal?1:0;
+      healLoaded(coll);
       continue;
     }
     const ids={};(recs||[]).forEach(r=>{ids[String(r.id)]=1;});
     const pending=(DB[coll]||[]).filter(r=>r&&r.id!==null&&r.id!==undefined&&!ids[String(r.id)]&&gwh3GetRv(coll,r.id)==null);
     DB[coll]=(recs||[]).concat(pending);
     counts[coll]=DB[coll].length;
+    healLoaded(coll);
   }
+  counts.loadFailed=failed;
+  if(firstErr)throw firstErr;
   gwh3Fingerprint=gwh3FingerprintOf();
   return counts;
 }
+
 /* Dohánění záznamů vzniklých synchronními cestami mimo relační obálky
    (starší relace, přímé push do DB.*): záznam bez záznamu v gwh3Rv se
    zapíše přes gwh3Persist (insert, nebo jen převzetí row_version). */
@@ -6147,7 +6280,7 @@ async function gwh3WatchTick(){
       rows.forEach(r=>{if(r.legacy_id!=null)parts.push(coll+':'+String(r.legacy_id)+':'+(r.row_version||0));});
     }
     const fp=parts.sort().join('|');
-    if(fp===gwh3Fingerprint){gwh3RemoteNewer=false;return;}
+    if(fp===gwh3Fingerprint){gwh3RemoteNewer=false;if(typeof gwh3HealErrors==='function')gwh3HealErrors();return;} /* v65.84 (FPP-1 / F-03): otisk sedí = tabulky oblasti 3 se právě úspěšně načetly – její otevřené chyby se hojí (vzor gwh4/gwh6 hlídek) */
     const busy=(typeof localDirty!=='undefined'&&localDirty)||(typeof userBusy==='function'&&userBusy());
     if(busy){gwh3RemoteNewer=true;return;}
     await gwh3LoadAll();
@@ -7970,6 +8103,24 @@ function gwh6HealErrors(){
     }
     n+=dwMarkHealed('auditLog')||0;
     n+=dwMarkHealed('audit_log')||0;
+    return n;
+  }catch(_){return 0;}
+}
+/* v65.84 (FPP-1 / F-03): hojení evidence chyb oblasti 3 po úspěšném
+   relačním načtení (vzor gwh5HealErrors/gwh6HealErrors výše a
+   gwh4HealErrors z v65.54). Dosud hook pro oblast 3 neexistoval –
+   chyba načtení výroby/kvality (dwFetchAll, where='load') zůstala
+   v DB.dwErrors otevřená natrvalo a indikátor dál hlásil „zrcadlení
+   selhalo", i když se oblast 3 už načítala správně (zbytek ze ZD-3). */
+function gwh3HealErrors(){
+  try{
+    if(typeof dwMarkHealed!=='function')return 0;
+    let n=0;
+    for(const coll of Object.keys(DW3_COLL)){
+      n+=dwMarkHealed(coll)||0;
+      const t=DW3_COLL[coll].table;
+      if(t&&t!==coll)n+=dwMarkHealed(t)||0;
+    }
     return n;
   }catch(_){return 0;}
 }
@@ -12238,7 +12389,20 @@ function gwh6JsonAuditRow(r){
     _relOnly:relOnly};
 }
 async function gwh6LoadAudit(){
-  const rows=await dwFetchAll('audit_log','*');
+  let rows;
+  try{
+    rows=await dwFetchAll('audit_log','*');
+  }catch(e){
+    /* v65.84 (FPP-1 / F-02): selhání načtení auditu už neshodí celou
+       oblast 6 – dosavadní okno auditu v DB zůstává nedotčené a výsledek
+       poctivě nese rozsah neúplnosti (načteno / celkem / chybí z příznaků
+       dw* loaderu); chyba sama zůstává evidovaná přes dwNoteError
+       v DB.dwErrors a zahojí ji až příští úplné načtení (hojení níže). */
+    gwh6AuditLoaded={total:(e&&e.dwTotal!=null)?e.dwTotal:0,active:0,archive:0,relationalOnly:0,
+      error:true,loaded:(e&&e.dwPartialRows)||0,missing:(e&&e.dwMissing!=null)?e.dwMissing:null,
+      msg:String((e&&e.message)||e)};
+    return Object.assign({},gwh6AuditLoaded);
+  }
   const recs=rows.map(gwh6JsonAuditRow).sort((a,b)=>{
     const d=String(a.ts).localeCompare(String(b.ts));if(d)return d;
     return String(a.id).localeCompare(String(b.id));});
@@ -12249,8 +12413,10 @@ async function gwh6LoadAudit(){
   if(typeof DB!=='undefined'&&DB){DB.auditArchive=arc;DB.audit=win;}
   gwh6AuditLoaded={total:recs.length,active:win.length,archive:arc.length,
     relationalOnly:rows.filter(r=>r.legacy_id===null||r.legacy_id===undefined).length};
+  if(typeof dwMarkHealed==='function'){dwMarkHealed('auditLog');dwMarkHealed('audit_log');} /* v65.84 (FPP-1 / F-02): úplné načtení auditu hojí jeho otevřené chyby načtení – dosud se chyba z padající stránky nezahojila nikdy, protože gwh6LoadAll při výjimce z auditu skončil chybou celý a k hojení se nedostal */
   return Object.assign({},gwh6AuditLoaded);
 }
+
 /* Okamžitý INSERT nového záznamu auditu v relačním režimu – jediná
    zápisová cesta; dávkový dw6AuditSync je přeskočený (skip níže),
    takže dvojí insert nevzniká. Pracovní 'rel:' záznamy (čistě relační
@@ -12491,9 +12657,9 @@ async function gwh6LoadAll(){
   const counts=await gwh6LoadTcDispatch();
   counts.audit=await gwh6LoadAudit();
   const partial=!!(counts.loadFailed&&counts.loadFailed.length);
-  if(partial&&typeof dwMarkHealed==='function'){dwMarkHealed('auditLog');dwMarkHealed('audit_log');}
+  const auditFailed=!!(counts.audit&&counts.audit.error);
   gwh6Fingerprint=await gwh6FingerprintCompute();
-  if(!partial&&typeof gwh6HealErrors==='function')gwh6HealErrors(); /* v65.70: celá oblast 6 se právě úspěšně načetla – její otevřené chyby načtení v evidenci dwErrors se hojí (v65.77: jen při úplném načtení) */
+  if(!partial&&!auditFailed&&typeof gwh6HealErrors==='function')gwh6HealErrors(); /* v65.84 (FPP-1 / F-02): audit se hojí sám ve svém loaderu po úplném načtení; jeho selhání už neblokuje hojení zbytku oblasti ani neshazuje LoadAll */ /* v65.70: celá oblast 6 se právě úspěšně načetla – její otevřené chyby načtení v evidenci dwErrors se hojí (v65.77: jen při úplném načtení) */
   return counts;
 }
 /* ---------- hlídka / boot / rollback / přepínač ---------- */
@@ -12792,7 +12958,7 @@ function hideRemoteBar(){
        (ensureSaveRetryWatch), který každých SAVE_DIRTY_RETRY_MS a při
        návratu aplikace do popředí zkusí uložení znovu, dokud je stav
        dirty; pruh neuložených změn mezitím zůstává viditelný. */
-const SAVE_TIMEOUT_MS=30000,SAVE_MAX_ATTEMPTS=3,SAVE_RETRY_DELAYS=[2000,5000],SAVE_DIRTY_RETRY_MS=60000;
+const SAVE_TIMEOUT_MS=30000,SAVE_MAX_ATTEMPTS=3,SAVE_RETRY_DELAYS=[3000,9000],SAVE_DIRTY_RETRY_MS=60000; /* v65.84 (FPP-1 / F-01): delší odstupy opakování (3 s / 9 s místo 2 s / 5 s) – okamžité opakování do stále vytížené databáze timeout jen opakovalo */
 let saveErrLastSig='',saveErrLastAt=0,saveRetryTimer=null;
 function saveSleep(ms){return new Promise(function(res){setTimeout(res,ms);});}
 async function sbSaveReq(path,opts){
@@ -12854,6 +13020,12 @@ function saveDirtyRetryTick(){
   if(!cloudMode||offlineMode||!session||saveInFlight||pendingConflict)return;
   if(localDirty||offlineChangesPending())cloudSave();
 }
+function saveRetryNow(){ /* v65.84 (FPP-1): ruční opakování uložení z chybového pruhu – stejné podmínky jako hlídač přeuložení, jen okamžitě */
+  if(!cloudMode||offlineMode||!session)return;
+  if(pendingConflict){setSync('conflict');return;}
+  if(saveInFlight){savePending=true;return;}
+  cloudSave();
+}
 /* v65.79 (zpevnění ukládání – krok A): sekvencování celodokumentového
    uložení ZA relační synchronizací. Velký import (dávka Huntera přes
    akvImportCommit; příznak může nastavit každý velký import) nastaví
@@ -12866,10 +13038,21 @@ function saveDirtyRetryTick(){
    jako dosud (dwNoteError, pruh importu) – uložení ji nezakrývá. */
 let saveSeqAfterSync=false;
 const saveSeqSyncs=new Set();
-function saveSeqTrack(p){
+const saveSeqDocGated=new Set();
+function saveSeqTrack(p,opts){
   if(!p||typeof p.then!=='function')return p;
   saveSeqSyncs.add(p);
-  const done=function(){saveSeqSyncs.delete(p);};
+  /* v65.84 (FPP-1 / F-01): běhy navázané AŽ ZA uložení dokumentu
+     (dwSyncAll – jeho obálka dwDocConfirmed čeká na potvrzení
+     dokumentu) se označují docGated a saveSeqAwaitSyncs na ně nečeká:
+     dokument by jinak čekal na zrcadlení, které čeká na dokument –
+     zámek, který sekvencované uložení protahoval o 30s limit brány
+     a každé následné uložení o další čekání (až 25 s). Zrcadlení po
+     uložení doběhne samo přes dwMirrorPending; relační synchronizace
+     kroku G (gwh*), které s dokumentem skutečně soutěží o databázi,
+     se registrují bez příznaku a uložení na ně čeká dál. */
+  if(opts&&opts.docGated)saveSeqDocGated.add(p);
+  const done=function(){saveSeqSyncs.delete(p);saveSeqDocGated.delete(p);};
   p.then(done,done);
   return p;
 }
@@ -12880,28 +13063,97 @@ async function saveSeqAwaitSyncs(){
      honění nových běhů by uložení při přetrvávající chybě synchronizace
      odkládalo donekonečna. Běhy vzniklé během čekání patří dalším
      změnám a doběhnou s jejich uložením. */
-  const batch=Array.from(saveSeqSyncs);
+  const batch=Array.from(saveSeqSyncs).filter(function(p){return !saveSeqDocGated.has(p);});
   await Promise.all(batch.map(function(p){return p.catch(function(){return null;});}));
 }
-async function cloudSaveAttempt(attempt){
+
+/* v65.84 (FPP-1 / F-01): ohraničené čekání na sledované synchronizace –
+   uložení se nesmí zablokovat navždy, když synchronizace visí; po
+   uplynutí limitu pokusy o uložení pokračují (CAS + opakování +
+   ověření přijetí níže chrání správnost i pak). */
+async function saveSeqAwaitSyncsBounded(){
+  const waits=[saveSeqAwaitSyncs()];
+  /* fronty okamžitých relačních zápisů oblastí 3 a 6 (gwh3Flush /
+     gwh6Flush) se přes saveSeqTrack neregistrují – jejich doběhnutí se
+     do čekání přidává zvlášť; obě fronty jsou bez práce okamžité a na
+     potvrzení dokumentu nečekají (nejsou to dwSyncAll). */
+  if(typeof gwh3Flush==='function')waits.push(Promise.resolve().then(function(){return gwh3Flush();}).catch(function(){return null;}));
+  if(typeof gwh6Flush==='function')waits.push(Promise.resolve().then(function(){return gwh6Flush();}).catch(function(){return null;}));
+  const res=await Promise.race([
+    Promise.all(waits).then(function(){return 'ok';},function(){return 'ok';}),
+    saveSleep(25000).then(function(){return 'timeout';})
+  ]);
+  return res;
+}
+/* v65.84 (FPP-1 / F-01): snímek payloadu pro celý běh uložení – skládá
+   a serializuje se jen jednou (saveGetCtx), pokusy ho jen znovu
+   odešlou. Dosud každý ze 3 pokusů znovu kopíroval a serializoval
+   celý dokument (po migraci 16 MB) a prodlužoval právě tu špičku,
+   která timeout způsobila. pinScrub/dqStrip/gdocsStrip probíhají
+   jako dosud, jen v okamžiku sestavení snímku; novější změny za
+   během odveze následné uložení (savePending) jako dosud. */
+let saveRunCtx=null;
+function saveGetCtx(){
+  if(saveRunCtx)return saveRunCtx;
   const email=session&&session.user?session.user.email:'';
   const now=new Date().toISOString();
   const newRev=(baseRev==null?0:baseRev)+1;
-  /* v65.9: payload je KOPIE stavu s novou revizí – DB se přepíše až po potvrzení serverem (žádná fantomová revize po neúspěchu) */
   pinScrubState(); /* v65.17: ani cloudový dokument app_state nesmí nést pinHash */
   const payload=Object.assign({},dqStripCopy(DB),{_rev:newRev,_lastBy:email,_lastAt:now}); /* v65.53 (část C): ani cloudový dokument app_state nenese dqFindings – jen dqWork (vzor pinScrub/gdocsStrip výše) */
   if(payload.documents&&payload.documents.some(d=>d&&'docRv' in d))payload.documents=payload.documents.map(gdocsStripRec); /* v65.25 (krok G): pracovní zámek docRv (row_version řádku) se do app_state nikdy neukládá – patří jen relační vrstvě této relace */
+  saveRunCtx={email:email,now:now,newRev:newRev,payload:payload,insertBody:null,patchBody:null};
+  return saveRunCtx;
+}
+/* v65.84 (FPP-1 / F-01): společné potvrzení úspěšného uložení – používá
+   ho cloudSaveAttempt po odpovědi serveru i cesta saveVerifyLanded,
+   když se prokáže, že server zápis přijal, jen se ztratila odpověď. */
+function saveConfirmSuccess(ctx,serverUpdatedAt){
+  const hadErrRec=!!DB.saveLastError;
+  DB._rev=ctx.newRev;DB._lastBy=ctx.email;DB._lastAt=ctx.now;
+  baseRev=ctx.newRev;
+  lastUpdatedAt=serverUpdatedAt||ctx.now;
+  lastUpdatedBy=ctx.email;
+  localDirty=false;remoteNewer=false;hideRemoteBar();
+  saveClearError();
+  mergeSetBase(DB);mergeAttempts=0;mergeFlushReport(); /* v65.24: základ pro automatické sloučení = právě serverem potvrzený stav; zpráva o provedeném sloučení (audit_log + oznámení) se odešle až teď, po potvrzeném uložení */
+  setSync('saved');clearUnsynced();
+  if(dwPendingMirror){dwPendingMirror=false;setTimeout(function(){if(typeof dwSyncAll==='function')dwSyncAll().catch(function(e){if(typeof dwNoteError==='function')dwNoteError('sync','',e);});},50);} /* v65.32: zrcadlení odložené kvůli nepotvrzenému dokumentu se spustí až teď – po potvrzení serverem */
+  if(hadErrRec)savePending=true; /* ještě jedno uložení, aby záznam saveLastError zmizel i z kopie stavu v cloudu */
+}
+/* v65.84 (FPP-1 / F-01): levné ověření skutečné revize na serveru
+   (stejný dotaz jako hlídka checkRemoteRev – jen metadata řádku,
+   ne dokument). true = server už nese právě revizi tohoto běhu od
+   tohoto uživatele, tedy zápis prošel a jen se ztratila odpověď;
+   opakování pak dokument neposílá znovu a nevzniká falešný konflikt
+   ani duplicitní uložení. */
+async function saveVerifyLanded(newRev,email){
+  try{
+    if(typeof sb!=='function')return false;
+    const r=await sb('/rest/v1/app_state?id=eq.1&select=updated_at,updated_by,rev:data->>_rev');
+    if(!r||!r.ok)return false;
+    const rows=await r.json().catch(()=>[]);
+    const row=rows&&rows[0];if(!row)return false;
+    const rev=(row.rev===null||row.rev===undefined)?null:Number(row.rev);
+    return rev===newRev&&String(row.updated_by||'')===String(email||'');
+  }catch(_){return false;}
+}
+async function cloudSaveAttempt(attempt){
+  /* v65.84 (FPP-1 / F-01): payload i serializovaná těla požadavků pocházejí
+     ze snímku běhu (saveGetCtx) – pokusy dokument znovu neskládají;
+     revize se do DB dál přepisuje až po potvrzení serverem (v65.9). */
+  const ctx=saveGetCtx();
+  const email=ctx.email,now=ctx.now,newRev=ctx.newRev,payload=ctx.payload;
   try{
     let rows=null;
     if(!serverRowExists){
       /* první uložení vůbec: řádek zakládáme prostým INSERT – když ho mezitím založil někdo jiný, je to konflikt */
-      const r=await sbSaveReq('/rest/v1/app_state',{method:'POST',headers:{'Prefer':'return=representation'},body:JSON.stringify({id:1,data:payload,updated_at:now,updated_by:email})});
+      const r=await sbSaveReq('/rest/v1/app_state',{method:'POST',headers:{'Prefer':'return=representation'},body:(ctx.insertBody||(ctx.insertBody=JSON.stringify({id:1,data:payload,updated_at:now,updated_by:email})))});
       if(r.status===409)return{conflict:true};
       if(!r.ok){saveNoteError({kind:'http',status:r.status,attempt:attempt,msg:'HTTP '+r.status+' při zakládání řádku stavu'});return{ok:false,kind:'http',status:r.status,error:new Error('save')};}
       rows=await r.json().catch(()=>[]);serverRowExists=true;
     }else{
       const hdr={'Prefer':'return=representation'};
-      const body=JSON.stringify({data:payload,updated_at:now,updated_by:email});
+      const body=ctx.patchBody||(ctx.patchBody=JSON.stringify({data:payload,updated_at:now,updated_by:email})); /* v65.84: serializace jen jednou za běh */
       /* v65.32 (audit P0-3/P2-2): CAS podmínka je VŽDY jen skutečná revize
          serveru. Dřívější tichá záložní podmínka přes sloupec updated_at
          byla odstraněna – když PostgREST filtr revize odmítne (HTTP 400),
@@ -12918,18 +13170,8 @@ async function cloudSaveAttempt(attempt){
       rows=await r.json().catch(()=>[]);
       if(!rows||!rows.length)return{conflict:true}; /* podmínka neseděla: mezitím uložil někdo jiný */
     }
-    /* úspěch: teprve teď se revize a metadata potvrdí do DB */
-    const hadErrRec=!!DB.saveLastError;
-    DB._rev=newRev;DB._lastBy=email;DB._lastAt=now;
-    baseRev=newRev;
-    lastUpdatedAt=rows&&rows.length?rows[0].updated_at:now;
-    lastUpdatedBy=email;
-    localDirty=false;remoteNewer=false;hideRemoteBar();
-    saveClearError();
-    mergeSetBase(DB);mergeAttempts=0;mergeFlushReport(); /* v65.24: základ pro automatické sloučení = právě serverem potvrzený stav; zpráva o provedeném sloučení (audit_log + oznámení) se odešle až teď, po potvrzeném uložení */
-    setSync('saved');clearUnsynced();
-    if(dwPendingMirror){dwPendingMirror=false;setTimeout(function(){if(typeof dwSyncAll==='function')dwSyncAll().catch(function(e){if(typeof dwNoteError==='function')dwNoteError('sync','',e);});},50);} /* v65.32: zrcadlení odložené kvůli nepotvrzenému dokumentu se spustí až teď – po potvrzení serverem */
-    if(hadErrRec)savePending=true; /* ještě jedno uložení, aby záznam saveLastError zmizel i z kopie stavu v cloudu */
+    /* úspěch: teprve teď se revize a metadata potvrdí do DB (saveConfirmSuccess) */
+    saveConfirmSuccess(ctx,rows&&rows.length?rows[0].updated_at:null);
     return{ok:true};
   }catch(e){
     const isAbort=!!(e&&(e.name==='AbortError'||e.code===20));
@@ -12942,6 +13184,7 @@ async function cloudSave(){
   if(pendingConflict){setSync('conflict');return;} /* konflikt se musí nejdřív vyřešit – jinak by se přepsala cizí práce */
   if(saveInFlight){savePending=true;return;}
   saveInFlight=true;setSync('saving');
+  saveRunCtx=null; /* v65.84 (FPP-1 / F-01): nový běh = nový snímek payloadu */
   if(saveSeqAfterSync){
     saveSeqAfterSync=false;
     /* v65.79 (krok A): odložené DW zrcadlení se spustí hned (ne přes
@@ -12952,14 +13195,36 @@ async function cloudSave(){
        importu) stejně jako dosud; dokument se po ní uložit smí. */
     try{
       clearTimeout(window._dwT);
-      if(typeof dwEnabled==='function'&&dwEnabled()&&typeof dwSyncAll==='function')saveSeqTrack(dwSyncAll());
-      await saveSeqAwaitSyncs();
+      if(typeof dwEnabled==='function'&&dwEnabled()&&typeof dwSyncAll==='function')saveSeqTrack(dwSyncAll(),{docGated:true});
     }catch(_){/* synchronizace si chybu eviduje sama (dwNoteError) */}
   }
+  /* v65.84 (FPP-1 / F-01): KAŽDÉ uložení nejdřív počká na právě běžící
+     sledované relační synchronizace (snímek saveSeqSyncs) – nejen
+     importy jako ve v65.79. Prokázaná příčina timeoutu z 2. 1. 11:40
+     (už po zpevnění v65.79): běžné uložení dál běželo souběžně se
+     synchronizacemi kroku G (gwh* běhy se registrují přes saveSeqTrack,
+     ale cloudSave na ně mimo import nečekal) a PATCH 16MB dokumentu
+     v jejich špičce překročil klientský i serverový limit 30 s.
+     Čekání je ohraničené (saveSeqAwaitSyncsBounded, 25 s) – visící
+     synchronizace uložení nezablokuje navždy; správnost pak dál
+     chrání CAS podmínka, opakování a ověření přijetí. */
+  try{await saveSeqAwaitSyncsBounded();}catch(_){}
   let conflict=false,lastFail=null;
   try{
     for(let attempt=1;attempt<=SAVE_MAX_ATTEMPTS;attempt++){
-      if(attempt>1)await saveSleep(SAVE_RETRY_DELAYS[attempt-2]||5000);
+      if(attempt>1){
+        await saveSleep(SAVE_RETRY_DELAYS[attempt-2]||9000);
+        try{await saveSeqAwaitSyncsBounded();}catch(_){} /* špička synchronizace mohla vzniknout i během selhaného pokusu – před opakováním se znovu počká */
+        /* v65.84: po chybě přenosu/timeoutu se před opakováním ověří,
+           zda server zápis ve skutečnosti nepřijal (odpověď se mohla
+           ztratit cestou) – pak se revize jen převezme jako potvrzená
+           a stejný dokument se neposílá znovu: nevzniká falešný
+           konflikt verzí ani duplicitní uložení. */
+        if(lastFail&&(lastFail.kind==='timeout'||lastFail.kind==='network')){
+          const vctx=saveGetCtx();
+          if(await saveVerifyLanded(vctx.newRev,vctx.email)){saveConfirmSuccess(vctx,null);lastFail=null;break;}
+        }
+      }
       const res=await cloudSaveAttempt(attempt);
       if(res&&res.ok){lastFail=null;break;}
       if(res&&res.conflict){conflict=true;lastFail=null;break;}
@@ -12970,9 +13235,11 @@ async function cloudSave(){
     if(lastFail)throw (lastFail.error||new Error('save'));
   }catch(e){logErr('Uložení do cloudu',e);setSync('error');markUnsynced();ensureSaveRetryWatch();} /* chyba uložení se loguje a perzistentně zapisuje (saveNoteError výše); hlídač přeuložení běží, dokud je stav dirty */
   saveInFlight=false;
+  saveRunCtx=null;
   if(conflict){await onSaveConflict();return;}
   if(savePending){savePending=false;cloudSave();}
 }
+
 /* ================= v65.24: AUTOMATICKÉ SLOUČENÍ PŘI KONFLIKTU ULOŽENÍ =================
    Mezikrok z testu souběhu 19 relací (test-soubehu-19-relaci-2026-12-29.md):
    celodokumentový CAS byl bezpečný (0 ztrát), ale 83–93 % uložení při souběhu
@@ -15247,6 +15514,7 @@ function missingDataCompute() { return perfBulk(() => missingDataComputeRaw()); 
 /* Měření renderů + statistiky pro Test Center (okno __perf) */
 window.__perf = { bootMs: 0, lastRenderMs: 0, renders: {} };
 function render() {
+  try{calcDraftSnapshot();}catch(_){/* v65.84 (FPP-1 / F-06): snímek rozepsané kalkulace do konceptů – nesmí shodit render */}
   const _pn = (typeof performance !== 'undefined' && performance.now) ? performance.now.bind(performance) : null;
   const _t = _pn ? _pn() : Date.now();
   renderImpl();
@@ -27373,6 +27641,7 @@ const INQ_STATUSES=[['nova','Nová'],['zpracovana','Zpracovaná'],['kalkulace','
 function inqStatusLabel(st){const f=INQ_STATUSES.find(x=>x[0]===st);return f?f[1]:(st||'');}
 function vSPoptavky(el){
   const s=S();
+  setTimeout(()=>{const f=el.querySelector('form');if(f)draftWire(()=>{const h=document.getElementById('iq_id');return 'inq:'+((h&&h.value)||'new');},f);},0); /* v65.84 (FPP-1 / F-06): koncept formuláře poptávky */
   el.innerHTML=`<h2>Poptávky</h2>
   <div class="card"><h3>Nová / úprava poptávky</h3>
   <form onsubmit="return inqSave(event)"><input type="hidden" id="iq_id">
@@ -27419,7 +27688,8 @@ function inqSave(e){
   else{const s=S();s.seq.inq++;const rec=Object.assign({id:uid(),number:'POP-'+new Date().getFullYear()+'-'+String(s.seq.inq).padStart(5,'0'),status:'nova',createdAt:today(),createdBy:currentUserEmail(),calcId:''},data);ensureOrder(rec);rec.customerId=resolveCustomerId(rec.customerName);s.inquiries.push(rec); /* v65.51 (OF-2) */
     auditLog('Obchod – Poptávky','vytvořil',rec.number,'Nová poptávka: '+rec.customerName+(rec.productName?', '+rec.productName:'')+(rec.qty?', '+fmt(rec.qty)+' ks':''),rec.id);}
   const savedInq=id?S().inquiries.find(x=>x.id===id):S().inquiries[S().inquiries.length-1];
-  if(savedInq)feasAutoAssess('inq:'+savedInq.id); /* v65.48 (OF-5): poptávka se po uložení sama posoudí – mezery založí/aktualizují právě jeden úkol technologovi; schválený posudek se nepřepisuje */
+  if(savedInq)feasAutoAssess('inq:'+savedInq.id);
+  draftClear('inq:'+(id||'new')); /* v65.84 (FPP-1 / F-06): uložením koncept končí */ /* v65.48 (OF-5): poptávka se po uložení sama posoudí – mezery založí/aktualizují právě jeden úkol technologovi; schválený posudek se nepřepisuje */
   save();render();return false;
 }
 function inqEdit(id){
@@ -27427,6 +27697,8 @@ function inqEdit(id){
   f('iq_id',i.id);f('iq_customer',i.customerName);f('iq_contact',i.contactName);f('iq_email',i.email);f('iq_phone',i.phone);f('iq_product',i.productName);f('iq_service',i.serviceType);
   f('iq_variants',i.variantsCount||1);f('iq_qty',i.qty||0);f('iq_weight',i.weight);f('iq_packtype',i.packagingType);f('iq_dims',i.packagingDims);f('iq_packmat',i.packagingMaterial);
   f('iq_labels',i.labelsReq);f('iq_packing',i.packingReq);f('iq_allergens',i.allergens);f('iq_quality',i.qualityReq);f('iq_cert',i.certReq);f('iq_term',i.termDate);f('iq_freq',i.frequency);f('iq_matown',i.materialOwnership);f('iq_transport',i.transportReq);f('iq_specific',i.specificReq);
+  const iqEl=document.getElementById('iq_id');const iqForm=iqEl&&iqEl.closest?iqEl.closest('form'):null;
+  if(iqForm){const applied=draftApplyForm('inq:'+id,iqForm);if(applied)draftNoteShow(iqForm,applied);} /* v65.84 (FPP-1 / F-06): rozepsaný koncept této poptávky se obnoví přes uložené hodnoty */
   window.scrollTo(0,0);
 }
 function inqDel(id){
@@ -27587,6 +27859,27 @@ function calcConvert(id){
 
 /* ================= KALKULACE – EDITOR ================= */
 let calcWork=null;
+/* v65.84 (FPP-1 / F-06): snímek rozepsané kalkulace (calcWork) do konceptů
+   formulářů a jednorázová obnova při otevření editoru. Snímek se dělá
+   z render() (volá se po každé akci editoru), nejvýš jednou za 2 s a jen
+   při změně obsahu; obnova koncept smaže (při další změně se založí
+   znovu), aby se starý koncept nevracel pořád dokola. */
+let calcDraftLastJson='',calcDraftLastAt=0;
+function calcDraftSnapshot(){
+  if(typeof sview==='undefined'||sview!=='kalkedit'||!calcWork)return;
+  const now=Date.now();if(now-calcDraftLastAt<2000)return;calcDraftLastAt=now;
+  let j='';try{j=JSON.stringify(calcWork);}catch(_){return;}
+  if(!j||j===calcDraftLastJson)return;calcDraftLastJson=j;
+  try{draftSaveRaw('calc:'+(calcWork.id||'new'),JSON.parse(j));}catch(_){}
+}
+function calcDraftRestore(key){
+  const dr=draftPeekRaw(key);
+  if(dr==null)return false;
+  draftClear(key);
+  calcWork=dr;calcDraftLastJson='';
+  if(typeof showNotice==='function')showNotice('📝 Obnovena rozepsaná kalkulace z konceptu – pokračujete tam, kde jste skončili.');
+  return true;
+}
 function calcBlank(prefill){
   const s=S();const rs=salesRateCurrent();
   const c={id:'',number:'',quoteNumber:'',offerNumber:'',version:1,status:'rozpracovana',createdAt:today(),createdBy:currentUserEmail(),
@@ -27616,11 +27909,15 @@ function calcBlank(prefill){
 function calcNew(prefill){
   if(!guard('kalkulace'))return;
   calcWork=calcBlank(prefill||{});
+  calcDraftLastJson='';
+  if(!prefill||!Object.keys(prefill).length)calcDraftRestore('calc:new'); /* v65.84 (FPP-1 / F-06): rozepsaná nová kalkulace se po pádu/zavření obnoví */
   sview='kalkedit';render();
 }
 function calcOpen(id){
   const c=calcById(id);if(!c)return;
   calcWork=JSON.parse(JSON.stringify(c));
+  calcDraftLastJson='';
+  calcDraftRestore('calc:'+id); /* v65.84 (FPP-1 / F-06): rozepsaný koncept téže kalkulace má přednost před uloženou podobou (uložená data se nemění, dokud uživatel sám neuloží) */
   sview='kalkedit';render();
 }
 function ceOpRow(o,i){
@@ -28032,7 +28329,7 @@ function calcSave(){
       const nv=calcVersionDraft(stored,c);nv.version=calcNextVersionNum(stored);ensureOrder(nv); /* v65.51 (OF-2): nová verze drží tutéž centrální zakázku */
       s.calculations.push(nv);calcWork=nv;
       auditLog('Obchod – Kalkulace','vytvořil',nv.number,'Nová verze '+(nv.version)+' kalkulace '+nv.number+' uložená z editoru zamčené schválené verze '+(stored.version||1)+' (zámek v65.46 – schválená verze zůstala nedotčená).',nv.id);
-      save();sview='kalkedit';render();
+      save();draftClear('calc:'+stored.id);draftClear('calc:new');sview='kalkedit';render();
       alert('Úpravy byly uloženy jako nová verze '+(nv.version)+' kalkulace '+nv.number+' (návrh). Schválená verze '+(stored.version||1)+' zůstala beze změny.');
       return;
     }
@@ -28043,7 +28340,7 @@ function calcSave(){
         copy.version=1;copy.status='rozpracovana';copy.approvals=[];copy.jobId='';copy.offerNumber='';copy.createdAt=today();copy.createdBy=currentUserEmail();delete copy.orderId;delete copy.orderNo;delete copy.clientOpId;ensureOrder(copy);copy.customerId=resolveCustomerId(copy.customerName); /* v65.51 (OF-2): samostatná kopie = samostatná centrální zakázka */
         s.calculations.push(copy);calcWork=copy;
         auditLog('Obchod – Kalkulace','vytvořil',copy.number,'Nová kopie při změně čísla nabídky (z '+stored.number+', nabídka č. '+copy.quoteNumber+').',copy.id);
-        save();sview='kalkedit';render();alert('Uloženo jako nová kalkulace '+copy.number+'. Původní zůstala beze změny.');return;
+        save();draftClear('calc:'+stored.id);draftClear('calc:new');sview='kalkedit';render();alert('Uloženo jako nová kalkulace '+copy.number+'. Původní zůstala beze změny.');return;
       }
     }
     if(stored){
@@ -28062,6 +28359,7 @@ function calcSave(){
     if(c.inquiryId){const iq=s.inquiries.find(x=>x.id===c.inquiryId);if(iq){iq.status='kalkulace';iq.calcId=c.id;}}
     auditLog('Obchod – Kalkulace','vytvořil',c.number,'Nová kalkulace: '+c.customerName+', '+c.productName+', '+fmt(c.qty)+' '+(c.unit||'ks')+(c.opCode?', z případu '+c.opCode:'')+'.',c.id);
   }
+  draftClear('calc:'+(c.id||'new'));draftClear('calc:new'); /* v65.84 (FPP-1 / F-06): uložením koncept končí */
   save();render();
   alert('Kalkulace '+calcWork.number+' byla uložena.');
 }
@@ -30936,8 +31234,8 @@ function ownCaseClientChange(){
   const cur=sel.value;
   sel.innerHTML='<option value="">— vyberte, nebo napište novou vpravo —</option>'+contacts.map(n=>`<option ${cur===n?'selected':''}>${esc(n)}</option>`).join('');
 }
-function ownCaseNew(){if(!guard('kalkulace'))return;openDlg(ownCaseFormHtml(null),true);}
-function ownCaseEdit(id){if(!guard('kalkulace'))return;const oc=ownCaseById(id);if(!oc)return;openDlg(ownCaseFormHtml(oc),true);}
+function ownCaseNew(){if(!guard('kalkulace'))return;openDlg(ownCaseFormHtml(null),true);draftWire('ownCase:new',document.getElementById('dlg')); /* v65.84 (FPP-1 / F-06) */}
+function ownCaseEdit(id){if(!guard('kalkulace'))return;const oc=ownCaseById(id);if(!oc)return;openDlg(ownCaseFormHtml(oc),true);draftWire('ownCase:'+id,document.getElementById('dlg')); /* v65.84 (FPP-1 / F-06): koncept se obnoví přes uložené hodnoty */}
 function ownCaseSave(id,openAfter){
   if(!guard('kalkulace'))return;
   const g=x=>document.getElementById(x);
@@ -30981,6 +31279,7 @@ function ownCaseSave(id,openAfter){
     if(openAfter){caseCloseDlg();ownCaseDetail(nc.id);}
     else{caseCloseDlg();caseListsRefresh();}
   }
+  draftClear('ownCase:'+(id||'new')); /* v65.84 (FPP-1 / F-06): uložením koncept končí */
 }
 function ownCaseDel(id){
   if(!guard('mazani'))return;
